@@ -28,6 +28,13 @@ export const CANVAS_OVERLAY_LAYER_KINDS = Object.freeze([
     CANVAS_RENDER_LAYERS.diagnostics,
 ]);
 
+// Layers whose element exists for the layer contract (the data-canvas-layer hook, the constants and filters) but that nothing paints: the selection chrome
+// (selection, caret, table range, object frame, IME underline) is the DOM overlay of the selection controller (phase 15, one painter). They get no backing
+// store, are never cleared and do not count when a page decides whether its backing store changed.
+export const CANVAS_UNALLOCATED_LAYER_KINDS = Object.freeze([
+    CANVAS_RENDER_LAYERS.selectionCaret,
+]);
+
 export function layerForDisplayCommand(command) {
     const type = String(command?.type || '');
     if (type === 'pageFill' || type === 'pageBorder' || type === 'marginGuide' || type === 'bodyArea') {

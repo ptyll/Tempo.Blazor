@@ -302,6 +302,11 @@ export function markSaved(handle) {
     state.dirty = false;
 }
 
+/** The host moved the editor under another theme root (or changed a colour token the engine cannot observe): resolve the canvas palette again. */
+export function refreshTheme(handle) {
+    return getInstance(handle).engine.refreshTheme();
+}
+
 export function focus(handle) {
     const state = getInstance(handle);
     return state.engine.focusInput();

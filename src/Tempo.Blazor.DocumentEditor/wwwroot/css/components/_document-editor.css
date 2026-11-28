@@ -1,3 +1,24 @@
+/* The knobs of the legacy WYSIWYG surface, declared with their defaults (phase 15: the strict token audit counts a var() whose token is declared nowhere,
+   fallback or not). On :where(:root) - specificity 0, so a host that sets one on the editor, on any ancestor or in its own :root rule still wins, exactly as
+   with the var() fallbacks before. */
+:where(:root) {
+    --tm-document-page-width: 210mm;
+    --tm-document-page-margin-left: 25.4mm;
+    --tm-document-page-margin-right: 25.4mm;
+    --tm-document-page-fit-zoom: 1;
+    --tm-document-zoom: 1;
+    --tm-document-header-distance-from-top: 12.7mm;
+    --tm-document-footer-distance-from-bottom: 12.7mm;
+    --tm-document-paragraph-spacing-after: 8pt;
+    --tm-document-body-font-family: var(--tm-font-sans);
+    --tm-document-body-font-size: 11pt;
+    --tm-document-body-line-height: 1.45;
+    --tm-wysiwyg-inline-drawing-width: auto;
+    --tm-wysiwyg-inline-drawing-height: auto;
+    --tm-wysiwyg-remote-cursor-color: var(--tm-color-primary);
+    --tm-wysiwyg-remote-cursor-ink: var(--tm-text-inverse);
+}
+
 .tm-document-editor {
     --tm-document-z-behind-text: 0;
     --tm-document-z-text: 10;
@@ -11,6 +32,8 @@
     --tm-document-z-floating-ui: var(--tm-z-popover, 1000);
     /* Height of the sticky ribbon (+ header), published by region-cycle.mjs; 0 until it has measured. */
     --tm-document-ribbon-block-size: 0px;
+    /* Height of the sticky ruler that covers the top of the doc scroller, published by the engine's ruler tracking (ResizeObserver); 0 while there is no ruler. */
+    --tm-document-ruler-block-size: 0px;
     /* The width of a tablet's side sheet: six finger-sized tabs and the close button (phase 8). */
     --tm-document-sheet-width: 24rem;
     /* The block size the sticky panels (navigation, inspector, print pages) are capped by: the viewport while the editor flows in the page, the

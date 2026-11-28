@@ -24,7 +24,9 @@ import { createModelStore } from './model/model-store.mjs';
 import { createRecalcInfo } from './perf/recalc-info.mjs';
 import { createPerformanceMetrics } from './perf/runtime-metrics.mjs';
 import { CANVAS_LAYER_KINDS, createCanvasStack, resolveRootPaddingInline } from './render/canvas-stack.mjs';
-import { alignRulerToPage, createCanvasRulerOverlay, syncBlockVisualization } from './render/ruler.mjs';
+import { createCanvasRulerOverlay, syncBlockVisualization } from './render/ruler.mjs';
+import { createRulerTracking } from './render/ruler-tracking.mjs';
+import { createCanvasPalette } from './render/canvas-palette.mjs';
 import { createCanvasSearchOverlay } from './search/search-overlay.mjs';
 import { createCanvasSelectionController } from './selection/selection-controller.mjs';
 import { createCanvasShortcutManager } from './shortcuts/shortcut-manager.mjs';
@@ -354,9 +356,20 @@ export class CanvasDocumentEngine {
             ...(options.proofing || {}),
             enabled: options.proofing?.enabled !== false,
         });
+        // The colours the engine paints on a canvas (the squiggle) are design tokens: resolved once, re-resolved when the theme flips (a repaint of the
+        // squiggles and a new presence ink, never a layout). The DOM chrome (caret, selection, handles) reads the same tokens through var() and needs none of this.
+        this.canvasPalette = createCanvasPalette({
+            document: doc,
+            getRoot: () => this.canvasStack.root,
+            // The presence ink follows the TEXT colours of the theme, which are not palette tokens: it is re-measured on every theme signal; the squiggle is
+            // painted again only when a palette colour really changed.
+            onThemeSignal: () => this.presenceOverlay?.refreshTheme?.(),
+            onChange: () => this.proofingOverlay.repaint(),
+        });
         this.proofingOverlay = createCanvasProofingSquiggleOverlay({
             document: doc,
             canvasStack: this.canvasStack,
+            getPalette: () => this.canvasPalette.get(),
         });
         this.searchOverlay = createCanvasSearchOverlay({
             document: doc,
@@ -419,6 +432,9 @@ export class CanvasDocumentEngine {
         this.canvasStack.mount(this.host);
         this.rulerHost.appendChild(this.rulerOverlay.root);
         this.attachRulerTracking();
+        this.canvasPalette.attach();
+        // The root is in the document now: anything resolved before the mount (a detached root reads no tokens) is stale.
+        this.canvasPalette.refresh();
         this.host.appendChild(this.accessibilityMirror.root);
         this.host.appendChild(this.liveRegion.root);
         this.host.appendChild(this.inputBridge.input);
@@ -1075,64 +1091,41 @@ export class CanvasDocumentEngine {
         };
     }
 
+    // The palette watches the theme attributes of the root and of its ancestors as they were at the mount. A host that moves the editor under another
+    // parent (another theme root) tells the engine: the palette is resolved again and the canvas painters follow.
+    refreshTheme() {
+        return this.canvasPalette.refresh();
+    }
+
     // The ruler sits in a slot OUTSIDE the host (so it can stick), where nothing ties it to the horizontal position of the page: the column resizing and the
-    // host scrolling sideways (a flowing editor with a page wider than its column) move the page, and the ruler re-aligns to it by measurement.
+    // host scrolling sideways (a flowing editor with a page wider than its column) move the page, and the ruler re-aligns to it by measurement. The tracking
+    // (render/ruler-tracking.mjs) batches a scroll into one animation frame, reads before it writes and publishes the ruler's height only from its ResizeObserver.
     attachRulerTracking() {
         if (this.rulerHost === this.host || this.rulerTracking) {
             return;
         }
 
-        const view = this.document?.defaultView || globalThis;
-        const scroller = resolveScrollViewportElement(this.host);
-        const align = () => this.alignRuler();
-        scroller?.addEventListener?.('scroll', align, { passive: true });
-        let observer = null;
-        if (typeof view.ResizeObserver === 'function') {
-            observer = new view.ResizeObserver(() => {
-                this.alignRuler();
-                this.publishRulerBlockSize();
-            });
-            observer.observe(this.host);
-            observer.observe(this.rulerOverlay.root);
-        }
-
-        this.rulerTracking = { scroller, align, observer };
+        this.rulerTracking = createRulerTracking({
+            view: this.document?.defaultView || globalThis,
+            scroller: resolveScrollViewportElement(this.host),
+            root: this.rulerOverlay.root,
+            observe: [this.host, this.rulerOverlay.root],
+            getPage: () => {
+                const pages = this.canvasStack.pages;
+                return (pages.get('0') || pages.values().next().value)?.pageElement;
+            },
+            getEngineRoot: () => this.canvasStack.root,
+        });
     }
 
     detachRulerTracking() {
         const tracking = this.rulerTracking;
         this.rulerTracking = null;
-        if (!tracking) {
-            return;
-        }
-
-        tracking.scroller?.removeEventListener?.('scroll', tracking.align);
-        tracking.observer?.disconnect?.();
-        this.rulerOverlay.root?.closest?.('.tm-document-editor')?.style?.removeProperty?.('--tm-document-ruler-block-size');
+        tracking?.dispose();
     }
 
     alignRuler() {
-        if (this.rulerHost === this.host) {
-            return;
-        }
-
-        const pages = this.canvasStack.pages;
-        const page = pages.get('0') || pages.values().next().value;
-        alignRulerToPage(this.rulerOverlay.root, page?.pageElement, this.canvasStack.root);
-        this.publishRulerBlockSize();
-    }
-
-    // The sticky ruler covers the top of the scroller: its height is published on the editor root so the scroller can keep it as scroll padding
-    // (a page, a caret or a match revealed "at the top" must land below the ruler, not under it).
-    publishRulerBlockSize() {
-        const editor = this.rulerOverlay.root?.closest?.('.tm-document-editor');
-        if (!editor?.style?.setProperty) {
-            return;
-        }
-
-        const shell = this.rulerOverlay.root;
-        const height = shell.hidden ? 0 : Math.round((Number(shell.getBoundingClientRect?.().height) || 0) * 100) / 100;
-        editor.style.setProperty('--tm-document-ruler-block-size', `${height}px`);
+        this.rulerTracking?.alignNow();
     }
 
     destroy() {
@@ -1159,6 +1152,7 @@ export class CanvasDocumentEngine {
         this.inputBridge.destroy();
         this.selectionController.destroy();
         this.detachRulerTracking();
+        this.canvasPalette.dispose();
         this.rulerOverlay.destroy();
         this.autoFitObserver?.destroy?.();
         this.autoFitObserver = null;

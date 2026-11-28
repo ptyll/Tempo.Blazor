@@ -1,5 +1,6 @@
 import { asArray, asText, sortObject } from '../../document-editor/core/helpers.mjs';
 import { caretRectForPosition } from '../selection/selection-controller.mjs';
+import { createCssColorResolver } from '../render/canvas-palette.mjs';
 
 // The two ink tokens a label may use. Which one reads better on the colour of a user depends on that colour AND on the theme (the text ink is light in a dark
 // theme), so the contrast is measured on the RESOLVED colours; the contrast token of the primary colour is the fallback when a colour cannot be resolved.
@@ -17,6 +18,29 @@ export function presenceInkFor(background, resolve) {
         return (relativeLuminance(lighter) + 0.05) / (relativeLuminance(darker) + 0.05);
     };
     return inks.reduce((best, ink) => (contrast(back, ink.color) > contrast(back, best.color) ? ink : best)).candidate;
+}
+
+/**
+ * presenceInkFor, cached by the user's colour. Presence runs inside every render, and the ink is a function of the colour and the THEME only (it measures
+ * three resolved colours: three getComputedStyle reads), so it is computed once per colour; clear() when the theme changes.
+ */
+export function createPresenceInkCache(resolve) {
+    const inks = new Map();
+    return {
+        get(background) {
+            const key = String(background);
+            let ink = inks.get(key);
+            if (ink === undefined) {
+                ink = presenceInkFor(background, resolve);
+                inks.set(key, ink);
+            }
+
+            return ink;
+        },
+        clear() {
+            inks.clear();
+        },
+    };
 }
 
 function relativeLuminance([r, g, b]) {
@@ -65,28 +89,11 @@ export function createCanvasPresenceOverlay(options = {}) {
     // the canvas never receives the mousedown, the hidden input is not focused and the user cannot type.
     root.style.pointerEvents = 'none';
     const cursorsBySession = new Map();
-    // Resolves any CSS colour (a literal or a token) to rgb through the browser, in the current theme; null where the DOM cannot (a bare test document).
-    let probe = null;
-    const resolveColor = css => {
-        const literal = parseCssColor(css);
-        if (literal) {
-            return literal;
-        }
-
-        const view = doc.defaultView;
-        if (!view?.getComputedStyle || !doc.body) {
-            return null;
-        }
-
-        probe ||= doc.createElement('i');
-        probe.style.cssText = 'display:none';
-        probe.style.color = css;
-        if (!probe.parentNode) {
-            root.appendChild(probe);
-        }
-
-        return parseCssColor(view.getComputedStyle(probe).color);
-    };
+    // Resolves any CSS colour (a literal or a token) to rgb through the browser, in the current theme (the palette module's probe, forced-color-adjust: none);
+    // null where the DOM cannot (a bare test document).
+    const probeResolver = createCssColorResolver(doc, () => root);
+    const resolveColor = css => parseCssColor(css) || parseCssColor(probeResolver(css));
+    const inkCache = createPresenceInkCache(resolveColor);
     let lastSnapshot = [];
     let lastUpdateSignature = null;
 
@@ -137,7 +144,7 @@ export function createCanvasPresenceOverlay(options = {}) {
             const item = ensureCursor(sessionId);
             const scale = Number(pageElement.getAttribute?.('data-canvas-page-zoom-scale') || 1) || 1;
             item.style.setProperty('--tm-document-canvas-presence-color', color);
-            item.style.setProperty('--tm-document-canvas-presence-ink', presenceInkFor(color, resolveColor));
+            item.style.setProperty('--tm-document-canvas-presence-ink', inkCache.get(color));
             item.style.left = `${pageElement.offsetLeft + Number(caret.rect.x || 0) * scale}px`;
             item.style.top = `${pageElement.offsetTop + Number(caret.rect.y || 0) * scale}px`;
             item.style.height = `${Math.max(12, Number(caret.rect.height || 16) * scale)}px`;
@@ -193,6 +200,18 @@ export function createCanvasPresenceOverlay(options = {}) {
         return element;
     }
 
+    // The theme changed: the ink of a user is measured against the resolved --tm-color-text / --tm-color-primary-contrast, so the cache is dropped and every
+    // cursor on the page gets the ink of the new theme from the colour it already carries (no cursor payload, no layout).
+    function refreshTheme() {
+        inkCache.clear();
+        for (const element of cursorsBySession.values()) {
+            const color = element.style.getPropertyValue?.('--tm-document-canvas-presence-color');
+            if (color) {
+                element.style.setProperty('--tm-document-canvas-presence-ink', inkCache.get(color));
+            }
+        }
+    }
+
     function snapshot() {
         return sortObject({
             cursorCount: cursorsBySession.size,
@@ -201,6 +220,7 @@ export function createCanvasPresenceOverlay(options = {}) {
     }
 
     function destroy() {
+        probeResolver.dispose();
         root.remove?.();
         cursorsBySession.clear();
         lastSnapshot = [];
@@ -210,6 +230,7 @@ export function createCanvasPresenceOverlay(options = {}) {
         root,
         mount,
         update,
+        refreshTheme,
         snapshot,
         destroy,
     });

@@ -1775,3 +1775,22 @@ test('bounded frame: the reading position survives a change of the frame (fullsc
     assert.equal(engine.restoreReadingPosition(), false, 'a restore is one-shot');
     engine.destroy();
 });
+
+test('the engine owns the canvas palette: refreshTheme() re-resolves it on demand (a host that re-parents the editor), and destroy disposes it', () => {
+    const doc = createFakeDocument();
+    const host = doc.createElement('div');
+    const engine = createCanvasDocumentEngine({
+        host,
+        document: doc,
+        model: { documentId: 'p15-palette', body: { blocks: [{ id: 'p1', type: 'paragraph', content: { runs: [{ text: 'Palette' }] } }] } },
+    });
+    engine.render();
+    const calls = [];
+    const real = engine.canvasPalette.refresh;
+    engine.canvasPalette.refresh = (...args) => { calls.push('refresh'); return real.apply(engine.canvasPalette, args); };
+
+    assert.equal(typeof engine.refreshTheme, 'function');
+    engine.refreshTheme();
+    assert.deepEqual(calls, ['refresh']);
+    assert.doesNotThrow(() => engine.destroy());
+});

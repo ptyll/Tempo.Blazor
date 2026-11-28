@@ -236,8 +236,15 @@ public partial class TmDocumentEditorCssTests
         forced.Should().Contain("Highlight").And.Contain("Canvas").And.Contain("CanvasText");
         var rules = CssRules.Parse(forced);
 
-        CssRules.Body(rules, ".tm-document-canvas-engine-host .tm-document-canvas-object-selection").Should().Contain("outline-color: Highlight !important");
-        CssRules.Body(rules, ".tm-document-canvas-engine-host .tm-document-canvas-table-cell-selection-rect").Should().Contain("background: Highlight !important");
+        // The object frame, the handles, the table range and the resize preview are painted by TOKENS the engine writes inline (phase 15): forced colors
+        // redeclare the tokens, no rule outshouts an inline colour any more.
+        var palette = CssRules.Body(rules, ".tm-document-editor");
+        palette.Should().Contain("--tm-document-canvas-object-selection-stroke: Highlight")
+            .And.Contain("--tm-document-canvas-table-range-fill: color-mix(in srgb, Highlight 40%, transparent)")
+            .And.Contain("--tm-document-canvas-object-handle-fill: var(--tm-color-white)", "the handles sit on the white paper even under a dark forced-colors theme")
+            .And.Contain("--tm-document-canvas-object-handle-stroke: Highlight")
+            .And.Contain("--tm-document-canvas-table-resize-stroke: Highlight")
+            .And.Contain("--tm-document-canvas-caret: var(--tm-color-primary-900)", "CanvasText is white under a dark forced-colors theme, and the paper is white: the caret is a static dark step");
         CssRules.Body(rules, ".tm-document-canvas-engine-host .tm-document-canvas-presence__label").Should().Contain("background: Canvas").And.Contain("color: CanvasText");
         CssRules.Body(rules, ".tm-document-canvas-engine-host .tm-document-canvas-block-boundary").Should().Contain("border-color: CanvasText");
 
@@ -282,5 +289,153 @@ public partial class TmDocumentEditorCssTests
         CssRules.Parse(host + ReadComponentCss(ChromeCss))
             .Where(rule => rule.Selectors.Any(selector => System.Text.RegularExpressions.Regex.IsMatch(selector, @"\.tm-document-canvas-engine(\[[^\]]*\])?$")))
             .Should().BeEmpty();
+    }
+
+    // ── phase 15: the palette of the canvas chrome ──────────────────────────────────────────────────────────
+
+    private static readonly string[] CanvasPaletteTokens =
+    [
+        "selection-fill", "table-range-fill", "table-range-stroke", "table-resize-stroke", "object-handle-stroke", "object-handle-fill",
+        "object-selection-stroke", "caret", "composition-underline", "squiggle-spelling",
+        "header-footer-dim", "header-footer-frame", "header-footer-label-ink", "header-footer-label-fill",
+    ];
+
+    [Fact]
+    public void CanvasChrome_HasNoImportant_AndNoColourLiteral()
+    {
+        // The forced-colors overrides used to shout over the engine's inline blue with !important. The engine writes var(--tm-document-canvas-*) now and the
+        // tokens are redeclared for forced colors, so the sheet needs no !important anywhere (the comments are stripped: a note about it is not a declaration).
+        var css = System.Text.RegularExpressions.Regex.Replace(ReadComponentCss(ChromeCss), @"/\*.*?\*/", string.Empty, System.Text.RegularExpressions.RegexOptions.Singleline);
+        css.Should().NotContain("!important");
+        System.Text.RegularExpressions.Regex.IsMatch(css, @"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(").Should().BeFalse("a colour of the chrome is a core token or a system colour, never a literal");
+    }
+
+    // The editor root and the STANDALONE engine host declare the palette; the host INSIDE an editor must not, or its own declaration would shadow a host
+    // application's override on .tm-document-editor (the nearest declaration wins, and the host is nearer to the engine DOM than the editor root).
+    private const string PaletteHostSelector = ".tm-document-canvas-engine-host:not(.tm-document-editor .tm-document-canvas-engine-host)";
+
+    [Fact]
+    public void CanvasChrome_DeclaresEveryPaletteToken_OnTheEditorRoot_AndOnlyOnAStandaloneHost()
+    {
+        var css = ReadComponentCss(ChromeCss);
+        var rules = CssRules.Parse(css);
+        var root = CssRules.Body(rules, ".tm-document-editor");
+        foreach (var token in CanvasPaletteTokens)
+        {
+            root.Should().Contain($"--tm-document-canvas-{token}:", $"the palette token {token} is declared on the editor root");
+        }
+
+        var palette = rules.Where(rule => rule.Body.Contains("--tm-document-canvas-selection-fill:", StringComparison.Ordinal)).ToList();
+        palette.Should().HaveCount(2, "one base declaration and its forced-colors twin");
+        foreach (var rule in palette)
+        {
+            rule.Selectors.Should().BeEquivalentTo(new[] { ".tm-document-editor", PaletteHostSelector },
+                "the engine host inside an editor must not re-declare the palette: it would shadow an override set on .tm-document-editor");
+        }
+
+        rules.Where(rule => rule.Selectors.Contains(".tm-document-canvas-engine-host")
+                && rule.Body.Contains("--tm-document-canvas-", StringComparison.Ordinal)
+                && !rule.Body.Contains("--tm-document-canvas-workspace-background", StringComparison.Ordinal))
+            .Should().BeEmpty("no bare .tm-document-canvas-engine-host rule declares a palette token");
+    }
+
+    [Fact]
+    public void CanvasChrome_Palette_DerivesFromAnAccentThatReadsOnWhitePaper_InBothThemes_WithoutAThemeBlock()
+    {
+        var css = ReadComponentCss(ChromeCss);
+        var root = CssRules.Body(CssRules.Parse(css), ".tm-document-editor");
+
+        // The paper stays white in a dark theme, where the brand primary is a LIGHT blue (faint on white): the accent clamps the lightness of the primary colour,
+        // so it is the brand hue at a lightness that reads on white in BOTH themes - one formula, no [data-theme] block (the strict audit forbids one).
+        root.Should().Contain("--tm-document-canvas-accent: oklch(from var(--tm-color-primary) min(l, 0.5) c h)", "the one-knob override of the whole chrome")
+            .And.Contain("--tm-document-canvas-selection-fill: color-mix(in srgb, var(--tm-document-canvas-accent) 28%, transparent)")
+            .And.Contain("--tm-document-canvas-squiggle-spelling: oklch(from var(--tm-color-danger) min(l, 0.5) c h)", "the dark danger colour is a light red: 2.8:1 on white")
+            .And.Contain("--tm-document-canvas-object-handle-fill: var(--tm-color-white)", "the handles sit on the paper, which is white in a dark theme too")
+            .And.Contain("--tm-document-canvas-caret: var(--tm-document-canvas-accent)");
+        css.Should().NotContain("[data-theme", "the dark variant comes from one theme-independent formula, not from a component dark block");
+        css.Should().NotContain(".tm-dark");
+
+        // The dim of the header / footer edit mode is a neutral that stays dark in a dark theme too (text-muted is light there).
+        root.Should().Contain("--tm-document-canvas-header-footer-dim: color-mix(in srgb, oklch(from var(--tm-color-text-muted) min(l, 0.55) c h) 16%, transparent)");
+    }
+
+    [Fact]
+    public void CanvasChrome_TableRange_ReadsOnTheCellContent()
+    {
+        var root = CssRules.Body(CssRules.Parse(ReadComponentCss(ChromeCss)), ".tm-document-editor");
+
+        // 16 % over the cell colours was invisible on a pale cell and the stroke was 62 %: the wash is stronger and the stroke is the full accent.
+        root.Should().Contain("--tm-document-canvas-table-range-fill: color-mix(in srgb, var(--tm-document-canvas-accent) 24%, transparent)")
+            .And.Contain("--tm-document-canvas-table-range-stroke: var(--tm-document-canvas-accent)");
+    }
+
+    [Fact]
+    public void CanvasChrome_ForcedColors_RedeclareEveryPaletteToken_WithSystemColorsOrStaticInk()
+    {
+        var css = ReadComponentCss(ChromeCss);
+        var forced = CssRules.Parse(css[css.IndexOf("@media (forced-colors: active)", StringComparison.Ordinal)..]);
+        var body = string.Concat(forced.Where(rule => rule.Selectors.Contains(".tm-document-editor")).Select(rule => rule.Body));
+        foreach (var token in CanvasPaletteTokens.Where(token => token != "squiggle-spelling"))
+        {
+            body.Should().Contain($"--tm-document-canvas-{token}:", $"forced colors redeclare {token}");
+        }
+
+        // Strokes and washes are the Highlight system colour; the selection is a translucent wash (an opaque Highlight would hide the text under it).
+        body.Should().Contain("--tm-document-canvas-selection-fill: color-mix(in srgb, Highlight 40%, transparent)")
+            .And.Contain("--tm-document-canvas-object-selection-stroke: Highlight");
+
+        // What is DRAWN ON THE PAPER (the paper is white in a forced dark theme too, where CanvasText is white): the caret and the IME underline are a static
+        // dark step, the handles keep a white fill, the header / footer dim a dark tint. gray-900 would not do: it is WHITE in the dark theme.
+        body.Should().Contain("--tm-document-canvas-caret: var(--tm-color-primary-900)")
+            .And.Contain("--tm-document-canvas-composition-underline: var(--tm-color-primary-900)")
+            .And.Contain("--tm-document-canvas-object-handle-fill: var(--tm-color-white)")
+            .And.NotContain("--tm-document-canvas-caret: CanvasText")
+            .And.NotContain("tm-color-gray-900");
+        body.Should().NotContain("--tm-document-canvas-squiggle-spelling", "a canvas is not recoloured by forced colors: the squiggle keeps its dark red on the white paper");
+    }
+
+    [Fact]
+    public void CanvasChrome_PaletteTokens_MatchTheModuleThatNamesThem()
+    {
+        var module = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "Tempo.Blazor.DocumentEditor", "wwwroot", "js", "document-editor-canvas", "render", "canvas-palette.mjs"));
+        var named = System.Text.RegularExpressions.Regex.Matches(module, @"'--tm-document-canvas-([a-z-]+)'").Select(match => match.Groups[1].Value).ToList();
+
+        named.Should().BeEquivalentTo(CanvasPaletteTokens, "canvas-palette.mjs and the chrome sheet name exactly the same tokens");
+    }
+
+    [Fact]
+    public void CanvasHost_PageShadow_ComesFromACoreShadowToken_InBothThemes()
+    {
+        var scoped = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(), "src", "Tempo.Blazor.DocumentEditor", "Components", "DocumentEditor", "TmDocumentCanvasEngineHost.razor.css"));
+        var rules = CssRules.Parse(scoped);
+
+        // The elevation of the page is a core shadow token (redefined per theme by tokens-dark.css) - not a literal black mixed in a dark media block.
+        CssRules.Body(rules, ".tm-document-canvas-engine-host").Should().Contain("--tm-document-canvas-page-shadow: var(--tm-shadow-sm), var(--tm-shadow-xl)", "a contact shadow and the lift: the light page edge reads on the workspace in a dark theme too");
+        System.Text.RegularExpressions.Regex.IsMatch(scoped, @"color-mix\(in srgb, (black|white)").Should().BeFalse("no literal colour in a shadow");
+        var forced = scoped[scoped.IndexOf("@media (forced-colors: active)", StringComparison.Ordinal)..];
+        forced.Should().Contain("--tm-document-canvas-page-shadow: none", "forced colors draw the page edge with a border, not a shadow");
+    }
+
+    [Fact]
+    public void LegacyWysiwygKnobs_AreDeclaredWithZeroSpecificity_SoAHostOverrideStillWins()
+    {
+        var rules = CssRules.Parse(ReadComponentCss("_document-editor.css"));
+        var knobs = new[]
+        {
+            "--tm-document-page-width", "--tm-document-page-margin-left", "--tm-document-page-margin-right", "--tm-document-page-fit-zoom", "--tm-document-zoom",
+            "--tm-document-header-distance-from-top", "--tm-document-footer-distance-from-bottom", "--tm-document-paragraph-spacing-after",
+            "--tm-document-body-font-family", "--tm-document-body-font-size", "--tm-document-body-line-height",
+            "--tm-wysiwyg-inline-drawing-width", "--tm-wysiwyg-inline-drawing-height", "--tm-wysiwyg-remote-cursor-color", "--tm-wysiwyg-remote-cursor-ink",
+        };
+        var defaults = CssRules.Body(rules, ":where(:root)");
+        var editor = CssRules.Body(rules, ".tm-document-editor");
+        foreach (var knob in knobs)
+        {
+            defaults.Should().Contain($"{knob}:", $"{knob} has its default (the strict token audit counts a var() whose token is declared nowhere)");
+            editor.Should().NotContain($"{knob}:", $"{knob} is NOT declared on the editor element: that would shadow a value a host sets on an ancestor");
+        }
+
+        editor.Should().Contain("--tm-document-ruler-block-size:", "the ruler height is published on the editor by the engine, so its default lives there");
     }
 }

@@ -1,7 +1,8 @@
 .tm-document-canvas-engine-host {
     --tm-document-canvas-page-border-color: color-mix(in srgb, var(--tm-color-border) 82%, var(--tm-color-text-muted) 18%);
     --tm-document-canvas-page-radius: var(--tm-radius-sm, 0.25rem);
-    --tm-document-canvas-page-shadow: 0 1.4rem 3rem color-mix(in srgb, var(--tm-color-text) 16%, transparent), 0 0.2rem 0.8rem color-mix(in srgb, var(--tm-color-text) 8%, transparent);
+    /* The elevation of the page is two core shadow tokens (a contact shadow and the lift): tokens-dark.css redefines them for the dark theme, so no literal black is mixed here. */
+    --tm-document-canvas-page-shadow: var(--tm-shadow-sm), var(--tm-shadow-xl);
     display: grid;
     min-block-size: 100%;
     inline-size: 100%;
@@ -93,7 +94,6 @@
 @media (prefers-color-scheme: dark) {
     .tm-document-canvas-engine-host {
         --tm-document-canvas-page-border-color: color-mix(in srgb, var(--tm-color-border-subtle) 78%, var(--tm-color-primary) 22%);
-        --tm-document-canvas-page-shadow: 0 1.4rem 3rem color-mix(in srgb, black 48%, transparent), 0 0.15rem 0.75rem color-mix(in srgb, black 34%, transparent);
         color-scheme: dark;
     }
 }

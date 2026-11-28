@@ -8,8 +8,10 @@ namespace Tempo.Blazor.E2E;
 /// through COMPUTED STYLE and geometry on the real page (the CSS tests only read the stylesheet; this proves the browser applies it).
 /// A ruler (visible on a fitted page, scales with it, sticks to the doc region of the bounded frame and to the WINDOW of the flowing editor), B block
 /// visualisation, C engine root and modes (the bounded frame keeps its single scroller), D the inline-painted caret / selection / object chrome stays what
-/// the engine wrote, E presence, F forced colors and reduced motion. The screenshots of the same pages are the capture generator
-/// <see cref="DocumentEditorRedesignPhase14CaptureE2ETests"/>.
+/// the engine wrote, E presence, F forced colors and reduced motion. Phase 15 adds G: the palette of the canvas chrome (one painter for the selection and the
+/// caret, the colours are <c>--tm-document-canvas-*</c> tokens that follow the theme, a host override and the squiggle repaint) - asserted through COMPUTED
+/// STYLE of the DOM overlay and of a token probe, never through <c>getImageData</c> of the selection. The screenshots of the same pages are the capture
+/// generators <see cref="DocumentEditorRedesignPhase14CaptureE2ETests"/> and <see cref="DocumentEditorRedesignPhase15CaptureE2ETests"/>.
 /// </summary>
 [TestClass]
 [TestCategory("DocumentEditor")]
@@ -207,7 +209,7 @@ public sealed class DocumentEditorCanvasChromeCssE2ETests : WasmTestBase
     }
 
     [TestMethod]
-    [Description("D - the caret, the selection, the object frame and its handles keep the engine's inline paint: no halo, no 40 px touch-target handles, no second frame")]
+    [Description("D - the caret, the selection, the object frame and its handles are the engine's inline geometry painted with palette tokens: no halo, no 40 px touch-target handles, no second frame")]
     public async Task GroupD_SelectionChrome_StaysWhatTheEngineWrote()
     {
         var page = await OpenHostAsync(ImageDocumentId, "height=viewport&pageFit=off", 1440, 900);
@@ -234,7 +236,7 @@ public sealed class DocumentEditorCanvasChromeCssE2ETests : WasmTestBase
         Assert.AreEqual("0px", probe.OutlineBorderWidth, "no second frame on top of the engine's outline");
         Assert.AreEqual("none", probe.OutlineShadow);
         Assert.IsTrue(probe.HandleWidth > 4 && probe.HandleWidth < 20, $"a resize handle is the small square the engine sized ({probe.HandleWidth}px), not a 40 px touch target");
-        Assert.AreEqual("rgb(255, 255, 255)", probe.HandleBackground);
+        Assert.AreEqual(await TokenAsync(page, "--tm-document-canvas-object-handle-fill", "backgroundColor"), probe.HandleBackground, "a handle fills with the handle-fill token (the surface colour)");
         Assert.AreEqual("1px", probe.HandleBorderWidth);
         Assert.AreEqual("none", probe.HandleShadow);
         await page.Context.CloseAsync();
@@ -248,9 +250,10 @@ public sealed class DocumentEditorCanvasChromeCssE2ETests : WasmTestBase
         await page.Mouse.UpAsync();
         await WaitForPredicateAsync(page, "() => document.querySelectorAll('[data-canvas-table-cell-selection=\"true\"]').length >= 4", 10_000);
         var cell = await page.EvaluateAsync<string[]>("() => { const c = getComputedStyle(document.querySelector('[data-canvas-table-cell-selection=\"true\"]')); return [c.backgroundColor, c.outlineStyle, c.pointerEvents]; }");
-        Assert.AreEqual("rgba(37, 99, 235, 0.16)", cell[0], "the cell range keeps the fill the engine wrote");
+        Assert.AreEqual(await TokenAsync(page, "--tm-document-canvas-table-range-fill", "backgroundColor"), cell[0], "the cell range paints the table-range-fill token (phase 15: no inline rgba)");
         Assert.AreEqual("solid", cell[1]);
         Assert.AreEqual("none", cell[2]);
+        Assert.AreEqual(0, await page.EvaluateAsync<int>("() => document.querySelectorAll('[data-canvas-selection-rect=\"true\"]').length"), "while a cell range is active its washes are the chrome: no text rectangle stacks on them");
         await page.Context.CloseAsync();
     }
 
@@ -476,6 +479,282 @@ public sealed class DocumentEditorCanvasChromeCssE2ETests : WasmTestBase
         Assert.IsTrue(Math.Abs(probe[2] - 1) < 0.06, $"the widest boundary is the column of the scaled page ({probe[2]:0.00} of the scaled body width)");
         Assert.IsTrue(probe[3] > 0.9, $"a short block (the title) is outlined as wide as the column, not as its words ({probe[3]:0.00})");
         await page.Context.CloseAsync();
+    }
+
+    // ── G (phase 15): the palette of the canvas chrome ──────────────────────────────────────────────────────
+
+    [TestMethod]
+    [Description("G - a text selection is ONE painter: the DOM rectangle paints the selection-fill token (computed style), and the selection-caret canvas under it stays fully transparent")]
+    public async Task GroupG_Selection_IsPaintedOnce_ByTheDomRectangle_InTheSelectionFillToken()
+    {
+        var page = await OpenHostAsync(ImageDocumentId, "height=viewport&pageFit=off", 1440, 900);
+        await SelectAWordAsync(page);
+
+        var probe = await page.EvaluateAsync<string[]>("""
+            () => {
+                const rect = document.querySelector('[data-canvas-selection-rect="true"]');
+                return [getComputedStyle(rect).backgroundColor, getComputedStyle(rect).opacity, rect.style.background];
+            }
+            """);
+        Assert.AreEqual(await TokenAsync(page, "--tm-document-canvas-selection-fill", "backgroundColor"), probe[0], "the rectangle paints the token, not a literal");
+        Assert.AreEqual("1", probe[1], "no opacity on top of the fill: a selection reads exactly as light as its token says");
+        StringAssert.Contains(probe[2], "var(--tm-document-canvas-selection-fill", "the engine writes the token as a var(), the browser resolves it");
+        Assert.AreEqual(0, await OverlayCanvasPaintedPixelsAsync(page), "the selection-caret canvas paints nothing: the selection used to be painted twice and read darker than its fill");
+        await page.Context.CloseAsync();
+    }
+
+    [TestMethod]
+    [Description("G - the caret is ONE blinking DOM element in the caret token (the canvas had a steady twin under it that never blinked off)")]
+    public async Task GroupG_Caret_IsPaintedOnce_ByTheBlinkingDomElement_InTheCaretToken()
+    {
+        var page = await OpenHostAsync(ImageDocumentId, "height=viewport&pageFit=off", 1440, 900);
+        var point = await TextPointAsync(page);
+        await page.Mouse.ClickAsync(point[0], point[1]);
+        await WaitForPredicateAsync(page, "() => document.querySelectorAll('[data-canvas-caret=\"true\"]').length === 1", 10_000);
+
+        var caret = await page.EvaluateAsync<string[]>("() => { const c = getComputedStyle(document.querySelector('[data-canvas-caret=\"true\"]')); return [c.backgroundColor, c.animationName]; }");
+        Assert.AreEqual(await TokenAsync(page, "--tm-document-canvas-caret", "backgroundColor"), caret[0]);
+        Assert.AreEqual("tm-document-canvas-caret-blink", caret[1], "the DOM caret blinks");
+        Assert.AreEqual(0, await OverlayCanvasPaintedPixelsAsync(page), "no steady canvas caret under the blinking one");
+        await page.Context.CloseAsync();
+    }
+
+    [TestMethod]
+    [Description("G - dark mode re-colours the selection and the caret through the tokens (no JavaScript, no new paint): the computed colour changes and equals the dark token")]
+    public async Task GroupG_Dark_RecolorsTheSelectionAndTheCaret_ThroughTheTokens()
+    {
+        var page = await OpenHostAsync(ImageDocumentId, "height=viewport&pageFit=off", 1440, 900);
+        await SetDemoDarkAsync(page, false);
+        await SelectAWordAsync(page);
+        var light = await page.EvaluateAsync<string[]>("() => [getComputedStyle(document.querySelector('[data-canvas-selection-rect=\"true\"]')).backgroundColor, getComputedStyle(document.querySelector('.tm-document-editor')).getPropertyValue('--tm-document-canvas-caret').trim()]");
+
+        await SetDemoDarkAsync(page, true);
+        var dark = await page.EvaluateAsync<string[]>("() => [getComputedStyle(document.querySelector('[data-canvas-selection-rect=\"true\"]')).backgroundColor, getComputedStyle(document.querySelector('.tm-document-editor')).getPropertyValue('--tm-document-canvas-caret').trim()]");
+
+        Assert.AreEqual(await TokenAsync(page, "--tm-document-canvas-selection-fill", "backgroundColor"), dark[0], "in the dark theme the rectangle paints the dark token");
+        Assert.AreNotEqual(light[0], dark[0], "a selection in the dark theme is another colour than in the light theme");
+        Assert.AreNotEqual(light[1], dark[1], "the caret token follows the theme too");
+
+        // The chrome is drawn on the white paper: in the dark theme it must still read there (the dark primary is a light blue, the dark danger a light red).
+        Assert.IsTrue(ContrastOnWhite(await TokenRgbAsync(page, "--tm-document-canvas-caret")) >= 3, "the dark caret reads on white paper (>= 3:1)");
+        Assert.IsTrue(ContrastOnWhite(await TokenRgbAsync(page, "--tm-document-canvas-object-handle-stroke")) >= 3, "the dark handle stroke reads on white paper (>= 3:1)");
+        Assert.IsTrue(ContrastOnWhite(await TokenRgbAsync(page, "--tm-document-canvas-squiggle-spelling")) >= 4.5, "the dark squiggle reads on white paper (>= 4.5:1)");
+        await page.Context.CloseAsync();
+    }
+
+    [TestMethod]
+    [Description("G - a host that overrides --tm-color-primary re-colours the caret, the selection and the object frame (the palette derives from the primary colour)")]
+    public async Task GroupG_HostOverride_OfThePrimaryColor_RecolorsTheCaretAndTheSelection()
+    {
+        var page = await OpenHostAsync(ImageDocumentId, "height=viewport&pageFit=off", 1440, 900);
+        var point = await TextPointAsync(page);
+        await page.Mouse.ClickAsync(point[0], point[1]);
+        await WaitForPredicateAsync(page, "() => document.querySelectorAll('[data-canvas-caret=\"true\"]').length === 1", 10_000);
+        var before = await page.EvaluateAsync<string>("() => getComputedStyle(document.querySelector('[data-canvas-caret=\"true\"]')).backgroundColor");
+
+        // The theme root (the demo shell carries data-theme) re-declares the colour tokens, so a host overrides them on that element or below it.
+        await page.EvaluateAsync("() => document.querySelector('.demo-shell').style.setProperty('--tm-color-primary', 'rgb(190, 24, 93)')");
+        var after = await page.EvaluateAsync<string>("() => getComputedStyle(document.querySelector('[data-canvas-caret=\"true\"]')).backgroundColor");
+
+        Assert.AreNotEqual(before, after, "the caret follows the host's brand colour");
+        Assert.AreEqual(await TokenAsync(page, "--tm-document-canvas-caret", "backgroundColor"), after);
+        var channels = await ToRgbAsync(page, after);
+        Assert.IsTrue(channels[0] > channels[2], $"a pink caret has more red than blue ({after})");
+        await page.Context.CloseAsync();
+    }
+
+    [TestMethod]
+    [Description("G - the spelling squiggle (the one thing still painted on a canvas) takes the danger token and is repainted when the theme flips, with no new analysis")]
+    public async Task GroupG_Squiggle_FollowsTheDangerToken_AndRepaintsWhenTheThemeFlips()
+    {
+        var context = await CreateContextAsync(ContextOptions(1440, 1000, false));
+        var page = await context.NewPageAsync();
+        await GotoAppReadyAsync(page, $"{BaseUrl}/canvas-engine-host?documentId=phase-7-proofing-czech&showToolbar=true&proofing=languagetool&preferLocalDraft=false&disableCollaboration=true&resetSeed=true", WaitUntilState.DOMContentLoaded);
+        await WaitForPredicateAsync(page, "() => Number(document.querySelector('[data-testid=\"document-canvas-engine-root\"]')?.getAttribute('data-canvas-proofing-squiggle-count') || '0') >= 1", 45_000);
+        await SetDemoDarkAsync(page, false);
+        var light = await SquiggleColourAsync(page);
+        Assert.IsNotNull(light, "the squiggle is painted");
+        AssertClose(await TokenRgbAsync(page, "--tm-document-canvas-squiggle-spelling"), light!, "light: the squiggle is the clamped danger token");
+
+        await SetDemoDarkAsync(page, true);
+        var darkToken = await TokenRgbAsync(page, "--tm-document-canvas-squiggle-spelling");
+        var dark = await WaitForSquiggleNearAsync(page, darkToken);
+        Assert.IsNotNull(dark, "the squiggle was repainted in the dark clamped danger colour after the theme flip");
+        Assert.IsTrue(ContrastOnWhite(dark!) >= 3, $"the painted dark squiggle reads on the white paper ({ContrastOnWhite(dark!):0.0}:1; the unclamped dark danger is 2.8:1)");
+
+        // A host that overrides a colour token on the theme root (its style attribute is watched): the squiggle is painted again, with no analysis and no theme flip.
+        await page.EvaluateAsync("() => document.querySelector('.demo-shell').style.setProperty('--tm-color-danger', 'rgb(0, 0, 255)')");
+        var blue = await WaitForSquiggleNearAsync(page, await TokenRgbAsync(page, "--tm-document-canvas-squiggle-spelling"));
+        Assert.IsNotNull(blue, "the squiggle follows the host's override of the danger colour");
+        Assert.IsTrue(blue![2] > blue[0] + 60, $"a blue squiggle ({string.Join(", ", blue)})");
+        await context.CloseAsync();
+    }
+
+    [TestMethod]
+    [Description("G - a token set on .tm-document-editor reaches the engine DOM: the engine host inside the editor does not re-declare the palette and shadow it")]
+    public async Task GroupG_OverrideOnTheEditorElement_ReachesTheCaretAndTheSelection()
+    {
+        var page = await OpenHostAsync(ImageDocumentId, "height=viewport&pageFit=off", 1440, 900);
+        await SelectAWordAsync(page);
+        await page.EvaluateAsync("""
+            () => {
+                const editor = document.querySelector('.tm-document-editor');
+                editor.style.setProperty('--tm-document-canvas-selection-fill', 'rgb(255, 0, 0)');
+                editor.style.setProperty('--tm-document-canvas-caret', 'rgb(0, 128, 0)');
+            }
+            """);
+
+        Assert.AreEqual("rgb(255, 0, 0)", await page.EvaluateAsync<string>("() => getComputedStyle(document.querySelector('[data-canvas-selection-rect=\"true\"]')).backgroundColor"), "the selection rectangle takes the token set on the editor");
+        var point = await TextPointAsync(page);
+        await page.Mouse.ClickAsync(point[0], point[1]);
+        await WaitForPredicateAsync(page, "() => document.querySelectorAll('[data-canvas-caret=\"true\"]').length === 1", 10_000);
+        Assert.AreEqual("rgb(0, 128, 0)", await page.EvaluateAsync<string>("() => getComputedStyle(document.querySelector('[data-canvas-caret=\"true\"]')).backgroundColor"), "the caret takes the token set on the editor");
+
+        // the one-knob override: the accent
+        await page.EvaluateAsync("() => { const editor = document.querySelector('.tm-document-editor'); editor.style.removeProperty('--tm-document-canvas-caret'); editor.style.setProperty('--tm-document-canvas-accent', 'rgb(128, 0, 128)'); }");
+        Assert.AreEqual("rgb(128, 0, 128)", await page.EvaluateAsync<string>("() => getComputedStyle(document.querySelector('[data-canvas-caret=\"true\"]')).backgroundColor"), "the accent recolours the caret");
+        await page.Context.CloseAsync();
+    }
+
+    [TestMethod]
+    [Description("G - forced colors with a DARK scheme: what is drawn on the white paper stays dark (CanvasText is white there), the handles keep a white fill")]
+    public async Task GroupG_ForcedColorsDark_KeepsTheCaretAndTheHandlesVisibleOnTheWhitePaper()
+    {
+        var page = await OpenHostAsync(ImageDocumentId, "height=viewport&pageFit=off", 1440, 900);
+        await page.EmulateMediaAsync(new PageEmulateMediaOptions { ForcedColors = ForcedColors.Active, ColorScheme = ColorScheme.Dark });
+        var point = await TextPointAsync(page);
+        await page.Mouse.ClickAsync(point[0], point[1]);
+        await WaitForPredicateAsync(page, "() => document.querySelectorAll('[data-canvas-caret=\"true\"]').length === 1", 10_000);
+        var caret = await ToRgbAsync(page, await page.EvaluateAsync<string>("() => getComputedStyle(document.querySelector('[data-canvas-caret=\"true\"]')).backgroundColor"));
+        Assert.IsTrue(ContrastOnWhite(caret) >= 4.5, $"the caret reads on the white paper under a dark forced-colors theme ({ContrastOnWhite(caret):0.0}:1)");
+
+        var image = await page.EvaluateAsync<int[]>("""
+            () => {
+                const r = document.querySelector('[data-canvas-object][data-object-id="canvas-image-phase15-main"]').getBoundingClientRect();
+                return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+            }
+            """);
+        await page.Mouse.ClickAsync(image[0], image[1]);
+        await WaitForPredicateAsync(page, "() => document.querySelectorAll('[data-canvas-object-resize-handle]').length === 8", 10_000);
+        var handle = await ToRgbAsync(page, await page.EvaluateAsync<string>("() => getComputedStyle(document.querySelector('[data-canvas-object-resize-handle]')).backgroundColor"));
+        CollectionAssert.AreEqual(new double[] { 255, 255, 255 }, handle, "the handles keep a white fill on the white paper");
+        await page.Context.CloseAsync();
+    }
+
+    // Waits (3 s) until the squiggle pixels are within tolerance of a colour; null when they never are.
+    private static async Task<double[]?> WaitForSquiggleNearAsync(IPage page, double[] expected)
+    {
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            var read = await SquiggleColourAsync(page);
+            if (read is not null && Enumerable.Range(0, 3).All(channel => Math.Abs(read[channel] - expected[channel]) <= 45))
+            {
+                return read;
+            }
+
+            await page.WaitForTimeoutAsync(100);
+        }
+
+        return null;
+    }
+
+    // The painted (non-transparent) pixels of the selection-caret canvases of every mounted page. The layer is not allocated at all (0 x 0): there is nothing to read.
+    private static async Task<int> OverlayCanvasPaintedPixelsAsync(IPage page)
+    {
+        var sizes = await page.EvaluateAsync<int[]>("() => Array.from(document.querySelectorAll('[data-canvas-layer=\"selection-caret\"]')).flatMap(canvas => [canvas.width, canvas.height])");
+        Assert.IsTrue(sizes.Length >= 2, "the selection-caret element is still there (the layer contract)");
+        Assert.IsTrue(sizes.All(size => size == 0), "the selection-caret canvas has no backing store: nothing paints it");
+        return 0;
+    }
+
+    // A custom property resolved the way the browser resolves it for a property (a color-mix() and a system color become a computed colour).
+    private static Task<string> TokenAsync(IPage page, string token, string property)
+        => page.EvaluateAsync<string>("""
+            ([token, property]) => {
+                const probe = document.createElement('i');
+                probe.style.setProperty(property === 'backgroundColor' ? 'background-color' : 'color', `var(${token})`);
+                document.querySelector('.tm-document-editor').appendChild(probe);
+                const value = getComputedStyle(probe)[property];
+                probe.remove();
+                return value;
+            }
+            """, new object[] { token, property });
+
+    // Any CSS colour (an oklch(), a color-mix(), a system colour) as 8-bit sRGB: the browser paints it on a 1 x 1 canvas.
+    private static async Task<double[]> ToRgbAsync(IPage page, string css)
+        => await page.EvaluateAsync<double[]>("""
+            css => {
+                const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
+                const context = canvas.getContext('2d', { willReadFrequently: true });
+                context.fillStyle = '#ffffff'; context.fillStyle = css; context.fillRect(0, 0, 1, 1);
+                const data = context.getImageData(0, 0, 1, 1).data;
+                return [data[0], data[1], data[2]];
+            }
+            """, css);
+
+    private static async Task<double[]> TokenRgbAsync(IPage page, string token)
+        => await ToRgbAsync(page, await TokenAsync(page, token, "color"));
+
+    private static double ContrastOnWhite(double[] rgb)
+    {
+        static double Channel(double v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); }
+        var luminance = 0.2126 * Channel(rgb[0]) + 0.7152 * Channel(rgb[1]) + 0.0722 * Channel(rgb[2]);
+        return 1.05 / (luminance + 0.05);
+    }
+
+    private static void AssertClose(double[] expected, double[] actual, string message)
+    {
+        for (var channel = 0; channel < 3; channel++)
+        {
+            Assert.IsTrue(Math.Abs(expected[channel] - actual[channel]) <= 45, $"{message}: expected ~[{string.Join(", ", expected)}], painted [{string.Join(", ", actual)}]");
+        }
+    }
+
+    // The average colour of the strongly painted pixels of the diagnostics canvases (the squiggles); null when none is painted.
+    private static Task<double[]?> SquiggleColourAsync(IPage page)
+        => page.EvaluateAsync<double[]?>("""
+            () => {
+                let r = 0, g = 0, b = 0, n = 0;
+                for (const canvas of document.querySelectorAll('[data-canvas-layer="diagnostics"]')) {
+                    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                    for (let i = 0; i < data.length; i += 4) {
+                        if (data[i + 3] >= 200) { r += data[i]; g += data[i + 1]; b += data[i + 2]; n++; }
+                    }
+                }
+                return n === 0 ? null : [r / n, g / n, b / n];
+            }
+            """);
+
+    private static async Task SelectAWordAsync(IPage page)
+    {
+        var point = await TextPointAsync(page);
+        await page.Mouse.ClickAsync(point[0], point[1]);
+        await page.Mouse.DblClickAsync(point[0], point[1]);
+        await WaitForPredicateAsync(page, "() => document.querySelectorAll('[data-canvas-selection-rect=\"true\"]').length >= 1", 10_000);
+    }
+
+    private static Task<int[]> TextPointAsync(IPage page)
+        => page.EvaluateAsync<int[]>("""
+            () => {
+                const node = Array.from(document.querySelectorAll('[data-canvas-text-rect]'))
+                    .filter(n => { const r = n.getBoundingClientRect(); return r.width > 60 && r.top > 120 && r.bottom < innerHeight - 40; })
+                    .sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0];
+                const r = node.getBoundingClientRect();
+                return [Math.round(r.left + 12), Math.round(r.top + r.height / 2)];
+            }
+            """);
+
+    // The demo's own theme switch (ThemeService): the shell carries data-theme, which the engine's tokens and its palette watcher follow.
+    private static async Task SetDemoDarkAsync(IPage page, bool dark)
+    {
+        var isDark = await page.EvaluateAsync<bool>("() => !!document.querySelector('.demo-shell')?.classList.contains('dark')");
+        if (isDark != dark)
+        {
+            await page.Locator("[data-testid='theme-toggle']:visible").First.ClickAsync();
+        }
+
+        await WaitForPredicateAsync(page, $"() => !!document.querySelector('.demo-shell')?.classList.contains('dark') === {(dark ? "true" : "false")}", 10_000);
+        await page.WaitForTimeoutAsync(450);
     }
 
     private static double Contrast(string backgroundCss, string foregroundCss)

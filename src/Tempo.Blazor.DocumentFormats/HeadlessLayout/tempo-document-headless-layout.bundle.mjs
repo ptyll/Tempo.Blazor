@@ -10649,6 +10649,9 @@ var CANVAS_OVERLAY_LAYER_KINDS = Object.freeze([
   CANVAS_RENDER_LAYERS.annotations,
   CANVAS_RENDER_LAYERS.diagnostics
 ]);
+var CANVAS_UNALLOCATED_LAYER_KINDS = Object.freeze([
+  CANVAS_RENDER_LAYERS.selectionCaret
+]);
 function layerForDisplayCommand(command) {
   const type = String(command?.type || "");
   if (type === "pageFill" || type === "pageBorder" || type === "marginGuide" || type === "bodyArea") {

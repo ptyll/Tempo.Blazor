@@ -111,7 +111,8 @@ Při úpravách JS runtime vždy spusť `node --check src/Tempo.Blazor/wwwroot/j
 The editor chrome paints through the core semantic tokens only (`--tm-color-surface`, `--tm-bg-workspace`,
 `--tm-radius-card` / `--tm-radius-control`, `--tm-shadow-card` / `--tm-shadow-popover`); dark mode and the opt-in indigo
 theme (`data-tm-theme="indigo"`) ride the token layer, so the stylesheets carry no `[data-theme="dark"]` block, no
-colour literal and no decorative gradient. To re-brand the editor override tokens on an ancestor, never a selector.
+colour literal and no decorative gradient. To re-brand the editor override `--tm-color-primary` on the element that carries `data-theme` (or any
+element between it and the editor), never a selector; the canvas chrome has its own one-knob `--tm-document-canvas-accent` (see "Canvas palette and the single painter").
 
 `.tm-document-editor` maps five highlight tokens onto the core tokens: `--tm-document-highlight-match`,
 `-match-active` (search), `-insert`, `-delete` and `-change` (revision overlays). The canvas search overlay sets only the
@@ -379,9 +380,9 @@ measured by the core `tm-toolbar.js` (lowest rank leaves first, the later of equ
   `.host[b-x] (.x)` and never applies (44 such rules were dead). The scoped sheets of the package contain ZERO functional `::deep(` (a hard CSS test);
   a rule for engine DOM lives in `_document-editor-canvas-chrome.css` (ruler, block visualisation, presence, forced colors, reduced motion) or
   `_document-editor-canvas-overlays.css` (comment / revision markers), and a class has exactly ONE rule in ONE file (`CanvasChrome_..._StyledOnlyThere`).
-- **The caret, the selection rectangles and the object handles have no stylesheet rule on purpose.** The engine paints them inline (and on its canvas);
-  a revived rule would have added a halo, a second frame and 40 px handles. Only the forced-colors overrides (`!important`, the inline blue would win)
-  and the reduced-motion caret live in the chrome sheet. The colours move to tokens with the highlight work.
+- **The caret, the selection rectangles and the object handles have no shape rule on purpose.** The engine sizes and positions them inline (their geometry is
+  data); a revived rule would have added a halo, a second frame and 40 px handles. Their COLOURS are the palette tokens of the next section, and only the
+  reduced-motion caret lives in the chrome sheet next to them.
 - **The ruler lives in a slot OUTSIDE the host, so it can stick.** `TmDocumentCanvasEngineHost` renders `div.tm-document-canvas-ruler-slot[data-canvas-ruler-slot]`
   in front of the host and `interop.mount` hands it to the engine (`rulerHost`; the previous sibling of the host, else the old in-host mount). The host is
   `overflow-x: auto` = a scroll container, and a sticky element sticks to its NEAREST scroll container. The slot is `position: sticky` with
@@ -407,6 +408,45 @@ measured by the core `tm-toolbar.js` (lowest rank leaves first, the later of equ
   stylesheet's too - the engine writes no inline animation.
 - **The bounded frame keeps ONE scroller.** `.tm-document-editor[data-frame="bounded"] .tm-document-canvas-engine-host { overflow: visible }` is guarded
   (CSS + live), and no chrome rule may set `overflow` / `height` / `min-block-size` on the host or on the engine root.
+
+## Canvas palette and the single painter (phase 15)
+
+- **Every colour of the canvas chrome is a token.** The text selection, the table cell range and its resize preview, the object frame and its handles, the caret,
+  the IME composition underline, the spelling squiggle and the header / footer edit frame use `--tm-document-canvas-selection-fill`, `-table-range-fill`,
+  `-table-range-stroke`, `-table-resize-stroke`, `-object-handle-stroke`, `-object-handle-fill`, `-object-selection-stroke`, `-caret`, `-composition-underline`,
+  `-squiggle-spelling` and `-header-footer-dim / -frame / -label-ink / -label-fill` (all listed in the `cssVariables` of the `TmDocumentEditor` JSON overlay).
+  Section G of `_document-editor-canvas-chrome.css` declares them on `.tm-document-editor` - and on a STANDALONE `.tm-document-canvas-engine-host` only
+  (`:not(.tm-document-editor .tm-document-canvas-engine-host)`) - all derived from ONE knob, `--tm-document-canvas-accent`. `render/canvas-palette.mjs` is the only
+  JavaScript that names them (a CSS test pins the two lists together) and the only place with a colour literal: the fallback column, the colour the engine always
+  had, so the chrome is visible even when the stylesheet is not loaded.
+- **The paper is white in a dark theme.** The chrome is drawn ON the paper, so it must read on white in both themes. The dark theme's primary is a light blue and its
+  danger a light red, so the accent and the squiggle clamp the lightness of the brand colour (`oklch(from var(--tm-color-primary) min(l, 0.5) c h)`): the brand hue at
+  a lightness that reads on white, one formula, no `[data-theme]` block (the strict audit forbids a dark block in a component stylesheet). Handles and the
+  header / footer badge use the static `--tm-color-white`; never the theme surface, never `--tm-color-gray-900` (it is WHITE in the dark theme).
+- **Overriding.** On the editor element: `--tm-document-canvas-accent` recolours the whole chrome, any single token overrides just itself. Never on the engine host
+  inside the editor - it does not declare the palette, so a value there would be ignored too. `--tm-color-primary` rebrands the chrome as well when it is set on the
+  element that carries `data-theme` or on any element between it and `.tm-document-editor` (inclusive): a theme root re-declares the colour tokens, so a value on `:root`
+  does not pass through it. The canvas painters (the squiggle) watch the theme attributes and `class` of the root and of every ancestor and the inline `style` of
+  `<html>`, `<body>` and the theme root; a host that moves the editor under another parent calls `engine.refreshTheme()` (interop `refreshTheme(handle)`).
+- **Forced colors redeclare the tokens, nothing out-shouts anything.** Strokes and washes are `Highlight` (the selection a translucent wash, an opaque one would hide
+  the text). What is drawn on the white paper stays dark under a dark forced-colors theme too (`CanvasText` is white there): `--tm-color-primary-900` for the caret and
+  the IME underline, white handles, a dark tint for the header / footer dim; the squiggle (a canvas drawing) is not recoloured by forced colors. The engine writes
+  `var(--token, fallback)` inline, so the chrome sheet contains no `!important` and no colour literal (CSS test) and the engine injects no stylesheet.
+- **The DOM overlay is the single painter.** The selection, the table range, the object frame and handles, the caret and the IME underline are painted by their DOM
+  elements only (all `data-testid` / `data-canvas-*` hooks kept); the `selection-caret` canvas layer is not drawn into and is not allocated (0 x 0, never
+  configured or cleared; `CANVAS_UNALLOCATED_LAYER_KINDS`). While a cell range is active the text rectangles inside it are skipped. Painting both made a selection
+  read darker than its 0.28 fill and left a steady canvas caret under the blinking DOM one. The export (`page-image-export`) and the print preview never contained
+  that layer; **page thumbnails (phase 16) never use the palette or that layer either - the active-thumbnail frame is CSS.** A new painter of editing chrome goes into
+  the DOM overlay, with a token; a canvas painter is only for what has no DOM twin (the squiggle).
+- **What is still painted on a canvas follows the theme.** `createCanvasPalette` (owned by the engine) resolves the tokens through the browser (a hidden probe with
+  `forced-color-adjust: none`, so `color-mix()`, `oklch()` and system colours become real colours), coalesces any burst of theme signals into one refresh per animation
+  frame and calls back only when a palette colour really changed (`onChange`: the squiggle repaints from its last analysis, no layout) and on every signal
+  (`onThemeSignal`: the collaborator presence re-measures its ink, which follows the text colours, not the palette). The probe leaves the document with its owner.
+- **Knobs of the legacy WYSIWYG surface** (`--tm-document-page-width`, `-zoom`, `-page-fit-zoom`, `-body-font-*`, `--tm-wysiwyg-remote-cursor-color` ...) are declared
+  with their defaults on `:where(:root)` (specificity 0: a host value on the editor, on an ancestor or in its own `:root` rule wins). The strict audit baseline of the
+  package is zero; the baseline of the repository only shrinks.
+- **Ruler tracking.** `render/ruler-tracking.mjs` batches the sideways scroll into one animation frame, reads every rect before it writes and writes only what
+  changed; `--tm-document-ruler-block-size` is published only from the ResizeObserver (and only when the number changed).
 
 ## What the redesign did not do
 

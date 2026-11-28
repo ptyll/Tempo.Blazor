@@ -132,6 +132,53 @@ export function updateRulerOverlay(root, layout, model, viewState = {}) {
 }
 
 /**
+ * READS only: where the ruler card and the page-inset must be for the page as it is laid out now - the left margin of the card (so the track stands on the
+ * page's left edge) and how far page one starts below the engine root. null when there is nothing to align. A caller that batches (the scroll handler) does
+ * all its reads first and its writes after, so a burst of scroll events is never a read-write-read-write layout thrash.
+ */
+export function measureRulerAlignment(root, pageElement, engineRoot = null) {
+    const card = root?.querySelector?.('.tm-document-canvas-ruler');
+    const track = root?.querySelector?.('.tm-document-canvas-ruler__track');
+    if (!card || !track || !pageElement || typeof pageElement.getBoundingClientRect !== 'function') {
+        return null;
+    }
+
+    const pageRect = pageElement.getBoundingClientRect();
+    const shellRect = root.getBoundingClientRect();
+    const trackWidth = parseFloat(track.style?.width) || 0;
+    const alignment = { marginInlineStart: null, inset: null };
+    if (trackWidth > 0) {
+        const pageOneLeft = pageRect.left + pageRect.width / 2 - trackWidth / 2;
+        alignment.marginInlineStart = `${Math.round((pageOneLeft - shellRect.left) * 100) / 100}px`;
+    }
+
+    if (engineRoot && typeof engineRoot.getBoundingClientRect === 'function' && Number(pageElement.getAttribute?.('data-page-index') ?? 0) === 0) {
+        const inset = Math.round((pageRect.top - engineRoot.getBoundingClientRect().top) * 100) / 100;
+        if (Number.isFinite(inset) && inset >= 0) {
+            alignment.inset = `${inset}px`;
+        }
+    }
+
+    return alignment;
+}
+
+/** WRITES only: the numbers measureRulerAlignment returned. A value that is already there is not written again. */
+export function applyRulerAlignment(root, alignment) {
+    if (!alignment) {
+        return;
+    }
+
+    const card = root?.querySelector?.('.tm-document-canvas-ruler');
+    if (card && alignment.marginInlineStart !== null && card.style.marginInlineStart !== alignment.marginInlineStart) {
+        card.style.marginInlineStart = alignment.marginInlineStart;
+    }
+
+    if (alignment.inset !== null && root.style?.getPropertyValue?.('--tm-document-canvas-page-inset-block') !== alignment.inset) {
+        root.style?.setProperty?.('--tm-document-canvas-page-inset-block', alignment.inset);
+    }
+}
+
+/**
  * Aligns the ruler card to the page by MEASUREMENT. The ruler lives in a slot outside the canvas host (so it can stick), where nothing ties it to the
  * horizontal position of the page: the page is centred in the stage (or starts at its left edge when it is wider), and the host - the horizontal scroller
  * of a flowing editor - moves it. The card's left edge is put on the left edge of page one (the track is exactly as wide as the scaled page), derived from
@@ -140,26 +187,7 @@ export function updateRulerOverlay(root, layout, model, viewState = {}) {
  * padding plus gap), which the stylesheet uses to keep the gap between the ruler and the page short.
  */
 export function alignRulerToPage(root, pageElement, engineRoot = null) {
-    const card = root?.querySelector?.('.tm-document-canvas-ruler');
-    const track = root?.querySelector?.('.tm-document-canvas-ruler__track');
-    if (!card || !track || !pageElement || typeof pageElement.getBoundingClientRect !== 'function') {
-        return;
-    }
-
-    const pageRect = pageElement.getBoundingClientRect();
-    const shellRect = root.getBoundingClientRect();
-    const trackWidth = parseFloat(track.style?.width) || 0;
-    if (trackWidth > 0) {
-        const pageOneLeft = pageRect.left + pageRect.width / 2 - trackWidth / 2;
-        card.style.marginInlineStart = `${Math.round((pageOneLeft - shellRect.left) * 100) / 100}px`;
-    }
-
-    if (engineRoot && typeof engineRoot.getBoundingClientRect === 'function' && Number(pageElement.getAttribute?.('data-page-index') ?? 0) === 0) {
-        const inset = Math.round((pageRect.top - engineRoot.getBoundingClientRect().top) * 100) / 100;
-        if (Number.isFinite(inset) && inset >= 0) {
-            root.style?.setProperty?.('--tm-document-canvas-page-inset-block', `${inset}px`);
-        }
-    }
+    applyRulerAlignment(root, measureRulerAlignment(root, pageElement, engineRoot));
 }
 
 function nameControl(control, label) {

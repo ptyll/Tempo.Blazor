@@ -5,7 +5,9 @@
    TmDocumentCanvasEngineHost.razor.css rule written as ::deep(.selector) compiles to the invalid selector ".host[b-x] (.selector)" and never applies
    (44 such rules had been dead since the canvas engine landed). Every class below is styled HERE and only here: one base rule per class (plus its
    state / variant rules and the forced-colors overrides at the end) - a class that is also styled in another file is a collision the CSS tests refuse.
-   The caret, the selection rectangles and the object handles are NOT here on purpose: the engine paints them inline and on its canvas (the colours move to tokens with the highlight work of phase 15), so their dead rules were deleted rather than revived.
+   The caret, the selection rectangles, the object frame and its handles are positioned and sized inline by the engine (their geometry is data), but their COLOURS are
+   the tokens of section G below: the engine writes `var(--tm-document-canvas-*, fallback)` and nothing else, so dark mode, a host's own --tm-color-primary and
+   forced colors reach them through the cascade (phase 15) - the sheet needs no rule that out-shouts an inline colour.
 
    THE RULER LIVES OUTSIDE THE HOST. The canvas host is a horizontal scroller (overflow-x: auto is a scroll container on both axes), and a sticky element sticks
    to its nearest scroll container - inside the host the ruler would stick to something that never scrolls vertically. The host component therefore renders a
@@ -360,9 +362,43 @@
     box-shadow: var(--tm-shadow-sm);
 }
 
+/* ── G: the palette of the canvas chrome (phase 15) ────────────────────────────────────────────────────────
+   Every colour the engine paints as chrome - the text selection, the table range, the object frame and its handles, the caret, the IME underline, the table
+   resize preview, the spelling squiggle and the header / footer edit frame - is a token declared HERE from core tokens. The engine's DOM overlay writes
+   var(--tm-document-canvas-*, <the colour it always had>) inline; the squiggle (a <canvas> cannot read a var()) resolves the same tokens through
+   render/canvas-palette.mjs and repaints when the theme flips. render/canvas-palette.mjs names every token of this section (a test pins the two lists together).
+
+   THE OVERRIDE STORY. A host recolours the chrome on .tm-document-editor (a rule or its style attribute): --tm-document-canvas-accent is the one knob (every stroke,
+   caret and wash derives from it), or any single token. The tokens are declared on the editor root and on a STANDALONE engine host only - never on the host
+   inside an editor, whose own declaration would be nearer to the engine DOM than the editor root and shadow the override.
+
+   THE PAPER. The chrome is drawn ON THE PAPER, and the paper of the page stays white in a dark theme too (the engine paints it). The dark theme's primary is a
+   LIGHT blue (faint on white) and its danger a light red (2.8:1), so the accent and the squiggle clamp the lightness of the brand colour with a relative colour:
+   the brand hue at a lightness that reads on white in BOTH themes - one formula, no theme block of its own (the strict audit forbids one). */
+
+.tm-document-editor,
+.tm-document-canvas-engine-host:not(.tm-document-editor .tm-document-canvas-engine-host) {
+    --tm-document-canvas-accent: oklch(from var(--tm-color-primary) min(l, 0.5) c h);
+    --tm-document-canvas-selection-fill: color-mix(in srgb, var(--tm-document-canvas-accent) 28%, transparent);
+    --tm-document-canvas-table-range-fill: color-mix(in srgb, var(--tm-document-canvas-accent) 24%, transparent);
+    --tm-document-canvas-table-range-stroke: var(--tm-document-canvas-accent);
+    --tm-document-canvas-table-resize-stroke: color-mix(in srgb, var(--tm-document-canvas-accent) 90%, transparent);
+    --tm-document-canvas-object-handle-stroke: var(--tm-document-canvas-accent);
+    /* What sits on the paper is white in a dark theme too: a static token, not the theme surface. */
+    --tm-document-canvas-object-handle-fill: var(--tm-color-white);
+    --tm-document-canvas-object-selection-stroke: color-mix(in srgb, var(--tm-document-canvas-accent) 95%, transparent);
+    --tm-document-canvas-caret: var(--tm-document-canvas-accent);
+    --tm-document-canvas-composition-underline: color-mix(in srgb, var(--tm-document-canvas-accent) 92%, transparent);
+    --tm-document-canvas-squiggle-spelling: oklch(from var(--tm-color-danger) min(l, 0.5) c h);
+    --tm-document-canvas-header-footer-dim: color-mix(in srgb, oklch(from var(--tm-color-text-muted) min(l, 0.55) c h) 16%, transparent);
+    --tm-document-canvas-header-footer-frame: color-mix(in srgb, var(--tm-document-canvas-accent) 85%, transparent);
+    --tm-document-canvas-header-footer-label-ink: var(--tm-document-canvas-accent);
+    --tm-document-canvas-header-footer-label-fill: color-mix(in srgb, var(--tm-color-white) 92%, transparent);
+}
+
 /* ── F: motion and forced colors ────────────────────────────────────────────────────────────────────── */
 
-/* The caret blinks - unless the reader asked for less motion, which gets a steady caret (the canvas paints one under it as well). */
+/* The caret blinks - unless the reader asked for less motion, which gets a steady caret. */
 @keyframes tm-document-canvas-caret-blink {
     0%,
     49% {
@@ -385,14 +421,36 @@
     }
 }
 
-/* The canvas host sets forced-color-adjust: none (the page must keep its own colours), which every descendant inherits - so the engine overlays are
-   given system colors here. !important because the engine writes the blue of these overlays inline. The ruler sits outside the host: the UA maps its
-   colours, but the ticks, the markers and the shading are gradients / borders it does not recolour, so they are redeclared. The caret and the selection
-   rectangle have the engine's own forced-colors style. */
+/* The canvas host sets forced-color-adjust: none (the page must keep its own colours), which every descendant inherits - so the engine overlays are given
+   system colors by REDECLARING THEIR TOKENS (section G): the engine writes var(--tm-document-canvas-*) inline, so no rule has to out-shout an inline colour.
+   The selection and the table range are translucent Highlight washes (an opaque Highlight would hide the text the canvas paints under them). The ruler sits
+   outside the host: the UA maps its colours, but the ticks, the markers and the shading are gradients / borders it does not recolour, so they are redeclared. */
 @media (forced-colors: active) {
     .tm-document-canvas-ruler-slot,
     .tm-document-canvas-engine-host {
         --tm-document-canvas-workspace-background: Canvas;
+    }
+
+    /* Strokes and washes are the Highlight system colour (the selection a translucent wash: an opaque Highlight would hide the text under it). What is drawn ON
+       THE PAPER - which is white under a dark forced-colors theme too, where CanvasText is white - stays dark: a static dark step for the caret and the IME
+       underline (gray-900 would not do, it is white in the dark theme), white handles, a dark tint for the header / footer dim. The squiggle is a canvas drawing
+       (forced colors do not recolour a canvas) and keeps its dark red from section G. */
+    .tm-document-editor,
+    .tm-document-canvas-engine-host:not(.tm-document-editor .tm-document-canvas-engine-host) {
+        --tm-document-canvas-accent: Highlight;
+        --tm-document-canvas-selection-fill: color-mix(in srgb, Highlight 40%, transparent);
+        --tm-document-canvas-table-range-fill: color-mix(in srgb, Highlight 40%, transparent);
+        --tm-document-canvas-table-range-stroke: Highlight;
+        --tm-document-canvas-table-resize-stroke: Highlight;
+        --tm-document-canvas-object-handle-stroke: Highlight;
+        --tm-document-canvas-object-handle-fill: var(--tm-color-white);
+        --tm-document-canvas-object-selection-stroke: Highlight;
+        --tm-document-canvas-caret: var(--tm-color-primary-900);
+        --tm-document-canvas-composition-underline: var(--tm-color-primary-900);
+        --tm-document-canvas-header-footer-dim: color-mix(in srgb, var(--tm-color-primary-900) 12%, transparent);
+        --tm-document-canvas-header-footer-frame: Highlight;
+        --tm-document-canvas-header-footer-label-ink: CanvasText;
+        --tm-document-canvas-header-footer-label-fill: Canvas;
     }
 
     .tm-document-canvas-ruler {
@@ -446,27 +504,6 @@
     .tm-document-canvas-ruler__marker:focus-visible,
     .tm-document-canvas-ruler__tab-stop:focus-visible {
         outline-color: Highlight;
-    }
-
-    .tm-document-canvas-engine-host .tm-document-canvas-object-selection {
-        outline-color: Highlight !important;
-    }
-
-    .tm-document-canvas-engine-host .tm-document-canvas-object-resize-handle,
-    .tm-document-canvas-engine-host .tm-document-canvas-object-rotate-handle,
-    .tm-document-canvas-engine-host .tm-document-canvas-object-connector-handle {
-        background: Canvas !important;
-        border-color: Highlight !important;
-    }
-
-    .tm-document-canvas-engine-host .tm-document-canvas-table-cell-selection-rect {
-        background: Highlight !important;
-        opacity: 0.4;
-        outline-color: Highlight !important;
-    }
-
-    .tm-document-canvas-engine-host .tm-document-canvas-table-resize-preview {
-        border-left-color: Highlight !important;
     }
 
     .tm-document-canvas-engine-host .tm-document-canvas-block-boundary {

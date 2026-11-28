@@ -1,5 +1,5 @@
 import { buildDisplayList } from './display-list.mjs';
-import { CANVAS_CACHE_LAYER_KINDS, CANVAS_LAYER_KINDS } from './layers.mjs';
+import { CANVAS_CACHE_LAYER_KINDS, CANVAS_LAYER_KINDS, CANVAS_UNALLOCATED_LAYER_KINDS } from './layers.mjs';
 import { paintDisplayList } from './canvas-renderer.mjs';
 import { ensureStyleStore, findStyle } from '../styles/style-store.mjs';
 import { resolveStyle } from '../styles/style-resolver.mjs';
@@ -136,6 +136,11 @@ export function createCanvasStack(options = {}) {
             canvas.style.width = `${pageLayout.width}px`;
             canvas.style.height = `${pageLayout.height}px`;
             canvas.style.pointerEvents = kind === 'selection-caret' ? 'none' : 'auto';
+            if (CANVAS_UNALLOCATED_LAYER_KINDS.includes(kind)) {
+                // Nothing paints it: no pixel buffer (a canvas element defaults to 300 x 150) and no configure / clear on any repaint.
+                canvas.width = 0;
+                canvas.height = 0;
+            }
             pageElement.appendChild(canvas);
             layers.set(kind, canvas);
         }
@@ -329,7 +334,12 @@ export function createCanvasStack(options = {}) {
             page.pageElement.setAttribute('data-canvas-page-css-width', String(Math.round(cssWidth)));
             page.pageElement.setAttribute('data-canvas-page-css-height', String(Math.round(cssHeight)));
             for (const kind of CANVAS_LAYER_KINDS) {
-                if (repaintPage || kind === 'selection-caret') {
+                if (CANVAS_UNALLOCATED_LAYER_KINDS.includes(kind)) {
+                    page.layers.get(kind).__tmCanvasRepaint = () => repaintPageFromDisplayList(page, pageLayout, displayList, contentControlRenderMode);
+                    continue;
+                }
+
+                if (repaintPage) {
                     configureCanvas(page.layers.get(kind), pageLayout.width, pageLayout.height, pixelRatio, zoomScale);
                     clearLayer(page.layers.get(kind), pageLayout);
                 } else {
@@ -947,7 +957,11 @@ function hasPageBackingStoreChanged(page, cssWidth, cssHeight, pixelRatio) {
     const ratio = Math.max(1, Number(pixelRatio) || 1);
     const targetWidth = Math.round(Math.max(1, Number(cssWidth) || 1) * ratio);
     const targetHeight = Math.round(Math.max(1, Number(cssHeight) || 1) * ratio);
-    for (const canvas of page.layers?.values?.() || []) {
+    for (const [kind, canvas] of page.layers?.entries?.() || []) {
+        if (CANVAS_UNALLOCATED_LAYER_KINDS.includes(kind)) {
+            continue;
+        }
+
         if (!canvas || canvas.width !== targetWidth || canvas.height !== targetHeight) {
             return true;
         }

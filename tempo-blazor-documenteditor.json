@@ -5814,6 +5814,72 @@
           "default": "true",
           "description": "Whether local comparison should be used if the comparison provider fails."
         }
+      ],
+      "cssVariables": [
+        {
+          "name": "--tm-document-canvas-accent",
+          "description": "The ONE-KNOB override of the canvas chrome: the brand primary with its lightness clamped to 0.5 (oklch), so it reads on the white paper in a light AND a dark theme. The caret, the strokes, the selection and table-range washes, the IME underline and the header / footer frame derive from it. Set it on .tm-document-editor (a rule or its style attribute); set --tm-color-primary on the data-theme element (or between it and the editor) to rebrand everything. Declared on the editor root only - never on the engine host inside it."
+        },
+        {
+          "name": "--tm-document-canvas-selection-fill",
+          "description": "Fill of the text selection rectangles (accent 28 %). Forced colors: a translucent Highlight wash."
+        },
+        {
+          "name": "--tm-document-canvas-table-range-fill",
+          "description": "Wash of the cells of a table cell range (accent 24 %). While a cell range is active the text rectangles inside it are not painted."
+        },
+        {
+          "name": "--tm-document-canvas-table-range-stroke",
+          "description": "Outline of a cell of a table cell range (the accent)."
+        },
+        {
+          "name": "--tm-document-canvas-table-resize-stroke",
+          "description": "The column-border line shown while a table column is dragged (accent 90 %)."
+        },
+        {
+          "name": "--tm-document-canvas-object-selection-stroke",
+          "description": "Frame of a selected image / shape / text box (accent 95 %). Forced colors: Highlight."
+        },
+        {
+          "name": "--tm-document-canvas-object-handle-stroke",
+          "description": "Border of the resize, rotate and connector handles (the accent)."
+        },
+        {
+          "name": "--tm-document-canvas-object-handle-fill",
+          "description": "Fill of the handles: white, because the paper is white in a dark theme too."
+        },
+        {
+          "name": "--tm-document-canvas-caret",
+          "description": "Colour of the blinking caret (the accent). Forced colors: a static dark step (the paper is white under a dark forced-colors theme)."
+        },
+        {
+          "name": "--tm-document-canvas-composition-underline",
+          "description": "IME composition underline (the accent, 92 %)."
+        },
+        {
+          "name": "--tm-document-canvas-squiggle-spelling",
+          "description": "The spelling squiggle, painted on a canvas: the danger colour with its lightness clamped to 0.5 so it reads on the white paper (the dark theme's danger is a light red). The engine re-resolves it when the theme flips; call the engine's refreshTheme() after re-parenting the editor under another theme root."
+        },
+        {
+          "name": "--tm-document-canvas-header-footer-dim",
+          "description": "Dim over the body while a header or footer is edited (a neutral that stays dark in a dark theme)."
+        },
+        {
+          "name": "--tm-document-canvas-header-footer-frame",
+          "description": "Dashed frame of the edited header / footer line."
+        },
+        {
+          "name": "--tm-document-canvas-header-footer-label-ink",
+          "description": "Ink of the Header / Footer badge."
+        },
+        {
+          "name": "--tm-document-canvas-header-footer-label-fill",
+          "description": "Fill of the Header / Footer badge (white at 92 %)."
+        },
+        {
+          "name": "--tm-document-canvas-page-shadow",
+          "description": "Elevation of a page of the standalone canvas host: a contact shadow plus the lift (core shadow tokens, redefined for the dark theme); none under forced colors."
+        }
       ]
     },
     {
@@ -9447,6 +9513,10 @@
   "libraryExamples": [],
   "assets": [
     {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/css/components/_document-editor-canvas-chrome.css",
+      "kind": "Css"
+    },
+    {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/css/components/_document-editor-canvas-overlays.css",
       "kind": "Css"
     },
@@ -9580,6 +9650,10 @@
     },
     {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/collaboration/__tests__/op-relay-roundtrip.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/collaboration/__tests__/presence-ink.test.mjs",
       "kind": "JavaScript"
     },
     {
@@ -9756,6 +9830,10 @@
     },
     {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/diagnostics/__tests__/proofing-service.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/diagnostics/__tests__/squiggle-overlay.test.mjs",
       "kind": "JavaScript"
     },
     {
@@ -10183,6 +10261,10 @@
       "kind": "Asset"
     },
     {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/canvas-palette.mjs",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/canvas-renderer.mjs",
       "kind": "JavaScript"
     },
@@ -10219,6 +10301,10 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/ruler-tracking.mjs",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/ruler.mjs",
       "kind": "JavaScript"
     },
@@ -10232,6 +10318,10 @@
     },
     {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/__tests__/body-clip.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/__tests__/canvas-palette.test.mjs",
       "kind": "JavaScript"
     },
     {
@@ -10279,7 +10369,19 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/__tests__/ruler-chrome.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/__tests__/ruler-scale.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/__tests__/ruler-tracking.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/__tests__/selection-layer-unallocated.test.mjs",
       "kind": "JavaScript"
     },
     {
@@ -10344,6 +10446,10 @@
     },
     {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/selection/__tests__/object-selection-source.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/selection/__tests__/selection-palette.test.mjs",
       "kind": "JavaScript"
     },
     {
