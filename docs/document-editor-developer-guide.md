@@ -212,8 +212,8 @@ is `data-layout="desktop|tablet|mobile"` on `.tm-document-editor`; the steps are
   is on the engine root. The engine reports its own re-fits to .NET through `OnCanvasViewChanged`, debounced (trailing 150 ms, only when the
   percent / preset / mode changed - `view/view-change-notifier.mjs`). Blazor owns only `PageFitMode` (`Auto` = `narrow`, default; `Off`;
   `FitWidth` = `always`), forwards it with the mount options / `setOptions` (changing it after mount REPLACES the reader's zoom with the new mode),
-  and reflects the engine report: `data-page-fit` on the root while the page is fitted smaller than itself (the ruler gives way then, in every
-  layout - a stopgap until the ruler scales with the page) and the status bar label "Fit 62 %" (automatic) / "Page width · 62 %" (the reader's own
+  and reflects the engine report: `data-page-fit` on the root while the page is fitted smaller than itself (the ruler STAYS and scales with the page since
+  phase 14 - see "Canvas chrome CSS and the ruler") and the status bar label "Fit 62 %" (automatic) / "Page width · 62 %" (the reader's own
   fit), percent formatted for the UI culture. A layout switch asks the engine for one `applyAutoFit` because the padding of the page column belongs
   to the layout. The ruler follows the zoom scale (track width and markers). Sticky ribbon height is published as `--tm-document-ribbon-block-size`
   (observed by `region-cycle.mjs`) so the sticky navigation column parks below it.
@@ -371,6 +371,42 @@ measured by the core `tm-toolbar.js` (lowest rank leaves first, the later of equ
   outside it the payload is `isVisible: false` with the reason `canvas-selection-scrolled-out` (an object keeps its selection source, so the
   inspector still opens for an object the reader chose), partly visible it is clamped into the clip rect - below the selection when there is no
   room above it - and a scroll that flips the visibility re-reports it as a `layout` report.
+
+## Canvas chrome CSS and the ruler (phase 14)
+
+- **Engine DOM is styled by GLOBAL sheets.** The engine creates the ruler, the block visualisation, the presence, the caret / selection / object chrome and
+  the comment / revision markers itself. A scoped `TmDocumentCanvasEngineHost.razor.css` rule written `.host ::deep(.x)` compiles to the invalid selector
+  `.host[b-x] (.x)` and never applies (44 such rules were dead). The scoped sheets of the package contain ZERO functional `::deep(` (a hard CSS test);
+  a rule for engine DOM lives in `_document-editor-canvas-chrome.css` (ruler, block visualisation, presence, forced colors, reduced motion) or
+  `_document-editor-canvas-overlays.css` (comment / revision markers), and a class has exactly ONE rule in ONE file (`CanvasChrome_..._StyledOnlyThere`).
+- **The caret, the selection rectangles and the object handles have no stylesheet rule on purpose.** The engine paints them inline (and on its canvas);
+  a revived rule would have added a halo, a second frame and 40 px handles. Only the forced-colors overrides (`!important`, the inline blue would win)
+  and the reduced-motion caret live in the chrome sheet. The colours move to tokens with the highlight work.
+- **The ruler lives in a slot OUTSIDE the host, so it can stick.** `TmDocumentCanvasEngineHost` renders `div.tm-document-canvas-ruler-slot[data-canvas-ruler-slot]`
+  in front of the host and `interop.mount` hands it to the engine (`rulerHost`; the previous sibling of the host, else the old in-host mount). The host is
+  `overflow-x: auto` = a scroll container, and a sticky element sticks to its NEAREST scroll container. The slot is `position: sticky` with
+  `inset-block-start: var(--tm-document-ribbon-block-size, 0px)`: in the bounded frame it sticks to `[data-region="doc"][data-scroll-viewport]` (the
+  ribbon is outside the scroller, the variable is 0), in the flowing editor to whatever scrolls the page (window or the host's content area) under the
+  sticky ribbon. Never position the ruler from window coordinates and never put an `overflow` on the slot or on an ancestor between it and the scroller.
+- **The ruler scales with the fitted page and is aligned by measurement.** The engine writes the scaled track width, the marker positions and the scale
+  itself (`--tm-ruler-unit`, `--tm-ruler-margin-start/-end` on the track: a centimetre - or an inch with the view state's `rulerUnit: 'in'` - at the page
+  scale; the stylesheet draws major / minor ticks anchored at the left margin and shades the margins). Because the slot is outside the host, the engine
+  also aligns the card to the page: `alignRulerToPage` derives the left edge of page one from the centre of any mounted page and the track width and writes
+  `margin-inline-start` (after every render, on a `ResizeObserver` of the column and on the sideways scroll of the host's scroll viewport, so a flowing
+  editor with a page wider than the column keeps the ruler on the page edge; `overflow-x: clip` on the slot of a flowing editor stops it widening the editor).
+  It also publishes how far page one starts below the engine root (`--tm-document-canvas-page-inset-block`), which the shell uses to keep the ruler one
+  `--tm-space-4` step above the page, and its own height as `--tm-document-ruler-block-size` on the editor root (the bounded doc region keeps it as
+  `scroll-padding-block-start`; `scrollElementIntoViewWithin` honours `scroll-padding-top`, so revealed pages / matches land below it).
+- **Ruler states and a11y.** A fitted page keeps its ruler; the print preview, the reading mode and a phone (G2) hide it, `ShowRuler=false` hides the shell
+  (`.tm-document-canvas-ruler-shell[hidden]` must beat the author `display: grid`). Only the TRACK is `aria-hidden` (the two pickers are focusable and are
+  named from `TmDocumentEditor_RulerTabType` / `_RulerTabLeader`, passed as `rulerLabels` in the mount options). Forced colors redeclare the tick / shade
+  custom properties and the markers with system colors. The slot is handed to `interop.mount` as an element reference (a bare mount falls back to the sibling
+  in front of the host, then to the host itself - see the CHANGELOG for the two-root note).
+- **Presence.** The label's shape is the stylesheet's; the engine writes the user colour and, from the resolved contrast against the two ink tokens, the ink
+  (`--tm-document-canvas-presence-ink`). The caret blink (keyframes + `animation`, switched off under `prefers-reduced-motion: reduce`) is the
+  stylesheet's too - the engine writes no inline animation.
+- **The bounded frame keeps ONE scroller.** `.tm-document-editor[data-frame="bounded"] .tm-document-canvas-engine-host { overflow: visible }` is guarded
+  (CSS + live), and no chrome rule may set `overflow` / `height` / `min-block-size` on the host or on the engine root.
 
 ## What the redesign did not do
 

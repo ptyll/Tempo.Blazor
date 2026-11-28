@@ -853,6 +853,25 @@ public class TmDocumentEditorLayoutTests : LocalizationTestBase
         module.Invocations.Count(i => i.Identifier == "attach").Should().Be(1, "the failure is latched, not retried per render");
     }
 
+    [Fact]
+    public void BoundedPhoneFrame_AnAttachWithdrawnByALayoutFlip_IsNotLatchedAsUnavailable()
+    {
+        // Phase 14 carry-over: AttachAsync also answers false when the owner withdrew the attach (a detach / a newer attach bumped its generation while the
+        // import was in flight). That is a layout flip, not a broken tracker - the editor must keep asking once the phone frame is back.
+        var module = JSInterop.SetupModule(VisualViewportModule);
+        module.SetupVoid("detach", _ => true).SetVoidResult();
+        var attach = module.SetupVoid("attach", _ => true); // stays pending until the test completes it
+        var cut = RenderEditor(TmLayoutMode.Mobile, p => p.Add(c => c.Height, "640px"));
+        cut.WaitForAssertion(() => module.Invocations.Count(i => i.Identifier == "attach").Should().Be(1));
+
+        cut.Render(parameters => parameters.Add(c => c.Height, null)); // the frame goes away while the attach is in flight: the editor detaches
+        attach.SetVoidResult();                                         // the withdrawn attach now finishes (and answers false)
+        cut.WaitForAssertion(() => module.Invocations.Should().Contain(i => i.Identifier == "detach"));
+
+        cut.Render(parameters => parameters.Add(c => c.Height, "641px"));
+        cut.WaitForAssertion(() => module.Invocations.Count(i => i.Identifier == "attach").Should().Be(2, "a withdrawn attach is not a failed tracker, so the bounded phone frame attaches again"));
+    }
+
     [Theory]
     [InlineData(TmLayoutMode.Mobile, null)]
     [InlineData(TmLayoutMode.Desktop, "640px")]

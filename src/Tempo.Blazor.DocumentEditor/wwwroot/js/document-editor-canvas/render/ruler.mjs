@@ -9,7 +9,8 @@ export function createCanvasRulerOverlay(options = {}) {
     const root = doc.createElement('div');
     root.className = 'tm-document-canvas-ruler-shell';
     root.setAttribute('data-testid', 'document-canvas-ruler-shell');
-    root.setAttribute('aria-hidden', 'true');
+    // The shell is NOT aria-hidden: it holds two focusable pickers (a focusable control inside an aria-hidden subtree is an axe aria-hidden-focus
+    // violation). Only the track - the markers and the tab stops, which are pointer-only, tabindex -1 - is decoration for assistive technology.
 
     const ruler = doc.createElement('div');
     ruler.className = 'tm-document-canvas-ruler';
@@ -24,16 +25,19 @@ export function createCanvasRulerOverlay(options = {}) {
     tabPicker.type = 'button';
     tabPicker.className = 'tm-document-canvas-ruler__picker';
     tabPicker.setAttribute('data-testid', 'document-canvas-ruler-tab-picker');
+    nameControl(tabPicker, options.labels?.tabType);
     controls.appendChild(tabPicker);
 
     const leaderPicker = doc.createElement('button');
     leaderPicker.type = 'button';
     leaderPicker.className = 'tm-document-canvas-ruler__picker';
     leaderPicker.setAttribute('data-testid', 'document-canvas-ruler-leader-picker');
+    nameControl(leaderPicker, options.labels?.tabLeader);
     controls.appendChild(leaderPicker);
 
     const track = doc.createElement('div');
     track.className = 'tm-document-canvas-ruler__track';
+    track.setAttribute('aria-hidden', 'true');
     ruler.appendChild(track);
 
     const leftMargin = marker(doc, 'document-canvas-ruler-margin-left', 'margin-left');
@@ -96,6 +100,15 @@ export function updateRulerOverlay(root, layout, model, viewState = {}) {
         track.style.width = `${Math.round(pageWidth * scale * 100) / 100}px`;
     }
 
+    // The track is a real scale: the unit (a centimetre, or an inch with viewState.rulerUnit = 'in') and the two margins, in the pixels of the SCALED page.
+    // The stylesheet draws the ticks from these (minor / major, anchored at the left margin) and shades the margins.
+    if (track?.style?.setProperty) {
+        const unit = (viewState.rulerUnit === 'in' ? 96 : 96 / 2.54) * scale;
+        track.style.setProperty('--tm-ruler-unit', `${Math.round(unit * 1000) / 1000}px`);
+        track.style.setProperty('--tm-ruler-margin-start', `${Math.round(marginLeft * scale * 100) / 100}px`);
+        track.style.setProperty('--tm-ruler-margin-end', `${Math.round(marginRight * scale * 100) / 100}px`);
+    }
+
     root.__tmRulerState = {
         scale,
         blockId: block?.id || '',
@@ -116,6 +129,44 @@ export function updateRulerOverlay(root, layout, model, viewState = {}) {
     setMarker(root, 'document-canvas-ruler-right-indent', Math.max(0, pageWidth - marginRight - rightIndent), scale);
     setMarker(root, 'document-canvas-ruler-margin-right', Math.max(0, pageWidth - marginRight), scale);
     renderTabStops(root, props, marginLeft + leftIndent, scale);
+}
+
+/**
+ * Aligns the ruler card to the page by MEASUREMENT. The ruler lives in a slot outside the canvas host (so it can stick), where nothing ties it to the
+ * horizontal position of the page: the page is centred in the stage (or starts at its left edge when it is wider), and the host - the horizontal scroller
+ * of a flowing editor - moves it. The card's left edge is put on the left edge of page one (the track is exactly as wide as the scaled page), derived from
+ * the centre of ANY mounted page and the width of the track, so a virtualized page one or a narrower section does not matter. Positions are measured
+ * relative to the shell, never from the window. Also publishes how far page one starts below the engine root (<c>--tm-document-canvas-page-inset-block</c>,
+ * padding plus gap), which the stylesheet uses to keep the gap between the ruler and the page short.
+ */
+export function alignRulerToPage(root, pageElement, engineRoot = null) {
+    const card = root?.querySelector?.('.tm-document-canvas-ruler');
+    const track = root?.querySelector?.('.tm-document-canvas-ruler__track');
+    if (!card || !track || !pageElement || typeof pageElement.getBoundingClientRect !== 'function') {
+        return;
+    }
+
+    const pageRect = pageElement.getBoundingClientRect();
+    const shellRect = root.getBoundingClientRect();
+    const trackWidth = parseFloat(track.style?.width) || 0;
+    if (trackWidth > 0) {
+        const pageOneLeft = pageRect.left + pageRect.width / 2 - trackWidth / 2;
+        card.style.marginInlineStart = `${Math.round((pageOneLeft - shellRect.left) * 100) / 100}px`;
+    }
+
+    if (engineRoot && typeof engineRoot.getBoundingClientRect === 'function' && Number(pageElement.getAttribute?.('data-page-index') ?? 0) === 0) {
+        const inset = Math.round((pageRect.top - engineRoot.getBoundingClientRect().top) * 100) / 100;
+        if (Number.isFinite(inset) && inset >= 0) {
+            root.style?.setProperty?.('--tm-document-canvas-page-inset-block', `${inset}px`);
+        }
+    }
+}
+
+function nameControl(control, label) {
+    if (typeof label === 'string' && label.length > 0) {
+        control.setAttribute('aria-label', label);
+        control.setAttribute('title', label);
+    }
 }
 
 export function syncBlockVisualization(canvasStack, layout, model, viewState = {}) {
@@ -143,16 +194,19 @@ export function syncBlockVisualization(canvasStack, layout, model, viewState = {
             continue;
         }
 
+        // The page is painted at data-canvas-page-zoom-scale (a fitted page is smaller than its layout units); the overlay lives inside the page element.
+        const scale = Math.max(0.01, Number(page.pageElement.getAttribute?.('data-canvas-page-zoom-scale') || 1) || 1);
         for (const block of blocks.filter(item => Number(item.pageIndex || 0) === Number(page.layout?.index || 0))) {
             if (showBlocks && block.rect) {
+                const box = blockBox(block);
                 const rect = doc.createElement('div');
                 rect.className = 'tm-document-canvas-block-boundary';
                 rect.setAttribute('data-testid', 'document-canvas-show-blocks-overlay');
                 rect.setAttribute('data-block-id', block.blockId || '');
-                rect.style.left = `${block.rect.x}px`;
-                rect.style.top = `${block.rect.y}px`;
-                rect.style.width = `${Math.max(1, block.rect.width)}px`;
-                rect.style.height = `${Math.max(1, block.rect.height)}px`;
+                rect.style.left = `${box.x * scale}px`;
+                rect.style.top = `${box.y * scale}px`;
+                rect.style.width = `${Math.max(1, box.width) * scale}px`;
+                rect.style.height = `${Math.max(1, box.height) * scale}px`;
                 overlay.appendChild(rect);
             }
 
@@ -161,12 +215,28 @@ export function syncBlockVisualization(canvasStack, layout, model, viewState = {
                 mark.className = 'tm-document-canvas-nonprinting-mark';
                 mark.setAttribute('data-testid', 'document-canvas-nonprinting-overlay');
                 mark.textContent = '¶';
-                mark.style.left = `${block.rect.x + Math.max(1, block.rect.width) + 6}px`;
-                mark.style.top = `${block.rect.y}px`;
+                mark.style.left = `${(block.rect.x + Math.max(1, block.rect.width) + 6) * scale}px`;
+                mark.style.top = `${block.rect.y * scale}px`;
                 overlay.appendChild(mark);
             }
         }
     }
+}
+
+// The layout box of a block: the vertical extent of its rect and the horizontal extent of the intervals its lines may use (the column), so a short title
+// is outlined as wide as the column and not as wide as its words. Without line data the rect is the box.
+function blockBox(block) {
+    const rect = block.rect;
+    const intervals = (Array.isArray(block.lines) ? block.lines : [])
+        .flatMap(line => (Array.isArray(line?.availableIntervals) ? line.availableIntervals : []))
+        .filter(interval => Number.isFinite(Number(interval?.x)) && Number(interval?.width) > 0);
+    if (intervals.length === 0) {
+        return { x: Number(rect.x) || 0, y: Number(rect.y) || 0, width: Number(rect.width) || 0, height: Number(rect.height) || 0 };
+    }
+
+    const left = Math.min(...intervals.map(interval => Number(interval.x)));
+    const right = Math.max(...intervals.map(interval => Number(interval.x) + Number(interval.width)));
+    return { x: left, y: Number(rect.y) || 0, width: right - left, height: Number(rect.height) || 0 };
 }
 
 function marker(doc, testId, type) {

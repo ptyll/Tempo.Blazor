@@ -333,13 +333,6 @@
     display: none;
 }
 
-/* A page fitted to its column (in EVERY layout since the engine owns the fit): the ruler is as wide as the page at 100 percent, so left in the layout it keeps
-   the mount (and the page, centred in it) wider than the column - the fitted page sat off-centre and clipped. The ruler is an editing aid that returns with
-   a page that holds its own size. A ruler that scales with the fitted page is a later phase (the stopgap hides it). */
-.tm-document-editor[data-page-fit="true"] .tm-document-canvas-ruler-shell {
-    display: none;
-}
-
 /* A fitted page spends its width on the page, not on the stage: from a 768 px container up the inline padding of the stage drops to --tm-space-3 while
    the page is fitted (the fit measures the real padding, so the page grows by the room that was taken back). Below 768 px the stage already pads by
    --tm-space-2 (TmDocumentCanvasEngineHost.razor.css), which is less - it is never made wider. */

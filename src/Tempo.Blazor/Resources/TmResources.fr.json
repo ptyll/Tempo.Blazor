@@ -1870,6 +1870,8 @@
   "TmDocumentEditor_CanvasCommentAnnouncement": "Commentaire sélectionné : {0}",
   "TmDocumentEditor_CanvasInputLabel": "Saisie d'édition du document canvas",
   "TmDocumentEditor_CanvasLiveRegionLabel": "État du document canvas",
+  "TmDocumentEditor_RulerTabType": "Type de tabulation",
+  "TmDocumentEditor_RulerTabLeader": "Points de suite de tabulation",
   "TmDocumentEditor_CanvasMathExitAnnouncement": "Édition d'équation quittée",
   "TmDocumentEditor_CanvasMathSlotAnnouncement": "Emplacement d'équation {0}, position {1}",
   "TmDocumentEditor_CanvasRevisionAnnouncement": "Révision sélectionnée : {0}",

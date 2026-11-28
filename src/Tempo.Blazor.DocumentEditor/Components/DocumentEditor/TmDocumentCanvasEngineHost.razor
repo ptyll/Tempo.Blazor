@@ -10,6 +10,13 @@
 @inject IJSRuntime JSRuntime
 @implements IAsyncDisposable
 
+@* Phase 14: the ruler slot is OUTSIDE the host. The host is a horizontal scroller (a scroll container on both axes) and a sticky element sticks to its
+   nearest scroll container, so a ruler inside the host could never stick to the doc region (bounded frame) or to the window (flowing editor). The engine
+   mounts the ruler into this element (found as the previous sibling of the host). Blazor owns the empty element, the engine owns what is inside. *@
+<div @ref="_rulerSlot"
+     class="tm-document-canvas-ruler-slot"
+     data-canvas-ruler-slot="true"
+     data-testid="@TestId("document-canvas-ruler-slot")"></div>
 <div @ref="_host"
      class="@HostClass"
      data-testid="@TestId("document-canvas-engine-host")"
@@ -100,6 +107,7 @@
 
     private ElementReference _host;
     private ElementReference _mount;
+    private ElementReference _rulerSlot;
     private IJSObjectReference? _module;
     private string? _handle;
     private string? _lastModelJson;
@@ -307,7 +315,8 @@
                 _mount,
                 _lastModelJson,
                 _lastOptionsJson,
-                _selfRef);
+                _selfRef,
+                _rulerSlot);
         }
         catch (JSException ex) when (_disposed || ex.Message.Contains("Canvas engine host element is required.", StringComparison.Ordinal))
         {
@@ -1283,6 +1292,7 @@
         {
             ariaLabel = EffectiveAriaLabel,
             inputAriaLabel = EffectiveInputAriaLabel,
+            rulerLabels = new { tabType = Loc["TmDocumentEditor_RulerTabType"], tabLeader = Loc["TmDocumentEditor_RulerTabLeader"] },
             inputId = InputId,
             readOnly = ReadOnly,
             canEdit = EffectiveCanEdit,

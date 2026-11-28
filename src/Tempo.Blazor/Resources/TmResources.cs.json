@@ -1888,6 +1888,8 @@
   "TmDocumentEditor_CanvasCommentAnnouncement": "Vybrán komentář: {0}",
   "TmDocumentEditor_CanvasInputLabel": "Vstup pro editaci canvas dokumentu",
   "TmDocumentEditor_CanvasLiveRegionLabel": "Stav canvas dokumentu",
+  "TmDocumentEditor_RulerTabType": "Typ tabulátoru",
+  "TmDocumentEditor_RulerTabLeader": "Výplň tabulátoru",
   "TmDocumentEditor_CanvasMathExitAnnouncement": "Editace rovnice opuštěna",
   "TmDocumentEditor_CanvasMathSlotAnnouncement": "Slot rovnice {0}, pozice {1}",
   "TmDocumentEditor_CanvasRevisionAnnouncement": "Vybrána revize: {0}",

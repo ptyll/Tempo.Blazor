@@ -39,6 +39,107 @@ test('createCanvasDocumentEngine mounts a canvas-per-visible-page stack without 
     assert.equal(findAll(host, node => node.getAttribute('contenteditable') === 'true').length, 0);
 });
 
+test('the ruler is mounted in the rulerHost slot in front of the host (outside its scroller), not inside the host', () => {
+    const doc = createFakeDocument();
+    const host = doc.createElement('div');
+    const rulerHost = doc.createElement('div');
+    createCanvasDocumentEngine({
+        host,
+        rulerHost,
+        document: doc,
+        model: { documentId: 'phase-14-ruler-slot', body: { blocks: [{ id: 'p1', type: 'paragraph', content: { runs: [{ text: 'Ruler slot' }] } }] } },
+    }).render();
+
+    const isRuler = node => node.getAttribute?.('data-testid') === 'document-canvas-ruler-shell';
+    assert.equal(findAll(rulerHost, isRuler).length, 1, 'the ruler shell is in the slot');
+    assert.equal(findAll(host, isRuler).length, 0, 'the ruler shell is not inside the host (a sticky element sticks to the nearest scroll container)');
+});
+
+test('without a rulerHost the ruler stays in the host (a bare mount keeps working)', () => {
+    const doc = createFakeDocument();
+    const host = doc.createElement('div');
+    createCanvasDocumentEngine({
+        host,
+        document: doc,
+        model: { documentId: 'phase-14-ruler-bare', body: { blocks: [{ id: 'p1', type: 'paragraph', content: { runs: [{ text: 'Bare' }] } }] } },
+    }).render();
+
+    assert.equal(findAll(host, node => node.getAttribute?.('data-testid') === 'document-canvas-ruler-shell').length, 1);
+});
+
+test('the ruler follows the page: the scroll viewport and the column are watched while the ruler is in a slot, and released with the engine', () => {
+    const h = createAutoFitHarness(900);
+    const events = [];
+    h.scroller.addEventListener = (type, handler, options) => events.push({ type, added: true, handler, options });
+    h.scroller.removeEventListener = (type, handler) => events.push({ type, added: false, handler });
+    const rulerHost = h.doc.createElement('div');
+    const engine = createCanvasDocumentEngine({
+        host: h.host,
+        rulerHost,
+        document: h.doc,
+        model: createTextModel('Ruler alignment', 0),
+        autoFit: 'off',
+    });
+    engine.render();
+
+    const added = events.filter(event => event.type === 'scroll' && event.added);
+    assert.equal(added.length, 1, 'the host scroll moves the page under a ruler that sits outside it, so the ruler re-aligns on it');
+    assert.equal(h.observers.filter(observer => !observer.disconnected).length >= 1, true, 'the column is observed (inspector open / close, resize)');
+
+    engine.destroy();
+    assert.equal(events.filter(event => event.type === 'scroll' && !event.added).length, 1, 'the listener is released with the engine');
+    assert.equal(h.observers.every(observer => observer.disconnected), true, 'every observer is released with the engine');
+});
+
+test('without a ruler slot the engine adds no ruler listener (the ruler is inside the host and scrolls with it)', () => {
+    const h = createAutoFitHarness(900);
+    const events = [];
+    h.scroller.addEventListener = (type, handler) => events.push({ type, handler });
+    const engine = createCanvasDocumentEngine({ host: h.host, document: h.doc, model: createTextModel('Bare ruler', 0), autoFit: 'off' });
+    engine.render();
+
+    assert.equal(events.filter(event => event.type === 'scroll').length, 0);
+    engine.destroy();
+});
+
+test('the ruler pickers are named from the localized labels of the options', () => {
+    const doc = createFakeDocument();
+    const host = doc.createElement('div');
+    const rulerHost = doc.createElement('div');
+    createCanvasDocumentEngine({
+        host,
+        rulerHost,
+        document: doc,
+        model: createTextModel('Labels', 0),
+        rulerLabels: { tabType: 'Typ zarážky', tabLeader: 'Výplň zarážky' },
+    }).render();
+
+    const picker = findAll(rulerHost, node => node.getAttribute?.('data-testid') === 'document-canvas-ruler-tab-picker')[0];
+    assert.equal(picker.getAttribute('aria-label'), 'Typ zarážky');
+    assert.equal(findAll(rulerHost, node => node.getAttribute?.('data-testid') === 'document-canvas-ruler-leader-picker')[0].getAttribute('aria-label'), 'Výplň zarážky');
+});
+
+test('scrollElementIntoViewWithin keeps the element clear of the scroll padding of the scroller (a sticky ruler covers the top of the viewport)', () => {
+    const h = createAutoFitHarness(1200);
+    markAsBoundedScroller(h, { top: 100, clientHeight: 600 });
+    h.host.ownerDocument = h.doc;
+    h.doc.defaultView.getComputedStyle = node => ({ scrollPaddingTop: node?.scrollPaddingTop ?? 'auto' });
+    h.scroller.scrollPaddingTop = '60px';
+    h.scroller.scrollLeft = 0;
+    h.scroller.clientWidth = 1200;
+    h.scroller.scrollTop = 1000;
+    h.scroller.getBoundingClientRect = () => ({ top: 100, left: 0, height: 600, width: 1200 });
+    const target = fakeScrollTarget(() => ({ top: 900, bottom: 940, left: 10, right: 60, height: 40, width: 50 }));
+
+    scrollElementIntoViewWithin(h.host, target, { block: 'start', inline: 'nearest' });
+    assert.equal(h.scroller.scrollTop, 1000 + (900 - 160), 'the top of the element lands below the padding, not under the ruler');
+
+    h.scroller.scrollTop = 1000;
+    const under = fakeScrollTarget(() => ({ top: 120, bottom: 160, left: 10, right: 60, height: 40, width: 50 }));
+    scrollElementIntoViewWithin(h.host, under, { block: 'nearest', inline: 'nearest' });
+    assert.equal(h.scroller.scrollTop, 1000 + (120 - 160), 'an element that sits under the ruler is scrolled out from under it');
+});
+
 test('updateOptions applies proofing word lists at runtime and re-analyzes immediately', () => {
     const doc = createFakeDocument();
     const host = doc.createElement('div');

@@ -43,6 +43,45 @@ public sealed class CanvasEngineHostRenderTests : LocalizationTestBase
     }
 
     [Fact]
+    public void CanvasEngineHost_RendersTheRulerSlot_AsTheSiblingBeforeTheHost_NotInsideTheHostScroller()
+    {
+        // Phase 14: the ruler sticks to the document region (bounded frame) or to the window (flowing editor). The host is a horizontal scroller
+        // (overflow-x: auto => a scroll container), and a sticky element inside a scroll container sticks to THAT container, which never scrolls
+        // vertically - so the ruler must live in a slot OUTSIDE the host. The engine finds the slot as the previous sibling of the host.
+        SetupCanvasModule();
+        var cut = Render<TmDocumentCanvasEngineHost>(parameters => parameters
+            .Add(p => p.Document, DocumentEditorDocument.Empty("canvas-host-ruler-slot"))
+            .Add(p => p.AriaLabel, "Document editor")
+            .Add(p => p.InputAriaLabel, "Document editor"));
+
+        var host = cut.Find("[data-testid='document-canvas-engine-host']");
+        var slot = host.PreviousElementSibling;
+        slot.Should().NotBeNull();
+        slot!.ClassList.Should().Contain("tm-document-canvas-ruler-slot");
+        slot.GetAttribute("data-canvas-ruler-slot").Should().Be("true");
+        slot.GetAttribute("data-testid").Should().Be("document-canvas-ruler-slot");
+        host.QuerySelector("[data-canvas-ruler-slot]").Should().BeNull("the slot is not a descendant of the host scroller");
+    }
+
+    [Fact]
+    public void CanvasEngineHost_HandsTheRulerSlotAndTheLocalizedPickerLabelsToTheMount()
+    {
+        // Phase 14 fix round: the slot travels as an element reference (the sibling probe is only the fallback of a bare caller), and the two ruler pickers
+        // are named from the localizer - they are focusable buttons, an unnamed one is an accessibility defect.
+        var module = SetupCanvasModule();
+        Render<TmDocumentCanvasEngineHost>(parameters => parameters
+            .Add(p => p.Document, DocumentEditorDocument.Empty("canvas-host-ruler-labels"))
+            .Add(p => p.AriaLabel, "Document editor")
+            .Add(p => p.InputAriaLabel, "Document editor"));
+
+        var mount = module.Invocations.First(invocation => invocation.Identifier == "mount");
+        mount.Arguments.Should().HaveCount(6, "host, mount, model, options, dotnet ref and the ruler slot");
+        mount.Arguments[5].Should().NotBeNull("the slot is passed as an element reference");
+        var options = mount.Arguments[3]?.ToString() ?? string.Empty;
+        options.Should().Contain("\"rulerLabels\"").And.Contain("Tab stop type").And.Contain("Tab stop leader");
+    }
+
+    [Fact]
     public void TmDocumentEditor_CanvasEnginePreview_RendersCanvasHostOnly()
     {
         SetupCanvasModule();

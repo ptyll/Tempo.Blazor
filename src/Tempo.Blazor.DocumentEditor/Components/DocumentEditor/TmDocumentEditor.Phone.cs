@@ -20,6 +20,9 @@ public partial class TmDocumentEditor
     private VisualViewportInterop? _visualViewport;
     private bool _visualViewportTracked;
     private bool _visualViewportUnavailable;
+    // Bumped by every change of what the tracker should do (attach / detach request): an attach that answers false for a request that is no longer the
+    // current one was WITHDRAWN (a layout flip), which is not a failed tracker and must not latch it as unavailable.
+    private int _visualViewportRequest;
 
     private bool WantsVisualViewportTracking => !_disposed && !_visualViewportUnavailable && IsMobileLayout && FrameDataValue == "bounded";
 
@@ -32,12 +35,14 @@ public partial class TmDocumentEditor
         }
 
         _visualViewportTracked = wanted;
+        var request = ++_visualViewportRequest;
         if (wanted)
         {
             _visualViewport ??= new VisualViewportInterop(JSRuntime);
-            if (!await _visualViewport.AttachAsync(_rootElement) && !_disposed)
+            if (!await _visualViewport.AttachAsync(_rootElement) && !_disposed && request == _visualViewportRequest)
             {
-                // The module could not be imported / attached (or a detach raced the attach): do not ask again on every render.
+                // The module could not be imported / attached: do not ask again on every render. A false answer for a request that a layout flip has
+                // superseded in the meantime (the attach was withdrawn) is not a failure - the next wanted render asks again.
                 _visualViewportUnavailable = true;
                 _visualViewportTracked = false;
             }

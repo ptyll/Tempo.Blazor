@@ -731,7 +731,7 @@ public sealed class DocumentEditorResponsiveShellE2ETests : WasmTestBase
     }
 
     [TestMethod]
-    [Description("Reset zoom: after a reader zoom the status-bar menu entry Automatic and Ctrl+0 return to the automatic fit and the label reads Fit again; a fitted page hides the ruler")]
+    [Description("Reset zoom: after a reader zoom the status-bar menu entry Automatic and Ctrl+0 return to the automatic fit and the label reads Fit again; the ruler of a fitted page stays visible and as wide as the scaled page")]
     public async Task AutoFit_ResetZoom_FromTheMenuAndCtrlZero_ReturnsToTheAutomaticFit()
     {
         var (page, errors) = await OpenAsync(HistoryDocumentId, 1600, 900, touch: false);
@@ -739,7 +739,10 @@ public sealed class DocumentEditorResponsiveShellE2ETests : WasmTestBase
         var fitted = await ReadFitAsync(page);
         Assert.AreEqual("narrow", fitted.AutoFit);
         await Assertions.Expect(page.GetByTestId("document-status-zoom")).ToContainTextAsync("Fit ", new() { Timeout = 10_000 });
-        Assert.AreEqual(0, await page.Locator(".tm-document-canvas-ruler-shell:visible").CountAsync(), "a fitted page hides the ruler in every layout");
+        // Phase 14: the ruler no longer gives way to a fitted page - it scales with it (track = scaled page width) and stays visible.
+        Assert.AreEqual(1, await page.Locator(".tm-document-canvas-ruler-shell:visible").CountAsync(), "the ruler of a fitted page is visible");
+        var widths = await page.EvaluateAsync<double[]>("() => [document.querySelector('.tm-document-canvas-ruler__track').getBoundingClientRect().width, document.querySelector('[data-testid=\"document-canvas-page\"]').getBoundingClientRect().width]");
+        Assert.IsTrue(Math.Abs(widths[0] - widths[1]) <= 2, $"the ruler track is as wide as the fitted page (track {widths[0]:0.0}, page {widths[1]:0.0})");
 
         // The first step lands on the grid of 10 above the fitted value, and it is the reader's zoom now.
         await page.GetByTestId("document-status-zoom-in").ClickAsync();

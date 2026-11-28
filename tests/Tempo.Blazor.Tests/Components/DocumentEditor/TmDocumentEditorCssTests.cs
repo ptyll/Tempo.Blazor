@@ -64,9 +64,6 @@ public partial class TmDocumentEditorCssTests
             ".tm-document-editor__save-message",
             ".tm-document-canvas-engine-host",
             ".tm-document-canvas-engine-host__page",
-            ".tm-document-canvas-selection-rect",
-            ".tm-document-canvas-object-selection",
-            ".tm-document-canvas-object-resize-handle",
             ".tm-document-canvas-revision-overlay__marker",
             ".tm-document-inline--comment-anchor",
             ".tm-document-comment-thread--selected",
@@ -257,10 +254,7 @@ public partial class TmDocumentEditorCssTests
             File.ReadAllText(Path.Combine(root, "src", "Tempo.Blazor.DocumentEditor", "Components", "DocumentEditor", "TmDocumentCanvasEngineHost.razor.css")));
 
         css.Should().Contain(".tm-document-canvas-engine-host__canvas");
-        css.Should().Contain(".tm-document-canvas-selection-rect");
-        css.Should().Contain(".tm-document-canvas-object-selection");
-        css.Should().Contain(".tm-document-canvas-object-resize-handle");
-        css.Should().Contain(".tm-document-canvas-table-resize-preview");
+        // Phase 14: the caret / selection / object chrome has no stylesheet rule - the engine paints it inline and on its canvas (see the CanvasChrome tests).
         css.Should().Contain("@container tm-doc-editor (width < 640px)");
         css.Should().NotContain(".tm-wysiwyg-image--wrap-square");
         css.Should().NotContain(".tm-wysiwyg-image-sidecar-text");
@@ -342,6 +336,7 @@ public partial class TmDocumentEditorCssTests
         "_document-editor-find.css",
         "_document-editor-panels.css",
         "_document-editor-canvas-overlays.css",
+        "_document-editor-canvas-chrome.css",
         "_document-editor-sheets.css"
     ];
 
@@ -379,7 +374,10 @@ public partial class TmDocumentEditorCssTests
 
         // The print preview: the ruler is hidden (it kept the mount wider than the region), the thumbnails are paper, a phone has only Close filled
         // and no zoom group; the short Close word replaces the long one.
-        scoped.Should().Contain(".tm-document-editor--canvas-print-preview ::deep .tm-document-canvas-ruler-shell");
+        var chromeRules = CssRules.Parse(ReadComponentCss("_document-editor-canvas-chrome.css"));
+        CssRules.Body(chromeRules, ".tm-document-editor--canvas-print-preview .tm-document-canvas-ruler-shell").Should().Contain("display: none");
+        CssRules.Body(chromeRules, ".tm-document-editor--canvas-reading .tm-document-canvas-ruler-shell").Should().Contain("display: none", "the reading mode hides the toolbar and the ruler with it (phase 14: the ruler is visible on a fitted page now)");
+        scoped.Should().NotContain("canvas-ruler-shell", "the ruler rules are in the chrome sheet (one place), not scoped behind a ::deep");
         CssRules.Body(rules, ".tm-document-print-pages .tm-document-page-navigator__thumbnail").Should().Contain("var(--tm-paper)");
         panels.Should().Contain("[data-layout=\"mobile\"] .tm-document-print-toolbar__group--zoom");
         panels.Should().Contain("[data-layout=\"mobile\"] .tm-document-print-actions__label--short");
@@ -581,21 +579,36 @@ public partial class TmDocumentEditorCssTests
         entry.Should().Contain("@import \"components/_document-editor-canvas-overlays.css\";");
     }
 
-    // Frozen: the dead functional ::deep(...) rules of the canvas host. The list may only shrink; a new rule must use the
-    // combinator form ("host ::deep .child") or live in a global stylesheet.
-    private const int FrozenFunctionalDeepRulesInCanvasHost = 44;
-
+    // Phase 14: ZERO functional ::deep(...) rules in any scoped stylesheet of the package (44 had been dead in the canvas host since the engine landed - the
+    // scoped-CSS compiler turns ".host ::deep(.x)" into the invalid selector ".host[b-x] (.x)"). A rule for DOM the component does not render itself is
+    // either the combinator form ("host ::deep .child") or lives in a global stylesheet next to the engine that creates the DOM.
     [Fact]
     public void ScopedCss_UsesDeepCombinator_NotFunctionalDeep()
     {
         var root = FindRepositoryRoot();
         var componentRoot = Path.Combine(root, "src", "Tempo.Blazor.DocumentEditor", "Components");
-        foreach (var file in Directory.EnumerateFiles(componentRoot, "*.razor.css", SearchOption.AllDirectories))
+        var files = Directory.EnumerateFiles(componentRoot, "*.razor.css", SearchOption.AllDirectories).ToList();
+        files.Should().NotBeEmpty();
+        foreach (var file in files)
         {
-            var count = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), @"::deep\(").Count;
-            var allowed = Path.GetFileName(file) == "TmDocumentCanvasEngineHost.razor.css" ? FrozenFunctionalDeepRulesInCanvasHost : 0;
-            count.Should().BeLessThanOrEqualTo(allowed,
-                $"{Path.GetFileName(file)}: ::deep(.x) compiles to an invalid selector and never applies - write '.host ::deep .x'");
+            System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), @"::deep\(").Count.Should().Be(0,
+                $"{Path.GetFileName(file)}: ::deep(.x) compiles to an invalid selector and never applies - write '.host ::deep .x' or a global rule");
+        }
+
+        // The generated scoped bundle (obj/**/Tempo.Blazor.DocumentEditor.bundle.scp.css) is built from these files: a selector with "] (" in it is the
+        // fingerprint of a compiled functional ::deep. Checked on the sources (a build output may not exist) and on every bundle that does.
+        foreach (var file in files)
+        {
+            File.ReadAllText(file).Should().NotContain("] (", $"{Path.GetFileName(file)}");
+        }
+
+        var obj = Path.Combine(root, "src", "Tempo.Blazor.DocumentEditor", "obj");
+        if (Directory.Exists(obj))
+        {
+            foreach (var bundle in Directory.EnumerateFiles(obj, "Tempo.Blazor.DocumentEditor.bundle.scp.css", SearchOption.AllDirectories))
+            {
+                File.ReadAllText(bundle).Should().NotContain("] (", $"{bundle}: a compiled functional ::deep leaked into the scoped bundle");
+            }
         }
     }
 
@@ -627,15 +640,16 @@ public partial class TmDocumentEditorCssTests
     [Fact]
     public void CanvasWorkspace_PaintsTheWorkspaceToken_NotAPrimaryTint()
     {
-        var root = FindRepositoryRoot();
-        var host = File.ReadAllText(Path.Combine(
-            root, "src", "Tempo.Blazor.DocumentEditor", "Components", "DocumentEditor", "TmDocumentCanvasEngineHost.razor.css"));
-
-        System.Text.RegularExpressions.Regex.Matches(host, @"--tm-document-canvas-workspace-background\s*:\s*([^;]+);")
+        // The workspace colour is declared ONCE, on the two elements that read it (the ruler slot and the canvas host), in the chrome sheet.
+        var chrome = ReadComponentCss("_document-editor-canvas-chrome.css");
+        System.Text.RegularExpressions.Regex.Matches(chrome, @"--tm-document-canvas-workspace-background\s*:\s*([^;]+);")
             .Select(match => match.Groups[1].Value)
             .Where(value => value != "Canvas")
             .Should().OnlyContain(value => value.Trim() == "var(--tm-bg-workspace)", "the workspace is the workspace token in every scheme");
-        host.Should().NotMatchRegex(@"\.tm-document-canvas-ruler\)\s*\{[^}]*--tm-color-primary", "the ruler is a plain surface");
+        var host = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(), "src", "Tempo.Blazor.DocumentEditor", "Components", "DocumentEditor", "TmDocumentCanvasEngineHost.razor.css"));
+        host.Should().NotContain("--tm-document-canvas-workspace-background:", "the host only reads the property, the chrome sheet declares it for the slot and the host");
+        CssRules.Body(CssRules.Parse(chrome), ".tm-document-canvas-ruler").Should().NotContain("--tm-color-primary", "the ruler card is a plain surface");
     }
 
     [Fact]
@@ -848,13 +862,13 @@ public partial class TmDocumentEditorCssTests
     }
 
     [Fact]
-    public void SheetsCss_AFittedPageHidesTheRuler_AndAPhoneKeepsOnlyTheSaveStateInTheStatusBar()
+    public void SheetsCss_AFittedPageKeepsTheRuler_AndAPhoneKeepsOnlyTheSaveStateInTheStatusBar()
     {
         var rules = CssRules.Parse(ReadComponentCss("_document-editor-sheets.css"));
 
-        // Phase 11 (fix round): the stopgap hides the ruler of a fitted page in EVERY layout (a desktop fitted next to the docked inspector too).
-        CssRules.Body(rules, ".tm-document-editor[data-page-fit=\"true\"] .tm-document-canvas-ruler-shell")
-            .Should().Contain("display: none");
+        // Phase 14: the ruler SCALES with the fitted page (the engine writes the scaled track width) and stays visible - the phase 11 stopgap that hid it
+        // while data-page-fit="true" is gone, and nothing else may hide the shell of a fitted page.
+        CssRules.Body(rules, ".tm-document-editor[data-page-fit=\"true\"] .tm-document-canvas-ruler-shell").Should().BeEmpty();
         ReadComponentCss("_document-editor-sheets.css").Should().NotContain("[data-page-fit=\"true\"]:not([data-layout=\"desktop\"])");
         var sheets2 = ReadComponentCss("_document-editor-sheets.css");
         var fittedStage = System.Text.RegularExpressions.Regex.Match(sheets2, @"@container tm-doc-editor \(width >= 768px\)\s*\{(?<body>.*?)\n\}", System.Text.RegularExpressions.RegexOptions.Singleline).Groups["body"].Value;

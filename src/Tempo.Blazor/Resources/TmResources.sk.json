@@ -1888,6 +1888,8 @@
   "TmDocumentEditor_CanvasCommentAnnouncement": "Vybraný komentár: {0}",
   "TmDocumentEditor_CanvasInputLabel": "Vstupné pole na úpravu dokumentu na plátne",
   "TmDocumentEditor_CanvasLiveRegionLabel": "Stav dokumentu na plátne",
+  "TmDocumentEditor_RulerTabType": "Typ tabulátora",
+  "TmDocumentEditor_RulerTabLeader": "Výplň tabulátora",
   "TmDocumentEditor_CanvasMathExitAnnouncement": "Ukončená úprava rovnice",
   "TmDocumentEditor_CanvasMathSlotAnnouncement": "Zástupné pole rovnice {0}, posun {1}",
   "TmDocumentEditor_CanvasRevisionAnnouncement": "Vybraná revízia: {0}",

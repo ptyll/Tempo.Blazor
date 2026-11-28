@@ -1852,6 +1852,8 @@
   "TmDocumentEditor_CanvasCommentAnnouncement": "Comment selected: {0}",
   "TmDocumentEditor_CanvasInputLabel": "Canvas document editing input",
   "TmDocumentEditor_CanvasLiveRegionLabel": "Canvas document status",
+  "TmDocumentEditor_RulerTabType": "Tab stop type",
+  "TmDocumentEditor_RulerTabLeader": "Tab stop leader",
   "TmDocumentEditor_CanvasMathExitAnnouncement": "Exited equation editing",
   "TmDocumentEditor_CanvasMathSlotAnnouncement": "Equation slot {0}, offset {1}",
   "TmDocumentEditor_CanvasRevisionAnnouncement": "Revision selected: {0}",

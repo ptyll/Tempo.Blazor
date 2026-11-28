@@ -24,7 +24,7 @@ import { createModelStore } from './model/model-store.mjs';
 import { createRecalcInfo } from './perf/recalc-info.mjs';
 import { createPerformanceMetrics } from './perf/runtime-metrics.mjs';
 import { CANVAS_LAYER_KINDS, createCanvasStack, resolveRootPaddingInline } from './render/canvas-stack.mjs';
-import { createCanvasRulerOverlay, syncBlockVisualization } from './render/ruler.mjs';
+import { alignRulerToPage, createCanvasRulerOverlay, syncBlockVisualization } from './render/ruler.mjs';
 import { createCanvasSearchOverlay } from './search/search-overlay.mjs';
 import { createCanvasSelectionController } from './selection/selection-controller.mjs';
 import { createCanvasShortcutManager } from './shortcuts/shortcut-manager.mjs';
@@ -98,7 +98,10 @@ export function scrollElementIntoViewWithin(host, element, options = {}) {
         return;
     }
 
-    const viewHeight = Number(scroller.clientHeight) || Number(view.height) || 0;
+    // scroll-padding-top is the part of the scroller that something sticky covers (the ruler): an element revealed "at the top" lands below it.
+    const style = (host?.ownerDocument?.defaultView || globalThis).getComputedStyle?.(scroller);
+    const paddingTop = Math.max(0, parseFloat(style?.scrollPaddingTop) || 0);
+    const viewHeight = (Number(scroller.clientHeight) || Number(view.height) || 0) - paddingTop;
     const viewWidth = Number(scroller.clientWidth) || Number(view.width) || 0;
     const viewLeft = Number(view.left) || 0;
     const delta = (start, end, viewStart, viewSize, mode) => {
@@ -120,7 +123,7 @@ export function scrollElementIntoViewWithin(host, element, options = {}) {
 
         return end > viewStart + viewSize ? end - (viewStart + viewSize) : 0;
     };
-    const dy = delta(Number(rect.top) || 0, Number(rect.bottom) || 0, Number(view.top) || 0, viewHeight, options.block || 'nearest');
+    const dy = delta(Number(rect.top) || 0, Number(rect.bottom) || 0, (Number(view.top) || 0) + paddingTop, viewHeight, options.block || 'nearest');
     const dx = delta(Number(rect.left) || 0, Number(rect.right) || 0, viewLeft, viewWidth, options.inline || 'nearest');
     if (Math.abs(dy) >= 1) {
         scroller.scrollTop = (Number(scroller.scrollTop) || 0) + dy;
@@ -218,6 +221,8 @@ export class CanvasDocumentEngine {
         }
 
         this.host = host;
+        // The element the ruler is mounted in: a slot in front of the host (outside its scroller, so it can stick), else the host itself.
+        this.rulerHost = options.rulerHost || host;
         this.document = doc;
         this.modelStore = createModelStore(options.model);
         this.recalcInfo = createRecalcInfo();
@@ -266,6 +271,7 @@ export class CanvasDocumentEngine {
             getModel: () => this.modelStore.getModel(),
             getSelection: () => this.selectionController?.getSelection?.() || null,
             getLayout: () => this.lastLayout,
+            labels: options.rulerLabels,
         });
         this.accessibilityMirror = createAccessibilityMirror({
             document: doc,
@@ -411,7 +417,8 @@ export class CanvasDocumentEngine {
         }
 
         this.canvasStack.mount(this.host);
-        this.host.appendChild(this.rulerOverlay.root);
+        this.rulerHost.appendChild(this.rulerOverlay.root);
+        this.attachRulerTracking();
         this.host.appendChild(this.accessibilityMirror.root);
         this.host.appendChild(this.liveRegion.root);
         this.host.appendChild(this.inputBridge.input);
@@ -761,6 +768,7 @@ export class CanvasDocumentEngine {
             ...viewState,
             selection: this.selectionController.getSelection(),
         });
+        this.alignRuler();
         syncBlockVisualization(this.canvasStack, render.selectionLayout, model, viewState);
         this.lastLayout = layout;
         this.lastRender = render;
@@ -1067,6 +1075,66 @@ export class CanvasDocumentEngine {
         };
     }
 
+    // The ruler sits in a slot OUTSIDE the host (so it can stick), where nothing ties it to the horizontal position of the page: the column resizing and the
+    // host scrolling sideways (a flowing editor with a page wider than its column) move the page, and the ruler re-aligns to it by measurement.
+    attachRulerTracking() {
+        if (this.rulerHost === this.host || this.rulerTracking) {
+            return;
+        }
+
+        const view = this.document?.defaultView || globalThis;
+        const scroller = resolveScrollViewportElement(this.host);
+        const align = () => this.alignRuler();
+        scroller?.addEventListener?.('scroll', align, { passive: true });
+        let observer = null;
+        if (typeof view.ResizeObserver === 'function') {
+            observer = new view.ResizeObserver(() => {
+                this.alignRuler();
+                this.publishRulerBlockSize();
+            });
+            observer.observe(this.host);
+            observer.observe(this.rulerOverlay.root);
+        }
+
+        this.rulerTracking = { scroller, align, observer };
+    }
+
+    detachRulerTracking() {
+        const tracking = this.rulerTracking;
+        this.rulerTracking = null;
+        if (!tracking) {
+            return;
+        }
+
+        tracking.scroller?.removeEventListener?.('scroll', tracking.align);
+        tracking.observer?.disconnect?.();
+        this.rulerOverlay.root?.closest?.('.tm-document-editor')?.style?.removeProperty?.('--tm-document-ruler-block-size');
+    }
+
+    alignRuler() {
+        if (this.rulerHost === this.host) {
+            return;
+        }
+
+        const pages = this.canvasStack.pages;
+        const page = pages.get('0') || pages.values().next().value;
+        alignRulerToPage(this.rulerOverlay.root, page?.pageElement, this.canvasStack.root);
+        this.publishRulerBlockSize();
+    }
+
+    // The sticky ruler covers the top of the scroller: its height is published on the editor root so the scroller can keep it as scroll padding
+    // (a page, a caret or a match revealed "at the top" must land below the ruler, not under it).
+    publishRulerBlockSize() {
+        const editor = this.rulerOverlay.root?.closest?.('.tm-document-editor');
+        if (!editor?.style?.setProperty) {
+            return;
+        }
+
+        const shell = this.rulerOverlay.root;
+        const height = shell.hidden ? 0 : Math.round((Number(shell.getBoundingClientRect?.().height) || 0) * 100) / 100;
+        editor.style.setProperty('--tm-document-ruler-block-size', `${height}px`);
+    }
+
     destroy() {
         this.clipboardController.destroy();
         this.shortcutManager.destroy();
@@ -1090,6 +1158,7 @@ export class CanvasDocumentEngine {
         this.inputController.destroy();
         this.inputBridge.destroy();
         this.selectionController.destroy();
+        this.detachRulerTracking();
         this.rulerOverlay.destroy();
         this.autoFitObserver?.destroy?.();
         this.autoFitObserver = null;

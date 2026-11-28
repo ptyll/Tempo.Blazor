@@ -41,7 +41,18 @@ export function createInteropBridge(engine) {
     };
 }
 
-export function mount(hostElement, mountElement, modelJson, optionsJson, dotNetRef) {
+// The slot the Blazor host renders in front of the host: passed as an element reference by the component; a bare caller that passes none gets the sibling
+// in front of the host when it is marked as the slot.
+function findRulerSlot(host, passed) {
+    if (passed && typeof passed === 'object' && typeof passed.appendChild === 'function') {
+        return passed;
+    }
+
+    const slot = host?.previousElementSibling;
+    return slot?.getAttribute?.('data-canvas-ruler-slot') === 'true' ? slot : null;
+}
+
+export function mount(hostElement, mountElement, modelJson, optionsJson, dotNetRef, rulerSlotElement = null) {
     const host = resolveElement(hostElement, 'Canvas engine host element is required.');
     const mountHost = resolveElement(mountElement, 'Canvas engine mount element is required.');
     const model = parseJson(modelJson, {});
@@ -49,14 +60,19 @@ export function mount(hostElement, mountElement, modelJson, optionsJson, dotNetR
     const handle = `canvas-document-engine-${nextInstanceId++}`;
 
     mountHost.replaceChildren();
+    // Phase 14: the ruler is mounted in the slot in FRONT of the host (outside its scroller, so it can stick - see _document-editor-canvas-chrome.css).
+    const rulerHost = findRulerSlot(host, rulerSlotElement);
+    rulerHost?.replaceChildren();
 
     let state = null;
     const engine = createCanvasDocumentEngine({
         host: mountHost,
+        rulerHost,
         document: mountHost.ownerDocument,
         model,
         pageSettings: options.pageSettings,
         ariaLabel: options.ariaLabel,
+        rulerLabels: options.rulerLabels,
         inputAriaLabel: options.inputAriaLabel,
         inputId: options.inputId,
         accessibility: options.accessibility,

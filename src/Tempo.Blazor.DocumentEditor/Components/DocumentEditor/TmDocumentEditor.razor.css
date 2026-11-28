@@ -34,12 +34,6 @@
     background: var(--tm-color-surface);
 }
 
-/* The print preview is a printout, not an editing surface: the horizontal ruler (an editing aid, as wide as the page at 100 percent) is
-   hidden. Left in the layout it kept the mount wider than the narrowed document region, so the fitted page sat off-centre and clipped. */
-.tm-document-editor--canvas-print-preview ::deep .tm-document-canvas-ruler-shell {
-    display: none;
-}
-
 .tm-document-editor__empty {
     min-inline-size: min(100%, 34rem);
     min-block-size: min(22rem, 52vh);

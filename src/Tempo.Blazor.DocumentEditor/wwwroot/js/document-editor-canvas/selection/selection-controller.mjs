@@ -1338,7 +1338,6 @@ export function createCanvasSelectionController(options = {}) {
         assignScaledRectStyle(caret, rect, pageScale(pageIndex), CARET_WIDTH);
         caret.style.background = CARET_FILL;
         caret.style.pointerEvents = 'none';
-        caret.style.animation = 'tm-document-canvas-caret-blink 1.06s step-end infinite';
         overlay.appendChild(caret);
     }
 
@@ -1359,7 +1358,6 @@ export function createCanvasSelectionController(options = {}) {
         assignScaledRectStyle(caret, rect, pageScale(pageIndex), CARET_WIDTH);
         caret.style.background = CARET_FILL;
         caret.style.pointerEvents = 'none';
-        caret.style.animation = 'tm-document-canvas-caret-blink 1.06s step-end infinite';
         overlay.appendChild(caret);
     }
 
@@ -1380,7 +1378,6 @@ export function createCanvasSelectionController(options = {}) {
         assignScaledRectStyle(caret, rect, pageScale(pageIndex), CARET_WIDTH);
         caret.style.background = CARET_FILL;
         caret.style.pointerEvents = 'none';
-        caret.style.animation = 'tm-document-canvas-caret-blink 1.06s step-end infinite';
         overlay.appendChild(caret);
     }
 
@@ -2824,8 +2821,8 @@ function ensureCaretStyle(doc) {
 
     const style = doc.createElement('style');
     style.id = CARET_STYLE_ID;
-    style.textContent = '@keyframes tm-document-canvas-caret-blink{0%,49%{opacity:1}50%,100%{opacity:0}}'
-        + '@media (forced-colors:active){.tm-document-canvas-caret{background:CanvasText!important;forced-color-adjust:none}'
+    // The blink itself (the keyframes and the animation, switched off by prefers-reduced-motion) is the stylesheet's: _document-editor-canvas-chrome.css.
+    style.textContent = '@media (forced-colors:active){.tm-document-canvas-caret{background:CanvasText!important;forced-color-adjust:none}'
         + '.tm-document-canvas-selection-rect{background:Highlight!important;forced-color-adjust:none}}';
     doc.head.appendChild(style);
 }
