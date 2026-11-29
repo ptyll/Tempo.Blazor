@@ -25,6 +25,8 @@ import { normalizeHyphenationOptions } from './hyphenation.mjs';
 import { applyTabStopsToParagraphLayout } from './tab-stops.mjs';
 import { layoutMathRun } from '../math/math-layout.mjs';
 import { normalizeSigningFieldRun } from '../controls/signing-field-model.mjs';
+import { hashJson } from '../render/signature-hash.mjs';
+import { ensureStyleStore } from '../styles/style-store.mjs';
 
 const DEFAULT_BLOCK_GAP = 8;
 const DEFAULT_LIST_LABEL_GAP = 12;
@@ -44,6 +46,11 @@ export function layoutCanvasDocument(model, options = {}) {
     const pageSettings = resume ? resume.pageSettings : normalizePageSettings(sourceModel.pageSettings || options.pageSettings || DEFAULT_PAGE_SETUP);
     const metrics = ensureMeasurementService(options.fontMetrics || createFontMetricsService(options.fontMetricsOptions));
     const layoutEngine = createCanvasLayoutEngine(sourceModel, metrics, options);
+    // Everything a paragraph/table layout reads from the MODEL besides the block itself (theme, style store, hyphenation). It joins the flow
+    // signature, so a theme change (e.g. the body font size) invalidates every cached block layout instead of serving stale ones.
+    // (The style store is materialized first, exactly as the layout does on its first style lookup, so the signature is stable across calls.)
+    ensureStyleStore(sourceModel);
+    const layoutEnvironment = layoutEnvironmentSignature(sourceModel, options);
     const flows = resume ? resume.flows : buildSectionFlows(sourceModel, pageSettings);
     const orderedBlocks = resume ? resume.orderedBlocks : flows.orderedBlocks();
     const numberingState = resume ? resume.numberingState : resolveNumberingState(sourceModel, orderedBlocks.map(entry => entry.block));
@@ -188,6 +195,7 @@ export function layoutCanvasDocument(model, options = {}) {
                 const frame = columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex);
                 tableContentSig = textBlockContentSignature(block, strictSignatures);
                 tableStateSig = textBlockStateSignature({
+                    env: layoutEnvironment,
                     cursorY: Math.round(cursorY * 100),
                     currentPageIndex,
                     currentColumnIndex,
@@ -362,6 +370,7 @@ export function layoutCanvasDocument(model, options = {}) {
             const frame = columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex);
             contentSig = textBlockContentSignature(block, strictSignatures);
             stateSig = textBlockStateSignature({
+                env: layoutEnvironment,
                 cursorY: Math.round(cursorY * 100),
                 currentPageIndex,
                 currentColumnIndex,
@@ -562,7 +571,29 @@ function textBlockStateSignature(parts) {
         seq: parts.sequence,
         sa: parts.spacingAfter,
         o: parts.objects,
+        e: parts.env,
     }));
+}
+
+// Memoized by the style-array reference (the style store keeps its array across edits that do not touch styles) while the theme and the
+// hyphenation options are the same objects; otherwise it is recomputed. null from an unserializable model means "never equal".
+const layoutEnvironmentMemo = new WeakMap();
+function layoutEnvironmentSignature(model, options) {
+    const theme = model?.theme ?? model?.Theme ?? null;
+    const styles = model?.styles ?? model?.Styles ?? null;
+    const hyphenation = options?.layoutOptions?.hyphenation || model?.hyphenation || model?.Hyphenation || null;
+    const memoKey = styles !== null && typeof styles === 'object' ? styles : null;
+    const memo = memoKey ? layoutEnvironmentMemo.get(memoKey) : undefined;
+    if (memo && memo.theme === theme && memo.hyphenation === hyphenation) {
+        return memo.signature;
+    }
+
+    const signature = hashJson([theme, styles, hyphenation]) ?? `!${Math.random()}`;
+    if (memoKey) {
+        layoutEnvironmentMemo.set(memoKey, { theme, hyphenation, signature });
+    }
+
+    return signature;
 }
 
 function objectLayoutsSignature(objectLayouts) {

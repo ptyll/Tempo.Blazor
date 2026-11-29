@@ -1,4 +1,4 @@
-import { buildDisplayList } from './display-list.mjs';
+import { buildDisplayList, commandsForPage, createDisplayListPageCache } from './display-list.mjs';
 import { CANVAS_CACHE_LAYER_KINDS, CANVAS_LAYER_KINDS, CANVAS_UNALLOCATED_LAYER_KINDS } from './layers.mjs';
 import { paintDisplayList } from './canvas-renderer.mjs';
 import { ensureStyleStore, findStyle } from '../styles/style-store.mjs';
@@ -73,6 +73,8 @@ export function createCanvasStack(options = {}) {
     // Per-fragment display-command cache (Phase 4): keyed by the (cached) fragment object, so an edit
     // re-assembles display commands only for the changed block and reuses the rest.
     const commandDisplayCache = new WeakMap();
+    // Per-page display-list cache (Phase 24, DE-DISPLAY-LIST-INCREMENTAL): a keystroke re-assembles only the pages whose content changed.
+    const pageDisplayCache = createDisplayListPageCache();
     // Persistent font-metrics service (Phase N1): measureText results only depend on the style
     // fingerprint (which includes zoom), so the LRU cache must survive across layout passes —
     // a keystroke then re-measures only genuinely new runs instead of the whole edited paragraph
@@ -157,6 +159,10 @@ export function createCanvasStack(options = {}) {
         const pixelRatio = Math.max(1, Number(pixelRatioProvider()) || 1);
         if (fontMetricsPixelRatio !== null && pixelRatio !== fontMetricsPixelRatio) {
             fontMetricsService.clearCache();
+            // The layout and display caches hold results measured at the old ratio: drop them with the metrics.
+            layoutBlockCache.clear();
+            pageDisplayCache.pages.clear();
+            pageDisplayCache.context = null;
         }
         fontMetricsPixelRatio = pixelRatio;
         const viewState = createCanvasViewState(options.viewState || {});
@@ -170,6 +176,7 @@ export function createCanvasStack(options = {}) {
             signingRoles: Array.isArray(options.signingRoles) ? options.signingRoles : [],
             layoutCache: layoutBlockCache,
             commandCache: commandDisplayCache,
+            pageCache: pageDisplayCache,
             fontMetrics: fontMetricsService,
             // Perf plan N11.2: progressive first layout budget + the resume token continuing it.
             layoutBudget: options.layoutBudget || null,
@@ -267,6 +274,8 @@ export function createCanvasStack(options = {}) {
         root.setAttribute('data-canvas-layout-cache-miss-count', String(displayList.layoutCacheStats?.misses || 0));
         root.setAttribute('data-canvas-command-cache-hit-count', String(displayList.commandCacheStats?.hits || 0));
         root.setAttribute('data-canvas-command-cache-miss-count', String(displayList.commandCacheStats?.misses || 0));
+        root.setAttribute('data-canvas-page-cache-hit-count', String(displayList.pageCacheStats?.hits || 0));
+        root.setAttribute('data-canvas-page-cache-rebuilt-count', String(displayList.pageCacheStats?.rebuiltPages?.length || 0));
         if (!deferPaintDiagnostics) {
             root.setAttribute('data-canvas-tab-leader-count', String(displayList.commands.filter(command => command.type === 'tabLeader').length));
             root.setAttribute('data-canvas-dotted-tab-leader-count', String(displayList.commands.filter(command => command.type === 'tabLeader' && command.leader === 'dots').length));
@@ -356,7 +365,7 @@ export function createCanvasStack(options = {}) {
             }
 
             const pageCommands = repaintPage
-                ? displayList.commands.filter(command => command.pageIndex === pageLayout.index)
+                ? commandsForPage(displayList, pageLayout.index)
                 : [];
             const pageDisplayList = {
                 ...displayList,
@@ -400,7 +409,7 @@ export function createCanvasStack(options = {}) {
             // plan several times right after load while the first pages are unchanged.
             const diagnosticsDisplayList = repaintPage
                 ? pageDisplayList
-                : { ...displayList, commands: displayList.commands.filter(command => Number(command.pageIndex || 0) === Number(pageLayout.index || 0)) };
+                : { ...displayList, commands: commandsForPage(displayList, pageLayout.index) };
             page.paintDiagnosticsStale = false;
             page.pageElement.setAttribute('data-canvas-model-document-id', modelDiagnostics.documentId);
             page.pageElement.setAttribute('data-canvas-model-block-count', modelDiagnostics.blockCount);
@@ -478,7 +487,7 @@ export function createCanvasStack(options = {}) {
             } else if (page.textRectMetadataStale === true && options.deferTextRectMetadata !== true) {
                 syncTextRectMetadata(page, {
                     ...displayList,
-                    commands: displayList.commands.filter(command => command.pageIndex === pageLayout.index),
+                    commands: commandsForPage(displayList, pageLayout.index),
                 }, zoomScale);
                 page.textRectMetadataStale = false;
             }
@@ -543,6 +552,8 @@ export function createCanvasStack(options = {}) {
         pages.clear();
         tileCache.invalidate();
         layoutBlockCache.clear();
+        pageDisplayCache.pages.clear();
+        pageDisplayCache.context = null;
         fontMetricsService.clearCache();
         fontMetricsPixelRatio = null;
         lastPlan = null;

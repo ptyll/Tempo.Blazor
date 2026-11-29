@@ -9566,6 +9566,41 @@ function generateUuid() {
   return `signing-${Date.now().toString(36)}-${(++signingFieldSequence).toString(36)}`;
 }
 
+// src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/signature-hash.mjs
+var LONG_STRING = 4096;
+var LONG_STRING_MEMO_LIMIT = 64;
+var longStringMemo = /* @__PURE__ */ new Map();
+function hashText(text) {
+  let hashA = 5381;
+  let hashB = 52711;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    hashA = (hashA << 5) + hashA + code | 0;
+    hashB = (hashB << 7) - hashB ^ code | 0;
+  }
+  return `${text.length}:${hashA >>> 0}:${hashB >>> 0}`;
+}
+function longStringSignature(text) {
+  let signature = longStringMemo.get(text);
+  if (signature === void 0) {
+    signature = `~${hashText(text)}`;
+    longStringMemo.set(text, signature);
+    if (longStringMemo.size > LONG_STRING_MEMO_LIMIT) {
+      longStringMemo.delete(longStringMemo.keys().next().value);
+    }
+  }
+  return signature;
+}
+function hashJson(value) {
+  let text;
+  try {
+    text = JSON.stringify(value, (_key, item) => typeof item === "string" && item.length > LONG_STRING ? longStringSignature(item) : item);
+  } catch {
+    return null;
+  }
+  return typeof text === "string" ? hashText(text) : null;
+}
+
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/pagination.mjs
 var DEFAULT_BLOCK_GAP = 8;
 var DEFAULT_LIST_LABEL_GAP = 12;
@@ -9576,6 +9611,8 @@ function layoutCanvasDocument(model, options = {}) {
   const pageSettings = resume ? resume.pageSettings : normalizePageSettings(sourceModel.pageSettings || options.pageSettings || DEFAULT_PAGE_SETUP);
   const metrics = ensureMeasurementService(options.fontMetrics || createFontMetricsService(options.fontMetricsOptions));
   const layoutEngine = createCanvasLayoutEngine(sourceModel, metrics, options);
+  ensureStyleStore(sourceModel);
+  const layoutEnvironment = layoutEnvironmentSignature(sourceModel, options);
   const flows = resume ? resume.flows : buildSectionFlows(sourceModel, pageSettings);
   const orderedBlocks = resume ? resume.orderedBlocks : flows.orderedBlocks();
   const numberingState = resume ? resume.numberingState : resolveNumberingState(sourceModel, orderedBlocks.map((entry) => entry.block));
@@ -9691,6 +9728,7 @@ function layoutCanvasDocument(model, options = {}) {
         const frame = columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex);
         tableContentSig = textBlockContentSignature(block, strictSignatures);
         tableStateSig = textBlockStateSignature({
+          env: layoutEnvironment,
           cursorY: Math.round(cursorY * 100),
           currentPageIndex,
           currentColumnIndex,
@@ -9846,6 +9884,7 @@ function layoutCanvasDocument(model, options = {}) {
       const frame = columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex);
       contentSig = textBlockContentSignature(block, strictSignatures);
       stateSig = textBlockStateSignature({
+        env: layoutEnvironment,
         cursorY: Math.round(cursorY * 100),
         currentPageIndex,
         currentColumnIndex,
@@ -10007,8 +10046,25 @@ function textBlockStateSignature(parts) {
     fb: Math.round(Number(frame.bottom || 0)),
     seq: parts.sequence,
     sa: parts.spacingAfter,
-    o: parts.objects
+    o: parts.objects,
+    e: parts.env
   }));
+}
+var layoutEnvironmentMemo = /* @__PURE__ */ new WeakMap();
+function layoutEnvironmentSignature(model, options) {
+  const theme = model?.theme ?? model?.Theme ?? null;
+  const styles = model?.styles ?? model?.Styles ?? null;
+  const hyphenation = options?.layoutOptions?.hyphenation || model?.hyphenation || model?.Hyphenation || null;
+  const memoKey = styles !== null && typeof styles === "object" ? styles : null;
+  const memo = memoKey ? layoutEnvironmentMemo.get(memoKey) : void 0;
+  if (memo && memo.theme === theme && memo.hyphenation === hyphenation) {
+    return memo.signature;
+  }
+  const signature = hashJson([theme, styles, hyphenation]) ?? `!${Math.random()}`;
+  if (memoKey) {
+    layoutEnvironmentMemo.set(memoKey, { theme, hyphenation, signature });
+  }
+  return signature;
 }
 function objectLayoutsSignature(objectLayouts) {
   if (!Array.isArray(objectLayouts) || objectLayouts.length === 0) {
@@ -10851,7 +10907,7 @@ var ODD_PAGES = 3;
 function buildHeaderFooterLayout(model, textLayout, options = {}) {
   const metrics = ensureMetrics2(options.fontMetrics);
   const pages = Array.isArray(textLayout?.pages) ? textLayout.pages : [];
-  const totalPages = Math.max(1, pages.length);
+  const totalPages = Math.max(1, Number(options.totalPages) || pages.length);
   const commands = [];
   const regions = [];
   let sequence = 0;
@@ -10895,6 +10951,42 @@ function buildHeaderFooterLayout(model, textLayout, options = {}) {
     }
   }
   return { regions, commands };
+}
+function createHeaderFooterSignature(model, totalPages) {
+  const headersFooters = Array.isArray(model?.headersFooters) ? model.headersFooters : [];
+  if (headersFooters.length === 0) {
+    return () => "";
+  }
+  const shared = hashJson([
+    model.theme || null,
+    model.styles || null,
+    model.metadata || null,
+    totalPages,
+    (/* @__PURE__ */ new Date()).toDateString(),
+    currentLocale()
+  ]);
+  return (page) => {
+    const section = resolveSection(model, page.sectionId);
+    return hashJson([
+      shared,
+      Number(page.index || 0) || 0,
+      page.sectionId || "",
+      page.header || null,
+      page.footer || null,
+      page.body || null,
+      page.width,
+      page.height,
+      resolveHeaderFooter(model, section, HEADER, page.index),
+      resolveHeaderFooter(model, section, FOOTER, page.index)
+    ]) ?? `!${Math.random()}`;
+  };
+}
+function currentLocale() {
+  try {
+    return new Intl.DateTimeFormat().resolvedOptions().locale;
+  } catch {
+    return "";
+  }
 }
 function resolveHeaderFooter(model, section, type, pageIndex) {
   const headersFooters = Array.isArray(model?.headersFooters) ? model.headersFooters : [];
@@ -11428,6 +11520,11 @@ function firstNonEmpty(...values) {
 }
 
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/display-list.mjs
+var uniqueTokenCounter = 0;
+var metricsIdentities = /* @__PURE__ */ new WeakMap();
+function createDisplayListPageCache() {
+  return { context: null, pages: /* @__PURE__ */ new Map() };
+}
 function buildDisplayList(model, layout, options = {}) {
   const documentModel = model || {};
   const textLayout = layoutCanvasDocument(documentModel, {
@@ -11442,67 +11539,128 @@ function buildDisplayList(model, layout, options = {}) {
     resume: options.layoutResume || void 0
   });
   const pages = textLayout.pages.length > 0 ? textLayout.pages : Array.isArray(layout?.pages) ? layout.pages : [];
-  const commands = [];
-  let sequence = 0;
-  for (const page of pages) {
-    for (const command of buildPageFrameCommands(page, options.theme || {}, documentModel)) {
-      commands.push(withSequence(command, sequence++));
+  const signingRoles = Array.isArray(options.signingRoles) ? options.signingRoles : [];
+  const contentControlRenderMode = normalizeContentControlRenderMode(options.contentControlRenderMode);
+  const useCache = !!options.pageCache && options.pageCache.pages instanceof Map;
+  const pageCache = useCache ? options.pageCache : createDisplayListPageCache();
+  if (useCache) {
+    const context = displayCacheContext(options, contentControlRenderMode, signingRoles);
+    if (pageCache.context !== context) {
+      pageCache.pages.clear();
+      pageCache.context = context;
     }
   }
   const commandCacheStats = { hits: 0, misses: 0 };
-  for (const command of buildBodyCommands(textLayout, options, commandCacheStats)) {
-    commands.push(withSequence(command, sequence++));
-  }
-  for (const command of buildLineNumberCommands(textLayout)) {
-    commands.push(withSequence(command, sequence++));
-  }
-  const headerFooterLayout = buildHeaderFooterLayout(documentModel, textLayout, {
-    fontMetrics: options.fontMetrics
-  });
-  for (const command of headerFooterLayout.commands) {
-    commands.push(withSequence(command, sequence++));
-  }
-  const notesLayout = buildNotesLayout(documentModel, textLayout, {
-    fontMetrics: options.fontMetrics
-  });
-  for (const command of notesLayout.commands) {
-    commands.push(withSequence(command, sequence++));
-  }
-  if (options.debug === true) {
-    for (const page of pages) {
-      commands.push(withSequence({
-        id: `page-${page.index || 0}-diagnostic`,
-        type: "diagnosticOverlay",
-        layer: CANVAS_RENDER_LAYERS.diagnostics,
-        pageIndex: Number(page.index) || 0,
-        x: page.body.x,
-        y: page.body.y,
-        width: page.body.width,
-        height: page.body.height,
-        stroke: "#0ea5e9",
-        lineWidth: 1,
-        dash: [3, 3]
-      }, sequence++));
+  const bodyByPage = /* @__PURE__ */ new Map();
+  const commandCache = options.commandCache instanceof WeakMap ? options.commandCache : /* @__PURE__ */ new WeakMap();
+  let bodyIndex = 0;
+  for (const block of textLayout.blocks || []) {
+    const entry = bodyBlockEntry(block, bodyIndex++, textLayout, options, contentControlRenderMode, commandCache, commandCacheStats);
+    for (const pageIndex of entry.byPage.keys()) {
+      pushTo(bodyByPage, pageIndex, entry);
     }
   }
-  commands.sort(compareDisplayCommands);
-  const signingRoles = Array.isArray(options.signingRoles) ? options.signingRoles : [];
+  const labelsByPage = groupByPage(buildListLabelCommands(textLayout));
+  const lineNumbersByPage = groupByPage(buildLineNumberCommands(textLayout));
+  const notes = Array.isArray(documentModel.notes) && documentModel.notes.length > 0 ? buildNotesLayout(documentModel, textLayout, { fontMetrics: options.fontMetrics }) : { regions: [], commands: [] };
+  const notesByPage = groupByPage(notes.commands);
+  const headerFooterPages = /* @__PURE__ */ new Map();
+  for (const page of textLayout.pages) {
+    headerFooterPages.set(Number(page.index) || 0, page);
+  }
+  const headerFooterSignature = useCache && headerFooterPages.size > 0 ? createHeaderFooterSignature(documentModel, Math.max(1, textLayout.pages.length)) : null;
+  const frameContext = useCache ? safeToken("B", documentModel.pageBackground || documentModel.PageBackground || null) : "";
+  const totalPages = Math.max(1, textLayout.pages.length);
+  const pageByIndex = /* @__PURE__ */ new Map();
+  for (const page of pages) {
+    pageByIndex.set(Number(page.index) || 0, page);
+  }
+  const pageIndexes = new Set(pageByIndex.keys());
+  for (const source of [bodyByPage, labelsByPage, lineNumbersByPage, notesByPage]) {
+    for (const pageIndex of source.keys()) {
+      pageIndexes.add(pageIndex);
+    }
+  }
+  const orderedPageIndexes = Array.from(pageIndexes).sort((left, right) => left - right);
+  const stats = { hits: 0, misses: 0, rebuiltPages: [] };
+  const commands = [];
+  const pageCommands = /* @__PURE__ */ new Map();
+  const headerFooterRegions = [];
   let textRunCount = 0;
   let mathEquationCount = 0;
   let contentControlCount = 0;
   let diagnosticCount = 0;
-  for (const command of commands) {
-    if (command.type === "signingField") {
-      command.roleColor = resolveSigningRoleColor(command.submitterUuid, signingRoles, command.fieldUuid);
-    } else if (command.type === "textRun") {
-      textRunCount += 1;
-    } else if (command.type === "mathEquation") {
-      mathEquationCount += 1;
-    } else if (command.type === "formControl") {
-      contentControlCount += 1;
+  for (const pageIndex of orderedPageIndexes) {
+    const page = pageByIndex.get(pageIndex) || null;
+    const headerFooterPage = headerFooterPages.get(pageIndex) || null;
+    let tokens = null;
+    if (useCache) {
+      tokens = [];
+      if (page) {
+        tokens.push(safeToken("F", [page, frameContext]));
+      }
+      for (const entry of bodyByPage.get(pageIndex) || []) {
+        tokens.push(entry);
+      }
+      if (labelsByPage.has(pageIndex)) {
+        tokens.push(safeToken("L", labelsByPage.get(pageIndex)));
+      }
+      if (lineNumbersByPage.has(pageIndex)) {
+        tokens.push(safeToken("N", lineNumbersByPage.get(pageIndex)));
+      }
+      if (headerFooterSignature && headerFooterPage) {
+        tokens.push(`H:${headerFooterSignature(headerFooterPage)}`);
+      }
+      if (notesByPage.has(pageIndex)) {
+        tokens.push(safeToken("O", notesByPage.get(pageIndex)));
+      }
+      if (options.debug === true && page) {
+        tokens.push("D");
+      }
     }
-    if (command.layer === CANVAS_RENDER_LAYERS.diagnostics) {
-      diagnosticCount += 1;
+    let built = useCache ? pageCache.pages.get(pageIndex) : null;
+    if (built && pageTokensEqual(built.tokens, tokens)) {
+      built.tokens = tokens;
+      stats.hits += 1;
+    } else {
+      built = assemblePage({
+        pageIndex,
+        page,
+        headerFooterPage,
+        tokens,
+        bodyEntries: bodyByPage.get(pageIndex) || [],
+        labels: labelsByPage.get(pageIndex) || [],
+        lineNumbers: lineNumbersByPage.get(pageIndex) || [],
+        notes: notesByPage.get(pageIndex) || [],
+        documentModel,
+        textLayout,
+        totalPages,
+        options,
+        signingRoles
+      });
+      if (useCache) {
+        pageCache.pages.set(pageIndex, built);
+      }
+      stats.misses += 1;
+      stats.rebuiltPages.push(pageIndex);
+    }
+    for (const command of built.commands) {
+      commands.push(command);
+    }
+    pageCommands.set(pageIndex, built.commands);
+    for (const region of built.headerFooterRegions) {
+      headerFooterRegions.push(region);
+    }
+    textRunCount += built.counts.textRun;
+    mathEquationCount += built.counts.mathEquation;
+    contentControlCount += built.counts.contentControl;
+    diagnosticCount += built.counts.diagnostic;
+  }
+  if (useCache && textLayout.layoutComplete !== false) {
+    for (const key of Array.from(pageCache.pages.keys())) {
+      if (!pageIndexes.has(key)) {
+        pageCache.pages.delete(key);
+      }
     }
   }
   return {
@@ -11510,6 +11668,7 @@ function buildDisplayList(model, layout, options = {}) {
     layout: textLayout,
     pages,
     commands,
+    pageCommands,
     pageCount: pages.length,
     textRunCount,
     mathEquationCount,
@@ -11517,16 +11676,165 @@ function buildDisplayList(model, layout, options = {}) {
     diagnosticCount,
     textRects: textLayout.textRects,
     lineNumbers: textLayout.lineNumbers,
-    headerFooterRegions: headerFooterLayout.regions,
-    noteRegions: notesLayout.regions,
+    headerFooterRegions,
+    noteRegions: notes.regions,
     measurementStats: textLayout.measurementStats,
     layoutCacheStats: textLayout.cacheStats || null,
     commandCacheStats,
+    pageCacheStats: stats,
     // Perf plan N11.2: progressive layout state for the canvas stack / engine continuation loop.
     layoutComplete: textLayout.layoutComplete !== false,
     layoutResume: textLayout.resume || null,
     layoutProgress: textLayout.progress || null
   };
+}
+function assemblePage(input) {
+  const { pageIndex, page, headerFooterPage, options } = input;
+  const out = [];
+  const add = (command) => {
+    out.push(withSequence(command, out.length));
+  };
+  if (page) {
+    for (const command of buildPageFrameCommands(page, options.theme || {}, input.documentModel)) {
+      add(command);
+    }
+  }
+  for (const entry of input.bodyEntries) {
+    for (const command of entry.byPage.get(pageIndex) || []) {
+      add(command);
+    }
+  }
+  for (const command of input.labels) {
+    add(command);
+  }
+  for (const command of input.lineNumbers) {
+    add(command);
+  }
+  let headerFooterRegions = [];
+  if (headerFooterPage && Array.isArray(input.documentModel.headersFooters) && input.documentModel.headersFooters.length > 0) {
+    const headerFooter = buildHeaderFooterLayout(input.documentModel, { pages: [headerFooterPage] }, {
+      fontMetrics: options.fontMetrics,
+      totalPages: input.totalPages
+    });
+    headerFooterRegions = headerFooter.regions;
+    for (const command of headerFooter.commands) {
+      add(command);
+    }
+  }
+  for (const command of input.notes) {
+    add(command);
+  }
+  if (options.debug === true && page) {
+    add({
+      id: `page-${page.index || 0}-diagnostic`,
+      type: "diagnosticOverlay",
+      layer: CANVAS_RENDER_LAYERS.diagnostics,
+      pageIndex: Number(page.index) || 0,
+      x: page.body.x,
+      y: page.body.y,
+      width: page.body.width,
+      height: page.body.height,
+      stroke: "#0ea5e9",
+      lineWidth: 1,
+      dash: [3, 3]
+    });
+  }
+  const counts = { textRun: 0, mathEquation: 0, contentControl: 0, diagnostic: 0 };
+  for (const command of out) {
+    if (command.type === "signingField") {
+      command.roleColor = resolveSigningRoleColor(command.submitterUuid, input.signingRoles, command.fieldUuid);
+    } else if (command.type === "textRun") {
+      counts.textRun += 1;
+    } else if (command.type === "mathEquation") {
+      counts.mathEquation += 1;
+    } else if (command.type === "formControl") {
+      counts.contentControl += 1;
+    }
+    if (command.layer === CANVAS_RENDER_LAYERS.diagnostics) {
+      counts.diagnostic += 1;
+    }
+  }
+  return { tokens: input.tokens, commands: out, headerFooterRegions, counts };
+}
+function pageTokensEqual(left, right) {
+  if (left.length !== right.length) {
+    return false;
+  }
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index];
+    const b = right[index];
+    if (a === b) {
+      continue;
+    }
+    if (typeof a === "object" && typeof b === "object" && a !== null && b !== null) {
+      const signature = entrySignature(a);
+      if (signature !== null && signature === entrySignature(b)) {
+        continue;
+      }
+    }
+    return false;
+  }
+  return true;
+}
+function entrySignature(entry) {
+  if (entry.signature === void 0) {
+    entry.signature = hashJson(entry.commands);
+  }
+  return entry.signature;
+}
+function displayCacheContext(options, contentControlRenderMode, signingRoles) {
+  const metrics = options.fontMetrics;
+  let metricsId = "none";
+  if (metrics && (typeof metrics === "object" || typeof metrics === "function")) {
+    if (!metricsIdentities.has(metrics)) {
+      metricsIdentities.set(metrics, ++uniqueTokenCounter);
+    }
+    metricsId = String(metricsIdentities.get(metrics));
+  }
+  return safeToken("C", [
+    options.theme || null,
+    contentControlRenderMode,
+    signingRoles,
+    options.debug === true,
+    metricsId,
+    options.fontMetricsOptions || null
+  ]);
+}
+function pushTo(map, key, value) {
+  const list = map.get(key);
+  if (list) {
+    list.push(value);
+  } else {
+    map.set(key, [value]);
+  }
+}
+function groupByPage(commands) {
+  const byPage = /* @__PURE__ */ new Map();
+  for (const command of commands) {
+    pushTo(byPage, Number(command.pageIndex) || 0, command);
+  }
+  return byPage;
+}
+function safeToken(prefix, value) {
+  const hash = hashJson(value);
+  return hash === null ? `${prefix}!${++uniqueTokenCounter}` : `${prefix}:${hash}`;
+}
+function buildListLabelCommands(textLayout) {
+  return (textLayout.listLabels || []).map((label) => ({
+    id: label.id,
+    type: "listLabel",
+    layer: CANVAS_RENDER_LAYERS.content,
+    pageIndex: Number(label.pageIndex) || 0,
+    blockId: label.blockId || "",
+    runId: label.id,
+    text: label.text,
+    x: label.x,
+    y: label.y,
+    baseline: label.baseline,
+    width: label.width,
+    height: label.height,
+    style: label.style
+  }));
 }
 function buildLineNumberCommands(textLayout) {
   return (textLayout.lineNumbers || []).map((lineNumber, index) => ({
@@ -11543,102 +11851,81 @@ function buildLineNumberCommands(textLayout) {
     width: lineNumber.width,
     height: lineNumber.height,
     style: lineNumber.style || {},
-    columnIndex: Number(lineNumber.columnIndex || 0) || 0,
-    sequence: index
+    columnIndex: Number(lineNumber.columnIndex || 0) || 0
   }));
 }
-function buildBodyCommands(textLayout, options = {}, stats = null) {
-  const commands = [];
-  let localSequence = 0;
-  const contentControlRenderMode = normalizeContentControlRenderMode(options.contentControlRenderMode);
-  const commandCache = options.commandCache instanceof WeakMap ? options.commandCache : null;
-  for (const block of textLayout.blocks || []) {
-    if (block.type === "table") {
-      commands.push({
-        id: `${block.blockId || `block-${localSequence}`}-table`,
-        type: "tableBox",
-        layer: CANVAS_RENDER_LAYERS.content,
-        pageIndex: Number(block.pageIndex) || 0,
-        blockId: block.blockId || "",
-        x: block.rect.x,
-        y: block.rect.y,
-        width: block.rect.width,
-        height: block.rect.height,
-        stroke: "#cbd5e1",
-        fill: "rgba(241, 245, 249, 0.42)",
-        sequence: localSequence++
-      });
-      for (const cell of block.table?.cells || []) {
-        commands.push({
-          id: `${cell.tableId || block.blockId || "table"}-${cell.cellId || `${cell.rowIndex}-${cell.columnIndex}`}-p${Number(cell.pageIndex ?? block.pageIndex) || 0}-cell${cell.isRepeatedHeader ? "-repeat" : ""}`,
-          type: "tableCell",
-          layer: CANVAS_RENDER_LAYERS.content,
-          pageIndex: Number(cell.pageIndex ?? block.pageIndex) || 0,
-          blockId: block.blockId || "",
-          tableId: cell.tableId || block.blockId || "",
-          cellId: cell.cellId || "",
-          rowIndex: Number(cell.rowIndex || 0) || 0,
-          columnIndex: Number(cell.columnIndex || 0) || 0,
-          x: cell.rect.x,
-          y: cell.rect.y,
-          width: cell.rect.width,
-          height: cell.rect.height,
-          stroke: cell.borderColor || "#94a3b8",
-          fill: cell.backgroundColor || "rgba(255, 255, 255, 0.96)",
-          lineWidth: cell.isHeader ? 1.25 : 1,
-          isRepeatedHeader: cell.isRepeatedHeader === true,
-          isTotal: cell.isTotal === true,
-          bandedRow: cell.bandedRow === true,
-          bandedColumn: cell.bandedColumn === true,
-          sequence: localSequence++
-        });
-      }
-      continue;
+function bodyBlockEntry(block, bodyIndex, textLayout, options, contentControlRenderMode, commandCache, stats) {
+  if (block.type === "table") {
+    const cachedTable = block.blockId ? reuseParagraphCommands(commandCache, block, "table") : null;
+    if (cachedTable) {
+      return cachedTable;
     }
-    if (block.type === "image") {
-      const imageCommands = imageDisplayCommands(block, localSequence, {
-        ...options,
-        objectLayouts: textLayout.objectLayouts || []
-      });
-      commands.push(...imageCommands);
-      localSequence += imageCommands.length;
-      continue;
+    const entry2 = createBodyEntry("table", buildTableBlockCommands(block, bodyIndex));
+    if (block.blockId) {
+      storeParagraphCommands(commandCache, block, "table", entry2);
     }
-    const cachedBlockCommands = reuseParagraphCommands(commandCache, block, contentControlRenderMode);
-    if (cachedBlockCommands) {
-      if (stats) {
-        stats.hits += 1;
-      }
-      for (const command of cachedBlockCommands) {
-        commands.push(command);
-      }
-      continue;
-    }
-    if (stats) {
-      stats.misses += 1;
-    }
-    const blockCommands = buildParagraphBlockCommands(block, options, contentControlRenderMode);
-    storeParagraphCommands(commandCache, block, contentControlRenderMode, blockCommands);
-    for (const command of blockCommands) {
-      commands.push(command);
-    }
+    return entry2;
   }
-  for (const label of textLayout.listLabels || []) {
+  if (block.type === "image") {
+    return createBodyEntry("image", imageDisplayCommands(block, 0, {
+      ...options,
+      objectLayouts: textLayout.objectLayouts || []
+    }));
+  }
+  const cached = reuseParagraphCommands(commandCache, block, contentControlRenderMode);
+  if (cached) {
+    stats.hits += 1;
+    return cached;
+  }
+  stats.misses += 1;
+  const entry = createBodyEntry(contentControlRenderMode, buildParagraphBlockCommands(block, options, contentControlRenderMode));
+  storeParagraphCommands(commandCache, block, contentControlRenderMode, entry);
+  return entry;
+}
+function createBodyEntry(mode, commands) {
+  const byPage = /* @__PURE__ */ new Map();
+  for (const command of commands) {
+    pushTo(byPage, Number(command.pageIndex) || 0, command);
+  }
+  return { mode, commands, byPage, signature: void 0 };
+}
+function buildTableBlockCommands(block, bodyIndex) {
+  const commands = [];
+  commands.push({
+    id: `${block.blockId || `block-${bodyIndex}`}-table`,
+    type: "tableBox",
+    layer: CANVAS_RENDER_LAYERS.content,
+    pageIndex: Number(block.pageIndex) || 0,
+    blockId: block.blockId || "",
+    x: block.rect.x,
+    y: block.rect.y,
+    width: block.rect.width,
+    height: block.rect.height,
+    stroke: "#cbd5e1",
+    fill: "rgba(241, 245, 249, 0.42)"
+  });
+  for (const cell of block.table?.cells || []) {
     commands.push({
-      id: label.id,
-      type: "listLabel",
+      id: `${cell.tableId || block.blockId || "table"}-${cell.cellId || `${cell.rowIndex}-${cell.columnIndex}`}-p${Number(cell.pageIndex ?? block.pageIndex) || 0}-cell${cell.isRepeatedHeader ? "-repeat" : ""}`,
+      type: "tableCell",
       layer: CANVAS_RENDER_LAYERS.content,
-      pageIndex: Number(label.pageIndex) || 0,
-      blockId: label.blockId || "",
-      runId: label.id,
-      text: label.text,
-      x: label.x,
-      y: label.y,
-      baseline: label.baseline,
-      width: label.width,
-      height: label.height,
-      style: label.style,
-      sequence: localSequence++
+      pageIndex: Number(cell.pageIndex ?? block.pageIndex) || 0,
+      blockId: block.blockId || "",
+      tableId: cell.tableId || block.blockId || "",
+      cellId: cell.cellId || "",
+      rowIndex: Number(cell.rowIndex || 0) || 0,
+      columnIndex: Number(cell.columnIndex || 0) || 0,
+      x: cell.rect.x,
+      y: cell.rect.y,
+      width: cell.rect.width,
+      height: cell.rect.height,
+      stroke: cell.borderColor || "#94a3b8",
+      fill: cell.backgroundColor || "rgba(255, 255, 255, 0.96)",
+      lineWidth: cell.isHeader ? 1.25 : 1,
+      isRepeatedHeader: cell.isRepeatedHeader === true,
+      isTotal: cell.isTotal === true,
+      bandedRow: cell.bandedRow === true,
+      bandedColumn: cell.bandedColumn === true
     });
   }
   return commands;
@@ -11648,11 +11935,11 @@ function reuseParagraphCommands(cache, block, contentControlRenderMode) {
     return null;
   }
   const entry = cache.get(block);
-  return entry && entry.mode === contentControlRenderMode ? entry.commands : null;
+  return entry && entry.mode === contentControlRenderMode ? entry : null;
 }
-function storeParagraphCommands(cache, block, contentControlRenderMode, commands) {
+function storeParagraphCommands(cache, block, contentControlRenderMode, entry) {
   if (cache && block && typeof block === "object") {
-    cache.set(block, { mode: contentControlRenderMode, commands });
+    cache.set(block, entry);
   }
 }
 function buildParagraphBlockCommands(block, options, contentControlRenderMode) {
@@ -11969,17 +12256,6 @@ function withSequence(command, sequence) {
   };
   normalized.layer = normalized.layer || layerForDisplayCommand(normalized);
   return normalized;
-}
-function compareDisplayCommands(left, right) {
-  const page = (Number(left.pageIndex) || 0) - (Number(right.pageIndex) || 0);
-  if (page !== 0) {
-    return page;
-  }
-  const sequence = (Number(left.sequence) || 0) - (Number(right.sequence) || 0);
-  if (sequence !== 0) {
-    return sequence;
-  }
-  return String(left.id || "").localeCompare(String(right.id || ""));
 }
 
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/annotations/revision-render.mjs
