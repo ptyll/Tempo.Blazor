@@ -62,6 +62,13 @@ public sealed class DocumentEditorRedesignPhase7E2ETests : WasmTestBase
         await Assertions.Expect(page.GetByTestId("document-diff-unified")).ToBeVisibleAsync();
         Assert.AreEqual(0, await page.GetByTestId("document-diff-old-head").CountAsync());
 
+        // Phase 18: the page-surface commands of the View tab have nothing to act on while the comparison replaces the page: disabled, with the reason.
+        await ClickRibbonAsync(page, "document-ribbon-tab-view");
+        await Assertions.Expect(page.GetByTestId("document-toggle-ruler")).ToBeDisabledAsync(new() { Timeout = 10_000 });
+        await Assertions.Expect(page.GetByTestId("document-toggle-ruler")).ToHaveAttributeAsync("title", new System.Text.RegularExpressions.Regex("Not available while comparing versions"));
+        await Assertions.Expect(page.GetByTestId("document-show-blocks")).ToBeDisabledAsync();
+        await Assertions.Expect(page.GetByTestId("document-toggle-nonprinting")).ToBeDisabledAsync();
+
         // Escape and the back button both return to the document - with NO command run, the document text is exactly what it was.
         var textBefore = await page.GetByTestId("document-canvas-a11y-mirror").TextContentAsync();
         await page.GetByTestId("document-diff-back").ClickAsync();
@@ -69,6 +76,7 @@ public sealed class DocumentEditorRedesignPhase7E2ETests : WasmTestBase
         await Assertions.Expect(page.Locator(".tm-document-editor__page-surface")).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Assertions.Expect(page.GetByTestId("document-canvas-a11y-mirror")).ToContainTextAsync(marker, new() { Timeout = 10_000 });
         Assert.AreEqual(textBefore, await page.GetByTestId("document-canvas-a11y-mirror").TextContentAsync(), "going back runs no command");
+        await Assertions.Expect(page.GetByTestId("document-toggle-ruler")).ToBeEnabledAsync(new() { Timeout = 10_000 });
 
         // An editing command pressed while the comparison is shown leaves the comparison first.
         await VersionEntry(page, "Final").GetByTestId("document-version-diff-compare").ClickAsync();
@@ -91,6 +99,9 @@ public sealed class DocumentEditorRedesignPhase7E2ETests : WasmTestBase
         var actions = page.Locator("[data-region='inspector'] [data-testid='document-print-preview-actions']");
         await Assertions.Expect(actions).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Assertions.Expect(page.GetByTestId("document-ribbon-toolbar")).ToHaveCountAsync(0);
+        // Phase 18: the header's Print preview is a pressed toggle while the preview is up, and Print to PDF steps aside (the preview has its own actions).
+        await Assertions.Expect(page.GetByTestId("document-header-print-preview")).ToHaveAttributeAsync("aria-pressed", "true");
+        await Assertions.Expect(page.GetByTestId("document-header-export-pdf")).ToHaveCountAsync(0);
         await Assertions.Expect(page.Locator("[data-region='nav'] [data-testid='document-page-navigator']")).ToBeVisibleAsync();
         await Assertions.Expect(page.GetByTestId("document-print-preview-toolbar")).ToBeVisibleAsync();
         await Assertions.Expect(page.GetByTestId("document-print-preview-info-paper")).ToContainTextAsync("A4");

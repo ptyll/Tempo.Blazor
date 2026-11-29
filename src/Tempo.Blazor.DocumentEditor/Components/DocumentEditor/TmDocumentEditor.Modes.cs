@@ -32,7 +32,6 @@ public partial class TmDocumentEditor
     {
         "setZoom", "fitWidth", "fitPage", "zoomIn", "zoomOut", "zoom", "zoomPageWidth", "resetZoom",
         "openPrintPreview", "closePrintPreview", "printDocument", "fullscreen",
-        "toggleRuler", "showRuler", "toggleNonPrintingCharacters", "showBlocks",
         "printLayout", "webLayout", "readingView", "outlineView", "commandPalette", "save", "openVersions", "openComments", "openRevisions",
     };
 
@@ -198,6 +197,8 @@ public partial class TmDocumentEditor
             CloseSidePanel();
         }
 
+        // The comparison replaces the page: the page-surface commands (ruler, blocks, non-printing characters) change state with it.
+        await RefreshCommandRegistryAsync();
         await InvokeAsync(StateHasChanged);
     }
 
@@ -208,6 +209,7 @@ public partial class TmDocumentEditor
         _diffOldMeta = null;
         _diffNewMeta = null;
         _diffRequest = request;
+        await RefreshCommandRegistryAsync();
         await InvokeAsync(StateHasChanged);
     }
 
@@ -221,6 +223,7 @@ public partial class TmDocumentEditor
         _diffRequest = null;
         _diffOldMeta = null;
         _diffNewMeta = null;
+        await RefreshCommandRegistryAsync();
         await InvokeAsync(StateHasChanged);
         await FocusDocumentAsync();
     }

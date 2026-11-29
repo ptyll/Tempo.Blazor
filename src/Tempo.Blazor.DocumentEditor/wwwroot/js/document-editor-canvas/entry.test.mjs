@@ -1794,3 +1794,54 @@ test('the engine owns the canvas palette: refreshTheme() re-resolves it on deman
     assert.deepEqual(calls, ['refresh']);
     assert.doesNotThrow(() => engine.destroy());
 });
+
+test('the engine publishes the input modality of the last focus as data-focus-visible on the host and releases it on destroy', () => {
+    const doc = createFakeDocument();
+    const documentListeners = [];
+    doc.addEventListener = (type, handler) => documentListeners.push({ type, handler });
+    doc.removeEventListener = (type, handler) => documentListeners.splice(0, documentListeners.length, ...documentListeners.filter(item => !(item.type === type && item.handler === handler)));
+    const host = doc.createElement('div');
+    const engine = createCanvasDocumentEngine({
+        host,
+        document: doc,
+        model: { documentId: 'phase-18-modality', body: { blocks: [{ id: 'p1', type: 'paragraph', content: { runs: [{ text: 'Modality' }] } }] } },
+    });
+    engine.render();
+    assert.equal(host.getAttribute('data-focus-visible'), null, 'no marker before any keyboard focus');
+    assert.ok(documentListeners.some(item => item.type === 'keydown'), 'the engine listens for the keyboard modality on the document');
+    assert.ok(documentListeners.some(item => item.type === 'pointerdown'), 'and for the pointer modality');
+
+    engine.destroy();
+
+    assert.equal(documentListeners.filter(item => item.type === 'keydown' || item.type === 'pointerdown').length, 0, 'destroy releases the document listeners');
+});
+
+test('requestFindStep reports the step to the host only while the find panel ARMED it (setFindStepEnabled) and a search has matches', () => {
+    const steps = [];
+    const doc = createFakeDocument();
+    const host = doc.createElement('div');
+    const engine = createCanvasDocumentEngine({
+        host,
+        document: doc,
+        onFindStepRequested: direction => steps.push(direction),
+        model: { documentId: 'phase-18-find-step', body: { blocks: [{ id: 'p1', type: 'paragraph', content: { runs: [{ text: 'alpha beta alpha' }] } }] } },
+    });
+    engine.render();
+
+    // A search started by a command (not by the find panel) never takes F3: the browser keeps its find bar.
+    engine.execCommand('find', { query: 'alpha' });
+    assert.equal(engine.requestFindStep(1), false, 'matches but the panel has not armed the step');
+
+    engine.setFindStepEnabled(true);
+    assert.equal(engine.requestFindStep(1), true);
+    assert.equal(engine.requestFindStep(-1), true);
+
+    engine.execCommand('clearFind');
+    assert.equal(engine.requestFindStep(1), false, 'armed but nothing to step (the query is empty / cleared)');
+
+    engine.execCommand('find', { query: 'alpha' });
+    engine.setFindStepEnabled(false);
+    assert.equal(engine.requestFindStep(1), false, 'the panel closed: disarmed');
+
+    assert.deepEqual(steps, [1, -1]);
+});

@@ -990,13 +990,24 @@ public partial class TmDocumentEditorCssTests
         subtitle.Should().Contain("display: none").And.NotContain("background");
     }
 
+    // Phase 18: the hidden textarea of the canvas always matches :focus-visible, so a :focus-within ring painted after every mouse click. The ring is keyed on the
+    // marker the engine sets only for a focus that arrived from the keyboard.
+    [Fact]
+    public void PageSurfaceFocusRing_IsTheKeyboards_NeverFocusWithin()
+    {
+        var css = ReadComponentCss("_document-editor.css");
+
+        css.Should().NotContain(".tm-document-editor__page-surface:focus-within", "a mouse click into the page must not draw the ring");
+        css.Should().Contain(".tm-document-editor__page-surface:has([data-focus-visible=\"true\"])");
+    }
+
     [Fact]
     public void PrintPreview_DoesNotFrameThePageSurface_WithTheFocusOutline()
     {
         var rules = CssRules.Parse(ReadComponentCss("_document-editor.css"));
 
-        CssRules.Body(rules, ".tm-document-editor__page-surface:focus-within").Should().Contain("outline: 2px solid var(--tm-color-primary)");
-        CssRules.Body(rules, ".tm-document-editor__workspace--print-preview .tm-document-editor__page-surface:focus-within").Should().Contain("outline: none");
+        CssRules.Body(rules, ".tm-document-editor__page-surface:has([data-focus-visible=\"true\"])").Should().Contain("outline: 2px solid var(--tm-color-primary)");
+        CssRules.Body(rules, ".tm-document-editor__workspace--print-preview .tm-document-editor__page-surface:has([data-focus-visible=\"true\"])").Should().Contain("outline: none");
     }
 
     [Fact]

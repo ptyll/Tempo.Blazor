@@ -854,7 +854,9 @@ function layoutTextBlockAcrossPages(context) {
             rect: segment.rect,
         }));
     const listLabels = createListLabels(sourceBlock, rawLayout, list);
-    const flowEnd = paragraphFlowEnd(rawLayout, currentPageIndex, currentColumnIndex, startY);
+    // The closure currentPageIndex/currentColumnIndex were advanced by resolveAvailableIntervals on a
+    // split; startY belongs to the page the paragraph STARTED on, so the fallback must too.
+    const flowEnd = paragraphFlowEnd(rawLayout, Number(context.currentPageIndex) || 0, Number(context.currentColumnIndex || 0) || 0, startY);
 
     for (const fragment of fragments) {
         ensurePage(fragment.pageIndex);
@@ -883,7 +885,9 @@ function paragraphFlowEnd(layout, fallbackPageIndex, fallbackColumnIndex, fallba
         const pageIndex = Number(line?.pageIndex ?? fallbackPageIndex) || 0;
         const columnIndex = Number(line?.columnIndex ?? fallbackColumnIndex) || 0;
         const bottom = (Number(rect.y || 0) || 0) + Math.max(1, Number(rect.height || 0) || 1);
-        if (pageIndex > end.pageIndex || (pageIndex === end.pageIndex && bottom > end.bottom)) {
+        // The end of the flow is the LAST (page, column, bottom): a paragraph that ends in a later column of the same page ends there, however low the earlier column is.
+        if (pageIndex > end.pageIndex
+            || (pageIndex === end.pageIndex && (columnIndex > end.columnIndex || (columnIndex === end.columnIndex && bottom > end.bottom)))) {
             end = { pageIndex, columnIndex, bottom };
         }
     }

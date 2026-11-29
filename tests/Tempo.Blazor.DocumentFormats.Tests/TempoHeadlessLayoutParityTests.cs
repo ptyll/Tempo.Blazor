@@ -12,7 +12,7 @@ namespace Tempo.Blazor.DocumentFormats.Tests;
 /// Phase 3 of the headless document runtime: parity between the headless layout and the canvas
 /// export contract. A committed 21-page Czech contract document
 /// (TestData/headless-parity-document.json) is laid out through the Jint-hosted service with
-/// deterministic Skia advance tables and must match the committed browser-generated parity
+/// deterministic Skia advance tables and must match the committed layout parity
 /// fixture (layout-snapshot-parity-fixture.json) in page count and page geometry, reproduce the
 /// committed headless snapshot byte-for-byte (headless-parity-snapshot-fixture.json, also
 /// replayed through Node in scripts/headless-parity-crossruntime.test.mjs), and flow through
@@ -24,6 +24,8 @@ public class TempoHeadlessLayoutParityTests
     private const string DocumentFileName = "headless-parity-document.json";
     private const string RequestFileName = "headless-parity-request.json";
     private const string SnapshotFileName = "headless-parity-snapshot-fixture.json";
+    private const int ArticleCount = 12;
+    private const int ClausesPerArticle = 37;
 
     private static readonly string FontPath =
         Path.Combine(AppContext.BaseDirectory, "TestData", "Fonts", "DancingScript-VariableFont_wght.ttf");
@@ -31,10 +33,13 @@ public class TempoHeadlessLayoutParityTests
     private static IReadOnlyList<ReportPdfFontFace> CreateFonts()
         => [new ReportPdfFontFace("Dancing Script", 400, "normal", File.ReadAllBytes(FontPath))];
 
-    // ── Task: deterministic metrics — headless output vs committed browser fixture ─────────────
+    // ── Task: deterministic metrics — headless output vs the committed layout fixture ─────────────
+    // NOTE (redesign phase 18): layout-snapshot-parity-fixture.json is an OLD capture of the browser engine (21 pages, taken before the page-flow fix). This test pins the
+    // headless layout to that fixture's page count and page geometry; it is NOT a live browser-vs-headless comparison - that is the E2E DocumentEditorHeadlessExportParityE2ETests.
+    // Regenerating the fixture from the browser engine is carried to phase 21.
 
     [Fact]
-    public void HeadlessLayout_MatchesCommittedBrowserFixture_PageCountAndGeometry()
+    public void HeadlessLayout_ReproducesTheCommittedLayoutFixture_PageCountAndGeometry()
     {
         RegenerateFixturesIfRequested();
 
@@ -50,7 +55,7 @@ public class TempoHeadlessLayoutParityTests
 
         root.GetProperty("pageCount").GetInt32().Should().Be(
             expectedPageCount,
-            "the headless layout of the committed parity document must reproduce the browser fixture's page count");
+            "the headless layout of the committed parity document must reproduce the page count of the committed layout fixture");
 
         // The browser fixture uses the canvas engine's rounded A4 defaults (794×1123 px) while the
         // C# converter computes exact points→px (793.7013×1122.52 px) — the same physical A4 page.
@@ -275,7 +280,7 @@ public class TempoHeadlessLayoutParityTests
     }
 
     // Deterministic Czech contract-like document tuned so the headless layout with the Dancing
-    // Script advance tables paginates to exactly the browser fixture's 21 pages.
+    // Script advance tables paginates to exactly the committed layout fixture's 21 pages.
     private static DocumentEditorDocument CreateParityDocument()
     {
         var document = DocumentEditorDocument.Empty("headless-parity-doc");
@@ -292,7 +297,7 @@ public class TempoHeadlessLayoutParityTests
             },
         ];
 
-        for (var article = 1; article <= 6; article++)
+        for (var article = 1; article <= ArticleCount; article++)
         {
             document.Blocks.Add(new DocumentBlock
             {
@@ -302,9 +307,10 @@ public class TempoHeadlessLayoutParityTests
                 Content = new HeadingBlockContent { Level = 2, Inlines = [new TextRun { Text = $"Článek {article} — Předmět plnění" }] },
             });
 
-            // The last article is shorter — tuned so the layout lands on exactly 21 pages, the
-            // page count of the committed browser-generated parity fixture.
-            var clauseCount = article == 6 ? 5 : 6;
+            // 12 articles of 37 clauses land on exactly 21 pages, the page count of the committed layout fixture. (Since the page-flow fix of redesign
+            // phase 18 a paragraph split at the page foot no longer pushes the next one a page further, so the document needs this much text where
+            // 6 articles of 6 clauses used to fill 21 pages.)
+            var clauseCount = ClausesPerArticle;
             for (var clause = 1; clause <= clauseCount; clause++)
             {
                 document.Blocks.Add(new DocumentBlock

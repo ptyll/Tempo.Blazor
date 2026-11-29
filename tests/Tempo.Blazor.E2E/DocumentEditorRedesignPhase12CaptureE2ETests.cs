@@ -149,8 +149,7 @@ public sealed class DocumentEditorRedesignPhase12CaptureE2ETests : BaselineGener
     public async Task CaptureFullscreen()
     {
         var page = await OpenAsync(1440, 900, false, null);
-        await page.GetByTestId("document-ribbon-tab-view").ClickAsync();
-        await page.GetByTestId("document-fullscreen").ClickAsync();
+        await page.GetByTestId("document-status-fullscreen").ClickAsync();
         await WaitForPredicateAsync(page, "() => document.querySelector('.tm-document-editor')?.getAttribute('data-fullscreen') === 'true'", 10_000);
         await page.WaitForTimeoutAsync(400);
         await PageShot(page, "fullscreen-light-1440.png");

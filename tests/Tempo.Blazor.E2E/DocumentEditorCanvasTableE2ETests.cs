@@ -515,6 +515,63 @@ public sealed class DocumentEditorCanvasTableE2ETests : WasmTestBase
         TestContext.AddResultFile(reloadPath);
     }
 
+    [TestMethod]
+    public async Task Phase18_TablePropertiesPanel_ChangeThenTyping_LandsInTheCellAtTheCaret()
+    {
+        // Phase 18: a panel edit kept resetting the caret (to the start of the cell, or - after the panel took the focus - to the first block of the document), so the
+        // text typed right after a width / alignment change landed in the wrong place. The caret the reader had stays where it was.
+        await DocumentEditorE2EReset.ResetAsync();
+        var context = await CreateContextAsync();
+        var page = await context.NewPageAsync();
+        await page.SetViewportSizeAsync(1440, 1000);
+        await GotoAppReadyAsync(page, $"{BaseUrl}/canvas-engine-host?documentId={Phase14DocumentId}&showToolbar=true&preferLocalDraft=false", WaitUntilState.DOMContentLoaded);
+        await WaitForPhase14ReadyAsync(page);
+
+        const string cellId = "canvas-table-phase14-c-layout";
+        for (var attempt = 0; ; attempt++)
+        {
+            var target = await ReadCellRectAsync(page, cellId);
+            await page.Mouse.ClickAsync((float)target.CenterX, (float)target.CenterY);
+            await page.Keyboard.PressAsync("End");
+            var selected = await page.EvaluateAsync<string>(
+                "() => document.querySelector('[data-testid=\"document-canvas-engine-root\"]')?.getAttribute('data-canvas-selection-cell-id') || ''");
+            if (selected == cellId)
+            {
+                break;
+            }
+
+            if (attempt >= 9)
+            {
+                Assert.Fail($"Click kept resolving to cell '{selected}'.");
+            }
+
+            await page.WaitForTimeoutAsync(250);
+        }
+
+        await RightClickCellAsync(page, cellId);
+        await page.GetByTestId("document-table-table-properties").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("document-table-properties-panel")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        var widthBefore = (await ReadCellRectAsync(page, cellId)).Width;
+
+        // A panel change that reflows the table, then typing at once.
+        await page.GetByTestId("document-table-properties-align-left").ClickAsync();
+        await page.GetByTestId("document-table-properties-width").FillAsync("430");
+        await page.GetByTestId("document-table-properties-width").PressAsync("Tab");
+        await WaitForPredicateAsync(page, "w => document.querySelector('[data-canvas-table-cell][data-cell-id=\"canvas-table-phase14-c-layout\"]').getBoundingClientRect().width < Number(w) - 4", widthBefore, 10_000);
+        await page.Keyboard.TypeAsync("Z1");
+
+        await WaitForPredicateAsync(page, """
+            () => {
+                const text = document.querySelector('[data-testid="document-canvas-a11y-mirror"]')?.textContent || '';
+                return text.includes('Canvas gridZ1');
+            }
+            """, 15_000);
+        var mirror = await page.EvaluateAsync<string>("() => document.querySelector('[data-testid=\"document-canvas-a11y-mirror\"]')?.textContent || ''");
+        StringAssert.Contains(mirror, "Canvas gridZ1", "the text typed after the panel edit lands in the cell, at the caret the reader had");
+        Assert.IsFalse(mirror.StartsWith("Z1", StringComparison.Ordinal) || mirror.Contains("Z1Canvas", StringComparison.Ordinal), "and not at the start of the cell or the document");
+        await page.Context.CloseAsync();
+    }
+
     private static async Task RightClickCellAsync(IPage page, string cellId)
     {
         var cell = await ReadCellRectAsync(page, cellId);

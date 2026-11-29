@@ -27,6 +27,52 @@ public sealed class TmDocumentVersionDialogTests : LocalizationTestBase
         cut.Find(".tm-modal-footer").Contains(submit.Closest(".tm-modal-footer")!).Should().BeTrue();
     }
 
+    // Phase 18 (UX 7 of the phase 13 review): the dialog explains what a version is and each field says what to put in it; the hint is the field's description.
+    [Fact]
+    public void Dialog_OpensWithAnIntroLine_AndEachFieldIsDescribedByItsHint()
+    {
+        var cut = Render<TmDocumentVersionDialog>();
+
+        cut.Find("[data-testid='document-version-intro']").TextContent.Should().Contain("saved snapshot");
+        foreach (var field in new[] { "document-version-kind", "document-version-label", "document-version-description" })
+        {
+            var control = cut.Find($"[data-testid='{field}']");
+            var hintId = control.GetAttribute("aria-describedby")!.Split(' ')[0];
+            var hint = cut.Find($"[id='{hintId}']");
+            hint.ClassList.Should().Contain("tm-document-version-dialog__hint", $"{field} names its hint");
+            hint.TextContent.Trim().Should().NotBeEmpty();
+        }
+    }
+
+    [Fact]
+    public void Hints_AreOutsideTheLabels_SoTheyDescribeTheFieldWithoutBecomingPartOfItsName()
+    {
+        var cut = Render<TmDocumentVersionDialog>();
+
+        foreach (var field in new[] { "document-version-kind", "document-version-label", "document-version-description" })
+        {
+            var control = cut.Find($"[data-testid='{field}']");
+            var label = cut.Find($"label[for='{control.Id}']");
+            label.QuerySelector("small").Should().BeNull($"the hint of {field} is not inside its <label>");
+            label.TextContent.Trim().Should().NotBeEmpty();
+        }
+
+        cut.FindAll("small.tm-document-version-dialog__hint").Should().OnlyContain(hint => hint.Closest("label") == null);
+    }
+
+    [Fact]
+    public void TheDescriptionKeepsItsHint_WhenTheValidationErrorIsAdded()
+    {
+        var cut = Render<TmDocumentVersionDialog>(parameters => parameters.Add(p => p.RequireMajorDescription, true));
+        cut.Find("[data-testid='document-version-kind']").Change(DocumentVersionKind.Major.ToString());
+
+        cut.Find("form").Submit();
+
+        var described = cut.Find("[data-testid='document-version-description']").GetAttribute("aria-describedby")!.Split(' ');
+        described.Should().HaveCount(2, "the hint and the error");
+        cut.Find($"[id='{described[1]}']").GetAttribute("role").Should().Be("alert");
+    }
+
     [Fact]
     public void SubmittingTheForm_CreatesTheVersion_WithTheTypedValues()
     {
@@ -74,7 +120,7 @@ public sealed class TmDocumentVersionDialogTests : LocalizationTestBase
         cut.Find("[data-testid='document-version-error']").TextContent.Should().Contain("description");
         cut.Find("[data-testid='document-version-description']").GetAttribute("aria-invalid").Should().Be("true");
         cut.Find("[data-testid='document-version-description']").GetAttribute("aria-describedby")
-            .Should().Be(cut.Find("[data-testid='document-version-error']").Id);
+            .Should().EndWith(cut.Find("[data-testid='document-version-error']").Id, "the error is described after the field's hint");
 
         cut.Find("[data-testid='document-version-description']").Input("Why it is major");
         cut.Find("form").Submit();

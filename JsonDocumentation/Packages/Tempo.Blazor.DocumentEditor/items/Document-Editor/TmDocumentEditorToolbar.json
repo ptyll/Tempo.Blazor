@@ -1100,6 +1100,13 @@
       "type": "EventCallback",
       "isRequired": false,
       "description": "Raised when \"Automatic zoom\" is requested: back to the configured automatic fit."
+    },
+    {
+      "name": "ShowFullscreenButton",
+      "type": "bool",
+      "isRequired": false,
+      "default": "true",
+      "description": "Whether the View tab renders its own Fullscreen toggle. The editor passes false: the status bar owns Fullscreen next to the zoom controls, the ribbon's View tab keeps the print entries. A standalone toolbar keeps the button."
     }
   ]
 }

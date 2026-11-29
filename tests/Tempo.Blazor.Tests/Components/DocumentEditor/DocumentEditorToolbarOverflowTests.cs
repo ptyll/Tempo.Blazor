@@ -108,7 +108,7 @@ public class DocumentEditorToolbarOverflowTests : LocalizationTestBase
         cut.Find("[data-testid='document-ribbon-toolbar'] .tm-toolbar-more").Click();
 
         var menu = cut.Find("[role='menu']");
-        var before = menu.QuerySelectorAll("[role='group']").Single(g => g.GetAttribute("aria-label") == "Before");
+        var before = menu.QuerySelectorAll("[role='group']").Single(g => g.GetAttribute("aria-label") == "Spacing before");
         before.QuerySelectorAll("[role='menuitemcheckbox']").Should().HaveCount(5);
         before.QuerySelectorAll("[aria-checked='true']").Should().ContainSingle().Which.TextContent.Should().Contain("12");
     }

@@ -33,8 +33,7 @@ public sealed class DocumentEditorFullscreenE2ETests : WasmTestBase
 
         Assert.IsFalse(await ReadFullscreenBodyStateAsync(page), "The page must not start in fullscreen.");
 
-        await page.GetByTestId("document-ribbon-tab-view").ClickAsync();
-        var fullscreenButton = page.GetByTestId("document-fullscreen");
+        var fullscreenButton = page.GetByTestId("document-status-fullscreen");
         await Assertions.Expect(fullscreenButton).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Assertions.Expect(fullscreenButton).ToHaveAttributeAsync("aria-pressed", "false");
 
@@ -107,8 +106,7 @@ public sealed class DocumentEditorFullscreenE2ETests : WasmTestBase
         await page.SetViewportSizeAsync(1440, 1000);
         await OpenDocumentAsync(page);
 
-        await page.GetByTestId("document-ribbon-tab-view").ClickAsync();
-        var fullscreenButton = page.GetByTestId("document-fullscreen");
+        var fullscreenButton = page.GetByTestId("document-status-fullscreen");
         await Assertions.Expect(fullscreenButton).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await fullscreenButton.ClickAsync();
         await WaitForFullscreenBodyStateAsync(page, active: true);

@@ -16,6 +16,7 @@ import { createCanvasCommandRuntime } from './commands/dispatcher.mjs';
 import { createCanvasProofingService } from './diagnostics/proofing-service.mjs';
 import { createCanvasProofingSquiggleOverlay } from './diagnostics/squiggle-overlay.mjs';
 import { createCanvasHistoryController } from './history/history-controller.mjs';
+import { attachFocusModality } from './input/focus-modality.mjs';
 import { createHiddenInputBridge } from './input/hidden-input-bridge.mjs';
 import { createCanvasInputController } from './input/input-controller.mjs';
 import { createLayoutService } from './layout/page-geometry.mjs';
@@ -386,6 +387,7 @@ export class CanvasDocumentEngine {
             openCommandPalette: () => this.onCommandPaletteRequested?.(),
             focusRibbon: () => this.onRibbonFocusRequested?.(),
             openVersionsPanel: () => this.onVersionsPanelRequested?.(),
+            stepFindResult: direction => this.requestFindStep(direction),
         });
         this.interop = createInteropBridge(this);
         this.viewport = null;
@@ -402,6 +404,8 @@ export class CanvasDocumentEngine {
         this.onCommandPaletteRequested = typeof options.onCommandPaletteRequested === 'function' ? options.onCommandPaletteRequested : null;
         this.onRibbonFocusRequested = typeof options.onRibbonFocusRequested === 'function' ? options.onRibbonFocusRequested : null;
         this.onVersionsPanelRequested = typeof options.onVersionsPanelRequested === 'function' ? options.onVersionsPanelRequested : null;
+        this.onFindStepRequested = typeof options.onFindStepRequested === 'function' ? options.onFindStepRequested : null;
+        this.findStepEnabled = false;
         this.onAnnotationSelected = typeof options.onAnnotationSelected === 'function' ? options.onAnnotationSelected : null;
         this.contextMenuHandler = event => this.handleContextMenu(event);
         this.clickHandler = event => this.handleClick(event);
@@ -440,6 +444,8 @@ export class CanvasDocumentEngine {
         this.host.appendChild(this.accessibilityMirror.root);
         this.host.appendChild(this.liveRegion.root);
         this.host.appendChild(this.inputBridge.input);
+        // The keyboard-only focus ring of the page region (phase 18): data-focus-visible on the host, read once per focus.
+        this.focusModality = attachFocusModality({ document: this.document, host: this.host, input: this.inputBridge.input });
         this.commentOverlay.mount(this.canvasStack);
         this.revisionOverlay.mount(this.canvasStack);
         this.presenceOverlay.mount(this.canvasStack.root);
@@ -1172,6 +1178,8 @@ export class CanvasDocumentEngine {
         this.presenceOverlay.destroy();
         this.proofingOverlay.destroy();
         this.inputController.destroy();
+        this.focusModality?.destroy();
+        this.focusModality = null;
         this.inputBridge.destroy();
         this.selectionController.destroy();
         this.detachRulerTracking();
@@ -1772,6 +1780,27 @@ export class CanvasDocumentEngine {
         }
     }
 
+    // F3 / Shift+F3 with the focus in the document step the open FIND PANEL. The panel is the one owner of "armed" (setFindStepEnabled: true when it opens, false
+    // when it closes and clears its search), so a search started any other way never takes the key. Armed and with matches the host steps the result - the panel
+    // owns the active index and its navigation drives the engine (findNext / findPrev), so both stay in sync. False = the key is left to the browser.
+    setFindStepEnabled(enabled) {
+        this.findStepEnabled = enabled === true;
+    }
+
+    requestFindStep(direction) {
+        if (!this.findStepEnabled || !this.onFindStepRequested) {
+            return false;
+        }
+
+        const matches = this.commandRuntime.getSearchState()?.matches;
+        if (!Array.isArray(matches) || matches.length === 0) {
+            return false;
+        }
+
+        this.onFindStepRequested(direction < 0 ? -1 : 1);
+        return true;
+    }
+
     announceCommand(commandId, result, searchState) {
         const normalized = String(commandId || '').replace(/[\s_-]/g, '').toLowerCase();
         if (['find', 'findnext', 'findprev', 'gotosearchresult'].includes(normalized)) {
@@ -1791,7 +1820,7 @@ export class CanvasDocumentEngine {
 
     notifySelectionChanged(state) {
         this.lastSelectionStateForToolbar = state;
-        const payload = buildMiniToolbarPayload(this.canvasStack, state, miniToolbarClipRect(this.host));
+        const payload = buildMiniToolbarPayload(this.canvasStack, state, miniToolbarClipRect(this.host), measureObjectPanelHeight(this.host));
         this.lastMiniToolbarPayload = payload;
         this.rulerOverlay?.update?.(this.lastLayout, this.modelStore.getModel(), {
             ...this.commandRuntime.getViewState(),
@@ -1811,7 +1840,7 @@ export class CanvasDocumentEngine {
         }
 
         // A re-report is never a deliberate selection: it must not reopen an inspector the reader closed.
-        const payload = buildMiniToolbarPayload(this.canvasStack, { ...state, objectSelectionSource: 'layout' }, miniToolbarClipRect(this.host));
+        const payload = buildMiniToolbarPayload(this.canvasStack, { ...state, objectSelectionSource: 'layout' }, miniToolbarClipRect(this.host), measureObjectPanelHeight(this.host));
         if (payload.isVisible === previous.isVisible) {
             return;
         }
@@ -2494,15 +2523,51 @@ function firstRectForMatch(textRects, match) {
     return firstRectForRange(textRects, match?.blockId, match?.start, match?.end);
 }
 
-// The rectangle the floating mini / object toolbar may live in: the marked doc-region scroller of a bounded frame (the toolbar is fixed to the
-// viewport, so without this clip it would float over the ribbon and the header once the selection scrolled out), or null = the window.
+// The rectangle the floating mini / object toolbar may live in. The toolbar is fixed to the viewport, so it must be clipped to the DOCUMENT region:
+//  - a bounded frame: the marked doc-region scroller (without it the toolbar floats over the ribbon and the header once the selection scrolled out);
+//  - a flowing editor: the window, below the sticky ribbon (phase 18: an image near the top of the page opened its panel OVER the ribbon);
+//  - in both, below the sticky ruler that covers the top of the scroller.
+// null = the window (a bare mount with no chrome around the host).
 export function miniToolbarClipRect(host) {
-    const rect = resolveMarkedScrollViewport(host)?.getBoundingClientRect?.();
-    if (!rect) {
-        return null;
+    const scrollerRect = resolveMarkedScrollViewport(host)?.getBoundingClientRect?.();
+    const chromeBottom = stickyChromeBottom(host);
+    if (!scrollerRect) {
+        return chromeBottom > 0 ? { left: 0, top: chromeBottom, right: Infinity, bottom: Infinity } : null;
     }
 
-    return { left: Number(rect.left) || 0, top: Number(rect.top) || 0, right: Number(rect.right) || 0, bottom: Number(rect.bottom) || 0 };
+    return {
+        left: Number(scrollerRect.left) || 0,
+        top: Math.max(Number(scrollerRect.top) || 0, chromeBottom),
+        right: Number(scrollerRect.right) || 0,
+        bottom: Number(scrollerRect.bottom) || 0,
+    };
+}
+
+// The bottom edge (viewport coordinates) of the sticky chrome that can cover the top of the document region: the editor's ribbon and the ruler shell.
+// 0 when neither is rendered or visible.
+function stickyChromeBottom(host) {
+    const root = host?.closest?.('.tm-document-editor') || null;
+    let bottom = 0;
+    for (const element of [
+        root?.querySelector?.('.tm-document-editor__ribbon') || null,
+        root?.querySelector?.('[data-testid="document-canvas-ruler-shell"]') || null,
+    ]) {
+        const rect = element?.getBoundingClientRect?.();
+        if (rect && Number(rect.height) > 0) {
+            bottom = Math.max(bottom, Number(rect.bottom) || 0);
+        }
+    }
+
+    return bottom;
+}
+
+// The estimate of the tall object card (image panel) until it has been rendered once: measureObjectPanelHeight reads the real offsetHeight afterwards.
+const OBJECT_PANEL_HEIGHT = 420;
+
+export function measureObjectPanelHeight(host) {
+    const card = host?.closest?.('.tm-document-editor')?.querySelector?.('.tm-document-editor__mini-toolbar--object');
+    const height = Number(card?.offsetHeight);
+    return Number.isFinite(height) && height > 0 ? height : OBJECT_PANEL_HEIGHT;
 }
 
 function normalizeClipRect(clip, viewportWidth, viewportHeight) {
@@ -2519,7 +2584,7 @@ function isOutsideClip(clip, left, top, right, bottom) {
     return bottom <= clip.top || top >= clip.bottom || right <= clip.left || left >= clip.right;
 }
 
-export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = null) {
+export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = null, objectPanelHeight = OBJECT_PANEL_HEIGHT) {
     const selection = toWysiwygSelectionSnapshot(selectionState);
     if (selectionState?.object?.rect) {
         const object = selectionState.object;
@@ -2548,13 +2613,16 @@ export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = 
                 };
             }
 
-            // The image panel is a tall multi-row card, not a 44px strip: anchored above the object
-            // top it grew DOWN over the whole image, so the object could not be dragged. Prefer the
-            // space below the object; fall back to growing upward from the object top.
-            const placement = clip.bottom - objectBottom >= 280 ? 'below' : 'above';
-            const top = placement === 'below'
-                ? objectBottom + 10
-                : Math.max(clip.top + 8, objectTop - 10);
+            // The image panel is a tall multi-row card (OBJECT_PANEL_HEIGHT), not a 44px strip: anchored above the object top it grew DOWN over the whole
+            // image, so the object could not be dragged. Prefer the space below the object; grow upward from the object top only when the panel fits
+            // above it INSIDE the clip (the 'above' panel is translated up by its own height, so a clamp to the clip top would put it over the ribbon).
+            // With room on neither side the panel goes below, pulled up so the whole card stays in the clip.
+            const spaceBelow = clip.bottom - 8 - (objectBottom + 10);
+            const spaceAbove = objectTop - 10 - clip.top - 8;
+            const placement = spaceBelow < objectPanelHeight && spaceAbove >= objectPanelHeight ? 'above' : 'below';
+            const top = placement === 'above'
+                ? objectTop - 10
+                : Math.max(clip.top + 8, Math.min(objectBottom + 10, clip.bottom - objectPanelHeight - 8));
             return {
                 isVisible: true,
                 left: Math.max(clip.left + 8, Math.min(clip.right - width - 8, centerX - width / 2)),

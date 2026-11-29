@@ -53,6 +53,12 @@ public sealed record DocumentEditorCommandContext
     /// </summary>
     public bool IsPhoneLayout { get; init; }
 
+    /// <summary>
+    /// The version comparison is shown in place of the page. The registry disables the page-surface commands
+    /// (<see cref="DocumentEditorCommandRegistry.ComparisonDisabledCommands"/>) while it is set.
+    /// </summary>
+    public bool IsComparing { get; init; }
+
     /// <summary>Whether the document is in protected (restricted-editing) mode.</summary>
     public bool IsProtected { get; init; }
 

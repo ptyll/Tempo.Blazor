@@ -1,6 +1,8 @@
 using Bunit;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Tempo.Blazor.Components.DocumentEditor;
 using Tempo.Blazor.Tests.Localization;
 
@@ -81,6 +83,104 @@ public class TmDocumentEditorHeaderTests : LocalizationTestBase
 
         cut.Find("[data-testid='document-last-saved']").TextContent.Should().Contain("Last saved");
         cut.Find("[data-testid='document-header-status']").GetAttribute("data-state").Should().Be("saved");
+    }
+
+    // Phase 18: the save time is a RELATIVE stamp ("Last saved 2 min ago") re-read from the TimeProvider once a minute while the document is saved,
+    // with the absolute moment in the title. The stamp is not in a live region, so a tick is never announced.
+    [Fact]
+    public void Saved_ShowsARelativeStamp_ThatAdvancesWithTheClock_AndKeepsTheAbsoluteMomentInTheTitle()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 5, 22, 10, 24, 0, TimeSpan.Zero));
+        Services.AddSingleton<TimeProvider>(clock);
+        var savedAt = clock.GetUtcNow();
+        var cut = Render<TmDocumentEditorHeader>(p => p.Add(c => c.Title, "Aurora").Add(c => c.LastSavedAt, savedAt));
+
+        var stamp = cut.Find("[data-testid='document-last-saved']");
+        stamp.TextContent.Should().Be("Last saved just now");
+        stamp.GetAttribute("title").Should().NotBeNullOrWhiteSpace("the absolute moment rides the title");
+        stamp.GetAttribute("title").Should().Contain("2026");
+
+        clock.Advance(TimeSpan.FromMinutes(2) + TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-last-saved']").TextContent.Should().Be("Last saved 2 min ago"));
+
+        cut.FindAll("[aria-live], [role='status'], [role='alert']").Should().BeEmpty("the minute tick is never announced");
+    }
+
+    [Fact]
+    public void TheStampFollowsTheSavedState_AndItsTimerIsReleasedWithTheComponent()
+    {
+        var clock = new SpyTimeProvider(new DateTimeOffset(2026, 5, 22, 10, 24, 0, TimeSpan.Zero));
+        Services.AddSingleton<TimeProvider>(clock);
+        var unsaved = Render<TmDocumentEditorHeader>(p => p.Add(c => c.Title, "Aurora").Add(c => c.IsDirty, true).Add(c => c.LastSavedAt, clock.GetUtcNow()));
+        unsaved.FindAll("[data-testid='document-last-saved']").Should().BeEmpty("a dirty document shows the unsaved state, not the save time");
+
+        var stamp = Render<TmDocumentSavedStamp>(p => p.Add(c => c.LastSavedAt, clock.GetUtcNow()).Add(c => c.DataTestId, "stamp"));
+        clock.Timers.Count(timer => !timer.Disposed).Should().Be(1, "one running timer while the stamp is on screen");
+
+        stamp.Instance.Dispose();
+
+        clock.Timers.Should().OnlyContain(timer => timer.Disposed, "disposing the component disposes its timer");
+    }
+
+    [Fact]
+    public void TheStampOfAMissingSaveTime_RendersNothing_AndRunsNoTimer()
+    {
+        var clock = new SpyTimeProvider(new DateTimeOffset(2026, 5, 22, 10, 24, 0, TimeSpan.Zero));
+        Services.AddSingleton<TimeProvider>(clock);
+
+        var stamp = Render<TmDocumentSavedStamp>();
+
+        stamp.Markup.Trim().Should().BeEmpty();
+        clock.Timers.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ANewSaveTime_RePhasesTheTimer_SoTheNextTickIsTheMinuteBoundaryAfterThatSave()
+    {
+        var clock = new SpyTimeProvider(new DateTimeOffset(2026, 5, 22, 10, 24, 0, TimeSpan.Zero));
+        Services.AddSingleton<TimeProvider>(clock);
+        var cut = Render<TmDocumentEditorHeader>(p => p.Add(c => c.Title, "Aurora").Add(c => c.LastSavedAt, clock.GetUtcNow()));
+        clock.Advance(TimeSpan.FromSeconds(50));
+
+        cut.Render(p => p.Add(c => c.Title, "Aurora").Add(c => c.LastSavedAt, clock.GetUtcNow()));
+
+        clock.Timers.Count(timer => !timer.Disposed).Should().Be(1, "the first timer was replaced, not leaked");
+        clock.Timers.Last().DueTime.Should().Be(TimeSpan.FromMinutes(1), "a fresh save is 'just now' for a whole minute");
+        clock.Timers.First().Disposed.Should().BeTrue();
+    }
+
+    [Fact]
+    public void TheStampUsesTheWholeJustNowSentence_AndNeverCaseFoldsTheFormatterOutput()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 5, 22, 10, 24, 0, TimeSpan.Zero));
+        Services.AddSingleton<TimeProvider>(clock);
+        var cut = Render<TmDocumentEditorHeader>(p => p.Add(c => c.Title, "Aurora").Add(c => c.LastSavedAt, clock.GetUtcNow()));
+        cut.Find("[data-testid='document-last-saved']").TextContent.Should().Be("Last saved just now");
+
+        clock.Advance(TimeSpan.FromMinutes(3));
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-last-saved']").TextContent.Should().Be("Last saved 3 min ago"));
+    }
+
+    private sealed class SpyTimeProvider(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        public List<SpyTimer> Timers { get; } = [];
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var spy = new SpyTimer(base.CreateTimer(callback, state, dueTime, period), dueTime);
+            Timers.Add(spy);
+            return spy;
+        }
+    }
+
+    private sealed class SpyTimer(ITimer inner, TimeSpan dueTime) : ITimer
+    {
+        public TimeSpan DueTime { get; } = dueTime;
+        public bool Disposed { get; private set; }
+        public bool Change(TimeSpan dueTime, TimeSpan period) => inner.Change(dueTime, period);
+        public void Dispose() { Disposed = true; inner.Dispose(); }
+        public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
     }
 
     [Fact]

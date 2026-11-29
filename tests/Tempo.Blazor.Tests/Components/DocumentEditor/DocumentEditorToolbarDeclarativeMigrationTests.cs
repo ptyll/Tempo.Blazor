@@ -46,7 +46,7 @@ public class DocumentEditorToolbarDeclarativeMigrationTests : LocalizationTestBa
         cut.FindAll("[data-testid='document-spacing-before']").Should().BeEmpty();
         cut.Find("[data-testid='document-ribbon-toolbar'] .tm-toolbar-more").Click();
         cut.FindAll("[role='menu'] [role='group']").Select(group => group.GetAttribute("aria-label"))
-            .Should().Contain(["Before", "After"]);
+            .Should().Contain(["Spacing before", "Spacing after"]);
     }
 
     [Fact]

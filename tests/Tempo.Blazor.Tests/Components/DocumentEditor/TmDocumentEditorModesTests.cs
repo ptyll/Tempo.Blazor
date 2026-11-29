@@ -421,6 +421,103 @@ public class TmDocumentEditorModesTests : LocalizationTestBase
         cut.FindAll("[data-testid='document-diff-mode']").Should().HaveCount(1, "a zoom changes the view, not the document");
     }
 
+    // Phase 18: the commands that act on the PAGE SURFACE (ruler, block outline, non-printing characters) have nothing to act on while the
+    // comparison replaces the page: they are disabled with a reason, on the ribbon and in the palette, instead of looking available and doing nothing.
+    [Theory]
+    [InlineData("document-toggle-ruler")]
+    [InlineData("document-show-blocks")]
+    [InlineData("document-toggle-nonprinting")]
+    public async Task ComparisonMode_TheViewTabPageSurfaceCommands_AreDisabled_WithTheReason(string testId)
+    {
+        var cut = await OpenComparisonModeAsync();
+        cut.Find("[data-testid='document-ribbon-tab-view']").Click();
+
+        var button = cut.WaitForElement($"[data-testid='{testId}']");
+        button.HasAttribute("disabled").Should().BeTrue($"{testId} has no page to act on while the comparison is shown");
+        button.GetAttribute("title").Should().Contain("Not available while comparing versions", "the reason rides the tooltip");
+        cut.FindAll("[data-testid='document-diff-mode']").Should().HaveCount(1, "the disabled button does not close the comparison");
+    }
+
+    [Fact]
+    public async Task ComparisonMode_TheViewTabPageSurfaceCommands_AreEnabledAgain_AfterBackToTheDocument()
+    {
+        var cut = await OpenComparisonModeAsync();
+        cut.Find("[data-testid='document-ribbon-tab-view']").Click();
+        cut.WaitForElement("[data-testid='document-toggle-ruler']").HasAttribute("disabled").Should().BeTrue();
+
+        cut.Find("[data-testid='document-diff-back']").Click();
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid='document-diff-mode']").Should().BeEmpty());
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-toggle-ruler']").HasAttribute("disabled").Should().BeFalse());
+    }
+
+    [Theory]
+    [InlineData("showRuler")]
+    [InlineData("showBlocks")]
+    [InlineData("toggleNonPrintingCharacters")]
+    public async Task ComparisonMode_ThePaletteListsThePageSurfaceCommands_AsDisabledWithTheReason(string command)
+    {
+        var cut = await OpenComparisonModeAsync();
+        var registry = (Tempo.Blazor.Components.DocumentEditor.Registry.DocumentEditorCommandRegistry)typeof(TmDocumentEditor)
+            .GetField("_commandRegistry", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(cut.Instance)!;
+
+        var state = registry.GetState(command)!;
+
+        state.IsEnabled.Should().BeFalse();
+        state.DisabledReasonKey.Should().Be("TmDocumentEditor_UnavailableWhileComparing");
+    }
+
+    // Phase 18 (review): the "disabled while comparing" contract holds for EVERY entry, not only the ribbon button - the toggles are also called from the
+    // "More" menu, the palette and keyboard routes. While the comparison is shown they refuse: the comparison stays and the view state is unchanged.
+    [Theory]
+    [InlineData("ToggleShowBlocksAsync", "_showBlocks")]
+    [InlineData("ToggleNonPrintingCharactersAsync", "_showNonPrintingCharacters")]
+    public async Task ComparisonMode_CallingAPageSurfaceToggleDirectly_IsRefused_TheComparisonStaysAndTheStateIsUnchanged(string method, string stateField)
+    {
+        var cut = await OpenComparisonModeAsync();
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var field = typeof(TmDocumentEditor).GetField(stateField, flags)!;
+        var before = (bool)field.GetValue(cut.Instance)!;
+
+        await cut.InvokeAsync(() => (Task)typeof(TmDocumentEditor).GetMethod(method, flags)!.Invoke(cut.Instance, null)!);
+
+        cut.FindAll("[data-testid='document-diff-mode']").Should().HaveCount(1, "a disabled command does not close the comparison");
+        ((bool)field.GetValue(cut.Instance)!).Should().Be(before, "and does not flip its state");
+        HasCanvasCommand(method == "ToggleShowBlocksAsync" ? "showBlocks" : "toggleNonPrintingCharacters").Should().BeFalse("nothing reached the canvas");
+    }
+
+    [Fact]
+    public async Task ComparisonMode_SettingTheRulerDirectly_IsRefused_TheComparisonStaysAndTheStateIsUnchanged()
+    {
+        var cut = await OpenComparisonModeAsync();
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var field = typeof(TmDocumentEditor).GetField("_showRuler", flags)!;
+        var before = (bool)field.GetValue(cut.Instance)!;
+
+        await cut.InvokeAsync(() => (Task)typeof(TmDocumentEditor).GetMethod("SetRulerVisibleAsync", flags)!.Invoke(cut.Instance, [!before])!);
+
+        cut.FindAll("[data-testid='document-diff-mode']").Should().HaveCount(1);
+        ((bool)field.GetValue(cut.Instance)!).Should().Be(before);
+        HasCanvasCommand("showRuler").Should().BeFalse();
+    }
+
+    // Phase 18: the command palette and the "More" menu name the two paragraph spacings "Spacing before" / "Spacing after" - the ribbon's own select inside
+    // its "Paragraph" group keeps the short "Before" / "After", but out of that group the bare word is ambiguous.
+    [Theory]
+    [InlineData("spacingBefore", "TmDocumentEditor_SpacingBeforeCommand")]
+    [InlineData("spacingAfter", "TmDocumentEditor_SpacingAfterCommand")]
+    public async Task ThePaletteNamesTheParagraphSpacings_WithTheLongCommandLabels(string command, string key)
+    {
+        var cut = await OpenComparisonModeAsync();
+        var registry = (Tempo.Blazor.Components.DocumentEditor.Registry.DocumentEditorCommandRegistry)typeof(TmDocumentEditor)
+            .GetField("_commandRegistry", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(cut.Instance)!;
+
+        var state = registry.GetState(command)!;
+
+        state.DescriptionKey.Should().Be(key);
+        state.TooltipKey.Should().Be(key);
+    }
+
     private static Task RunPaletteCommandAsync(IRenderedComponent<TmDocumentEditor> cut, string command)
     {
         var method = typeof(TmDocumentEditor).GetMethod("ExecuteCommandPaletteCommandAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;

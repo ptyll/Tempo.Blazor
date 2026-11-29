@@ -112,6 +112,7 @@ export function mount(hostElement, mountElement, modelJson, optionsJson, dotNetR
         onCommandPaletteRequested: () => notifyDotNet(dotNetRef, 'OnCanvasCommandPaletteRequested', {}),
         onRibbonFocusRequested: () => notifyDotNet(dotNetRef, 'OnCanvasRibbonFocusRequested', {}),
         onVersionsPanelRequested: () => notifyDotNet(dotNetRef, 'OnCanvasVersionsPanelRequested', {}),
+        onFindStepRequested: direction => notifyDotNet(dotNetRef, 'OnCanvasFindStepRequested', { direction }),
         onAnnotationSelected: payload => notifyDotNet(dotNetRef, 'OnCanvasAnnotationSelected', payload),
         onModelChanged: () => {
             if (!state) {
@@ -272,7 +273,7 @@ export function getAnnotationsJson(handle) {
     // B6: also carry the live word + page count so the status bar stays current without the C# document mirror
     // (no per-edit full marshal). pageCount comes from the already-computed layout; wordCount from the model.
     result.wordCount = countModelWords(model);
-    result.pageCount = Array.isArray(state.engine.lastLayout?.pages) ? state.engine.lastLayout.pages.length : 0;
+    result.pageCount = paginatedPageCount(state);
     // Perf plan N11.5: consumers asserting final page/word counts must wait for layoutComplete —
     // during the progressive first layout the counts only cover the laid-out prefix.
     result.layoutComplete = state.engine.progressiveLayout?.complete !== false;
@@ -442,11 +443,24 @@ function readUndoState(state) {
     };
 }
 
+// The PAGINATED page count: the render's pageCount (= displayList.pages = data-canvas-page-count, what getPageMetricsJson
+// reports), never the pre-pagination lastLayout.pages. The status bar keeps the number of the last pull, so a change
+// notification (a find command, any model change) must not pull a different count than the page metrics.
+function paginatedPageCount(state) {
+    const render = state.engine.lastRender;
+    const rendered = Number(render?.pageCount ?? render?.displayList?.pages?.length);
+    if (Number.isFinite(rendered) && rendered > 0) {
+        return rendered;
+    }
+
+    return Array.isArray(state.engine.lastLayout?.pages) ? state.engine.lastLayout.pages.length : 0;
+}
+
 // Small, primitives-only UI snapshot pushed to .NET alongside the change + deliberate-selection events so the
 // toolbar pressed-state / dirty / undo availability / page count update WITHOUT a round-trip of interop pulls
 // (B2). Everything here is O(selection) or O(1): formatting reads the current selection only, undo reads stack
-// depths, pageCount reads the already-computed layout. Word count stays C#-side for now (it is O(document) and
-// not latency-critical; it rides the debounced reconcile — revisit when the mirror is removed in B6).
+// depths, pageCount reads the already-computed render. The word count is NOT part of it: it is O(document) and comes from the
+// annotation pull (getAnnotationsJson -> countModelWords, the twin of the C# CountWords).
 function buildUiState(state) {
     const undo = readUndoState(state);
     return {
@@ -454,7 +468,7 @@ function buildUiState(state) {
         isDirty: isDirtyForState(state),
         canUndo: undo.canUndo,
         canRedo: undo.canRedo,
-        pageCount: Array.isArray(state.engine.lastLayout?.pages) ? state.engine.lastLayout.pages.length : 0,
+        pageCount: paginatedPageCount(state),
         modelVersion: engineModelVersion(state),
     };
 }
@@ -859,6 +873,11 @@ export function restoreReadingPosition(handle) {
 }
 
 // B9: scroll a page into view from the navigator (works for virtualized/unmounted pages too).
+// The find panel arms (true) / disarms (false) F3 / Shift+F3 pressed in the document (see CanvasDocumentEngine.requestFindStep).
+export function setFindStepEnabled(handle, enabled) {
+    getInstance(handle).engine.setFindStepEnabled(enabled === true);
+}
+
 export function scrollToPage(handle, pageIndex) {
     const state = getInstance(handle);
     return JSON.stringify(state.engine.scrollToPage(pageIndex) || {});
@@ -991,7 +1010,7 @@ function buildStateSnapshot(state, result) {
         modelVersion: snapshot.modelVersion,
         architectureName: result?.architecture?.name || snapshot.architecture?.name || 'CanvasDocumentEngine',
         pageSurfaceStrategy: result?.architecture?.pageSurfaceStrategy || snapshot.architecture?.pageSurfaceStrategy || 'canvas-per-visible-page',
-        pageCount: snapshot.layout?.pages?.length || 0,
+        pageCount: paginatedPageCount(state) || snapshot.layout?.pages?.length || 0,
     };
 }
 

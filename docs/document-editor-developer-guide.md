@@ -357,9 +357,57 @@ document forgets the selected image (`ResetInspectorSelectionMemory`), so an obj
   is its index, its sentence and "Page N". Activating a result (click, Enter) moves the canvas highlight and scroll, NOT the focus: it stays on the card, so the
   reader can arrow on through the list; the header Search button is a toggle (`aria-pressed` follows the panel, a second press closes it).
 - **Deferred, on purpose.** Find and the review summary banner are not offered in the print preview: it is the final, read-only mode (the ribbon is gone
-  too), and a find there would highlight a page that is no longer editable. F3 with the focus in the document (the canvas shortcut manager) is not bound -
-  the engine's `findNext` would move its own active index without telling the panel (carried forward: bind F3 in the canvas shortcut manager to the panel's
-  step while the panel is open).
+  too), and a find there would highlight a page that is no longer editable.
+- **F3 in the document (phase 18).** F3 / Shift+F3 with the focus in the DOCUMENT are bound in the canvas shortcut manager (`stepFindResult`). The FIND PANEL is the
+  one owner of "armed": the editor calls `TmDocumentCanvasEngineHost.SetFindStepEnabledAsync(true)` (engine `setFindStepEnabled`) when the panel opens and
+  `false` in `ClearSearchMarkersAsync`, which EVERY close path of the panel goes through (the close button, Escape / the floating-layer stack, the phone sheet swap).
+  Armed and with matches, the engine reports the step (`onFindStepRequested` -> `OnCanvasFindStepRequested` -> `TmDocumentCanvasEngineHost.OnFindStepRequested` ->
+  the editor -> `TmDocumentFindPanel.StepAsync`) and has ALREADY cancelled the browser's find bar - so the host must step (a handler that does nothing swallows the
+  key); a panel that is open but not mounted falls back to the engine's own `findNext` / `findPrev`. A search started any other way (a command) never takes the key.
+  The PANEL owns the active result index and its navigation drives the engine, so the two never disagree - the engine does not step by itself.
+
+## Behaviour of the editor (phase 18)
+
+- **Status bar counts.** The page count and the word count of the status bar come from ONE source each: the page count is the PAGINATED one (the render's
+  `pageCount`, what `getPageMetricsJson` and `data-canvas-page-count` report) - the pre-pagination `lastLayout.pages.length` is never a status number - and the
+  word count is `countModelWords` (`annotations-state.mjs`), the twin of `TmDocumentEditor.CountWords` (a word is a run of letters / digits inside one run text;
+  the body and the headers / footers count). Change one, change the other.
+- **Aligned lines.** The alignment shift of a line is applied to its segments ONCE, by `materializeLineDraft` (its ranges hold the live segment refs); the line
+  breaker shifts only the caret stops. A test that measures an aligned line compares `segment.rect.x` with the caret stop's x.
+- **A panel edit keeps the caret.** The table / cell panel commands return the reader's selection when both ends lie in the edited table, else a caret at the start
+  of the edited cell. The host never needs a timer to "protect" the table inspector from a blur: the sticky cell survives only the engine's empty blur report.
+- **The comparison and the View tab.** While the comparison replaces the page, `showRuler`, `showBlocks` and `toggleNonPrintingCharacters` are disabled with
+  `TmDocumentEditor_UnavailableWhileComparing` (`DocumentEditorCommandRegistry.ComparisonDisabledCommands`, `DocumentEditorCommandContext.IsComparing`); zoom,
+  fullscreen and print stay (they act on the view of the comparison too). The contract is the same for every ENTRY, not only the ribbon button: the toggles
+  (`ToggleShowBlocksAsync`, `ToggleNonPrintingCharactersAsync`, `SetRulerVisibleAsync`) and `RouteToCanvasEngineAsync` refuse while a comparison is shown (the
+  comparison stays, the state is unchanged). `ViewOnlyCommands` lists the commands that run WITHOUT closing the comparison; every other command closes it first.
+  The reason key is `DocumentEditorCommandRegistry.ComparingReasonKey`, `DocumentEditorCommandState.DisabledReason` is `"comparing"` (the others: `"read-only"`,
+  `"protected"`, `"unavailable"`).
+- **One place per control.** Status bar = zoom + Fullscreen; ribbon View tab = ruler, blocks, non-printing characters, zoom, print preview, print; header =
+  Print preview (a pressed toggle while the preview is up) + Print to PDF (hidden in the preview, which has its own actions). The ribbon's own Fullscreen toggle is
+  `ShowFullscreenButton` (default `true`, the editor passes `false`): a standalone toolbar keeps it, the editor never shows two.
+- **Phone Fullscreen (G2).** The phone has no status-bar Fullscreen control and the ribbon is gone, so Fullscreen is reachable there only through the command
+  palette (the `fullscreen` command). That is the accepted G2 scope (viewing + light edits); a host that needs a button adds its own.
+- **Palette labels.** `TmDocumentEditor_SpacingBefore` / `_After` ("Before" / "After") label the select inside the Paragraph group; the command palette and the
+  "More" menu use `_SpacingBeforeCommand` / `_SpacingAfterCommand` ("Spacing before" / "Spacing after").
+- **The save time is relative** (`TmDocumentSavedStamp`): "Last saved 2 min ago" from the core relative-time formatter, the absolute moment in the `title`, a
+  one-minute `TimeProvider` timer that runs only while a save time is set and is never inside a live region (the editor's live region announces the save itself,
+  once). A spec asserts the text with a `FakeTimeProvider`, never the wall clock.
+- **The focus ring of the page is the keyboard's.** The hidden textarea always matches `:focus-visible`, so the ring is keyed on `data-focus-visible="true"` on
+  the engine mount (`input/focus-modality.mjs`: the modality of the last `keydown` / `pointerdown` at the DOCUMENT level, read once when the textarea receives the
+  focus; a later keystroke after a click never makes it appear). Tab into the canvas draws the ring, a click does not; an outline survives forced colors.
+- **The floating toolbar's clip.** `miniToolbarClipRect(host)` is the document region: the marked scroller of a bounded frame, otherwise the window below the sticky
+  ribbon, and in both cases below the sticky ruler. The tall object panel grows up only when it fits above the object inside the clip.
+- **Pagination changed (phase 18, behaviour change).** A paragraph split at a page foot used to push its successor a page further, and a paragraph that ended in a later
+  column reported its end in the earlier one; page counts of every long document dropped (the 180-paragraph demo: 79 -> about 23 pages). Anything that persisted
+  a page count, a page index, a thumbnail, a golden PDF or a layout snapshot of a document laid out by the old engine must be regenerated: the editor, the browser
+  PDF export, the server headless PDF export (`ITempoDocumentLayoutService`), page fields (`PAGE` / `NUMPAGES`), the "Page N" of a find result and the page thumbnails
+  all follow the engine's layout.
+- **The word count has a shared fixture.** `tests/TestData/document-editor/word-count-cases.json` is asserted by the xUnit `TmDocumentEditorWordCountParityTests`
+  (C#) and by `annotations-state.test.mjs` (JS); each side builds its own model from the neutral spec. A change to either counter must change the fixture.
+- **Long demo documents.** `phase-22-canvas-performance` is 640 paragraphs (about 75 pages, `DemoDocumentEditorProvider.CanvasPerformanceParagraphCount`); do
+  not hard-code a page count in a spec - assert `>= 60` or read `data-canvas-page-count`. `large-perf-1000` is 150 paragraphs (about 18 pages) since the flow fix
+  (it was 90 pages only because every split paragraph pushed its successor a page further).
 
 ## Document-region modes and the comparison
 

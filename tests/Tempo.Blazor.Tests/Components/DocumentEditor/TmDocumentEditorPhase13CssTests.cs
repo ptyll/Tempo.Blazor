@@ -102,7 +102,7 @@ public sealed class TmDocumentEditorPhase13CssTests
         // blue line at the right edge of the visible column. The canvas keeps its own indicators (caret, selection, the active page outline).
         var css = ReadCss("_document-editor.css");
 
-        Body(css, ".tm-document-editor[data-frame=\"bounded\"] .tm-document-editor__page-surface:focus-within").Should().Contain("outline: none");
+        Body(css, ".tm-document-editor[data-frame=\"bounded\"] .tm-document-editor__page-surface:has([data-focus-visible=\"true\"])").Should().Contain("outline: none");
         css.Should().NotContain("[data-scroll-viewport=\"true\"]:focus-within", "a ring on the scroller is painted under the canvas pages and shows up the same way");
     }
 

@@ -53,7 +53,9 @@
                 }
                 @if (StatusState == "saved")
                 {
-                    <span class="tm-document-editor__header-status-text" data-testid="@TestId("document-last-saved")">@StatusText</span>
+                    <TmDocumentSavedStamp LastSavedAt="@LastSavedAt"
+                                          Class="tm-document-editor__header-status-text"
+                                          DataTestId="@TestId("document-last-saved")" />
                 }
                 else
                 {

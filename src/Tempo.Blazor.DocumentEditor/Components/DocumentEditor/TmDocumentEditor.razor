@@ -288,6 +288,7 @@
                                      ShowNonPrintingCharacters="@_showNonPrintingCharacters"
                                      OnToggleNonPrintingCharacters="ToggleNonPrintingCharactersAsync"
                                      IsFullscreen="@_isFullscreen"
+                                     ShowFullscreenButton="false"
                                      OnFullscreenToggle="ToggleFullscreenAsync"
                                      ShowPrintPreviewTools="true"
                                      PrintPreviewActive="@CanvasPrintPreviewActive"
@@ -495,7 +496,8 @@
                                                     OnAnnotationSelected="HandleCanvasAnnotationSelectedAsync"
                                                     OnCommandPaletteRequested="OpenCommandPaletteAsync"
                                                     OnRibbonFocusRequested="ActivateRibbonKeyboardModeAsync"
-                                                    OnVersionsPanelRequested="OpenVersionsPanelAsync" />
+                                                    OnVersionsPanelRequested="OpenVersionsPanelAsync"
+                                                    OnFindStepRequested="StepFindResultFromDocumentAsync" />
                     <TmDocumentCollaborationCursorOverlay Cursors="@_remoteCursors" />
                 </article>
             </section>
@@ -948,6 +950,8 @@
                                    OpenChanged="HandleMiniToolbarColorPickerOpenChangedAsync"
                                    Disabled="@(!IsCommandEnabled("textColor"))"
                                    Placeholder="@Loc["TmDocumentEditor_TextColor"]"
+                                   TriggerIcon="type"
+                                   TriggerAriaLabel="@Loc["TmDocumentEditor_TextColor"]"
                                    ApplyText="@Loc["TmDocumentEditor_ApplyColor"]"
                                    CancelText="@Loc["TmDocumentEditor_CancelColor"]"
                                    Class="@GetMiniToolbarColorPickerClass(_formattingState.TextColorMixed)"
@@ -969,6 +973,8 @@
                                    OpenChanged="HandleMiniToolbarColorPickerOpenChangedAsync"
                                    Disabled="@(!IsCommandEnabled("highlightColor"))"
                                    Placeholder="@Loc["TmDocumentEditor_HighlightColor"]"
+                                   TriggerIcon="highlighter"
+                                   TriggerAriaLabel="@Loc["TmDocumentEditor_HighlightColor"]"
                                    ApplyText="@Loc["TmDocumentEditor_ApplyColor"]"
                                    CancelText="@Loc["TmDocumentEditor_CancelColor"]"
                                    Class="@GetMiniToolbarColorPickerClass(_formattingState.HighlightColorMixed)"

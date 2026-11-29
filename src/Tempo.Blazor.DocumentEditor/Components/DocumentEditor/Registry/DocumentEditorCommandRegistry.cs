@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace Tempo.Blazor.Components.DocumentEditor.Registry;
 
 /// <summary>Central registry for named editor commands. Owns the forced-disable stack and read-only gating.</summary>
@@ -20,10 +22,28 @@ public sealed class DocumentEditorCommandRegistry
     /// keyboard cannot reach what the phone chrome hides. The set only bites on registered commands: the other G2 members (page layout, creating /
     /// renaming / deleting a style) are not registry commands - they are toolbar buttons and dialogs the phone chrome simply does not render.
     /// </summary>
-    public static IReadOnlySet<string> PhoneRestrictedCommands { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    public static IReadOnlySet<string> PhoneRestrictedCommands { get; } = new[]
     {
         "insertEquation", "cellProperties", "compareDocuments"
-    };
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The commands that act on the PAGE SURFACE (the ruler, the block outline, the non-printing characters): while the comparison replaces the page
+    /// (<see cref="DocumentEditorCommandContext.IsComparing"/>) they have nothing to act on, so they are disabled with
+    /// <c>TmDocumentEditor_UnavailableWhileComparing</c> - on the ribbon and in the command palette - instead of looking available and doing nothing.
+    /// Zoom, fullscreen and print stay: they change the view of the comparison too.
+    /// </summary>
+    public static IReadOnlySet<string> ComparisonDisabledCommands { get; } = new[]
+    {
+        "showRuler", "toggleRuler", "showBlocks", "toggleNonPrintingCharacters"
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The localization key of the reason a command in <see cref="ComparisonDisabledCommands"/> is disabled while the comparison is shown
+    /// (<see cref="DocumentEditorCommandState.DisabledReasonKey"/>); its <see cref="DocumentEditorCommandState.DisabledReason"/> value is <c>"comparing"</c>.
+    /// The other <c>DisabledReason</c> values are <c>"read-only"</c>, <c>"protected"</c> and <c>"unavailable"</c> (and the forced-disable reasons joined by <c>"; "</c>).
+    /// </summary>
+    public const string ComparingReasonKey = "TmDocumentEditor_UnavailableWhileComparing";
 
     /// <summary>
     /// Monotonic counter incremented on every ACTUAL refresh (perf plan N7.3). Consumers can use it
@@ -211,7 +231,10 @@ public sealed class DocumentEditorCommandRegistry
             };
         }
 
-        var isEnabled = command.ComputeEnabled(context) && !(context.IsPhoneLayout && PhoneRestrictedCommands.Contains(command.Name));
+        var unavailableWhileComparing = context.IsComparing && ComparisonDisabledCommands.Contains(command.Name);
+        var isEnabled = command.ComputeEnabled(context)
+            && !(context.IsPhoneLayout && PhoneRestrictedCommands.Contains(command.Name))
+            && !unavailableWhileComparing;
         return new DocumentEditorCommandState
         {
             Name = command.Name,
@@ -219,10 +242,12 @@ public sealed class DocumentEditorCommandRegistry
             IsVisible = isVisible,
             AffectsData = command.AffectsData,
             Value = value,
-            DisabledReason = isVisible && isEnabled ? null : "unavailable",
+            DisabledReason = isVisible && isEnabled ? null : unavailableWhileComparing ? "comparing" : "unavailable",
             DisabledReasonKey = isVisible && isEnabled
                 ? null
-                : command.DisabledReasonKey ?? "TmDocumentEditor_CommandDisabledUnavailable",
+                : unavailableWhileComparing
+                    ? ComparingReasonKey
+                    : command.DisabledReasonKey ?? "TmDocumentEditor_CommandDisabledUnavailable",
             DescriptionKey = command.DescriptionKey,
             TooltipKey = command.TooltipKey,
             Category = command.Category,

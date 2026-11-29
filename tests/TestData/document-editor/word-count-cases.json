@@ -1,0 +1,24 @@
+{
+  "$comment": "ONE definition of the status bar word count, asserted twice: by the xUnit test TmDocumentEditorWordCountParityTests (TmDocumentEditor.CountWords over a DocumentEditorDocument) and by the node test annotations-state.test.mjs (countModelWords over the canvas model). Each side builds ITS model from the neutral spec below, so the two cannot drift apart unnoticed. A word is a run of letters, digits and combining marks inside ONE run text (so don't and e-mail are two words); the body, table cells and headers/footers count; a field run counts its display text (DisplayText, FallbackText, then the type default; a Date / LastSaved default is the fixed placeholder 2000-01-01 = 3 words), a token run its DisplayName; drawing / text box payloads are never counted. Spec: body = [paragraph] | [table], paragraph = array of inlines, table = { table: [[ [inline...] per cell ]] }; inline = { t: text|field|token|drawing, ... }.",
+  "cases": [
+    { "name": "plain words", "body": [[{ "t": "text", "text": "Hello world again" }]], "expected": 3 },
+    { "name": "runs are counted separately", "body": [[{ "t": "text", "text": "Hel" }, { "t": "text", "text": "lo" }]], "expected": 2 },
+    { "name": "apostrophes and hyphens split words", "body": [[{ "t": "text", "text": "don't e-mail 3.14 - ... " }]], "expected": 6 },
+    { "name": "Czech diacritics", "body": [[{ "t": "text", "text": "Příliš žluťoučký kůň úpěl ďábelské ódy" }]], "expected": 6 },
+    { "name": "astral plane letters are letters", "body": [[{ "t": "text", "text": "𝒜𝒷 𠀀 x" }]], "expected": 3 },
+    { "name": "combining marks stay in their word", "body": [[{ "t": "text", "text": "café naïve" }]], "expected": 2 },
+    { "name": "table cells count", "body": [{ "table": [[[[{ "t": "text", "text": "cell text here" }]], [[{ "t": "text", "text": "two words" }]]]] }], "expected": 5 },
+    { "name": "headers and footers count", "body": [[{ "t": "text", "text": "one two" }]], "headers": [[[{ "t": "text", "text": "page footer text" }]]], "expected": 5 },
+    { "name": "field display text, fallback, then the type default", "body": [[
+        { "t": "field", "fieldType": "PageXOfY", "fallbackText": "2 / 7" },
+        { "t": "field", "fieldType": "PageXOfY" },
+        { "t": "field", "fieldType": "Author" },
+        { "t": "field", "fieldType": "DocumentTitle" },
+        { "t": "field", "fieldType": "Date" },
+        { "t": "field", "fieldType": "PageNumber", "displayText": "page forty two" }
+      ]], "expected": 13 },
+    { "name": "token display name", "body": [[{ "t": "token", "displayName": "Customer name" }, { "t": "text", "text": "plain words" }]], "expected": 4 },
+    { "name": "drawing and text box payloads are not counted", "body": [[{ "t": "drawing", "text": "Hidden words in a text box" }, { "t": "text", "text": "visible" }]], "expected": 1 },
+    { "name": "empty and whitespace", "body": [[{ "t": "text", "text": "   " }], [{ "t": "text", "text": "" }]], "expected": 0 }
+  ]
+}

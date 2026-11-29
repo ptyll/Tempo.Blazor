@@ -480,8 +480,7 @@ public class DocumentEditorFullBaselineScreenshots : BaselineGeneratorTestBase
             await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?bounded=false&documentId=contract-demo", WaitUntilState.DOMContentLoaded);
             await page.WaitForSelectorAsync("[data-testid='document-editor-demo']", new PageWaitForSelectorOptions { State = WaitForSelectorState.Attached, Timeout = 60000 });
             await page.WaitForTimeoutAsync(600);
-            await ClickTabAsync(page, "document-ribbon-tab-view");
-            var btn = page.Locator("[data-testid='document-fullscreen']");
+            var btn = page.Locator("[data-testid='document-status-fullscreen']");
             if (await btn.IsVisibleAsync()) await btn.ClickAsync();
             await page.WaitForTimeoutAsync(800);
         });

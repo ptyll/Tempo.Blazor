@@ -466,6 +466,9 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
     public async Task PopupItems_StayOnTheBar_AndOpenUnclipped()
     {
         var (page, errors) = await OpenAsync(1440, 900, touch: false);
+        // The demo page has grown (the host controls above the editor, phases 12 and 16): at 900 px the ribbon sits about 520 px down and the 287 px grid, which opens
+        // under its trigger, would leave the viewport. This spec asserts that the popup is not clipped BY THE TOOLBAR; bring the editor to the top first.
+        await page.EvaluateAsync("() => document.querySelector('.tm-document-editor').scrollIntoView({ block: 'start' })");
         await page.GetByTestId("document-ribbon-tab-insert").ClickAsync();
         await page.GetByTestId("document-toolbar-table").ClickAsync();
         var grid = page.Locator("[data-testid='document-table-grid-picker']");

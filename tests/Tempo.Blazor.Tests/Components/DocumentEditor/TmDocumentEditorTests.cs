@@ -112,6 +112,84 @@ public class TmDocumentEditorTests : LocalizationTestBase
             cut.Find("[data-testid='document-editor-live-region']").TextContent.Should().Contain("1 of"));
     }
 
+    // Phase 18: F3 / Shift+F3 with the focus in the DOCUMENT steps the open find panel (the canvas shortcut manager reports it through the host callback).
+    [Fact]
+    public async Task F3InTheDocument_WhileTheFindPanelIsOpen_StepsThePanel_AndTheEngineFollows()
+    {
+        var provider = new InMemoryDocumentEditorProvider();
+        provider.SeedContractDocument("doc-1");
+        var cut = RenderDocumentEditor(parameters =>
+            parameters.Add(p => p.DocumentId, "doc-1").Add(p => p.Provider, provider));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-canvas-engine-host']").Should().NotBeNull());
+        await cut.Find(".tm-document-editor").KeyDownAsync(new KeyboardEventArgs { Key = "f", CtrlKey = true });
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-find-input']").Should().NotBeNull());
+        await cut.Find("[data-testid='document-find-input']").InputAsync(new ChangeEventArgs { Value = "agreement" });
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-editor-live-region']").TextContent.Should().Contain("1 of"));
+        var before = CountCanvasCommand("findNext");
+
+        var host = cut.FindComponent<TmDocumentCanvasEngineHost>();
+        await cut.InvokeAsync(() => host.Instance.OnCanvasFindStepRequested("""{"direction":1}"""));
+
+        cut.WaitForAssertion(() => CountCanvasCommand("findNext").Should().Be(before + 1, "the panel stepped and drove the engine"));
+        await cut.InvokeAsync(() => host.Instance.OnCanvasFindStepRequested("""{"direction":-1}"""));
+        cut.WaitForAssertion(() => HasCanvasCommand("findPrev").Should().BeTrue());
+    }
+
+    // Phase 18 (review): ONE owner of "armed": the editor arms F3 in the document when the find panel opens and disarms it, together with the search, on every close.
+    [Fact]
+    public async Task OpeningTheFindPanel_ArmsF3InTheDocument_AndEveryCloseDisarmsIt()
+    {
+        var provider = new InMemoryDocumentEditorProvider();
+        provider.SeedContractDocument("doc-1");
+        var cut = RenderDocumentEditor(parameters =>
+            parameters.Add(p => p.DocumentId, "doc-1").Add(p => p.Provider, provider));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-canvas-engine-host']").Should().NotBeNull());
+        bool? LastArmed() => SetupDocumentCanvasModule().Invocations
+            .Where(invocation => invocation.Identifier == "setFindStepEnabled")
+            .Select(invocation => (bool?)invocation.Arguments[1])
+            .LastOrDefault();
+        LastArmed().Should().BeNull("nothing armed before the panel opens");
+
+        await cut.Find(".tm-document-editor").KeyDownAsync(new KeyboardEventArgs { Key = "f", CtrlKey = true });
+        cut.WaitForAssertion(() => LastArmed().Should().BeTrue("the open panel arms F3 in the document"));
+
+        await cut.Find(".tm-document-editor").KeyDownAsync(new KeyboardEventArgs { Key = "Escape" });
+        cut.WaitForAssertion(() => LastArmed().Should().BeFalse("closing the panel disarms it with the search"));
+    }
+
+    [Fact]
+    public async Task F3InTheDocument_WithTheFindPanelOpenButNotMounted_FallsBackToTheEngineStep_NeverLosingTheKey()
+    {
+        var provider = new InMemoryDocumentEditorProvider();
+        provider.SeedContractDocument("doc-1");
+        var cut = RenderDocumentEditor(parameters =>
+            parameters.Add(p => p.DocumentId, "doc-1").Add(p => p.Provider, provider));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-canvas-engine-host']").Should().NotBeNull());
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        typeof(TmDocumentEditor).GetField("_findPanelOpen", flags)!.SetValue(cut.Instance, true);
+        typeof(TmDocumentEditor).GetField("_findPanel", flags)!.SetValue(cut.Instance, null);
+        var host = cut.FindComponent<TmDocumentCanvasEngineHost>();
+
+        await cut.InvokeAsync(() => host.Instance.OnCanvasFindStepRequested("""{"direction":-1}"""));
+
+        cut.WaitForAssertion(() => HasCanvasCommand("findPrev").Should().BeTrue("the key the engine already cancelled is not dropped"));
+    }
+
+    [Fact]
+    public async Task F3InTheDocument_WithoutAnOpenFindPanel_DoesNothing()
+    {
+        var provider = new InMemoryDocumentEditorProvider();
+        provider.SeedContractDocument("doc-1");
+        var cut = RenderDocumentEditor(parameters =>
+            parameters.Add(p => p.DocumentId, "doc-1").Add(p => p.Provider, provider));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-canvas-engine-host']").Should().NotBeNull());
+
+        var host = cut.FindComponent<TmDocumentCanvasEngineHost>();
+        await cut.InvokeAsync(() => host.Instance.OnCanvasFindStepRequested("""{"direction":1}"""));
+
+        HasCanvasCommand("findNext").Should().BeFalse();
+    }
+
     [Fact]
     public async Task AutoSaveFailure_AnnouncesThroughLiveRegion()
     {
@@ -1317,7 +1395,7 @@ public class TmDocumentEditorTests : LocalizationTestBase
         cut.Find("[data-testid='document-line-spacing']").TextContent.Should().Contain("1.5");
         cut.Find("[data-testid='document-ribbon-toolbar'] .tm-toolbar-more").Click();
         cut.FindAll("[role='menu'] [role='group']").Select(group => group.GetAttribute("aria-label"))
-            .Should().Contain(["Before", "After"], "paragraph spacing is OverflowOnly: it lives in More");
+            .Should().Contain(["Spacing before", "Spacing after"], "paragraph spacing is OverflowOnly: it lives in More");
         cut.Find("[data-testid='document-increase-indent']").Should().NotBeNull();
         cut.Find("[data-testid='document-decrease-indent']").Should().NotBeNull();
     }
@@ -2122,6 +2200,33 @@ public class TmDocumentEditorTests : LocalizationTestBase
         cut.Find("[data-testid='document-table-insert-row']").Click();
 
         HasCanvasCommand("insertTableRowAfter").Should().BeTrue();
+    }
+
+    // Phase 18 (UX 9 of the phase 13 review): the mini toolbar's colour buttons carry the ribbon's glyphs (type / highlighter with the current colour as a bar
+    // under them) instead of a bare swatch, and the same accessible name.
+    [Fact]
+    public async Task MiniToolbar_TextAndHighlightColorButtons_UseTheRibbonGlyphs()
+    {
+        var provider = new InMemoryDocumentEditorProvider();
+        var seeded = provider.SeedContractDocument("doc-1");
+        var (paragraph, inline) = GetFirstParagraphTextRun(seeded);
+        var selection = new WysiwygSelectionSnapshot
+        {
+            AnchorBlockId = paragraph.Id, AnchorInlineId = inline.Id, AnchorOffset = 0,
+            FocusBlockId = paragraph.Id, FocusInlineId = inline.Id, FocusOffset = 4, IsCollapsed = false
+        };
+        var cut = RenderDocumentEditor(parameters => parameters.Add(p => p.DocumentId, "doc-1").Add(p => p.Provider, provider));
+        await MarkCanvasReadyAsync(cut);
+
+        await NotifyCanvasMiniToolbarAsync(cut, new WysiwygMiniToolbarRequest { IsVisible = true, Left = 220, Top = 96, Width = 184, Height = 40, Selection = selection });
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-mini-toolbar']").Should().NotBeNull());
+        foreach (var testId in new[] { "document-mini-text-color", "document-mini-highlight" })
+        {
+            var picker = cut.Find($"[data-testid='{testId}']");
+            picker.QuerySelector(".tm-color-picker-trigger-glyph").Should().NotBeNull($"{testId} shows a glyph with a colour bar");
+            picker.QuerySelector(".tm-color-picker-trigger-bar").Should().NotBeNull($"{testId} shows the current colour as a bar under the glyph");
+        }
     }
 
     [Fact]
@@ -3826,17 +3931,16 @@ public class TmDocumentEditorTests : LocalizationTestBase
         cut.WaitForAssertion(() => cut.Find("[data-testid='document-side-panel-close']").Should().NotBeNull());
         cut.Find("[data-testid='document-side-panel-close']").Click();
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid='document-ribbon-tab-view']").Should().NotBeNull());
-        cut.Find("[data-testid='document-ribbon-tab-view']").Click();
-        cut.Find("[data-testid='document-fullscreen']").Click();
+        // Phase 18: the status bar owns Fullscreen (next to the zoom controls); the ribbon's View tab no longer repeats it.
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-status-fullscreen']").Should().NotBeNull());
+        cut.Find("[data-testid='document-status-fullscreen']").Click();
 
         cut.WaitForAssertion(() =>
-            cut.Find("[data-testid='document-fullscreen']").GetAttribute("aria-pressed").Should().Be("true"));
+            cut.Find("[data-testid='document-status-fullscreen']").GetAttribute("aria-pressed").Should().Be("true"));
 
         await cut.Find(".tm-document-editor").KeyDownAsync(new KeyboardEventArgs { Key = "Escape" });
 
-        cut.Find("[data-testid='document-ribbon-tab-view']").Click();
-        cut.Find("[data-testid='document-fullscreen']").GetAttribute("aria-pressed").Should().Be("false");
+        cut.Find("[data-testid='document-status-fullscreen']").GetAttribute("aria-pressed").Should().Be("false");
     }
 
     [Fact]
@@ -3853,9 +3957,8 @@ public class TmDocumentEditorTests : LocalizationTestBase
             parameters.Add(p => p.DocumentId, "doc-1")
                       .Add(p => p.Provider, provider));
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid='document-ribbon-tab-view']").Should().NotBeNull());
-        cut.Find("[data-testid='document-ribbon-tab-view']").Click();
-        cut.Find("[data-testid='document-fullscreen']").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-status-fullscreen']").Should().NotBeNull());
+        cut.Find("[data-testid='document-status-fullscreen']").Click();
 
         cut.WaitForAssertion(() =>
             JSInterop.Invocations.Should().Contain(invocation =>
@@ -3864,7 +3967,7 @@ public class TmDocumentEditorTests : LocalizationTestBase
                 && Equals(invocation.Arguments[0], true),
                 "entering fullscreen must invoke the browser global with true"));
 
-        cut.Find("[data-testid='document-fullscreen']").Click();
+        cut.Find("[data-testid='document-status-fullscreen']").Click();
 
         cut.WaitForAssertion(() =>
             JSInterop.Invocations.Should().Contain(invocation =>
@@ -4237,6 +4340,21 @@ public class TmDocumentEditorTests : LocalizationTestBase
                 }
             }
         }
+    }
+
+    [Fact]
+    public void EditorViewTab_DoesNotRepeatTheFullscreenToggle_TheStatusBarOwnsIt()
+    {
+        var provider = new InMemoryDocumentEditorProvider();
+        provider.SeedContractDocument("doc-1");
+
+        var cut = RenderDocumentEditor(parameters => parameters.Add(p => p.DocumentId, "doc-1").Add(p => p.Provider, provider));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-ribbon-tab-view']").Should().NotBeNull());
+        cut.Find("[data-testid='document-ribbon-tab-view']").Click();
+
+        cut.FindAll("[data-testid='document-fullscreen']").Should().BeEmpty("one place for the control: the status bar, beside the zoom controls");
+        cut.FindAll("[data-testid='document-status-fullscreen']").Should().HaveCount(1);
+        cut.FindAll("[data-testid='document-open-print-preview']").Should().HaveCount(1, "the ribbon's View tab keeps the print entries");
     }
 
     [Fact]

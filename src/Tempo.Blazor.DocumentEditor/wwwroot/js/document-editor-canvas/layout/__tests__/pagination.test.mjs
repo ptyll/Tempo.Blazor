@@ -185,6 +185,44 @@ test('an inline image near the page bottom breaks to the next page instead of pa
         `image footprint (bottom=${footprintBottom}) must not cross the body bottom (${bodyBottom}); pageIndex=${image.pageIndex}`);
 });
 
+test('a paragraph split at the page foot hands the flow to the page it ended on (the next paragraph is not pushed a page further)', () => {
+    // Regression (phase 18): paragraphFlowEnd was seeded with the closure page index that
+    // resolveAvailableIntervals had already advanced on the split, but with the START y of the
+    // old page. A paragraph whose first line fits at the foot and whose tail is short on the next
+    // page then reported its end at the old foot on the new page, and the following paragraph was
+    // pushed one page further (the 180-paragraph demo produced 79 pages instead of about 23).
+    const pageSettings = { width: 360, height: 240, marginTop: 32, marginRight: 36, marginBottom: 32, marginLeft: 36 };
+    let splitCases = 0;
+    for (let fillerLines = 1; fillerLines <= 14; fillerLines += 1) {
+        const filler = Array.from({ length: fillerLines }, () => 'fill fill fill fill fill fill fill fill fill fill fill fill fill fill fill fill').join(' ');
+        const layout = layoutCanvasDocument({
+            documentId: `split-foot-${fillerLines}`,
+            pageSettings,
+            theme: { bodyFontFamily: 'Aptos, Arial, sans-serif', bodyFontSize: 11, paragraphSpacingAfter: 4 },
+            body: {
+                blocks: [
+                    paragraph('filler', filler, 1),
+                    paragraph('split', 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty', 2),
+                    paragraph('tail', 'Short tail.', 3),
+                ],
+            },
+        }, { fontMetrics: createDeterministicMetrics() });
+        const splitFragments = layout.blocks.filter(block => block.blockId === 'split');
+        const tail = layout.blocks.find(block => block.blockId === 'tail');
+        const splitLines = splitFragments.flatMap(block => block.lines);
+        const splitPages = [...new Set(splitLines.map(line => line.pageIndex))];
+        if (splitPages.length < 2) continue;
+        splitCases += 1;
+        const lastSplitPage = Math.max(...splitPages);
+        const lastLineBottom = Math.max(...splitLines.filter(line => line.pageIndex === lastSplitPage).map(line => line.rect.y + line.rect.height));
+        assert.equal(tail.pageIndex, lastSplitPage,
+            `filler=${fillerLines}: the tail paragraph must follow the split paragraph on page ${lastSplitPage}, not page ${tail.pageIndex}`);
+        assert.ok(tail.rect.y >= lastLineBottom - 0.5 && tail.rect.y <= lastLineBottom + 12,
+            `filler=${fillerLines}: the tail (y=${tail.rect.y}) must start right below the split paragraph (bottom=${lastLineBottom})`);
+    }
+    assert.ok(splitCases >= 2, `the sweep must cover paragraphs split across pages (found ${splitCases})`);
+});
+
 function paragraph(id, text, order) {
     return {
         id,

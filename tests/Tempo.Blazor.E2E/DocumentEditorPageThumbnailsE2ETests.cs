@@ -7,7 +7,7 @@ namespace Tempo.Blazor.E2E;
 /// <summary>
 /// Redesign plan 146c7e1b, phase 16: the page navigator shows a scaled-down picture of the REAL page instead of a paper placeholder. The thumbnails are
 /// JS-owned canvases painted lazily from the engine's display list (<c>view/page-thumbnails.mjs</c>); this class asserts what a reader and a host can
-/// observe: real pixels, only the edited page repaints, a bounded number of live canvases on a 79+ page document, the arrow keys and the active page
+/// observe: real pixels, only the edited page repaints, a bounded number of live canvases on a 60+ page document, the arrow keys and the active page
 /// without a stolen focus, the same paper in both themes and the static <c>Placeholder</c> mode.
 /// </summary>
 [TestClass]
@@ -18,7 +18,6 @@ namespace Tempo.Blazor.E2E;
 public sealed class DocumentEditorPageThumbnailsE2ETests : WasmTestBase
 {
     private const string LongDocumentId = "phase-22-canvas-performance";
-    private const string LargeDocumentId = "large-perf-1000";
     private const string Thumbnails = "[data-region='nav'] .tm-document-page-navigator__thumbnail";
 
     [TestInitialize]
@@ -102,7 +101,7 @@ public sealed class DocumentEditorPageThumbnailsE2ETests : WasmTestBase
     }
 
     [TestMethod]
-    [Description("A 79+ page document: at most 30 live canvases, all small, the last page paints after the list scrolled, the UI never freezes")]
+    [Description("A 60+ page document: at most 30 live canvases, all small, the last page paints after the list scrolled, the UI never freezes")]
     public async Task LargeDocument_KeepsALiveCanvasBudget_AndNeverFreezesTheUi()
     {
         var context = await CreateContextAsync(ContextOptions(1920, 1080, false));
@@ -116,7 +115,8 @@ public sealed class DocumentEditorPageThumbnailsE2ETests : WasmTestBase
                 notFound.Add(response.Url);
             }
         };
-        await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?bounded=false&documentId={LargeDocumentId}", WaitUntilState.DOMContentLoaded);
+        // the long seed lives in the client-side demo provider (canvas-engine-host), not in the demo API behind /document-editor
+        await GotoAppReadyAsync(page, $"{BaseUrl}/canvas-engine-host?documentId={LongDocumentId}&showToolbar=true&preferLocalDraft=false", WaitUntilState.DOMContentLoaded);
         await WaitForPredicateAsync(page, """
             () => document.querySelector('[data-testid="document-canvas-engine-host"][data-canvas-engine-ready="true"]')
                 && document.querySelector('[data-testid="document-canvas-engine-root"]')?.getAttribute('data-canvas-layout-complete') === 'true'
@@ -125,7 +125,7 @@ public sealed class DocumentEditorPageThumbnailsE2ETests : WasmTestBase
         await WaitForThumbnailAsync(page, 0, "painted");
 
         var pageCount = await page.Locator("[data-region='nav'] [data-testid='document-page-navigator-item']").CountAsync();
-        Assert.IsTrue(pageCount >= 70, $"the large document paginates into many pages, got {pageCount}");
+        Assert.IsTrue(pageCount >= 60, $"the long document paginates into many pages, got {pageCount}");
         await InstallFrameGapProbeAsync(page);
 
         // Scroll whatever scrolls the navigator (its own scroller, or the page when the column is as tall as its list) to the end in steps: the
@@ -271,7 +271,7 @@ public sealed class DocumentEditorPageThumbnailsE2ETests : WasmTestBase
     }
 
     [TestMethod]
-    [Description("The thumbnail of a page is faithful to the main canvas: the ink of thumbnail N matches the ink of the mounted page N (79-page document, pages 1 and 2)")]
+    [Description("The thumbnail of a page is faithful to the main canvas: the ink of thumbnail N matches the ink of the mounted page N (60+ page document, pages 1 and 2)")]
     public async Task Thumbnails_AreFaithfulToTheMainCanvas_OnTheLongDocument()
     {
         var (page, errors) = await OpenCanvasHostAsync(1920, 1080, "height=viewport&pageFit=off");
@@ -329,7 +329,7 @@ public sealed class DocumentEditorPageThumbnailsE2ETests : WasmTestBase
     }
 
     [TestMethod]
-    [Description("Phone: the Pages sheet reflows the grid, never scrolls sideways and never cuts a page label (79 pages)")]
+    [Description("Phone: the Pages sheet reflows the grid, never scrolls sideways and never cuts a page label (60+ pages)")]
     public async Task Phone_PagesSheet_ReflowsTheGrid_WithoutHorizontalScroll_OrTruncatedLabels()
     {
         var context = await CreateContextAsync(ContextOptions(390, 844, true));

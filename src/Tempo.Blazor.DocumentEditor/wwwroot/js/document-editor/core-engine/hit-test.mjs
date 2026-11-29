@@ -66,14 +66,32 @@ export function lineCaretStops(layout, lineId) {
         .sort(function (a, b) { return (a.rect.x || 0) - (b.rect.x || 0); });
 }
 
+// The caret stops of ONE block id. A caller asks for one offset of one block per key (the caret, the selection, the toolbar sync), so looking at
+// the stops of every block of the document (hundreds of thousands on a long one) made every key cost O(document). The blocks that carry the id (a
+// block split over several pages is several layout entries) are enough; a layout whose blocks do not name themselves keeps the full scan.
+function caretStopsOfBlock(layout, blockId) {
+    const stops = [];
+    let named = false;
+    asArray(layout && layout.blocks).forEach(function (block) {
+        if (block && block.blockId === blockId) {
+            named = true;
+            asArray(block.caretStops).forEach(function (stop) {
+                if (stop && stop.rect && stop.blockId === blockId) stops.push(stop);
+            });
+        }
+    });
+    if (named && stops.length) return stops;
+    return collectCaretStops(layout).filter(function (stop) { return stop.blockId === blockId; });
+}
+
 export function caretStopAt(layout, position) {
     const pos = position || {};
     const blockId = pos.blockId;
     const offset = Number(pos.offset || 0) || 0;
     const affinity = pos.affinity || 'after';
     const lineId = pos.lineId || null;
-    const matches = collectCaretStops(layout).filter(function (stop) {
-        return stop.blockId === blockId && (Number(stop.offset || 0) || 0) === offset;
+    const matches = caretStopsOfBlock(layout, blockId).filter(function (stop) {
+        return (Number(stop.offset || 0) || 0) === offset;
     });
     if (!matches.length) return null;
     if (matches.length === 1) return matches[0];

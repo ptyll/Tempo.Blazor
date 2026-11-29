@@ -64557,6 +64557,12 @@
               "description": "Whether a document is currently loaded in the editor."
             },
             {
+              "name": "IsComparing",
+              "kind": "Property",
+              "type": "bool",
+              "description": "The version comparison is shown in place of the page. The registry disables the page-surface commands (ComparisonDisabledCommands) while it is set."
+            },
+            {
               "name": "IsInEditableRegion",
               "kind": "Property",
               "type": "bool",
@@ -64616,6 +64622,12 @@
           "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/Registry/DocumentEditorCommandRegistry.cs",
           "documentationStatus": "merged",
           "members": [
+            {
+              "name": "ComparingReasonKey",
+              "kind": "Field",
+              "type": "string",
+              "description": "The localization key of the reason a command in ComparisonDisabledCommands is disabled while the comparison is shown (DisabledReasonKey); its DisabledReason value is \"comparing\". The other DisabledReason values are \"read-only\", \"protected\" and \"unavailable\" (and the forced-disable reasons joined by \"; \")."
+            },
             {
               "name": "AddForceDisableReason",
               "kind": "Method",
@@ -64737,6 +64749,12 @@
                   "type": "out IDocumentEditorCommandEntry?"
                 }
               ]
+            },
+            {
+              "name": "ComparisonDisabledCommands",
+              "kind": "Property",
+              "type": "static IReadOnlySet<string>",
+              "description": "The commands that act on the PAGE SURFACE (the ruler, the block outline, the non-printing characters): while the comparison replaces the page (IsComparing) they have nothing to act on, so they are disabled with TmDocumentEditor_UnavailableWhileComparing - on the ribbon and in the command palette - instead of looking available and doing nothing. Zoom, fullscreen and print stay: they change the view of the comparison too."
             },
             {
               "name": "CurrentState",
@@ -68026,6 +68044,12 @@
               "description": "Raised when the canvas engine requests a context menu at the pointer location."
             },
             {
+              "name": "OnFindStepRequested",
+              "type": "EventCallback<int>",
+              "isRequired": false,
+              "description": "Raised when F3 (1) or Shift+F3 (-1) is pressed with the focus in the document while a search is active. The host steps its find panel, which owns the active result index and drives the engine (find next / previous), so the engine and the panel stay in sync."
+            },
+            {
               "name": "OnLayoutProgress",
               "type": "Func<Task>?",
               "isRequired": false,
@@ -71010,6 +71034,13 @@
               "description": "Whether the canvas equation gallery should be shown in the Insert ribbon."
             },
             {
+              "name": "ShowFullscreenButton",
+              "type": "bool",
+              "isRequired": false,
+              "default": "true",
+              "description": "Whether the View tab renders its own Fullscreen toggle. The editor passes false: the status bar owns Fullscreen next to the zoom controls, the ribbon's View tab keeps the print entries. A standalone toolbar keeps the button."
+            },
+            {
               "name": "ShowNonPrintingCharacters",
               "type": "bool",
               "isRequired": false,
@@ -72528,6 +72559,33 @@
           ]
         },
         {
+          "itemName": "TmDocumentSavedStamp",
+          "kind": "Component",
+          "category": "Document Editor",
+          "namespace": "Tempo.Blazor.Components.DocumentEditor",
+          "description": "The relative \"last saved\" stamp of the document editor (\"Last saved 2 min ago\", the absolute moment in the title), re-read once a minute from the TimeProvider while a save time is set. The header shows it and, when the header is hidden, the status bar does. It is never in a live region, so the minute tick is not announced.",
+          "packageId": "Tempo.Blazor.DocumentEditor",
+          "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentSavedStamp.razor",
+          "documentationStatus": "merged",
+          "requiredImports": [
+            "@using Tempo.Blazor.Components.DocumentEditor"
+          ],
+          "parameters": [
+            {
+              "name": "Class",
+              "type": "string?",
+              "isRequired": false,
+              "description": "CSS class of the rendered span."
+            },
+            {
+              "name": "LastSavedAt",
+              "type": "DateTimeOffset?",
+              "isRequired": false,
+              "description": "The moment of the last successful save; nothing is rendered (and no timer runs) while it is null."
+            }
+          ]
+        },
+        {
           "itemName": "TmDocumentSidePanel",
           "kind": "Component",
           "category": "Document Editor",
@@ -73650,6 +73708,10 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/input/focus-modality.mjs",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/input/hidden-input-bridge.mjs",
           "kind": "JavaScript"
         },
@@ -73666,6 +73728,10 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/input/__tests__/focus-modality.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/input/__tests__/hidden-input-bridge.test.mjs",
           "kind": "JavaScript"
         },
@@ -73679,6 +73745,10 @@
         },
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/input/__tests__/undo-snapshot-reference.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/interop-annotations-counts.test.mjs",
           "kind": "JavaScript"
         },
         {
@@ -74235,6 +74305,10 @@
         },
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/shortcuts/shortcut-manager.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/shortcuts/__tests__/shortcut-manager-find.test.mjs",
           "kind": "JavaScript"
         },
         {
@@ -75587,11 +75661,11 @@
         }
       ],
       "summary": {
-        "itemCount": 243,
-        "manualItemCount": 243,
-        "generatedItemCount": 240,
+        "itemCount": 244,
+        "manualItemCount": 244,
+        "generatedItemCount": 241,
         "generatedOnlyItemCount": 0,
-        "componentCount": 47,
+        "componentCount": 48,
         "publicApiTypeCount": 193
       }
     },
@@ -152130,10 +152204,10 @@
   ],
   "summary": {
     "packageCount": 29,
-    "itemCount": 3793,
-    "manualItemCount": 3793,
+    "itemCount": 3794,
+    "manualItemCount": 3794,
     "generatedOnlyItemCount": 0,
-    "componentCount": 579,
+    "componentCount": 580,
     "publicApiTypeCount": 3162
   }
 }

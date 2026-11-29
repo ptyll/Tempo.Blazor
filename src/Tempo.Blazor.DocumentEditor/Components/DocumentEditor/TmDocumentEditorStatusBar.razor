@@ -49,9 +49,9 @@
         }
         @if (ShowLastSaved && LastSavedAt is not null)
         {
-            <span class="tm-document-editor__last-saved" data-testid="@TestId("document-last-saved")">
-                @Loc["TmDocumentEditor_LastSavedAt", LastSavedAt.Value.ToLocalTime().ToString("HH:mm:ss")]
-            </span>
+            <TmDocumentSavedStamp LastSavedAt="@LastSavedAt"
+                                  Class="tm-document-editor__last-saved"
+                                  DataTestId="@TestId("document-last-saved")" />
         }
         @if (!string.IsNullOrWhiteSpace(RuntimeMessage))
         {

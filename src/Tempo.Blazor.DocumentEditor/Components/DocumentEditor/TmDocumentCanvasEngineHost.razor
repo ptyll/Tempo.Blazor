@@ -217,6 +217,14 @@
     /// <summary>Raised when a canvas keyboard shortcut requests the versions side panel.</summary>
     [Parameter] public EventCallback OnVersionsPanelRequested { get; set; }
 
+    /// <summary>
+    /// Raised when F3 (<c>1</c>) or Shift+F3 (<c>-1</c>) is pressed with the focus in the document while the find step is armed
+    /// (<see cref="SetFindStepEnabledAsync"/>) and a search has matches. The browser's find bar is ALREADY cancelled when this is raised, so the host must step - a handler
+    /// that does nothing swallows the key. The host steps its find panel, which owns the active result index and drives the engine (find next / previous), so the engine
+    /// and the panel stay in sync.
+    /// </summary>
+    [Parameter] public EventCallback<int> OnFindStepRequested { get; set; }
+
     /// <summary>Whether the host has completed its JavaScript mount lifecycle.</summary>
     public bool IsReady => _ready;
 
@@ -934,6 +942,20 @@
         await _module.InvokeAsync<bool>("restoreReadingPosition", _handle);
     }
 
+    /// <summary>
+    /// Arms (<see langword="true"/>) or disarms F3 / Shift+F3 pressed in the document: while armed and a search has matches, the key raises <see cref="OnFindStepRequested"/>
+    /// instead of reaching the browser. The editor arms it when the find panel opens and disarms it when the panel closes.
+    /// </summary>
+    public async Task SetFindStepEnabledAsync(bool enabled)
+    {
+        if (_module is null || _handle is null)
+        {
+            return;
+        }
+
+        await _module.InvokeVoidAsync("setFindStepEnabled", _handle, enabled);
+    }
+
     /// <summary>Scrolls a page into view from the navigator (handles virtualized pages) (B9).</summary>
     public async Task ScrollToPageAsync(int pageIndex)
     {
@@ -1189,6 +1211,27 @@
     [JSInvokable]
     public Task OnCanvasVersionsPanelRequested(string? stateJson)
         => OnVersionsPanelRequested.HasDelegate ? OnVersionsPanelRequested.InvokeAsync() : Task.CompletedTask;
+
+    /// <summary>JavaScript callback for F3 / Shift+F3 pressed in the document while a search is active.</summary>
+    [JSInvokable]
+    public Task OnCanvasFindStepRequested(string? stateJson)
+    {
+        if (!OnFindStepRequested.HasDelegate || string.IsNullOrWhiteSpace(stateJson))
+        {
+            return Task.CompletedTask;
+        }
+
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(stateJson);
+            var direction = document.RootElement.TryGetProperty("direction", out var value) && value.TryGetInt32(out var parsed) ? parsed : 1;
+            return OnFindStepRequested.InvokeAsync(direction < 0 ? -1 : 1);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return Task.CompletedTask;
+        }
+    }
 
     /// <summary>Uploads a canvas clipboard image through the configured host image provider.</summary>
     [JSInvokable]

@@ -120,7 +120,7 @@ public sealed class DocumentEditorRedesignPhase16CaptureE2ETests : BaselineGener
     }
 
     [TestMethod]
-    [Description("Phone: the Pages sheet of the 79-page document (grid reflow, 2-digit labels), light and dark")]
+    [Description("Phone: the Pages sheet of the 60+ page document (grid reflow, 2-digit labels), light and dark")]
     public async Task CapturePhonePagesSheet()
     {
         foreach (var (dark, theme) in Themes)

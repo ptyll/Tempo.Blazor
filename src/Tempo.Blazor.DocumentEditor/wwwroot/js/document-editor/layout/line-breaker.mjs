@@ -326,16 +326,9 @@ export function createLineBreakerModule(options) {
                             stop.rect.x += shift;
                         }
                     });
-                    // R.5.16 fix — materializeLineDraft applies the alignment shift only to its
-                    // THROWAWAY (sortObject-cloned) ranges, so the offset never reached the real
-                    // rendered segments. `current.segments` holds this line's live segment refs (the
-                    // same objects pushed to the global `segments` array), tagged with rangeIndex.
-                    current.segments.forEach(function (segment) {
-                        if (Number(segment.rangeIndex || 0) === Number(key)) {
-                            if (segment.rect) segment.rect.x += shift;
-                            if (segment.objectRect) segment.objectRect.x += shift;
-                        }
-                    });
+                    // The alignment shift of the SEGMENTS is applied by materializeLineDraft: its ranges hold the live segment refs (sortObject is a pass-through since
+                    // the cold-layout optimization), so shifting them here again moved every centre / right aligned segment by the shift TWICE (the text was painted
+                    // away from its caret stops, in a table cell right off the cell). Only the caret stops, created before the line is materialized, still need it.
                 });
                 y = line.rect.y + line.rect.height + normalizedOptions.lineGap;
                 current = createLineDraft(lines.length,

@@ -102,6 +102,81 @@ test('newspaper balance distributes short final column content evenly', () => {
     assert.ok(block.lines.some(line => line.rect.x >= layout.pages[0].columns[1].x - 0.001));
 });
 
+// Phase 18: paragraphFlowEnd compared only page and bottom, so a paragraph that ended in a LATER COLUMN of the same page reported its end in the earlier column
+// whenever that column was lower, and the next paragraph started in the wrong column (or over the text). The end of the flow is the last (page, column, bottom).
+test('a paragraph that ends in the next column hands the flow to THAT column: the next paragraph follows it there', () => {
+    let spanned = 0;
+    for (let words = 1; words <= 30; words += 1) {
+        const layout = layoutCanvasDocument({
+            documentId: `p18-column-flow-${words}`,
+            pageSettings: pageSettings(),
+            theme: theme(),
+            sections: [{
+                id: 'columns',
+                order: 0,
+                pageSettings: pageSettings(),
+                properties: { columns: { count: 2, spacing: 28 } },
+                blocks: [
+                    paragraph('a', repeated('word word word', words), 1),
+                    paragraph('b', repeated('alpha beta gamma delta', 6), 2),
+                    paragraph('c', 'Tail.', 3),
+                ],
+            }],
+        }, { fontMetrics: createDeterministicMetrics() });
+        const bLines = layout.blocks.filter(block => block.blockId === 'b').flatMap(block => block.lines);
+        const places = [...new Set(bLines.map(line => `${line.pageIndex}:${line.columnIndex}`))];
+        if (places.length < 2) {
+            continue;
+        }
+
+        spanned += 1;
+        const lastPlace = places.at(-1);
+        const lastBottom = Math.max(...bLines.filter(line => `${line.pageIndex}:${line.columnIndex}` === lastPlace)
+            .map(line => line.rect.y + line.rect.height));
+        const tail = layout.blocks.find(block => block.blockId === 'c').lines[0];
+        assert.equal(`${tail.pageIndex}:${tail.columnIndex}`, lastPlace,
+            `words=${words}: the tail follows the split paragraph in ${lastPlace}, not in ${tail.pageIndex}:${tail.columnIndex}`);
+        assert.ok(tail.rect.y >= lastBottom - 0.5, `words=${words}: the tail (y=${tail.rect.y}) starts below the split paragraph (bottom=${lastBottom})`);
+    }
+
+    assert.ok(spanned >= 3, `the sweep must cover paragraphs split across columns (found ${spanned})`);
+});
+
+test('a paragraph that ends in column 1 of a page and the next one that starts on the next page first column are laid out in that order', () => {
+    // The flow end of a paragraph spanning (page 0, column 1) -> (page 1, column 0) is the later place; a paragraph after it never goes back to page 0.
+    let crossed = 0;
+    for (let words = 1; words <= 60; words += 1) {
+        const layout = layoutCanvasDocument({
+            documentId: `p18-page-column-flow-${words}`,
+            pageSettings: pageSettings(),
+            theme: theme(),
+            sections: [{
+                id: 'columns',
+                order: 0,
+                pageSettings: pageSettings(),
+                properties: { columns: { count: 2, spacing: 28 } },
+                blocks: [
+                    paragraph('a', repeated('word word word', words), 1),
+                    paragraph('b', repeated('alpha beta gamma delta', 24), 2),
+                    paragraph('c', 'Tail.', 3),
+                ],
+            }],
+        }, { fontMetrics: createDeterministicMetrics() });
+        const bLines = layout.blocks.filter(block => block.blockId === 'b').flatMap(block => block.lines);
+        const places = bLines.map(line => line.pageIndex * 10 + line.columnIndex);
+        if (!(Math.min(...places) % 10 === 1 && Math.max(...places) >= 10)) {
+            continue;
+        }
+
+        crossed += 1;
+        const lastPlace = Math.max(...places);
+        const tail = layout.blocks.find(block => block.blockId === 'c').lines[0];
+        assert.ok(tail.pageIndex * 10 + tail.columnIndex >= lastPlace, `words=${words}: the tail (${tail.pageIndex}:${tail.columnIndex}) is never before the end of the split paragraph (${lastPlace})`);
+    }
+
+    assert.ok(crossed >= 1, `the sweep must cover a paragraph from column 1 to the next page (found ${crossed})`);
+});
+
 function pageSettings() {
     return {
         width: 420,

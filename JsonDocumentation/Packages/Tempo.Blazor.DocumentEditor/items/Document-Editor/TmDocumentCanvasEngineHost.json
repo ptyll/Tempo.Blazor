@@ -170,6 +170,12 @@
       "isRequired": false,
       "default": "DocumentPageThumbnailMode.Auto",
       "description": "Auto (default) lets the page navigators that attach through IDocumentPageThumbnailSource paint real thumbnails; Placeholder attaches only their keyboard session (arrow keys, the active page) and paints nothing. Set by TmDocumentEditor.PageThumbnailMode."
+    },
+    {
+      "name": "OnFindStepRequested",
+      "type": "EventCallback<int>",
+      "isRequired": false,
+      "description": "Raised when F3 (1) or Shift+F3 (-1) is pressed with the focus in the document while a search is active. The host steps its find panel, which owns the active result index and drives the engine (find next / previous), so the engine and the panel stay in sync."
     }
   ]
 }

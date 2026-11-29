@@ -22,6 +22,37 @@ test('canvas table layout renders cells, text and caret stops inside cell conten
     assert.ok(display.commands.some(command => command.type === 'textRun' && command.blockId === 'table-14-r1c1-p'));
 });
 
+// Phase 18: a centre / right aligned table cell paints its text where its caret stops are (the alignment shift was applied twice to the segments, which put the
+// text of a centred cell to the right and the text of a right aligned cell off the cell).
+test('the text of a centre and a right aligned cell sits at its caret stops and inside the cell content rectangle', () => {
+    const model = createTableModel();
+    const row = model.body.blocks[0].content.table.rows[1];
+    row.cells[0].blocks[0].paragraphProperties.alignment = 'center';
+    row.cells[1].blocks[0].paragraphProperties.alignment = 'right';
+    const layout = layoutCanvasDocument(model, { fontMetrics: createDeterministicMetrics() });
+    const table = layout.blocks.find(block => block.type === 'table');
+
+    for (const cellId of ['table-14-r2c1', 'table-14-r2c2']) {
+        const nested = layout.blocks.find(block => block.blockId === `${cellId}-p`);
+        const cellLayout = table.table.cells.find(item => item.cellId === cellId);
+        const first = nested.segments[0];
+        const last = nested.segments[nested.segments.length - 1];
+        const startStop = nested.caretStops.find(stop => stop.offset === 0);
+        const endStop = nested.caretStops.reduce((best, stop) => (stop.offset >= best.offset ? stop : best), nested.caretStops[0]);
+
+        assert.ok(Math.abs(first.rect.x - startStop.rect.x) <= 1, `${cellId}: text x ${first.rect.x} vs caret x ${startStop.rect.x}`);
+        assert.ok(Math.abs(last.rect.x + last.rect.width - endStop.rect.x) <= 1, `${cellId}: text end ${last.rect.x + last.rect.width} vs end caret ${endStop.rect.x}`);
+        assert.ok(first.rect.x >= cellLayout.contentRect.x - 0.5, `${cellId}: the text starts inside the content rectangle`);
+        assert.ok(last.rect.x + last.rect.width <= cellLayout.contentRect.x + cellLayout.contentRect.width + 0.5, `${cellId}: the text ends inside the content rectangle`);
+    }
+
+    // the right aligned cell ends at the right edge of its content rectangle
+    const rightCell = table.table.cells.find(item => item.cellId === 'table-14-r2c2');
+    const rightNested = layout.blocks.find(block => block.blockId === 'table-14-r2c2-p');
+    const rightEnd = rightNested.segments.at(-1).rect.x + rightNested.segments.at(-1).rect.width;
+    assert.ok(Math.abs(rightEnd - (rightCell.contentRect.x + rightCell.contentRect.width)) <= 1, 'right aligned: the text ends at the right edge of the cell content');
+});
+
 function createTableModel() {
     return {
         documentId: 'phase-14-table-layout-test',

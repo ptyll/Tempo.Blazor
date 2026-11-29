@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Tempo.Blazor.Components;
@@ -5838,8 +5839,18 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             endOffset = m.EndOffset
         }) ?? [];
 
+    // The page-surface commands have nothing to act on while the comparison replaces the page. The ribbon and the palette show them disabled; this is the same
+    // contract for every OTHER entry (the "More" menu, a keyboard route, a direct call): refused, the comparison stays, the state is unchanged.
+    private bool IsRefusedWhileComparing(string command)
+        => DiffModeActive && DocumentEditorCommandRegistry.ComparisonDisabledCommands.Contains(command);
+
     private async Task ToggleShowBlocksAsync()
     {
+        if (IsRefusedWhileComparing("showBlocks"))
+        {
+            return;
+        }
+
         _showBlocks = !_showBlocks;
         if (await RouteToCanvasEngineAsync("showBlocks", _showBlocks))
         {
@@ -5852,6 +5863,11 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private async Task ToggleNonPrintingCharactersAsync()
     {
+        if (IsRefusedWhileComparing("toggleNonPrintingCharacters"))
+        {
+            return;
+        }
+
         _showNonPrintingCharacters = !_showNonPrintingCharacters;
         if (await RouteToCanvasEngineAsync("toggleNonPrintingCharacters", _showNonPrintingCharacters))
         {
@@ -6904,6 +6920,11 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private async Task SetRulerVisibleAsync(bool visible)
     {
+        if (IsRefusedWhileComparing("showRuler"))
+        {
+            return;
+        }
+
         _showRuler = visible;
         if (await RouteToCanvasEngineAsync("showRuler", visible))
         {
@@ -8342,6 +8363,11 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             return false;
         }
 
+        if (IsRefusedWhileComparing(command))
+        {
+            return false;
+        }
+
         await LeaveComparisonForCommandAsync(command);
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -9655,6 +9681,11 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         _sidePanelChosenByReader = true;
         _findReplaceMode = replaceMode;
         _findPanelOpen = true;
+        if (UsingCanvasEngine && _canvasHost is not null)
+        {
+            await _canvasHost.SetFindStepEnabledAsync(true);
+        }
+
         // Phase 6 (DE2) + phase 8: on a desktop AND a tablet layout find is the inspector's context (a desktop dock, a tablet side sheet), so a
         // closed inspector opens for it - and closes again with it; an open one is REPLACED by find (one side sheet at a time). A phone
         // shows find as its own sheet and closes the inspector and the object sheet.
@@ -9856,6 +9887,25 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         }
     }
 
+    // F3 / Shift+F3 with the focus in the DOCUMENT while the find panel is open. The engine has ALREADY cancelled the browser's find bar for this key, so the step is
+    // never dropped: the panel steps (it owns the active result index and raises HandleFindNavigateAsync / HandleActiveSearchResultChangedAsync, which drive the
+    // engine), and a panel that is not mounted (its sheet is closed) falls back to the engine's own next / previous.
+    private async Task StepFindResultFromDocumentAsync(int direction)
+    {
+        if (!_findPanelOpen)
+        {
+            return;
+        }
+
+        if (_findPanel is null)
+        {
+            await HandleFindNavigateAsync(direction);
+            return;
+        }
+
+        await _findPanel.StepAsync(direction);
+    }
+
     private async Task HandleFindNavigateAsync(int direction)
     {
         if (UsingCanvasEngine && _canvasHost is not null)
@@ -9896,6 +9946,8 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     {
         if (UsingCanvasEngine && _canvasHost is not null)
         {
+            // Every close path of the find panel comes through here: the panel disarms F3 in the document together with its search.
+            await _canvasHost.SetFindStepEnabledAsync(false);
             await _canvasHost.ExecCommandAsync("clearFind");
         }
     }
@@ -12708,7 +12760,11 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         return Math.Max(1, 1 + document.Blocks.Count(block => block.Content is PageBreakBlockContent));
     }
 
-    private static int CountWords(DocumentEditorDocument? document)
+    /// <summary>
+    /// The status bar's word count (decision DE-STATUS-COUNTS-ONE-SOURCE): the C# twin of the engine's <c>countModelWords</c> (<c>annotations-state.mjs</c>), both
+    /// asserted against <c>tests/TestData/document-editor/word-count-cases.json</c>. Change one, change the other.
+    /// </summary>
+    internal static int CountWords(DocumentEditorDocument? document)
     {
         if (document is null)
         {
@@ -12774,7 +12830,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
                     yield return tokenRun.DisplayName;
                     break;
                 case DocumentFieldRun fieldRun:
-                    var fieldText = ResolveFieldDisplayText(fieldRun);
+                    var fieldText = ResolveFieldWordCountText(fieldRun);
                     if (!string.IsNullOrWhiteSpace(fieldText))
                     {
                         yield return fieldText;
@@ -12784,13 +12840,28 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         }
     }
 
+    // The text a field contributes to the WORD COUNT: its display text, but a date has a fixed placeholder (3 words) - the real one depends on the culture
+    // and the clock, and the engine's twin cannot know either.
+    private static string ResolveFieldWordCountText(DocumentFieldRun field)
+    {
+        if (string.IsNullOrWhiteSpace(field.DisplayText)
+            && string.IsNullOrWhiteSpace(field.FallbackText)
+            && field.FieldType is DocumentFieldType.Date or DocumentFieldType.LastSaved)
+        {
+            return "2000-01-01";
+        }
+
+        return ResolveFieldDisplayText(field);
+    }
+
+    // A word is a run of letters, digits and combining marks (rune by rune: an astral-plane letter is ONE letter, a decomposed e + U+0301 stays in its word).
     private static int CountWords(string text)
     {
         var count = 0;
         var inWord = false;
-        foreach (var character in text)
+        foreach (var rune in text.EnumerateRunes())
         {
-            if (char.IsLetterOrDigit(character))
+            if (IsWordRune(rune))
             {
                 if (!inWord)
                 {
@@ -12806,6 +12877,11 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
         return count;
     }
+
+    private static bool IsWordRune(Rune rune) => Rune.GetUnicodeCategory(rune) is
+        UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter
+        or UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter or UnicodeCategory.DecimalDigitNumber
+        or UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
     /// <inheritdoc />
     public void Dispose()

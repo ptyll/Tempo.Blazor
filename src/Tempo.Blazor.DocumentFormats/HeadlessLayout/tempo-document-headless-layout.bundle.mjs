@@ -816,12 +816,6 @@ function createLineBreakerModule(options) {
               stop.rect.x += shift;
             }
           });
-          current.segments.forEach(function(segment) {
-            if (Number(segment.rangeIndex || 0) === Number(key)) {
-              if (segment.rect) segment.rect.x += shift;
-              if (segment.objectRect) segment.objectRect.x += shift;
-            }
-          });
         });
         y = line.rect.y + line.rect.height + normalizedOptions.lineGap;
         current = createLineDraft2(
@@ -10253,7 +10247,7 @@ function layoutTextBlockAcrossPages(context) {
     rect: segment.rect
   }));
   const listLabels = createListLabels(sourceBlock, rawLayout, list);
-  const flowEnd = paragraphFlowEnd(rawLayout, currentPageIndex, currentColumnIndex, startY);
+  const flowEnd = paragraphFlowEnd(rawLayout, Number(context.currentPageIndex) || 0, Number(context.currentColumnIndex || 0) || 0, startY);
   for (const fragment of fragments) {
     ensurePage(fragment.pageIndex);
   }
@@ -10278,7 +10272,7 @@ function paragraphFlowEnd(layout, fallbackPageIndex, fallbackColumnIndex, fallba
     const pageIndex = Number(line?.pageIndex ?? fallbackPageIndex) || 0;
     const columnIndex = Number(line?.columnIndex ?? fallbackColumnIndex) || 0;
     const bottom = (Number(rect.y || 0) || 0) + Math.max(1, Number(rect.height || 0) || 1);
-    if (pageIndex > end.pageIndex || pageIndex === end.pageIndex && bottom > end.bottom) {
+    if (pageIndex > end.pageIndex || pageIndex === end.pageIndex && (columnIndex > end.columnIndex || columnIndex === end.columnIndex && bottom > end.bottom)) {
       end = { pageIndex, columnIndex, bottom };
     }
   }

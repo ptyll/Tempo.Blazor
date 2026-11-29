@@ -26,32 +26,40 @@
               novalidate
               @onsubmit="SubmitAsync"
               @onsubmit:preventDefault="true">
-            <label class="tm-document-version-dialog__field">
-                <span>@Loc["TmDocumentEditor_VersionKind"]</span>
+            <p class="tm-document-version-dialog__intro" data-testid="@TestId("document-version-intro")">@Loc["TmDocumentEditor_VersionDialogIntro"]</p>
+
+            @* The hints live OUTSIDE the labels: a hint inside a <label> would become part of the control's accessible name; here it is its description only (aria-describedby). *@
+            <div class="tm-document-version-dialog__field">
+                <label for="@_kindSelectId">@Loc["TmDocumentEditor_VersionKind"]</label>
                 <select id="@_kindSelectId"
                         class="tm-input"
                         value="@_kind"
+                        aria-describedby="@_kindHintId"
                         @onchange="ChangeKind"
                         data-testid="@TestId("document-version-kind")">
                     <option value="@DocumentVersionKind.Minor">@Loc["TmDocumentEditor_VersionKindMinor"]</option>
                     <option value="@DocumentVersionKind.Major">@Loc["TmDocumentEditor_VersionKindMajor"]</option>
                 </select>
-            </label>
+                <small id="@_kindHintId" class="tm-document-version-dialog__hint">@Loc["TmDocumentEditor_VersionKindHint"]</small>
+            </div>
 
-            <label class="tm-document-version-dialog__field">
-                <span>@Loc["TmDocumentEditor_VersionLabel"]</span>
-                <input id="@_labelInputId" class="tm-input" value="@_label" @oninput="args => _label = args.Value?.ToString()" data-testid="@TestId("document-version-label")" />
-            </label>
+            <div class="tm-document-version-dialog__field">
+                <label for="@_labelInputId">@Loc["TmDocumentEditor_VersionLabel"]</label>
+                <input id="@_labelInputId" class="tm-input" value="@_label" aria-describedby="@_labelHintId" @oninput="args => _label = args.Value?.ToString()" data-testid="@TestId("document-version-label")" />
+                <small id="@_labelHintId" class="tm-document-version-dialog__hint">@Loc["TmDocumentEditor_VersionLabelHint"]</small>
+            </div>
 
-            <label class="tm-document-version-dialog__field">
-                <span>@Loc["TmDocumentEditor_VersionDescription"]</span>
-                <textarea class="tm-input"
+            <div class="tm-document-version-dialog__field">
+                <label for="@_descriptionInputId">@Loc["TmDocumentEditor_VersionDescription"]</label>
+                <textarea id="@_descriptionInputId"
+                          class="tm-input"
                           value="@_description"
                           aria-invalid="@(string.IsNullOrWhiteSpace(_validationMessage) ? null : "true")"
-                          aria-describedby="@(string.IsNullOrWhiteSpace(_validationMessage) ? null : _errorId)"
+                          aria-describedby="@(string.IsNullOrWhiteSpace(_validationMessage) ? _descriptionHintId : $"{_descriptionHintId} {_errorId}")"
                           @oninput="HandleDescriptionInput"
                           data-testid="@TestId("document-version-description")"></textarea>
-            </label>
+                <small id="@_descriptionHintId" class="tm-document-version-dialog__hint">@Loc["TmDocumentEditor_VersionDescriptionHint"]</small>
+            </div>
 
             @if (!string.IsNullOrWhiteSpace(_validationMessage))
             {
@@ -75,9 +83,13 @@
     [Parameter] public string? RestoreFocusTargetId { get; set; }
 
     private readonly string _labelInputId = $"tm-document-version-label-{Guid.NewGuid():N}";
+    private readonly string _descriptionInputId = $"tm-document-version-description-{Guid.NewGuid():N}";
     private readonly string _kindSelectId = $"tm-document-version-kind-{Guid.NewGuid():N}";
     private readonly string _formId = $"tm-document-version-form-{Guid.NewGuid():N}";
     private readonly string _errorId = $"tm-document-version-error-{Guid.NewGuid():N}";
+    private readonly string _kindHintId = $"tm-document-version-kind-hint-{Guid.NewGuid():N}";
+    private readonly string _labelHintId = $"tm-document-version-label-hint-{Guid.NewGuid():N}";
+    private readonly string _descriptionHintId = $"tm-document-version-description-hint-{Guid.NewGuid():N}";
     private DocumentVersionKind _kind = DocumentVersionKind.Minor;
     private string? _label;
     private string? _description;

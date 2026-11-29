@@ -14,7 +14,8 @@ test('repaint reuses the cached display list (no relayout) but re-plans virtuali
     stack.mount(host);
 
     const layout = createLayout();
-    const model = createLongModel(90);
+    // 220 blocks: since the page-flow fix of phase 18 a split paragraph no longer pushes the next one a page further, so 90 blocks are only ~5 pages
+    const model = createLongModel(220);
 
     const rendered = stack.render(layout, model, { viewport: { scrollTop: 0, height: 900 } });
     assert.ok(rendered.displayList, 'render must produce a display list');

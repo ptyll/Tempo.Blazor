@@ -207,6 +207,59 @@ public sealed class DocumentEditorCanvasAccessibilityE2ETests : WasmTestBase
         await DocumentEditorCanvasVisualAssert.AssertNoUiOverlapAsync(page);
     }
 
+    [TestMethod]
+    [Description("Phase 18: the page region's focus ring is the keyboard's - Tab into the canvas draws it, a mouse click into the page does not (the hidden textarea always matches :focus-visible)")]
+    public async Task Phase18_CanvasFocusRing_ShowsForTheKeyboard_NotForTheMouse()
+    {
+        var context = await CreateContextAsync(new BrowserNewContextOptions
+        {
+            ViewportSize = new ViewportSize { Width = 1440, Height = 1000 },
+            Locale = "en-US",
+            IgnoreHTTPSErrors = true
+        });
+        var page = await context.NewPageAsync();
+        await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?bounded=false&documentId=contract-demo", WaitUntilState.DOMContentLoaded);
+        await WaitForPredicateAsync(page, """
+            () => document.querySelector('[data-testid="document-canvas-engine-host"][data-canvas-engine-ready="true"]')
+                && document.querySelectorAll('[data-canvas-text-rect]').length >= 1
+            """, 60_000);
+        await page.WaitForTimeoutAsync(600);
+
+        // A mouse click into the text: the caret is there, the ring is not.
+        var point = await page.EvaluateAsync<CanvasPoint>("""
+            () => {
+                const rect = document.querySelector('[data-canvas-text-rect]').getBoundingClientRect();
+                return { x: rect.left + Math.min(8, rect.width / 2), y: rect.top + rect.height / 2 };
+            }
+            """);
+        await page.Mouse.ClickAsync((float)point.X, (float)point.Y);
+        await Assertions.Expect(page.GetByTestId("document-canvas-hidden-input")).ToBeFocusedAsync(new() { Timeout = 10_000 });
+        Assert.AreEqual("none", await SurfaceOutlineStyleAsync(page), "a mouse click into the page does not draw the focus ring");
+        Assert.IsNull(await page.GetByTestId("document-canvas-engine-mount").GetAttributeAsync("data-focus-visible"));
+
+        // Tab from the ribbon into the canvas: the focus arrives from the keyboard, the ring appears.
+        await page.GetByTestId("document-ribbon-tab-home").FocusAsync();
+        var reached = false;
+        for (var step = 0; step < 120 && !reached; step++)
+        {
+            await page.Keyboard.PressAsync("Tab");
+            reached = await page.EvaluateAsync<bool>("() => document.activeElement?.getAttribute('data-testid') === 'document-canvas-hidden-input'");
+        }
+
+        Assert.IsTrue(reached, "Tab reaches the canvas input");
+        Assert.AreEqual("true", await page.GetByTestId("document-canvas-engine-mount").GetAttributeAsync("data-focus-visible"), "a keyboard focus marks the canvas mount");
+        Assert.AreEqual("solid", await SurfaceOutlineStyleAsync(page), "and the page surface draws the focus ring");
+
+        // Back to the mouse: the next click into the page takes the ring away.
+        await page.Mouse.ClickAsync((float)point.X, (float)point.Y);
+        await WaitForPredicateAsync(page, "() => !document.querySelector('[data-testid=\"document-canvas-engine-mount\"]').hasAttribute('data-focus-visible')", 10_000);
+        Assert.AreEqual("none", await SurfaceOutlineStyleAsync(page));
+        await page.Context.CloseAsync();
+    }
+
+    private static Task<string> SurfaceOutlineStyleAsync(IPage page)
+        => page.EvaluateAsync<string>("() => getComputedStyle(document.querySelector('.tm-document-editor__page-surface')).outlineStyle");
+
     private async Task OpenCanvasDocumentAsync(IPage page, string documentId)
     {
         await GotoAppReadyAsync(page, $"{BaseUrl}/canvas-engine-host?documentId={documentId}&showToolbar=true", WaitUntilState.DOMContentLoaded);

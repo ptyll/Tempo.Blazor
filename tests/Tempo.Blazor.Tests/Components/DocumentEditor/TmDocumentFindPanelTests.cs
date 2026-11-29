@@ -1035,6 +1035,24 @@ public sealed class TmDocumentFindPanelTests : LocalizationTestBase
         navigations.Should().Equal(1, -1);
     }
 
+    // Phase 18: the editor steps the panel for F3 / Shift+F3 pressed in the DOCUMENT while the panel is open - the same entry the in-panel key uses.
+    [Fact]
+    public async Task StepAsync_StepsLikeTheInPanelKey_AndTheActiveIndexFollows()
+    {
+        var navigations = new List<int>();
+        var active = new List<int>();
+        var cut = RenderSearched("a", DocumentWith("a a a"), p => p
+            .Add(x => x.OnNavigateRequested, EventCallback.Factory.Create<int>(this, d => navigations.Add(d)))
+            .Add(x => x.OnActiveResultChanged, EventCallback.Factory.Create<DocumentSearchResult>(this, r => active.Add(r.Index))));
+
+        await cut.InvokeAsync(() => cut.Instance.StepAsync(1));
+        await cut.InvokeAsync(() => cut.Instance.StepAsync(1));
+        await cut.InvokeAsync(() => cut.Instance.StepAsync(-1));
+
+        navigations.Should().Equal(1, 1, -1);
+        active.TakeLast(3).Should().Equal(1, 2, 1);
+    }
+
     [Fact]
     public void FindPanel_FocusStaysInTheFindField_WhenEnterStepsThroughTheResults()
     {

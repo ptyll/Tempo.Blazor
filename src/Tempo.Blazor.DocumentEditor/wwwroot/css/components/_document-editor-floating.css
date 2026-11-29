@@ -714,6 +714,18 @@
     font-size: var(--tm-font-size-sm);
 }
 
+/* The intro line and the hint under each field: secondary text, one size below the field label. */
+.tm-document-version-dialog__intro {
+    margin: 0;
+    color: var(--tm-color-text-secondary);
+    font-size: var(--tm-font-size-sm);
+}
+
+.tm-document-version-dialog__hint {
+    color: var(--tm-color-text-muted);
+    font-size: var(--tm-font-size-xs);
+}
+
 .tm-document-version-dialog__field textarea {
     min-block-size: 5rem;
     resize: vertical;

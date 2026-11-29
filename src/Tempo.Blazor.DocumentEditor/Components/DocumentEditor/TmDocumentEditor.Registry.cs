@@ -692,8 +692,8 @@ public partial class TmDocumentEditor
                 ? "mixed"
                 : ctx.FormattingState.SpacingBefore.ToString("0.##", CultureInfo.InvariantCulture),
             execute: (_, payload) => payload is double spacing ? ApplySpacingBeforeAsync(spacing) : Task.CompletedTask,
-            descriptionKey: "TmDocumentEditor_SpacingBefore",
-            tooltipKey: "TmDocumentEditor_SpacingBefore",
+            descriptionKey: "TmDocumentEditor_SpacingBeforeCommand",
+            tooltipKey: "TmDocumentEditor_SpacingBeforeCommand",
             category: "Paragraph",
             icon: "arrow-up-from-line"));
 
@@ -704,8 +704,8 @@ public partial class TmDocumentEditor
                 ? "mixed"
                 : ctx.FormattingState.SpacingAfter.ToString("0.##", CultureInfo.InvariantCulture),
             execute: (_, payload) => payload is double spacing ? ApplySpacingAfterAsync(spacing) : Task.CompletedTask,
-            descriptionKey: "TmDocumentEditor_SpacingAfter",
-            tooltipKey: "TmDocumentEditor_SpacingAfter",
+            descriptionKey: "TmDocumentEditor_SpacingAfterCommand",
+            tooltipKey: "TmDocumentEditor_SpacingAfterCommand",
             category: "Paragraph",
             icon: "arrow-down-to-line"));
 
@@ -840,6 +840,7 @@ public partial class TmDocumentEditor
             CanAddComment = CanStartComment,
             CanCompareDocuments = CanCompareDocuments,
             IsPhoneLayout = IsMobileLayout,
+            IsComparing = DiffModeActive,
             IsProtected = _isDocumentProtected,
             IsInEditableRegion = _isCaretInEditableRegion
         };
@@ -866,7 +867,7 @@ public partial class TmDocumentEditor
             context.HasDocument, context.IsReadOnly, context.IsProtected, context.IsInEditableRegion,
             context.IsSaving, context.ActiveRegion,
             context.CanExportPdf, context.CanImportDocx, context.CanExportDocx,
-            context.CanTrackChanges, context.CanAddComment, context.CanCompareDocuments, context.IsPhoneLayout,
+            context.CanTrackChanges, context.CanAddComment, context.CanCompareDocuments, context.IsPhoneLayout, context.IsComparing,
             undo.CanUndo, undo.CanRedo, undo.NextUndoDescription, undo.NextRedoDescription,
             formatting.Bold, formatting.Italic, formatting.Underline, formatting.Strikethrough,
             formatting.FontFamily, formatting.FontFamilyMixed, formatting.FontSize, formatting.FontSizeMixed,

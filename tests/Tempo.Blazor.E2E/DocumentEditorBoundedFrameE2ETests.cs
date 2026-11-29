@@ -94,7 +94,7 @@ public sealed class DocumentEditorBoundedFrameE2ETests : WasmTestBase
         await Assertions.Expect(page.GetByTestId("document-find-result").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await page.GetByTestId("document-find-result").First.ClickAsync();
 
-        // the match is on a page above number 11 (paragraph 140 of 180 lies around page 15): the workspace moved there and the match is on screen
+        // the match is on a page above number 11 (paragraph 140 of 640 lies around page 16 of the 75-page document): the workspace moved there and the match is on screen
         await page.WaitForFunctionAsync(
             """
             stride => {
@@ -211,8 +211,7 @@ public sealed class DocumentEditorBoundedFrameE2ETests : WasmTestBase
         var unbounded = await ReadFrameAsync(page);
         Assert.IsNull(unbounded.Frame, "without Height the editor is not a bounded frame");
 
-        await page.GetByTestId("document-ribbon-tab-view").ClickAsync();
-        await page.GetByTestId("document-fullscreen").ClickAsync();
+        await page.GetByTestId("document-status-fullscreen").ClickAsync();
         await WaitForPredicateAsync(page, "() => document.querySelector('.tm-document-editor')?.getAttribute('data-fullscreen') === 'true'", 10_000);
 
         var frame = await ReadFrameAsync(page);

@@ -422,7 +422,14 @@
     /// <summary>F3 (<c>1</c>) / Shift+F3 (<c>-1</c>) pressed inside the panel (called by <c>find-panel-keys.mjs</c>).</summary>
     [JSInvokable]
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    public async Task OnFindStepKeyAsync(int direction)
+    public Task OnFindStepKeyAsync(int direction) => StepAsync(direction);
+
+    /// <summary>
+    /// Steps to the next (<paramref name="direction"/> <c>1</c>) or previous (<c>-1</c>) result, exactly as the arrow buttons and F3 / Shift+F3 pressed inside the
+    /// panel do. The editor calls it for F3 / Shift+F3 pressed in the DOCUMENT while the panel is open, so the panel's active index and the engine's stay in sync.
+    /// </summary>
+    /// <param name="direction">A negative value steps back, anything else steps forward.</param>
+    public async Task StepAsync(int direction)
     {
         if (_disposed)
         {

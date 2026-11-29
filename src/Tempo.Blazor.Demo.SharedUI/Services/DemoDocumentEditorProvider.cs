@@ -110,6 +110,9 @@ public class DemoDocumentEditorProvider : InMemoryDocumentEditorProvider
     /// <summary>Stable document id used by the canvas performance and large document E2E gate.</summary>
     public const string CanvasPerformanceDocumentId = "phase-22-canvas-performance";
 
+    /// <summary>The number of body paragraphs of the canvas performance document (a long document of 60+ pages).</summary>
+    public const int CanvasPerformanceParagraphCount = 640;
+
     private const string DemoImageUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAC0CAYAAADl5PURAAACsUlEQVR42u3ZzQ2CQBCAUYuwFLuxDjuwBDqgAK9UZfwB9ECC04JGdJd5hzeZ80C+y252+9MMkNHGEQABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEBAAB0CEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAgAIDOD6nGSAjAQQEEEAAAQQQQAABBBBAAAEEEKDiAA4xADISQEAAAQQQQAABBBBAAAEEEEAAAQQQQAB/pWk74MsEUABBAAVQAEEABVAAQQAFUABBAAUQYBUBfMQCkJAAAgIIIIAAAggggAACCCCAAAIIUHEA+xgAGQkgIIAAAliJ8zgDhRNAAQQBFEABBAEUQAEEARRAAQQBFEABBAEUQAEEARRAAQQBFEABBAEUQAEEARRAAQQBFEBAAAUQEEABBARQAAEBFEBAAAUQEEABBARQAAEBFEBAAAUQEEABBHIE8D5Oc438XFC+0jsigIAACiAggAIICKAAAgIogIAACiAggAIICKAAAgIogIAACiAggAIIAiiAAggCKIACCAIogAIIAiiAAggCKIACCAIogAIIAiiAAggCKIACCAIogAIIAiiAAggCKICAAAogIIACCAjgGwG8xViT7fGwiLXdCag4gEIHpAig2AECKHSAAIodkDiAPh6Q9hEEQAABPg7gEAtAQgIICCCAAAIIIIAAAggggAACCCCAAAIIIIAAAgjgMpq2g2KIiQAKIAKIAAogAogACiACiAAKIAJIgQG8xgDISAABAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQIC/BrCPBSAhAQQEEEAAAQQQQAABBBBAAAEEEKDiAF5iAGQkgIAAAgggQBIvAt6vRwtbqO0AAAAASUVORK5CYII=";
     private const string ContractAssetId = DemoDocumentImageUrlResolver.ContractAssetId;
     private static readonly DateTimeOffset CanonicalDemoTimestamp = new(2026, 5, 22, 6, 0, 0, TimeSpan.Zero);
@@ -3551,7 +3554,9 @@ public class DemoDocumentEditorProvider : InMemoryDocumentEditorProvider
             }
         });
 
-        for (var index = 0; index < 180; index++)
+        // 640 paragraphs: with the page-flow fix of phase 18 (a split paragraph hands the flow to the page it ended on) a paragraph takes 0.14 of a page, so the
+        // document keeps the 60+ pages the pagination, thumbnail and bounded-frame specs need (180 paragraphs were 79 pages only because of that bug).
+        for (var index = 0; index < CanvasPerformanceParagraphCount; index++)
         {
             var chapter = (index / 12) + 1;
             var paragraphText = string.Create(CultureInfo.InvariantCulture, $"Performance paragraph {index + 1:D3}. Chapter {chapter:D2} keeps enough deterministic words for wrapping, pagination, measurement cache reuse, incremental dirty block tracking, and smooth visible-page virtualization without relying on generated placeholder content. The sentence intentionally repeats stable vocabulary so text measurement cache hits are observable while each block keeps a unique identifier for repaint diagnostics.");

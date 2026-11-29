@@ -2405,7 +2405,9 @@
     min-inline-size: 0;
 }
 
-.tm-document-editor__page-surface:focus-within {
+/* The ring is the keyboard's: the engine marks its host data-focus-visible="true" only for a focus that arrived from the keyboard (Tab into the page).
+   The hidden textarea always matches :focus-visible, so a :focus-within ring painted after every mouse click into the document. */
+.tm-document-editor__page-surface:has([data-focus-visible="true"]) {
     outline: 2px solid var(--tm-color-primary);
     outline-offset: 2px;
 }
@@ -2413,13 +2415,13 @@
 /* A bounded frame (phase 13): the page surface is as tall as the whole document, so its ring was clipped by the scroller and showed as ONE stray blue
    line at the right edge of the visible column (a ring on the scroller would be painted UNDER the canvas pages and show up the same way). The focus
    indicator of the canvas is the engine's own: the caret, the selection and the outline of the active page. */
-.tm-document-editor[data-frame="bounded"] .tm-document-editor__page-surface:focus-within {
+.tm-document-editor[data-frame="bounded"] .tm-document-editor__page-surface:has([data-focus-visible="true"]) {
     outline: none;
 }
 
 /* The print preview is a read-only view of the pages: a focus frame around the whole preview area reads as an error state, the toolbar and the actions
    carry their own focus rings. */
-.tm-document-editor__workspace--print-preview .tm-document-editor__page-surface:focus-within {
+.tm-document-editor__workspace--print-preview .tm-document-editor__page-surface:has([data-focus-visible="true"]) {
     outline: none;
 }
 
@@ -4310,6 +4312,16 @@
 .tm-document-editor__mini-color-picker--mixed .tm-color-picker-trigger {
     background: var(--tm-color-warning-subtle);
     box-shadow: inset 0 -2px 0 var(--tm-color-warning);
+}
+
+/* The same glyph-with-a-bar trigger as the ribbon's colour buttons (type / highlighter icon, the current colour as the bar under it). */
+.tm-document-editor__mini-color-picker .tm-color-picker-trigger-glyph .tm-icon {
+    width: 1rem;
+    height: 1rem;
+}
+
+.tm-document-editor__mini-color-picker .tm-color-picker-trigger-bar {
+    inline-size: 1rem;
 }
 
 .tm-document-editor__mini-color-picker .tm-color-picker-trigger-bg {

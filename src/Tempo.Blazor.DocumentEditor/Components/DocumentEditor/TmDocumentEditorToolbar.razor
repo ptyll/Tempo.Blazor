@@ -628,12 +628,12 @@
                     <TmToolbarItem Class="tm-document-editor__ribbon-item"
                                    Priority="ToolbarButtonPriority.OverflowOnly"
                                    Disabled="@(!IsCommandEnabled("lineSpacing"))"
-                                   MenuLabel="@Loc["TmDocumentEditor_SpacingBefore"]"
+                                   MenuLabel="@Loc["TmDocumentEditor_SpacingBeforeCommand"]"
                                    MenuItems="@SpacingMenuItems(CurrentSpacingBefore, SpacingBeforeMixed, "spacingBefore", HandleSpacingBeforeChangedAsync)" />
                     <TmToolbarItem Class="tm-document-editor__ribbon-item"
                                    Priority="ToolbarButtonPriority.OverflowOnly"
                                    Disabled="@(!IsCommandEnabled("lineSpacing"))"
-                                   MenuLabel="@Loc["TmDocumentEditor_SpacingAfter"]"
+                                   MenuLabel="@Loc["TmDocumentEditor_SpacingAfterCommand"]"
                                    MenuItems="@SpacingMenuItems(CurrentSpacingAfter, SpacingAfterMixed, "spacingAfter", HandleSpacingAfterChangedAsync)" />
             </TmToolbarGroup>
         }
@@ -964,7 +964,8 @@
             <TmToolbarGroup Class="tm-document-editor__ribbon-group" Label="@Loc["TmDocumentEditor_TabView"]">
                 <DocumentRibbonButton Icon="ruler"
                                       Text="@Loc["TmDocumentEditor_Ruler"]"
-                                      Tooltip="@Loc["TmDocumentEditor_Ruler"]"
+                                      Disabled="@(!IsCommandEnabled("showRuler", fallback: true))"
+                                      Tooltip="@PageSurfaceCommandTitle("showRuler", Loc["TmDocumentEditor_Ruler"])"
                                       Pressed="@(ShowRuler)"
                                       OnClick="ToggleRulerAsync"
                                       Command="showRuler"
@@ -1011,7 +1012,7 @@
                 <DocumentRibbonButton Icon="layout-panel-top"
                                       Text="@Loc["TmDocumentEditor_ShowBlocks"]"
                                       Disabled="@(!IsCommandEnabled("showBlocks", fallback: true))"
-                                      Tooltip="@Loc["TmDocumentEditor_ShowBlocks"]"
+                                      Tooltip="@PageSurfaceCommandTitle("showBlocks", Loc["TmDocumentEditor_ShowBlocks"])"
                                       Pressed="@(ShowBlocks)"
                                       OnClick="OnShowBlocksToggle"
                                       TestId="@TestId("document-show-blocks")"
@@ -1019,19 +1020,22 @@
                 <DocumentRibbonButton Icon="pilcrow"
                                       Text="@Loc["TmDocumentEditor_NonPrintingCharacters"]"
                                       Disabled="@(!IsCommandEnabled("toggleNonPrintingCharacters", fallback: true))"
-                                      Tooltip="@Loc["TmDocumentEditor_NonPrintingCharacters"]"
+                                      Tooltip="@PageSurfaceCommandTitle("toggleNonPrintingCharacters", Loc["TmDocumentEditor_NonPrintingCharacters"])"
                                       Pressed="@(ShowNonPrintingCharacters)"
                                       OnClick="OnToggleNonPrintingCharacters"
                                       TestId="@TestId("document-toggle-nonprinting")"
                                       Command="toggleNonPrintingCharacters" />
-                <DocumentRibbonButton Icon="maximize"
-                                      Text="@Loc["TmDocumentEditor_Fullscreen"]"
-                                      Disabled="@(!IsCommandEnabled("fullscreen", fallback: true))"
-                                      Tooltip="@Loc["TmDocumentEditor_Fullscreen"]"
-                                      Pressed="@(IsFullscreen)"
-                                      OnClick="OnFullscreenToggle"
-                                      TestId="@TestId("document-fullscreen")"
-                                      Command="fullscreen" />
+                @if (ShowFullscreenButton)
+                {
+                    <DocumentRibbonButton Icon="maximize"
+                                          Text="@Loc["TmDocumentEditor_Fullscreen"]"
+                                          Disabled="@(!IsCommandEnabled("fullscreen", fallback: true))"
+                                          Tooltip="@Loc["TmDocumentEditor_Fullscreen"]"
+                                          Pressed="@(IsFullscreen)"
+                                          OnClick="OnFullscreenToggle"
+                                          TestId="@TestId("document-fullscreen")"
+                                          Command="fullscreen" />
+                }
                 @if (ShowPrintPreviewTools)
                 {
                     <DocumentRibbonButton Icon="book-open"
@@ -1845,7 +1849,7 @@
         hash.Add(SaveMessage); hash.Add(LastSavedAt); hash.Add(CanUndo); hash.Add(CanRedo);
         hash.Add(NextUndoDescription); hash.Add(NextRedoDescription); hash.Add(TrackChangesEnabled);
         hash.Add(CanTrackChanges); hash.Add(IsDocumentProtected); hash.Add(ShowBlocks);
-        hash.Add(ShowNonPrintingCharacters); hash.Add(IsFullscreen); hash.Add(ShowDebugTools);
+        hash.Add(ShowNonPrintingCharacters); hash.Add(IsFullscreen); hash.Add(ShowFullscreenButton); hash.Add(ShowDebugTools);
         hash.Add((int)BoldState); hash.Add((int)ItalicState); hash.Add((int)UnderlineState);
         hash.Add((int)StrikethroughState); hash.Add((int)SuperscriptState); hash.Add((int)SubscriptState);
         hash.Add((int)SmallCapsState); hash.Add((int)AllCapsState); hash.Add((int)DoubleStrikethroughState);
@@ -1948,6 +1952,12 @@
 
     /// <summary>Whether the editor is in fullscreen mode.</summary>
     [Parameter] public bool IsFullscreen { get; set; }
+
+    /// <summary>
+    /// Whether the View tab renders its own Fullscreen toggle. The editor passes <c>false</c>: the status bar owns Fullscreen next to the zoom controls (one
+    /// place for the two view controls), the ribbon's View tab keeps the print entries. A standalone toolbar keeps the button (default <c>true</c>).
+    /// </summary>
+    [Parameter] public bool ShowFullscreenButton { get; set; } = true;
 
     /// <summary>Whether debug tools (viewDocumentJson etc.) are available.</summary>
     [Parameter] public bool ShowDebugTools { get; set; }
@@ -3469,6 +3479,16 @@
 
         return Loc["TmDocumentEditor_CommandTitleFormat", label, string.IsNullOrWhiteSpace(reason) ? Loc["TmDocumentEditor_CommandDisabledUnavailable"] : reason];
     }
+
+    // The page-surface commands of the View tab are disabled while the comparison replaces the page: the tooltip names the reason ("Ruler: Not available while
+    // comparing versions"), like every other disabled command of the ribbon.
+    private string PageSurfaceCommandTitle(string commandName, string label)
+        => IsUnavailableWhileComparing(commandName)
+            ? GetCommandTitle(label, canExecute: false, Loc[DocumentEditorCommandRegistry.ComparingReasonKey])
+            : label;
+
+    private bool IsUnavailableWhileComparing(string commandName)
+        => CommandRegistry?.GetState(commandName) is { IsEnabled: false, DisabledReasonKey: DocumentEditorCommandRegistry.ComparingReasonKey };
 
     private string GetEditingCommandTitle(string label, bool canExecute = true, string? reason = null)
     {
