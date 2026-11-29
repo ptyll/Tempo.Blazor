@@ -33,7 +33,7 @@ const DEFAULT_LIST_MAX_HEIGHT = 240;
 /** The smallest list the placement will shrink to before it stops caring about the viewport. */
 const MIN_LIST_HEIGHT = 48;
 
-/** The viewport shrink below which a keyboard is assumed, matching the CSS knob's own threshold. */
+/** The viewport shrink below which a keyboard is assumed (the core module's own default is 80). */
 const DEFAULT_MIN_INSET = 120;
 
 /** The style properties copied into the caret mirror — everything that affects text layout. */
@@ -46,9 +46,6 @@ const MIRROR_STYLES = [
 
 /** Attached composer state, keyed by the textarea element. */
 const composers = new WeakMap();
-
-/** Virtual-keyboard trackers, keyed by the composer root element. */
-const viewportTrackers = new WeakMap();
 
 function isFinitePositive(value) {
     return Number.isFinite(value) && value > 0;
@@ -588,85 +585,107 @@ export function stopSpeech(textarea) {
     return true;
 }
 
+/** The core module's file name and the folder pair that maps this package's asset path onto the core one. */
+const VIEWPORT_MODULE_FILE = 'tm-visual-viewport.js';
+
+/** The loaded core tracker module, or the pending/failed load; one load and at most one warning per page. */
+let viewportModulePromise = null;
+let viewportModule = null;
+let viewportWarned = false;
+
+/** Per-root tracker identity: a fresh token on every attach, so a late module load can tell it was superseded. */
+const viewportTokens = new WeakMap();
+let viewportSequence = 0;
+
+/**
+ * The core module's URL, derived from this module's own URL: the static-asset folder `/_content/Tempo.Blazor.AI/`
+ * becomes `/_content/Tempo.Blazor/` (nothing else in the URL is touched, so a host base path that happens to contain
+ * `/Tempo.Blazor.AI/` keeps its own segment).
+ * @param {string} href this module's URL
+ * @returns {string}
+ */
+export function viewportModuleUrlFor(href) {
+    const sibling = new URL(String(href).replace('/_content/Tempo.Blazor.AI/', '/_content/Tempo.Blazor/'));
+    sibling.pathname = sibling.pathname.replace(/[^/]+$/, VIEWPORT_MODULE_FILE);
+    return sibling.href;
+}
+
+function viewportModuleUrl() {
+    return viewportModuleUrlFor(import.meta.url);
+}
+
+function loadViewportModule() {
+    if (!viewportModulePromise) {
+        const loader = globalThis.__tmAiViewportImport ?? ((url) => import(url));
+        viewportModulePromise = Promise.resolve()
+            .then(() => loader(viewportModuleUrl()))
+            .then((module) => {
+                viewportModule = module;
+                return module;
+            })
+            .catch((error) => {
+                if (!viewportWarned) {
+                    viewportWarned = true;
+                    console.warn('ai-composer.js: the core module tm-visual-viewport.js could not be loaded '
+                        + '(serve _content/Tempo.Blazor/js/ next to this package); the composer keeps its CSS fallback '
+                        + 'and no keyboard inset is tracked.', error);
+                }
+
+                return null;
+            });
+    }
+
+    return viewportModulePromise;
+}
+
+/** Test seam: forgets the loaded core module and the warning, so a test can script the next load. */
+export function resetViewportModuleForTests() {
+    viewportModulePromise = null;
+    viewportModule = null;
+    viewportWarned = false;
+}
+
 /**
  * Tracks the on-screen keyboard for a sticky composer: `visualViewport` shrinks while the layout viewport
- * (and every sticky containing block) stays put, so the module measures the covered gap and writes it as the
+ * (and every sticky containing block) stays put, so the tracker measures the covered gap and writes it as the
  * RUNTIME knob `--tm-ai-composer-keyboard-inset` plus a `data-tm-keyboard-open` marker on the root. The knob is
  * never declared by the stylesheet — its default lives in the `var()` fallback, so a host override cascades.
  *
- * NOTE (plan 146c7e1b, phase 13): the core module `_content/Tempo.Blazor/js/tm-visual-viewport.js` is the shared implementation of this tracker
- * (id-keyed, element-relative inset, self-detach) and accepts `{ property: '--tm-ai-composer-keyboard-inset' }`. Delegating this function to it is
- * the follow-up that makes it ONE implementation; it stays here for now because of its own node tests and the `minInset` / marker contract.
+ * The measuring is NOT done here (plan 146c7e1b, phase 27, decision VISUAL-VIEWPORT-ONE-TRACKER): this function
+ * delegates to the core `tm-visual-viewport.js` (one implementation shared with `TmModal` and the DocumentEditor:
+ * id-keyed, element-relative inset, self-detach), imported by rewriting this module's own URL
+ * (`/_content/Tempo.Blazor.AI/` -> `/_content/Tempo.Blazor/`), so a host must serve `_content/Tempo.Blazor/js/`. Without it the
+ * composer logs ONE warning and keeps its CSS fallback. The returned promise resolves once the tracker is
+ * attached (or skipped); a detach that arrives earlier cancels it.
  *
  * @param {HTMLElement} root The composer root.
  * @param {{ minInset?: number }} [options] The shrink below which browser chrome is assumed.
+ * @returns {Promise<void>}
  */
-export function attachViewportTracker(root, options) {
+export async function attachViewportTracker(root, options) {
     if (!root?.style || typeof root.style.setProperty !== 'function') {
         throw new TypeError('ai-composer.js: a composer root element is required.');
     }
 
     detachViewportTracker(root);
 
-    const minInset = isFinitePositive(options?.minInset) ? options.minInset : DEFAULT_MIN_INSET;
-    const viewport = typeof globalThis !== 'undefined' ? globalThis.visualViewport : null;
+    const token = `tm-ai-composer-${++viewportSequence}`;
+    viewportTokens.set(root, token);
 
-    let written = null;
-    let open = false;
-
-    function currentInset() {
-        if (!viewport) {
-            return 0;
-        }
-
-        if (typeof viewport.scale === 'number' && Math.abs(viewport.scale - 1) > 0.01) {
-            return written ?? 0;
-        }
-
-        if ((viewport.height || 0) < 2 || (viewport.width || 0) < 2) {
-            return 0;
-        }
-
-        const raw = Math.max(0, (globalThis.innerHeight || 0) - ((viewport.height || 0) + (viewport.offsetTop || 0)));
-        return raw >= minInset ? Math.round(raw) : 0;
+    const module = await loadViewportModule();
+    if (!module || viewportTokens.get(root) !== token) {
+        return;
     }
 
-    function apply() {
-        const inset = currentInset();
-        const nextOpen = inset > 0;
-        if (inset === written && nextOpen === open) {
-            return;
-        }
-
-        written = inset;
-        open = nextOpen;
-
-        if (open) {
-            root.style.setProperty('--tm-ai-composer-keyboard-inset', `${inset}px`);
-            root.setAttribute?.('data-tm-keyboard-open', '');
-        } else {
-            root.style.removeProperty('--tm-ai-composer-keyboard-inset');
-            root.removeAttribute?.('data-tm-keyboard-open');
-        }
-    }
-
-    const tracker = { apply };
-    viewportTrackers.set(root, tracker);
-
-    if (viewport?.addEventListener) {
-        viewport.addEventListener('resize', apply, { passive: true });
-        viewport.addEventListener('scroll', apply, { passive: true });
-    }
-
-    globalThis.addEventListener?.('resize', apply, { passive: true });
-
-    tracker.remove = () => {
-        viewport?.removeEventListener?.('resize', apply);
-        viewport?.removeEventListener?.('scroll', apply);
-        globalThis.removeEventListener?.('resize', apply);
-    };
-
-    apply();
+    module.attach(root, {
+        id: token,
+        property: '--tm-ai-composer-keyboard-inset',
+        minInset: isFinitePositive(options?.minInset) ? options.minInset : DEFAULT_MIN_INSET,
+        openAttribute: 'data-tm-keyboard-open',
+        // The composer IS the sticky element the knob moves: an element-relative gap would feed back into itself
+        // (K -> 0 -> K ..., and with a host clearance it settles under the keyboard). The raw keyboard height is stable.
+        relativeTo: 'viewport',
+    });
 }
 
 /**
@@ -675,13 +694,11 @@ export function attachViewportTracker(root, options) {
  * @param {HTMLElement} root The composer root.
  */
 export function detachViewportTracker(root) {
-    const tracker = root ? viewportTrackers.get(root) : null;
-    if (!tracker) {
+    const token = root ? viewportTokens.get(root) : null;
+    if (!token) {
         return;
     }
 
-    tracker.remove?.();
-    viewportTrackers.delete(root);
-    root.style?.removeProperty?.('--tm-ai-composer-keyboard-inset');
-    root.removeAttribute?.('data-tm-keyboard-open');
+    viewportTokens.delete(root);
+    viewportModule?.detach(token);
 }

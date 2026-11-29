@@ -253,3 +253,123 @@ test('options.property writes another consumer\'s own knob and removes it again'
         cleanup();
     }
 });
+
+test('options.minInset raises the browser-chrome threshold: a 150px shrink is no keyboard at 200, a keyboard at the default', () => {
+    const env = fakeEnv(844, 694);
+    const root = fakeRoot();
+    try {
+        attach(root, { id: 'strict', minInset: 200 });
+        assert.equal(root.props.has(PROP), false, 'a 150px shrink stays below a 200px threshold');
+        assert.equal(root.attrs.has('data-tm-keyboard-open'), false);
+        env.viewport.height = 600;
+        env.fire('vv:resize');
+        env.flush();
+        assert.equal(root.props.get(PROP), '244px');
+        detach('strict');
+
+        attach(root, { id: 'default' });
+        assert.equal(root.props.get(PROP), '244px', 'the default threshold (80px) is unchanged');
+        detach('default');
+
+        env.viewport.height = 694;
+        attach(root, { id: 'default-small' });
+        assert.equal(root.props.get(PROP), '150px', 'a 150px shrink is a keyboard at the default threshold');
+    } finally {
+        detach('strict');
+        detach('default');
+        detach('default-small');
+        cleanup();
+    }
+});
+
+test('options.openAttribute renames the marker, false drops it, and detach removes whichever was written', () => {
+    fakeEnv(844, 544);
+    const named = fakeRoot();
+    const silent = fakeRoot();
+    try {
+        attach(named, { id: 'named', openAttribute: 'data-my-keyboard' });
+        assert.equal(named.attrs.has('data-my-keyboard'), true);
+        assert.equal(named.attrs.has('data-tm-keyboard-open'), false, 'the default marker is replaced, not duplicated');
+
+        attach(silent, { id: 'silent', openAttribute: false });
+        assert.equal(silent.props.get(PROP), '300px');
+        assert.equal(silent.attrs.size, 0, 'false writes no marker at all');
+
+        detach('named');
+        detach('silent');
+        assert.equal(named.attrs.size, 0);
+        assert.equal(silent.props.has(PROP), false);
+    } finally {
+        detach('named');
+        detach('silent');
+        cleanup();
+    }
+});
+
+/**
+ * A root that behaves like the sticky AI composer: the knob it is given MOVES it, so its own bottom edge is
+ * `innerHeight - max(knob, clearance)`. Measuring relative to such an element feeds back into itself.
+ */
+function stickyRoot(clearance) {
+    const root = fakeRoot();
+    root.getBoundingClientRect = () => {
+        const written = Number.parseFloat(root.props.get('--tm-ai-composer-keyboard-inset') ?? '0') || 0;
+        return { bottom: globalThis.innerHeight - Math.max(written, clearance) };
+    };
+    return root;
+}
+
+for (const clearance of [0, 56]) {
+    test(`options.relativeTo 'viewport' is stable for an element the knob moves (clearance ${clearance}px): the raw keyboard height, no feedback loop`, () => {
+        const env = fakeEnv(844, 544);
+        const root = stickyRoot(clearance);
+        try {
+            attach(root, { id: 'sticky', property: '--tm-ai-composer-keyboard-inset', minInset: 120, relativeTo: 'viewport' });
+            assert.equal(root.props.get('--tm-ai-composer-keyboard-inset'), '300px');
+            assert.equal(root.attrs.has('data-tm-keyboard-open'), true);
+
+            for (let i = 0; i < 3; i++) {
+                env.fire('vv:resize');
+                env.fire('vv:scroll');
+                env.flush();
+                assert.equal(root.props.get('--tm-ai-composer-keyboard-inset'), '300px', `reading ${i + 2} must not change`);
+                assert.equal(root.attrs.has('data-tm-keyboard-open'), true, `the marker stays after reading ${i + 2}`);
+            }
+
+            const bottom = root.getBoundingClientRect().bottom;
+            assert.ok(bottom <= env.viewport.height + env.viewport.offsetTop, 'the composer ends at or above the keyboard');
+        } finally {
+            detach('sticky');
+            cleanup();
+        }
+    });
+}
+
+test("the default relativeTo ('element') is the documented element-relative behaviour", () => {
+    fakeEnv(844, 544);
+    const root = fakeRoot(700);
+    try {
+        attach(root, { id: 'el' });
+        assert.equal(root.props.get(PROP), '156px', 'an element ending 144px above the layout bottom gets 144px less than the raw 300px');
+        detach('el');
+        attach(root, { id: 'el2', relativeTo: 'viewport' });
+        assert.equal(root.props.get(PROP), '300px');
+    } finally {
+        detach('el');
+        detach('el2');
+        cleanup();
+    }
+});
+
+test("options.openAttribute '' is treated like false: no marker is written", () => {
+    fakeEnv(844, 544);
+    const root = fakeRoot();
+    try {
+        attach(root, { id: 'empty', openAttribute: '' });
+        assert.equal(root.props.get(PROP), '300px');
+        assert.equal(root.attrs.size, 0);
+    } finally {
+        detach('empty');
+        cleanup();
+    }
+});

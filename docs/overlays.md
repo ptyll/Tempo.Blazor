@@ -93,12 +93,12 @@ without one the panel anchors to its previous element sibling, which is the view
 
 An on-screen keyboard shrinks `window.visualViewport` while the layout viewport stays put, so anything pinned to the layout viewport (a
 fullscreen dialog's footer, a bounded editor's status bar) ends up under the keyboard. The core module `js/tm-visual-viewport.js`
-(`attach(element, { id, property? })` / `detach(id)` / `computeInset(...)`) measures how far the keyboard reaches into the TRACKED ELEMENT
+(`attach(element, { id, property?, minInset?, openAttribute?, relativeTo? })` / `detach(id)` / `computeInset(...)`) measures how far the keyboard reaches into the TRACKED ELEMENT
 (its bottom edge below the visual viewport's bottom; an element that ends above the keyboard gets 0) and writes it, rAF-coalesced, as the custom
 property `--tm-visual-viewport-inset-block-end` (a length written inline on the element; `tokens.css` declares the `0px` default on `:root`) plus a
 `data-tm-keyboard-open` marker while a keyboard is assumed (a raw shrink under 80 px is browser chrome; a pinch zoom keeps the last reading). Trackers
 are keyed by the owner's string id, so `detach(id)` works after Blazor removed the node, a disconnected element self-detaches on its next tick, and
-attach is idempotent per id. `options.property` lets another consumer reuse it with its own knob. From C# use the public (advanced)
+attach is idempotent per id. `options.property` lets another consumer reuse it with its own knob, `options.minInset` overrides the 80 px chrome threshold and `options.openAttribute` renames the marker (`false` or `''` writes none), and `options.relativeTo` is `'element'` (default, the element-relative gap above) or `'viewport'` (the raw keyboard height, independent of where the element sits) - use `'viewport'` when the tracked element is itself the sticky element the property moves, because an element-relative gap would then feed back into its own measurement (the composer's knob lifts the composer, which would change the next reading); the defaults are the behaviour above. The AI composer (`TmAiComposer.TrackVirtualKeyboard`) is the third consumer: its `ai-composer.js` imports this module by rewriting the `/_content/Tempo.Blazor.AI/` folder of its own URL to `/_content/Tempo.Blazor/` with `--tm-ai-composer-keyboard-inset`, `minInset: 120`, `relativeTo: 'viewport'` and the same marker, so there is ONE tracker implementation (decision `VISUAL-VIEWPORT-ONE-TRACKER`); a host must serve `_content/Tempo.Blazor/js/` and a CSP hash must list `tm-visual-viewport.js` for it. From C# use the public (advanced)
 `VisualViewportInterop`: one instance per owner, `AttachAsync` returns `false` when the tracker could not be attached (latch instead of
 retrying every render), an attach that finishes after a detach or a dispose detaches itself.
 

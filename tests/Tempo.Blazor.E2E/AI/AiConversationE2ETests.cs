@@ -496,6 +496,107 @@ public sealed class AiConversationE2ETests : WasmTestBase
         AssertNoClientErrors();
     }
 
+    /// <summary>
+    /// Plan 146c7e1b phase 27 (decision VISUAL-VIEWPORT-ONE-TRACKER): the composer's keyboard tracker is the core
+    /// <c>tm-visual-viewport.js</c>, imported by the composer module across the static-asset boundary. With an emulated
+    /// on-screen keyboard the composer carries the knob and the marker; closing it removes both; no module load warning.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("WASM")]
+    public async Task Composer_TrackVirtualKeyboard_UsesTheCoreTracker_AndKeepsTheCssContract()
+    {
+        var page = await OpenPageAsync(width: 390, height: 844);
+        var warnings = new List<string>();
+        page.Console += (_, message) =>
+        {
+            if (message.Type == "warning" && message.Text.Contains("tm-visual-viewport", StringComparison.Ordinal))
+            {
+                lock (warnings) warnings.Add(message.Text);
+            }
+        };
+
+        var composer = page.Locator("[data-testid='ai-composer']");
+        await Microsoft.Playwright.Assertions.Expect(composer).ToBeVisibleAsync();
+        await composer.ScrollIntoViewIfNeededAsync();
+
+        const string emulate = """
+            height => {
+                const viewport = window.visualViewport;
+                Object.defineProperty(viewport, 'height', { configurable: true, get: () => height });
+                viewport.dispatchEvent(new Event('resize'));
+            }
+            """;
+
+        // Wait for the tracker to be attached by the component (the module import is async).
+        await page.WaitForFunctionAsync("""
+            () => { try { return typeof window.visualViewport.addEventListener === 'function'; } catch { return false; } }
+            """);
+        await page.WaitForTimeoutAsync(1000);
+
+        await page.EvaluateAsync(emulate, 844 - 320);
+        await page.WaitForFunctionAsync(
+            "() => document.querySelector('[data-testid=\"ai-composer\"]').hasAttribute('data-tm-keyboard-open')",
+            null,
+            new PageWaitForFunctionOptions { Timeout = 10000 });
+        var inset = await page.EvaluateAsync<string>(
+            "() => document.querySelector('[data-testid=\"ai-composer\"]').style.getPropertyValue('--tm-ai-composer-keyboard-inset')");
+        Assert.IsTrue(inset.EndsWith("px", StringComparison.Ordinal), $"the composer knob must be a length (was '{inset}')");
+        var pixels = double.Parse(inset[..^2], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.IsTrue(pixels > 0 && pixels <= 320, $"the inset is the gap the keyboard covers below the composer (was {pixels} px)");
+
+        // The composer is the sticky element the knob moves: a SECOND reading must agree with the first (no K -> 0 -> K loop),
+        // with and without a host bottom clearance, and the composer must end at or above the keyboard.
+        foreach (var clearance in new[] { "0px", "56px" })
+        {
+            await page.EvaluateAsync($"document.documentElement.style.setProperty('--tm-ai-composer-bottom-clearance', '{clearance}')");
+            await page.EvaluateAsync(emulate, 844 - 320);
+            await page.EvaluateAsync("""
+                () => {
+                    window.visualViewport.dispatchEvent(new Event('resize'));
+                    window.visualViewport.dispatchEvent(new Event('scroll'));
+                    window.dispatchEvent(new Event('scroll'));
+                    window.visualViewport.dispatchEvent(new Event('resize'));
+                }
+                """);
+            await page.WaitForTimeoutAsync(400);
+            Assert.IsTrue(await page.EvaluateAsync<bool>(
+                "() => document.querySelector('[data-testid=\"ai-composer\"]').hasAttribute('data-tm-keyboard-open')"),
+                $"the marker must survive the second reading (clearance {clearance})");
+            Assert.AreEqual(inset, await page.EvaluateAsync<string>(
+                "() => document.querySelector('[data-testid=\"ai-composer\"]').style.getPropertyValue('--tm-ai-composer-keyboard-inset')"),
+                $"the knob must not change on the second reading (clearance {clearance})");
+            var slack = await page.EvaluateAsync<double>("""
+                () => {
+                    const vv = window.visualViewport;
+                    const bottom = document.querySelector('[data-testid="ai-composer"]').getBoundingClientRect().bottom;
+                    return (vv.height + vv.offsetTop) - bottom;
+                }
+                """);
+            Assert.IsTrue(slack >= -1, $"the composer must end at or above the keyboard (clearance {clearance}, slack {slack:0.#} px)");
+        }
+
+        await page.EvaluateAsync("document.documentElement.style.removeProperty('--tm-ai-composer-bottom-clearance')");
+
+        var coreKnob = await page.EvaluateAsync<string>(
+            "() => document.querySelector('[data-testid=\"ai-composer\"]').style.getPropertyValue('--tm-visual-viewport-inset-block-end')");
+        Assert.AreEqual(string.Empty, coreKnob, "only the composer's own knob is written");
+
+        await page.EvaluateAsync(emulate, 844);
+        await page.WaitForFunctionAsync(
+            "() => !document.querySelector('[data-testid=\"ai-composer\"]').hasAttribute('data-tm-keyboard-open')",
+            null,
+            new PageWaitForFunctionOptions { Timeout = 10000 });
+        Assert.AreEqual(string.Empty, await page.EvaluateAsync<string>(
+            "() => document.querySelector('[data-testid=\"ai-composer\"]').style.getPropertyValue('--tm-ai-composer-keyboard-inset')"));
+
+        lock (warnings)
+        {
+            Assert.AreEqual(0, warnings.Count, "the core module must load: " + string.Join("\n", warnings));
+        }
+
+        AssertNoClientErrors();
+    }
+
     // ── Accessibility ──────────────────────────────────────────────────────────────────────
 
     [TestMethod]

@@ -18,7 +18,7 @@
 // id it chose, so a node that Blazor already removed from the DOM can still be released, and a tracker
 // whose element is gone self-detaches on its next tick. One implementation for every consumer
 // (TmModal.TrackVirtualKeyboard, the DocumentEditor's phone frame); `options.property` lets another
-// consumer (the AI composer) reuse it with its own knob. The write is coalesced into one animation frame
+// consumer (the AI composer) reuse it with its own knob, `minInset` and marker. The write is coalesced into one animation frame
 // and a pinch zoom keeps the last reading. Idempotent per id.
 
 /** The raw keyboard height below which browser chrome (an address bar) is assumed instead of a keyboard. */
@@ -26,6 +26,7 @@ export const MIN_INSET = 80;
 
 export const INSET_PROPERTY = '--tm-visual-viewport-inset-block-end';
 
+/** The default marker written while a keyboard is assumed; `options.openAttribute` renames it or (false) drops it. */
 const OPEN_ATTRIBUTE = 'data-tm-keyboard-open';
 
 /** Trackers keyed by the owner's id. */
@@ -64,7 +65,13 @@ export function computeInset(layoutHeight, viewport, minInset = MIN_INSET, eleme
  * Starts tracking the keyboard for an element and applies the first reading at once. A second attach with
  * the same id replaces the first.
  * @param {HTMLElement} element the element that carries the property
- * @param {{ id: string, property?: string, minInset?: number }} options id is required
+ * @param {{ id: string, property?: string, minInset?: number, openAttribute?: string|false, relativeTo?: 'element'|'viewport' }} options
+ *   id is required. All other options are additive and their defaults are the pre-existing behaviour:
+ *   `minInset` is the raw keyboard height below which browser chrome is assumed (default 80);
+ *   `openAttribute` names the marker (default `data-tm-keyboard-open`; `false` or an empty string writes none);
+ *   `relativeTo` is `'element'` (default: the gap below the tracked element's bottom edge) or `'viewport'` (the raw keyboard
+ *   height, independent of the element's position) — use `'viewport'` when the tracked element is itself the sticky element the
+ *   property moves, because an element-relative gap would then feed back into its own measurement
  */
 export function attach(element, options) {
     if (!element?.style || typeof element.style.setProperty !== 'function') {
@@ -80,6 +87,10 @@ export function attach(element, options) {
 
     const property = typeof options?.property === 'string' && options.property ? options.property : INSET_PROPERTY;
     const minInset = Number.isFinite(options?.minInset) && options.minInset > 0 ? options.minInset : MIN_INSET;
+    const openAttribute = options?.openAttribute === false || options?.openAttribute === ''
+        ? null
+        : (typeof options?.openAttribute === 'string' && options.openAttribute ? options.openAttribute : OPEN_ATTRIBUTE);
+    const relativeToViewport = options?.relativeTo === 'viewport';
     const viewport = typeof globalThis !== 'undefined' ? globalThis.visualViewport : null;
     let written = null;
     let frame = null;
@@ -95,7 +106,7 @@ export function attach(element, options) {
             return written ?? 0;
         }
 
-        const bottom = element.getBoundingClientRect?.().bottom;
+        const bottom = relativeToViewport ? null : element.getBoundingClientRect?.().bottom;
         return computeInset(globalThis.innerHeight || 0, viewport, minInset, typeof bottom === 'number' ? bottom : null);
     }
 
@@ -119,10 +130,14 @@ export function attach(element, options) {
         written = inset;
         if (inset > 0) {
             element.style.setProperty(property, `${inset}px`);
-            element.setAttribute?.(OPEN_ATTRIBUTE, '');
+            if (openAttribute) {
+                element.setAttribute?.(openAttribute, '');
+            }
         } else {
             element.style.removeProperty(property);
-            element.removeAttribute?.(OPEN_ATTRIBUTE);
+            if (openAttribute) {
+                element.removeAttribute?.(openAttribute);
+            }
         }
     }
 
@@ -147,6 +162,7 @@ export function attach(element, options) {
     trackers.set(id, {
         element,
         property,
+        openAttribute,
         remove() {
             removed = true;
             if (frame !== null) {
@@ -179,7 +195,9 @@ export function detach(id) {
     tracker.remove();
     trackers.delete(key);
     tracker.element.style?.removeProperty?.(tracker.property);
-    tracker.element.removeAttribute?.(OPEN_ATTRIBUTE);
+    if (tracker.openAttribute) {
+        tracker.element.removeAttribute?.(tracker.openAttribute);
+    }
 }
 
 /** Whether the id is currently tracked. */

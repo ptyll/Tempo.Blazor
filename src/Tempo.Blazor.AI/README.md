@@ -168,7 +168,7 @@ HTML.
 | Markdown interop module | `_content/Tempo.Blazor.AI/js/ai-markdown.js` |
 | Message interop module | `_content/Tempo.Blazor.AI/js/ai-message.js` |
 | Conversation interop module | `_content/Tempo.Blazor.AI/js/ai-conversation.js` |
-| Composer interop module | `_content/Tempo.Blazor.AI/js/ai-composer.js` |
+| Composer interop module | `_content/Tempo.Blazor.AI/js/ai-composer.js` (its `TrackVirtualKeyboard` tracker imports the core `_content/Tempo.Blazor/js/tm-visual-viewport.js`, so serve that folder too) |
 
 `tempo-blazor-ai.css` is an `@import` manifest — hosts reference only the entry point. The interop
 module is a plain ES module imported through `IJSObjectReference`, so it needs **no** `<script>` tag
