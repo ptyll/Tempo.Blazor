@@ -40,15 +40,23 @@ public sealed class DocumentEditorHeadlessAssemblyE2ETests : WasmTestBase
         StringAssert.Contains(lowText, "běžném", "amount 5000 must take the ELSE branch");
         Assert.IsFalse(lowText.Contains("ředitele", StringComparison.Ordinal), "the IF branch must be dropped for low amounts");
 
-        // ── PNG previews of both datasets — screenshots for UX review. ──────────────────────────
+        // ── PNG previews of both datasets — screenshots for UX review (written to the tracked folder ONLY with TM_WRITE_BASELINES; otherwise still rendered and checked). ──
         var screenshotDir = Path.Combine(FindRepositoryRootDirectory(), "tests", "Tempo.Blazor.E2E", "__screenshots__", "document-editor-headless-assembly");
-        Directory.CreateDirectory(screenshotDir);
+        var writePreviews = BaselineGeneratorTestBase.WritesAllowed;
+        if (writePreviews)
+        {
+            Directory.CreateDirectory(screenshotDir);
+        }
+
         await SavePngPreviewAsync(page, screenshotDir, "assembly-dataset-high-amount.png", amount: 25000,
             ("Servis A", "15000"), ("Servis B", "10000"));
         await SavePngPreviewAsync(page, screenshotDir, "assembly-dataset-low-amount.png", amount: 5000,
             ("Servis C", "5000"));
-        TestContext.AddResultFile(Path.Combine(screenshotDir, "assembly-dataset-high-amount.png"));
-        TestContext.AddResultFile(Path.Combine(screenshotDir, "assembly-dataset-low-amount.png"));
+        if (writePreviews)
+        {
+            TestContext.AddResultFile(Path.Combine(screenshotDir, "assembly-dataset-high-amount.png"));
+            TestContext.AddResultFile(Path.Combine(screenshotDir, "assembly-dataset-low-amount.png"));
+        }
     }
 
     private static string DatasetJson(int amount, params (string Name, string Price)[] items)
@@ -132,7 +140,10 @@ public sealed class DocumentEditorHeadlessAssemblyE2ETests : WasmTestBase
 
         var png = Convert.FromBase64String(pngBase64);
         CollectionAssert.AreEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png[..4], "preview must be a PNG");
-        await File.WriteAllBytesAsync(Path.Combine(directory, fileName), png);
+        if (BaselineGeneratorTestBase.WritesAllowed)
+        {
+            await File.WriteAllBytesAsync(Path.Combine(directory, fileName), png);
+        }
     }
 
     private static string FindRepositoryRootDirectory()

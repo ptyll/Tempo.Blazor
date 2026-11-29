@@ -1,0 +1,29 @@
+{
+  "source": "browser canvas engine (Playwright, Chromium) getLayoutSnapshotJson, posted by the editor with its PDF export",
+  "documentId": "layout-parity-doc",
+  "document": "tests/Tempo.Blazor.DocumentFormats.Tests/TestData/headless-parity-document.json",
+  "font": "Dancing Script (DancingScript-VariableFont_wght.ttf, ONE face registered through FontFace, weight 400; the app\u0027s own variable face is blocked)",
+  "dancingScriptFaces": [
+    "400 700|normal|error",
+    "400|normal|loaded"
+  ],
+  "capturePlatform": {
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/134.0.6998.35 Safari/537.36",
+    "os": "Ubuntu 26.04.1 LTS",
+    "osArchitecture": "X64",
+    "browser": "Chromium",
+    "browserVersion": "134.0.6998.35",
+    "pitchPx": 19,
+    "bodyFontMetrics": {
+      "font": "14.67px Dancing Script",
+      "fontBoundingBoxAscent": 13,
+      "fontBoundingBoxDescent": 3,
+      "sum": 16,
+      "pitchFormulaPx": 19
+    }
+  },
+  "pageCount": 19,
+  "firstPageWidth": 793.701333,
+  "firstPageHeight": 1122.52,
+  "firstPageCommands": 1300
+}

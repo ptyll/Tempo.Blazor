@@ -9,6 +9,12 @@
 > The other two reported defects (completion announcements piling up, disabled follow-up chips looking enabled)
 > never had a workaround on their side — after the upgrade they are simply fixed.
 
+### Tests — document editor: export parity verified, the layout parity fixture is captured from the browser engine (`Tempo.Blazor.DocumentEditor`)
+
+- The browser-versus-server export parity E2E is green (3 pages each, Liberation Sans on Linux; decision `DE-EXPORT-PARITY-HOST-FONTS`, [docs/document-editor-developer-guide.md](docs/document-editor-developer-guide.md)).
+- `layout-snapshot-parity-fixture.json` is now a Playwright capture of the browser canvas engine (`DocumentEditorLayoutFixtureCaptureE2ETests`, gated by `TM_WRITE_BASELINES`, Linux only; decision `DE-LAYOUT-FIXTURE-FROM-BROWSER`) of the same document and the same single weight-400 Dancing Script face the headless test lays out, instead of an old capture of another document; a sidecar records the capture platform. `TempoHeadlessLayoutParityTests` pins the headless layout to it: page box 0.01 px, page 1 text / first-run x / baselines, the line pitch (19 px in the browser against 21 px headless: whole-pixel browser metrics against exact advance tables), the number of text lines (2 %) and the page count the pitch difference predicts (19 against 21 pages, +/- 1). The regeneration procedure is in the test's header.
+- The tracked `pin-on-top/*` and `document-editor-headless-export/*` screenshots were refreshed (they follow the demo as it is on the branch) and are now written ONLY with `TM_WRITE_BASELINES=1`; an ordinary run no longer dirties the working tree.
+
 ### Added — TmAccordion two-way expansion (Tempo.Blazor)
 
 - **`TmAccordionItem` is two-way bindable and the accordion group can be driven by item keys** (reported by EmusCz against 2.13.0: `TmAccordionItem` has no `IsExpandedChanged`, so `IsExpanded` could only seed the expansion on first render and a user click could not be two-way-synced into the URL). The API is additive — a host that passes none of the new parameters gets a byte-identical DOM and behavior (pinned by a markup test):

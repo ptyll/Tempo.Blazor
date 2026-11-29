@@ -5,21 +5,24 @@ using Tempo.Blazor.DocumentEditor.Models;
 using Tempo.Blazor.DocumentFormats.HeadlessLayout;
 using Tempo.Blazor.DocumentFormats.Pdf;
 using Tempo.Reporting.Engine.Pdf;
+using Xunit.Abstractions;
 
 namespace Tempo.Blazor.DocumentFormats.Tests;
 
 /// <summary>
 /// Phase 3 of the headless document runtime: parity between the headless layout and the canvas
-/// export contract. A committed 21-page Czech contract document
+/// export contract. A committed multi-page Czech contract document
 /// (TestData/headless-parity-document.json) is laid out through the Jint-hosted service with
-/// deterministic Skia advance tables and must match the committed layout parity
-/// fixture (layout-snapshot-parity-fixture.json) in page count and page geometry, reproduce the
+/// deterministic Skia advance tables and must match the layout parity fixture CAPTURED FROM THE BROWSER
+/// canvas engine (layout-snapshot-parity-fixture.json, how to regenerate it: see the comment above the
+/// first fact) in page box (0.01 px), page-1 text and line geometry, line count and page count (within the
+/// whole-pixel-metrics model described there), reproduce the
 /// committed headless snapshot byte-for-byte (headless-parity-snapshot-fixture.json, also
 /// replayed through Node in scripts/headless-parity-crossruntime.test.mjs), and flow through
 /// TempoDocumentPdfRenderer into a PDF whose pages and block positions stay within 1 pt.
-/// Regenerate the committed pair with TEMPO_REGENERATE_HEADLESS_PARITY_FIXTURE=1.
+/// Regenerate the committed headless document / request / snapshot with TEMPO_REGENERATE_HEADLESS_PARITY_FIXTURE=1 (the browser fixture is NOT part of that set).
 /// </summary>
-public class TempoHeadlessLayoutParityTests
+public class TempoHeadlessLayoutParityTests(ITestOutputHelper output)
 {
     private const string DocumentFileName = "headless-parity-document.json";
     private const string RequestFileName = "headless-parity-request.json";
@@ -33,41 +36,138 @@ public class TempoHeadlessLayoutParityTests
     private static IReadOnlyList<ReportPdfFontFace> CreateFonts()
         => [new ReportPdfFontFace("Dancing Script", 400, "normal", File.ReadAllBytes(FontPath))];
 
-    // ── Task: deterministic metrics — headless output vs the committed layout fixture ─────────────
-    // NOTE (redesign phase 18): layout-snapshot-parity-fixture.json is an OLD capture of the browser engine (21 pages, taken before the page-flow fix). This test pins the
-    // headless layout to that fixture's page count and page geometry; it is NOT a live browser-vs-headless comparison - that is the E2E DocumentEditorHeadlessExportParityE2ETests.
-    // Regenerating the fixture from the browser engine is carried to phase 21.
+    // ── Task: deterministic metrics — headless output vs the layout captured from the BROWSER canvas engine ──────────────────
+    // layout-snapshot-parity-fixture.json is a CAPTURE OF THE REAL BROWSER ENGINE (decision DE-LAYOUT-FIXTURE-FROM-BROWSER, redesign plan 146c7e1b, phase 23):
+    // the SAME document as headless-parity-document.json, laid out by the canvas engine in Chromium with the SAME face (Dancing Script, ONE weight-400 face; the
+    // app's own variable face is blocked in the capture), exactly as the editor posts it with its PDF export. It is never produced by the headless code - that would
+    // make this test compare the headless layout with itself. The sidecar layout-snapshot-parity-fixture.capture.json records where it was captured (user agent, OS,
+    // browser version, the dominant line pitch, the face descriptors); the test prints it.
+    //
+    // HOW TO REGENERATE (LINUX ONLY - the capture is Inconclusive elsewhere; after an intentional change of the canvas layout or of the parity document, which is
+    // regenerated first with TEMPO_REGENERATE_HEADLESS_PARITY_FIXTURE=1, see RegenerateFixturesIfRequested):
+    //     TM_WRITE_BASELINES=1 dotnet test tests/Tempo.Blazor.E2E --filter "ClassName~DocumentEditorLayoutFixtureCaptureE2ETests"
+    // The Playwright capture spec seeds the document into the demo API, aborts the font request of the app's lazy variable "Dancing Script" signature face, registers the
+    // test face through FontFace and asserts it is the only loaded Dancing Script face, opens the editor, exports the PDF and keeps the layoutSnapshotJson of the export
+    // request (pretty-printed). It re-measures the captured runs in the page and fails when they were measured with a fallback. Its evidence (first page, metadata) lands in
+    // tests/Tempo.Blazor.E2E/__screenshots__/document-editor-redesign/phase-23/.
+    //
+    // WHY NOT EQUALITY: Chromium on Linux measures glyph advances and the font ascent/descent on whole pixels (font hinting); the headless layout uses the exact advance
+    // tables. The line pitch is ceil((ascent + descent) * 1.15), so the rounded ascent/descent give a smaller pitch than the exact ones (19 px against 21 px on this
+    // document: Chromium reports ascent 13 and descent 3 for the face at 14.67 px, the exact values are 13.50 and 4.11 - see bodyFontMetrics in the sidecar - so ceil(16 * 1.15) = 19 against ceil(17.60 * 1.15) = 21), the browser fits more lines on a page (19 pages against 21), and the slightly different advances wrap most lines at another word (the headless layout
+    // fits more words per line; the number of lines is nevertheless the same within 2 %). The live pagination parity of a host that registers the metric-compatible font is
+    // asserted by the E2E DocumentEditorHeadlessExportParityE2ETests (decision DE-EXPORT-PARITY-HOST-FONTS). This test therefore pins, against the capture:
+    //   - the page box, within 0.01 px (both sides are the exact A4 points-to-px size);
+    //   - page 1: the words of the text, the x of the first run of every line (1 pt) and the baseline of every line (1 pt plus one measured pitch difference per line);
+    //   - the dominant line pitch (the difference is bounded and explains the page count);
+    //   - the total number of text lines (2 %) and the page count (what the pitch difference predicts, +/- 1 page).
+
+    private const double PageBoxTolerancePx = 0.01;
+    private const double OnePointInPx = 4.0 / 3.0;
+    private const double MaxPitchDifferencePx = 2.0;
+    private const int ComparedLines = 26;
+
+    private sealed record TextLine(double Baseline, string Text, double FirstRunX);
+
+    private static List<TextLine> TextLines(JsonElement page)
+        => page.GetProperty("commands").EnumerateArray()
+            .Where(command => command.GetProperty("type").GetString() == "text")
+            .GroupBy(command => Math.Round(command.GetProperty("baseline").GetDouble(), 2))
+            .OrderBy(group => group.Key)
+            .Select(group =>
+            {
+                var runs = group.OrderBy(command => command.GetProperty("x").GetDouble()).ToList();
+                return new TextLine(
+                    group.Key,
+                    string.Concat(runs.Select(run => run.GetProperty("text").GetString())).Trim(),
+                    runs[0].GetProperty("x").GetDouble());
+            })
+            .ToList();
+
+    private static double DominantPitch(IReadOnlyList<TextLine> lines)
+        => lines.Zip(lines.Skip(1), (previous, next) => Math.Round(next.Baseline - previous.Baseline, 2))
+            .GroupBy(delta => delta)
+            .OrderByDescending(group => group.Count())
+            .First().Key;
+
+    private static string[] Words(IEnumerable<TextLine> lines)
+        => lines.SelectMany(line => line.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
 
     [Fact]
     public void HeadlessLayout_ReproducesTheCommittedLayoutFixture_PageCountAndGeometry()
     {
         RegenerateFixturesIfRequested();
 
-        using var browserFixture = JsonDocument.Parse(File.ReadAllText(
-            Path.Combine(AppContext.BaseDirectory, "TestData", "layout-snapshot-parity-fixture.json")));
-        var expectedPageCount = browserFixture.RootElement.GetProperty("pageCount").GetInt32();
-        var browserPage = browserFixture.RootElement.GetProperty("pages")[0];
+        var testData = Path.Combine(AppContext.BaseDirectory, "TestData");
+        using var browserFixture = JsonDocument.Parse(File.ReadAllText(Path.Combine(testData, "layout-snapshot-parity-fixture.json")));
+        using var captureInfo = JsonDocument.Parse(File.ReadAllText(Path.Combine(testData, "layout-snapshot-parity-fixture.capture.json")));
+        var platform = captureInfo.RootElement.GetProperty("capturePlatform");
+        output.WriteLine(
+            $"layout fixture captured on {platform.GetProperty("os").GetString()} with Chromium {platform.GetProperty("browserVersion").GetString()} " +
+            $"({platform.GetProperty("userAgent").GetString()}), line pitch {platform.GetProperty("pitchPx").GetDouble()} px");
+
+        var browserPageCount = browserFixture.RootElement.GetProperty("pageCount").GetInt32();
+        var browserPages = browserFixture.RootElement.GetProperty("pages").EnumerateArray().ToList();
+        var browserPage = browserPages[0];
+
+        // The fixture must be the browser capture of the parity document (Dancing Script runs, a flowing document), not a stale capture of another one.
+        browserPageCount.Should().BeGreaterThan(10, "the committed layout fixture is the browser capture of the multi-page parity document");
+        browserPage.GetProperty("commands").EnumerateArray()
+            .Where(command => command.GetProperty("type").GetString() == "text")
+            .Select(command => command.GetProperty("fontFamily").GetString())
+            .Should().OnlyContain(family => family == "Dancing Script",
+                "the browser capture lays the parity document out with the Dancing Script face (see the header of this test)");
 
         using var service = new JintDocumentLayoutEngine();
         var snapshotJson = service.GenerateLayoutSnapshotJson(LoadParityDocument(), fonts: CreateFonts());
         using var snapshot = JsonDocument.Parse(snapshotJson);
-        var root = snapshot.RootElement;
+        var headlessPages = snapshot.RootElement.GetProperty("pages").EnumerateArray().ToList();
 
-        root.GetProperty("pageCount").GetInt32().Should().Be(
-            expectedPageCount,
-            "the headless layout of the committed parity document must reproduce the page count of the committed layout fixture");
-
-        // The browser fixture uses the canvas engine's rounded A4 defaults (794×1123 px) while the
-        // C# converter computes exact points→px (793.7013×1122.52 px) — the same physical A4 page.
-        // The plan's parity tolerance is < 1 pt (= 4/3 px).
-        const double OnePointInPx = 4.0 / 3.0;
-        foreach (var page in root.GetProperty("pages").EnumerateArray())
+        // Page box: both sides carry the exact A4 points-to-px size (793.7013 x 1122.52 px), so the box is compared at 0.01 px, page by page.
+        foreach (var page in headlessPages.Concat(browserPages))
         {
             page.GetProperty("width").GetDouble().Should().BeApproximately(
-                browserPage.GetProperty("width").GetDouble(), OnePointInPx, "page geometry must match the browser fixture within 1 pt");
+                browserPage.GetProperty("width").GetDouble(), PageBoxTolerancePx, "the page box must match the browser capture within 0.01 px");
             page.GetProperty("height").GetDouble().Should().BeApproximately(
-                browserPage.GetProperty("height").GetDouble(), OnePointInPx, "page geometry must match the browser fixture within 1 pt");
+                browserPage.GetProperty("height").GetDouble(), PageBoxTolerancePx, "the page box must match the browser capture within 0.01 px");
         }
+
+        var browserLines = TextLines(browserPage);
+        var headlessLines = TextLines(headlessPages[0]);
+        var browserPitch = DominantPitch(browserLines);
+        var headlessPitch = DominantPitch(headlessLines);
+        output.WriteLine($"dominant line pitch: browser {browserPitch} px, headless {headlessPitch} px");
+        browserPitch.Should().Be(platform.GetProperty("pitchPx").GetDouble(), "the sidecar must describe the committed fixture");
+        var pitchDifference = Math.Abs(browserPitch - headlessPitch);
+        pitchDifference.Should().BeLessThanOrEqualTo(MaxPitchDifferencePx,
+            "whole-pixel browser ascent/descent against exact advance tables may differ by this much and no more");
+
+        // Page 1 text: the same words in the same order (the lines wrap at another word, so the words are compared, not the lines).
+        const int ComparedWords = 150;
+        Words(browserLines).Take(ComparedWords).Should().Equal(
+            Words(headlessLines).Take(ComparedWords), "page 1 must carry the same text in the same order");
+
+        // Page 1 geometry of the first lines: the left edge of every line within 1 pt, the baselines within 1 pt plus ONE measured pitch difference per line
+        // (the heading line counts as one more step: its own height differs as well).
+        for (var index = 0; index < ComparedLines; index++)
+        {
+            headlessLines[index].FirstRunX.Should().BeApproximately(
+                browserLines[index].FirstRunX, OnePointInPx, $"line {index}: the first run must start at the same x within 1 pt");
+            headlessLines[index].Baseline.Should().BeApproximately(
+                browserLines[index].Baseline, OnePointInPx + (index + 1) * pitchDifference,
+                $"line {index}: the baseline may drift by one measured pitch difference per line");
+        }
+
+        // The number of text lines of the whole document, and the page count the pitch difference predicts.
+        var browserLineTotal = browserPages.Sum(page => TextLines(page).Count);
+        var headlessLineTotal = headlessPages.Sum(page => TextLines(page).Count);
+        output.WriteLine($"text lines: browser {browserLineTotal}, headless {headlessLineTotal}; pages: browser {browserPageCount}, headless {headlessPages.Count}");
+        headlessLineTotal.Should().BeInRange(
+            (int)Math.Floor(browserLineTotal * 0.98), (int)Math.Ceiling(browserLineTotal * 1.02),
+            "the number of text lines must agree within 2 %");
+        var predictedPages = (int)Math.Ceiling(browserPageCount * headlessPitch / browserPitch);
+        headlessPages.Count.Should().BeInRange(
+            predictedPages - 1, predictedPages + 1,
+            "the headless page count must be what the line pitch difference predicts (browser pages x headless pitch / browser pitch), +/- 1 page");
     }
 
     [Fact]
@@ -280,7 +380,7 @@ public class TempoHeadlessLayoutParityTests
     }
 
     // Deterministic Czech contract-like document tuned so the headless layout with the Dancing
-    // Script advance tables paginates to exactly the committed layout fixture's 21 pages.
+    // Script advance tables paginates to 21 pages (the browser capture of the same document: 20, see the tolerance above).
     private static DocumentEditorDocument CreateParityDocument()
     {
         var document = DocumentEditorDocument.Empty("headless-parity-doc");
@@ -307,7 +407,7 @@ public class TempoHeadlessLayoutParityTests
                 Content = new HeadingBlockContent { Level = 2, Inlines = [new TextRun { Text = $"Článek {article} — Předmět plnění" }] },
             });
 
-            // 12 articles of 37 clauses land on exactly 21 pages, the page count of the committed layout fixture. (Since the page-flow fix of redesign
+            // 12 articles of 37 clauses land on 21 pages (20 in the browser capture of the same document). (Since the page-flow fix of redesign
             // phase 18 a paragraph split at the page foot no longer pushes the next one a page further, so the document needs this much text where
             // 6 articles of 6 clauses used to fill 21 pages.)
             var clauseCount = ClausesPerArticle;

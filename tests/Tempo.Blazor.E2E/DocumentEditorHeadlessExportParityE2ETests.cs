@@ -61,17 +61,26 @@ public sealed class DocumentEditorHeadlessExportParityE2ETests : WasmTestBase
         var pdfHeader = Encoding.ASCII.GetString(Convert.FromBase64String(serverBase64), 0, 5);
         Assert.AreEqual("%PDF-", pdfHeader, "the server export must be a real PDF");
 
-        // ── Both PDFs in TmPdfViewer — screenshots for UX review. ───────────────────────────────
+        // ── Both PDFs in TmPdfViewer — screenshots for UX review (written to the tracked folder ONLY with TM_WRITE_BASELINES; otherwise they are still taken, into memory). ──
         var screenshotDir = Path.Combine(FindRepositoryRootDirectory(), "tests", "Tempo.Blazor.E2E", "__screenshots__", "document-editor-headless-export");
-        Directory.CreateDirectory(screenshotDir);
-        await ScreenshotPdfInViewerAsync(context,
-            $"{ApiBaseUrl}/api/document-editor/{DocumentId}/export/pdf/last",
-            Path.Combine(screenshotDir, "browser-export-in-tm-pdf-viewer.png"));
-        await ScreenshotPdfInViewerAsync(context,
-            $"{ApiBaseUrl}/api/document-editor/{DocumentId}/export/pdf",
-            Path.Combine(screenshotDir, "server-export-in-tm-pdf-viewer.png"));
-        TestContext.AddResultFile(Path.Combine(screenshotDir, "browser-export-in-tm-pdf-viewer.png"));
-        TestContext.AddResultFile(Path.Combine(screenshotDir, "server-export-in-tm-pdf-viewer.png"));
+        var writeScreenshots = BaselineGeneratorTestBase.WritesAllowed;
+        if (writeScreenshots)
+        {
+            Directory.CreateDirectory(screenshotDir);
+        }
+
+        var browserShot = await ScreenshotPdfInViewerAsync(context, $"{ApiBaseUrl}/api/document-editor/{DocumentId}/export/pdf/last");
+        var serverShot = await ScreenshotPdfInViewerAsync(context, $"{ApiBaseUrl}/api/document-editor/{DocumentId}/export/pdf");
+        Assert.IsTrue(browserShot.Length > 2 * 1024 && serverShot.Length > 2 * 1024, "both TmPdfViewer screenshots must be real captures");
+        if (writeScreenshots)
+        {
+            var browserPath = Path.Combine(screenshotDir, "browser-export-in-tm-pdf-viewer.png");
+            var serverPath = Path.Combine(screenshotDir, "server-export-in-tm-pdf-viewer.png");
+            await File.WriteAllBytesAsync(browserPath, browserShot);
+            await File.WriteAllBytesAsync(serverPath, serverShot);
+            TestContext.AddResultFile(browserPath);
+            TestContext.AddResultFile(serverPath);
+        }
 
         Assert.AreEqual(0, errors.Count, $"Unexpected page errors:{Environment.NewLine}{string.Join(Environment.NewLine, errors)}");
     }
@@ -151,7 +160,7 @@ public sealed class DocumentEditorHeadlessExportParityE2ETests : WasmTestBase
         return (int.Parse(result[..separator], System.Globalization.CultureInfo.InvariantCulture), result[(separator + 2)..]);
     }
 
-    private async Task ScreenshotPdfInViewerAsync(IBrowserContext context, string pdfUrl, string screenshotPath)
+    private async Task<byte[]> ScreenshotPdfInViewerAsync(IBrowserContext context, string pdfUrl)
     {
         var viewerPage = await context.NewPageAsync();
         await GotoAppReadyAsync(viewerPage,
@@ -164,8 +173,9 @@ public sealed class DocumentEditorHeadlessExportParityE2ETests : WasmTestBase
                 return !!canvas && canvas.clientHeight > 400;
             }
             """, 45_000);
-        await viewerPage.Locator("[data-testid='pdf-basic-usage-card']").ScreenshotAsync(new LocatorScreenshotOptions { Path = screenshotPath });
+        var bytes = await viewerPage.Locator("[data-testid='pdf-basic-usage-card']").ScreenshotAsync(new LocatorScreenshotOptions());
         await viewerPage.CloseAsync();
+        return bytes;
     }
 
     private static string FindRepositoryRootDirectory()
