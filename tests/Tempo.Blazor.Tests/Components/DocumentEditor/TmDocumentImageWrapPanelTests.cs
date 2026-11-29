@@ -51,6 +51,72 @@ public sealed class TmDocumentImageWrapPanelTests : LocalizationTestBase
         square.GetAttribute("title").Should().NotBeNullOrWhiteSpace();
     }
 
+    // ─── The short set of a phone (phase 19, decision G2) ──────────────────────
+
+    [Fact]
+    public void ShortSet_OffersInlineSquareAndTopBottomOnly()
+    {
+        var cut = Render<TmDocumentImageWrapPanel>(p => p
+            .Add(x => x.ShortSet, true)
+            .Add(x => x.CurrentWrapMode, DocumentWrapMode.Inline));
+
+        cut.Find("[data-testid='document-image-wrap-panel']").GetAttribute("data-short-set").Should().Be("true");
+        cut.FindAll("[data-wrap-mode]").Select(button => button.GetAttribute("data-wrap-mode"))
+            .Should().Equal("Inline", "Square", "TopBottom");
+        cut.FindAll("[data-testid='document-image-caption-toggle']").Should().HaveCount(1, "the caption stays");
+    }
+
+    [Fact]
+    public void ShortSet_HidesPositionDistancesAndTheAnchorLock_EvenForAWrappedImage()
+    {
+        var cut = Render<TmDocumentImageWrapPanel>(p => p
+            .Add(x => x.ShortSet, true)
+            .Add(x => x.CurrentWrapMode, DocumentWrapMode.Square));
+
+        cut.FindAll("[data-testid='document-image-position-left']").Should().BeEmpty();
+        cut.FindAll("[data-testid='document-image-distance-group']").Should().BeEmpty();
+        cut.FindAll("[data-testid='document-image-distance-left']").Should().BeEmpty();
+        cut.FindAll("[data-testid='document-image-anchor-group']").Should().BeEmpty();
+        cut.FindAll("[data-testid='document-image-lock-anchor']").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ShortSet_KeepsTheCurrentWrapModeVisible_WhenItIsOutsideTheShortSet()
+    {
+        var cut = Render<TmDocumentImageWrapPanel>(p => p
+            .Add(x => x.ShortSet, true)
+            .Add(x => x.CurrentWrapMode, DocumentWrapMode.Tight));
+
+        cut.FindAll("[data-wrap-mode]").Select(button => button.GetAttribute("data-wrap-mode"))
+            .Should().Equal("Inline", "Square", "Tight", "TopBottom");
+        cut.Find("[data-wrap-mode='Tight']").GetAttribute("aria-pressed").Should().Be("true", "the pressed state of the real mode is never hidden");
+    }
+
+    [Fact]
+    public async Task ShortSet_StillChangesTheWrapMode()
+    {
+        DocumentWrapMode? picked = null;
+        var cut = Render<TmDocumentImageWrapPanel>(p => p
+            .Add(x => x.ShortSet, true)
+            .Add(x => x.OnWrapModeChanged, mode => picked = mode));
+
+        await cut.InvokeAsync(() => cut.Find("[data-testid='document-image-wrap-top-bottom']").Click());
+
+        picked.Should().Be(DocumentWrapMode.TopBottom);
+    }
+
+    [Fact]
+    public void FullSet_IsTheDefault_AndKeepsEveryWrapModeAndTheAdvancedGroups()
+    {
+        var cut = Render<TmDocumentImageWrapPanel>(p => p.Add(x => x.CurrentWrapMode, DocumentWrapMode.Square));
+
+        cut.Find("[data-testid='document-image-wrap-panel']").HasAttribute("data-short-set").Should().BeFalse();
+        cut.FindAll("[data-wrap-mode]").Should().HaveCount(7);
+        cut.FindAll("[data-testid='document-image-position-left']").Should().HaveCount(1);
+        cut.FindAll("[data-testid='document-image-distance-group']").Should().HaveCount(1);
+        cut.FindAll("[data-testid='document-image-lock-anchor']").Should().HaveCount(1);
+    }
+
     // ─── Position buttons ─────────────────────────────────────────────────────
 
     [Fact]

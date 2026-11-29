@@ -33,7 +33,8 @@ import { createCanvasSelectionController } from './selection/selection-controlle
 import { createCanvasShortcutManager } from './shortcuts/shortcut-manager.mjs';
 import { createPrintDialogResult, createPrintPreviewSnapshot } from './view/print-preview.mjs';
 import { createAutoFitObserver } from './view/auto-fit-observer.mjs';
-import { isZoomCommand, normalizeAutoFitMode } from './view/zoom-controller.mjs';
+import { computeTextColumnScrollLeft, isZoomCommand, normalizeAutoFitMode } from './view/zoom-controller.mjs';
+import { attachCanvasPinch } from './view/touch-pinch.mjs';
 
 // Perf plan N11.2: page-chunk size for the idle continuation of the progressive first layout.
 const PROGRESSIVE_LAYOUT_CHUNK_PAGES = 10;
@@ -424,6 +425,10 @@ export class CanvasDocumentEngine {
         // until fitWidth / resetZoom) is `zoom.autoFit` of the view state, this is the mode `resetZoom` returns to.
         this.autoFitMode = normalizeAutoFitMode(options.autoFit);
         this.autoFitObserver = null;
+        // Phase 19: the two-finger pinch of a touch screen (the shared core pointer-gesture.js, see view/touch-pinch.mjs) on the document scroll viewport.
+        this.pinchTarget = null;
+        this.pinchDetach = null;
+        this.pinchToken = 0;
         // The viewport width the fit was last computed for: a width that grows by no more than a scrollbar does not ask for another fit.
         this.autoFitComputedWidth = null;
         this.onViewChanged = typeof options.onViewChanged === 'function' ? options.onViewChanged : null;
@@ -463,6 +468,7 @@ export class CanvasDocumentEngine {
         this.host.setAttribute?.('data-canvas-engine-page-strategy', this.layoutService.pageSurfaceStrategy);
         this.mounted = true;
         this.attachAutoFitObserver();
+        this.attachTouchPinch();
         return this;
     }
 
@@ -476,6 +482,39 @@ export class CanvasDocumentEngine {
         });
     }
 
+    // Phase 19: ONE shared pinch on the scroll viewport; it re-binds with the viewport like the fit observer does. The load is asynchronous, so a token
+    // withdraws an attach that a newer attach / a destroy has overtaken.
+    attachTouchPinch() {
+        const target = resolveScrollViewportElement(this.host);
+        if (!target || target === this.pinchTarget) {
+            return;
+        }
+
+        this.detachTouchPinch();
+        this.pinchTarget = target;
+        const token = ++this.pinchToken;
+        attachCanvasPinch({
+            element: target,
+            view: this.document?.defaultView || globalThis,
+            execCommand: (commandId, argument) => this.execCommand(commandId, argument),
+        }).then(detach => {
+            if (token !== this.pinchToken || !this.mounted) {
+                detach();
+                return;
+            }
+
+            this.pinchDetach = detach;
+        }).catch(() => {});
+    }
+
+    detachTouchPinch() {
+        this.pinchToken += 1;
+        this.pinchTarget = null;
+        const detach = this.pinchDetach;
+        this.pinchDetach = null;
+        detach?.();
+    }
+
     // The scroll viewport can be REPLACED after mount (a host re-parents the mount, a layout swaps the scroller): the observer then watches a
     // detached node and the fit silently stops following the column. Every fit notices that and binds the new element.
     ensureAutoFitObserverTarget() {
@@ -483,6 +522,8 @@ export class CanvasDocumentEngine {
         if (current !== (this.autoFitObserver?.target ?? null)) {
             this.attachAutoFitObserver();
         }
+
+        this.attachTouchPinch();
     }
 
     // Sets (and applies at once) the configured automatic fit mode; a reader's zoom is replaced by it.
@@ -682,7 +723,10 @@ export class CanvasDocumentEngine {
             return result;
         }
 
-        if (scroller.element.scrollLeft > 0 && !scroller.isDocument) {
+        const normalizedCommand = String(commandId || '').replace(/[\s_-]/g, '').toLowerCase();
+        if (normalizedCommand === 'fittextcolumn') {
+            this.cropToTextColumn(scroller, afterScale);
+        } else if (scroller.element.scrollLeft > 0 && !scroller.isDocument) {
             scroller.element.scrollLeft = 0;
         }
 
@@ -695,6 +739,28 @@ export class CanvasDocumentEngine {
         }
 
         return result;
+    }
+
+    // Phase 19 (fit text column): the page is wider than the column by its margins - the left margin is scrolled out of view so the text fills the column.
+    // The page is measured where it stands (its left edge inside the scrolled content), never assumed.
+    cropToTextColumn(scroller, scale) {
+        // The HORIZONTAL viewport (the clipping ancestor the fit measures) - not the vertical reading scroller, which is the window in a flowing editor.
+        const element = resolveScrollViewportElement(this.host);
+        const apply = () => {
+            const pageElement = this.canvasStack.pages.get('0')?.pageElement;
+            if (!this.mounted || !element || !pageElement?.getBoundingClientRect || !element.getBoundingClientRect) {
+                return;
+            }
+
+            const marginLeft = Number(this.lastLayout?.pages?.[0]?.body?.x || 0) || 0;
+            const pageLeft = pageElement.getBoundingClientRect().left - element.getBoundingClientRect().left + (Number(element.scrollLeft) || 0);
+            // A small gutter keeps the first letters off the glass edge.
+            element.scrollLeft = computeTextColumnScrollLeft({ pageLeft, marginLeft, scale, gutter: 8 });
+        };
+        apply();
+        // The scaled page settles over the next frame (the column gets its scrollable width): measure again.
+        const view = this.document?.defaultView || globalThis;
+        view.requestAnimationFrame?.(() => apply());
     }
 
     settleReadingAnchor(anchor, scroller, framesLeft) {
@@ -1187,6 +1253,7 @@ export class CanvasDocumentEngine {
         this.rulerOverlay.destroy();
         this.autoFitObserver?.destroy?.();
         this.autoFitObserver = null;
+        this.detachTouchPinch();
         this.renderListeners?.clear();
         this.canvasStack.destroy();
         if (this.accessibilityMirror.root.parentNode) {
@@ -1998,7 +2065,7 @@ export class CanvasDocumentEngine {
         const normalized = String(commandId || '').replace(/[\s_-]/g, '').toLowerCase();
         // The automatic fit family changes the scale of the page on the reader's behalf: the reader keeps their place (the explicit zoom
         // gestures - wheel, pinch, the zoom buttons - keep their own scroll behaviour).
-        if (this.mounted && ['applyautofit', 'setautofit', 'resetzoom', 'fitwidth', 'zoompagewidth'].includes(normalized) && isZoomCommand(normalized)) {
+        if (this.mounted && ['applyautofit', 'setautofit', 'resetzoom', 'fitwidth', 'zoompagewidth', 'fittextcolumn'].includes(normalized) && isZoomCommand(normalized)) {
             return this.execZoomKeepingReadingPosition(commandId, argument);
         }
 
@@ -2332,6 +2399,9 @@ export class CanvasDocumentEngine {
         return {
             pageWidth: Number(layoutPage?.width || 794) || 794,
             pageHeight: Number(layoutPage?.height || 1123) || 1123,
+            // Phase 19 (fit text column): the page without its margins.
+            textColumnWidth: Number(layoutPage?.body?.width || 0) || 0,
+            marginLeft: Number(layoutPage?.body?.x || 0) || 0,
             viewportWidth: viewportWidth || this.document?.defaultView?.innerWidth || globalThis.innerWidth || 1280,
             viewportHeight: viewportHeight || this.document?.defaultView?.innerHeight || globalThis.innerHeight || 900,
             pageGap: 24,

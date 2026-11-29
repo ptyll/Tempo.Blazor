@@ -44,6 +44,11 @@
                             data-testid="@($"{TestIdRoot}-align-{alignment.ToString().ToLowerInvariant()}")"
                             @onclick="() => HandleAlignmentChangedAsync(alignment)">
                         <TmIcon Name="@AlignmentIcon(alignment)" Size="IconSize.Sm" />
+                        @if (ShortSet)
+                        {
+                            @* A phone reads the choice: a visible word under the glyph (the sheet is the only place the alignment is offered there). *@
+                            <span class="tm-document-table-properties__segment-label">@Loc[$"TmDocumentEditor_TableAlign{alignment}"]</span>
+                        }
                     </button>
                 }
             </div>

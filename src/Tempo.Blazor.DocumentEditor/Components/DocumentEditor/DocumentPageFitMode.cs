@@ -3,7 +3,8 @@ namespace Tempo.Blazor.Components.DocumentEditor;
 /// <summary>
 /// How the canvas engine fits the page to the width of the document column. The fit is a mode of the engine itself (a resize observer on the
 /// scroll viewport re-applies it), so it follows the splitter, the inspector docking, a rotation and a window resize without a Blazor round trip.
-/// An explicit zoom of the reader (the status bar, the View tab, ctrl+wheel, pinch) always wins until "Fit width" is chosen again.
+/// An explicit zoom of the reader (the status bar, the View tab, the phone's zoom pill, ctrl+wheel, the two-finger pinch of a touch screen) always wins until
+/// "Automatic zoom" / "Fit page" / "Fit width" is chosen again.
 /// </summary>
 public enum DocumentPageFitMode
 {

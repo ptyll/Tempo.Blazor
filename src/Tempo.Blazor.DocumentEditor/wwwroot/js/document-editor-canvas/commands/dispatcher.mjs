@@ -475,6 +475,7 @@ export function createCanvasCommandRuntime(options = {}) {
         'fitpage',
         'fitwidth',
         'zoompagewidth',
+        'fittextcolumn',
         'multiplepages',
         'twopages',
         'ctrlwheelzoom',

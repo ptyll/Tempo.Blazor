@@ -2,7 +2,7 @@
   "itemName": "TmDocumentImageWrapPanel",
   "kind": "Component",
   "category": "Document Editor",
-  "description": "Floating toolbar for a selected image offering alt-text, caption, replace, and delete actions, a seven-mode text-wrap control, and (for non-inline modes) horizontal position, edge-distance fields, an anchor lock, and a more-options button.",
+  "description": "Floating toolbar for a selected image offering alt-text, caption, replace, and delete actions, a seven-mode text-wrap control, and (for non-inline modes) horizontal position, edge-distance fields, an anchor lock, and a more-options button. With ShortSet (a phone) only the short set is rendered.",
   "packageId": "Tempo.Blazor.DocumentEditor",
   "namespace": "Tempo.Blazor.Components.DocumentEditor",
   "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentImageWrapPanel.razor",
@@ -125,6 +125,12 @@
       "type": "EventCallback<DocumentWrapMode>",
       "isRequired": false,
       "description": "Raised when the image wrap mode changes."
+    },
+    {
+      "name": "ShortSet",
+      "type": "bool",
+      "isRequired": false,
+      "description": "The short set of a phone (decision G2): wrapping offers Inline, Square and Top and bottom (the current mode stays visible), and the horizontal position, the text distances and the anchor lock are not rendered. Defaults to false (the full toolbar)."
     }
   ]
 }

@@ -1,0 +1,53 @@
+{
+  "itemName": "TmDocumentZoomPill",
+  "kind": "Component",
+  "category": "Document Editor",
+  "description": "The zoom pill of the document editor on a phone: it shows the current zoom and opens a three-entry menu - Fit page (back to the automatic fit), Fit text column (the page margins are cropped so the text fills the column) and 100 %. The host places it above the action bar; the pinch itself is the canvas engine's own.",
+  "packageId": "Tempo.Blazor.DocumentEditor",
+  "namespace": "Tempo.Blazor.Components.DocumentEditor",
+  "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentZoomPill.razor",
+  "documentationStatus": "generated",
+  "requiredImports": [
+    "@using Tempo.Blazor.Components.DocumentEditor"
+  ],
+  "parameters": [
+    {
+      "name": "ZoomText",
+      "type": "string",
+      "isRequired": true,
+      "description": "The zoom as the reader reads it, culture formatted (\"57 %\")."
+    },
+    {
+      "name": "IsFitPage",
+      "type": "bool",
+      "isRequired": false,
+      "default": "false",
+      "description": "Whether the automatic fit is what the page shows now (the \"Fit page\" entry is then the pressed one)."
+    },
+    {
+      "name": "CanFitPage",
+      "type": "bool",
+      "isRequired": false,
+      "default": "true",
+      "description": "Whether \"Fit page\" can run (a host that pinned PageFitMode.Off has no automatic fit to return to)."
+    },
+    {
+      "name": "OnFitPage",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised by \"Fit page\": back to the automatic fit."
+    },
+    {
+      "name": "OnFitTextColumn",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised by \"Fit text column\": the page margins are cropped so the text fills the column."
+    },
+    {
+      "name": "OnZoom100",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised by \"100 %\"."
+    }
+  ]
+}

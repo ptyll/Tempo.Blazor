@@ -133,6 +133,15 @@ export function applyZoomCommand(currentState = {}, commandId, argument = null, 
                 autoFit: AUTO_FIT_MODES.ALWAYS,
             };
             break;
+        case 'fittextcolumn':
+            // Phase 19: the reader asks for the TEXT column (the page without its margins) to fill the column - a phone's readable path. The margins are cropped
+            // by scrolling (see computeTextColumnScrollLeft); like every explicit zoom it switches the automatic fit off until "Automatic zoom".
+            next = {
+                preset: ZOOM_PRESETS.CUSTOM,
+                scale: computeTextColumnScale(viewportMetrics),
+                autoFit: readerLock,
+            };
+            break;
         case 'multiplepages':
         case 'twopages':
             next = {
@@ -197,6 +206,7 @@ export function isZoomCommand(commandId) {
         'fitpage',
         'fitwidth',
         'zoompagewidth',
+        'fittextcolumn',
         'multiplepages',
         'twopages',
         'ctrlwheelzoom',
@@ -232,6 +242,21 @@ export function computePresetScale(preset, metrics = {}) {
     }
 
     return DEFAULT_ZOOM_SCALE;
+}
+
+/** The scale at which the text column of the page (the page without its left and right margin) fills the column; never enlarges. */
+export function computeTextColumnScale(metrics = {}) {
+    const normalized = normalizeZoomMetrics(metrics);
+    const availableWidth = Math.max(1, normalized.viewportWidth - normalized.paddingInline);
+    return snapZoomScale(Math.min(DEFAULT_ZOOM_SCALE, clampZoomScale(availableWidth / normalized.textColumnWidth)));
+}
+
+/**
+ * The horizontal scroll that puts the left edge of the text column at the left edge of the viewport (less `gutter`): `pageLeft` is where the page starts in
+ * the scrolled content, `marginLeft` the unscaled left margin. Never negative.
+ */
+export function computeTextColumnScrollLeft({ pageLeft = 0, marginLeft = 0, scale = 1, gutter = 0 } = {}) {
+    return Math.max(0, (Number(pageLeft) || 0) + (Number(marginLeft) || 0) * (Number(scale) || 1) - (Number(gutter) || 0));
 }
 
 export function zoomedLength(value, zoomState = {}) {
@@ -278,6 +303,9 @@ export function normalizeZoomMetrics(metrics = {}) {
         pageGap: Math.max(0, Number(metrics.pageGap ?? 24) || 0),
         paddingInline: Math.max(0, Number(metrics.paddingInline ?? 48) || 0),
         paddingBlock: Math.max(0, Number(metrics.paddingBlock ?? 48) || 0),
+        // Phase 19: the page without its margins (fit text column); without margin metrics the text column is the page.
+        textColumnWidth: Math.max(1, Number(metrics.textColumnWidth ?? 0) || Math.max(1, Number(metrics.pageWidth ?? page?.width ?? 794) || 794)),
+        marginLeft: Math.max(0, Number(metrics.marginLeft ?? 0) || 0),
         // The mode the host configured (`PageFitMode`): the target of `resetZoom`. Not a measurement, a piece of context of the command.
         autoFitMode: normalizeAutoFitMode(metrics.autoFitMode),
     };

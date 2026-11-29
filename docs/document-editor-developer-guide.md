@@ -425,9 +425,45 @@ DE3), never formatted; Replace-all / accept-all and friends follow the usual reg
 
 A tablet edits in full; a phone views and makes light edits (see [document-editor-tablet-mobile.md](document-editor-tablet-mobile.md) for the full
 table). `DocumentEditorCommandRegistry.PhoneRestrictedCommands` is the registry half of that scope - the REGISTERED commands `insertEquation`,
-`cellProperties` and `compareDocuments` are disabled whatever the context says while `DocumentEditorCommandContext.IsPhoneLayout` is set, so the
+`cellProperties`, `compareDocuments`, `insertSigningField`, `showRuler` (and its alias `toggleRuler`) and `showBlocks` are HIDDEN (`DocumentEditorCommandState.IsVisible`
+is `false`, so the command palette does not list them) and disabled whatever the context says while `DocumentEditorCommandContext.IsPhoneLayout` is set, so the
 palette and the keyboard cannot reach what the phone chrome hides. The set only bites on registered commands: page layout and the style
 management are toolbar buttons and dialogs the phone ribbon simply does not render. The set is a static read-only set owned by the editor; a registered command can read `DocumentEditorCommandContext.IsPhoneLayout` in its own `computeEnabled`.
+
+**The phone surface is a contract (phase 19).** `DocumentEditorPhoneSurfaceTests` renders the editor on a phone and on a tablet and compares what each reaches
+- the ribbon tabs and commands, the command palette, the object mini toolbar, the table context menu - with the tables of the "Phone surface" section of
+the tablet / phone document. A new tablet-only entry point is added in ONE of three ways, and the test table and that section are updated with it: a
+registered command goes into `PhoneRestrictedCommands`; a ribbon button is wrapped in `@if (!PhoneLayout)`; an object property group takes the panel's
+`ShortSet` parameter (`TmDocumentImageWrapPanel`, `TmDocumentImageInspector`, `TmDocumentTablePropertiesPanel`). The ruler needs no code on a phone: the
+canvas chrome CSS hides `.tm-document-canvas-ruler-shell` under `data-layout="mobile"`, so a host that switched `ShowRuler` on sees none (the parameter
+and the engine state are left alone, a tablet resolved from the same document draws it).
+
+**Deterministic object selection in the phone specs.** A tap on the virtualized canvas of a phone is not deterministic, so the phone object specs
+(`DocumentEditorPanelsResponsiveE2ETests.Phone_ImageSelection_*` / `Phone_TableCellSelection_*`) select the object through the engine's programmatic
+seam - `CanvasInteropBridge` loads the same `interop.mjs` module the host uses, then `selectObject(handle, objectId)` / `selectTextRange(handle, blockId, 0, 2)`
+- and only the buttons of the toolbar, the action bar and the sheet are real taps. No harness API was added to the demo or the library: the seam is the
+module's own public export.
+
+## Readable scale on a phone (decision `DE-PHONE-READABLE-SCALE`)
+
+At 390 px the fitted A4 page is about 0.4 (text at 5 - 6 px), at 320 px about 0.33. The automatic fit of `DE-AUTO-FIT-READABLE-FLOOR` cannot help a phone: its
+floor (0.75) is met by moving the inspector out of the way, and a phone has no inspector to move - the column itself is narrower than the page. Options
+weighed: (a) a phone floor (about 0.6) with the document region scrolling sideways, (b) a "fit text column" that crops the page margins (about 0.57, still 8 px
+text) and (c) a reading REFLOW that lays the document out at the column width. Only (c) gives readable text without sideways scrolling (the mockups show it),
+and it is a layout engine change (page settings, pagination, ruler, thumbnails, find rectangles), not a view option. The default stays the fitted page
+(`Phone_PageIsFittedToTheColumnWidth`: no sideways scrolling is a documented phone promise). What changed in the phase 19 fix round is that the readable path is
+REAL and one tap away, as the reader's own zoom:
+
+- **The pinch.** `view/touch-pinch.mjs` binds the shared core `pointer-gesture.js` `attachPinch` (the library has ONE pinch; it is imported across the static-asset
+  boundary from `import.meta.url`, `_content/Tempo.Blazor/js/` must be served, as for the other canvases) to the document scroll viewport for touch pointers.
+  The helper reports the cumulative scale; the module sends the INCREMENT to the engine's `pinchZoom` command, coalesced to one command per animation frame. The CSS
+  owns `touch-action: pan-x pan-y` (`@media (pointer: coarse)`), a non-passive touchmove guard stops the iOS page zoom while two fingers are down. Any pinch
+  switches the automatic fit off until Automatic zoom / Fit page / Ctrl+0.
+- **The zoom pill and "Fit text column".** `TmDocumentZoomPill` (phone only, above the action bar, hidden while a sheet is open) opens Fit page (`resetZoom`), Fit
+  text column and 100 %. `fitTextColumn` (`view/zoom-controller.mjs`: `computeTextColumnScale`, `computeTextColumnScrollLeft`, metrics `textColumnWidth` /
+  `marginLeft` from the first page's body box) scales the page without its margins to the column and `cropToTextColumn` (entry.mjs) scrolls the left margin out of view.
+  It is a reader zoom: the automatic fit lets go.
+- **Not done: the reflow.** It stays a remaining task of the plan.
 
 ## The `data-priority` contract
 

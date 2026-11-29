@@ -26,6 +26,46 @@ From a tablet up only: page layout, managing styles (create, rename, delete), eq
 (position, anchor, order), authoring of signing fields and comparing against sources. A phone gets the **short set** of an image (wrapping, alignment,
 alternative text) and of a table (alignment) in a bottom sheet.
 
+## Phone surface (phase 19)
+
+The audit of what a phone can REACH - ribbon, command palette, mini toolbars, context menus and sheets - against decision G2. The table is a contract:
+`DocumentEditorPhoneSurfaceTests` renders the editor on a phone and on a tablet and compares them, and it fails when this section stops naming an entry point.
+
+| Surface | Tablet and up | Phone | Mechanism |
+| --- | --- | --- | --- |
+| Ribbon tabs | Home, Insert, Math, Layout, References, Review, View | Home, Insert, Review, View | `IsTabletOnlyTab` (`math`, `layout`, `references`) |
+| Insert tab | `insertEquation` | not rendered | `PhoneRestrictedCommands` (hidden) |
+| Insert tab, Signing group | `insertSigningField` (authoring of a signing field) | not rendered | `PhoneRestrictedCommands` (hidden) |
+| Review tab | `compareDocuments`, `protectDocument`, `markEditableRegion` | not rendered (comparing, protecting and marking a region are authoring) | `@if (!PhoneLayout)` + `PhoneRestrictedCommands` |
+| View tab | `showRuler`, `showBlocks` | not rendered; the zoom, automatic zoom, non-printing characters, print preview and Print stay | `PhoneRestrictedCommands` (hidden) + `@if (!PhoneLayout)` |
+| Ruler | drawn when `ShowRuler` is on | never drawn, even when the host switched `ShowRuler` on (the parameter is kept) | `.tm-document-editor[data-layout="mobile"] .tm-document-canvas-ruler-shell { display: none }` |
+| Command palette | lists every visible registry command | does not list the commands above (hidden, not merely disabled) | `DocumentEditorCommandState.IsVisible` is `false` for `PhoneRestrictedCommands` on a phone layout |
+| Registry | `cellProperties`, `insertEquation`, `compareDocuments`, `insertSigningField`, `showRuler`, `showBlocks`, `protectDocument`, `markEditableRegion`, `mergeTableCells`, `splitTableCell` enabled | the same commands hidden and disabled (keyboard included) | `PhoneRestrictedCommands` (names match case-insensitively); `toggleRuler` is the alias of `showRuler` |
+| Image mini toolbar (`TmDocumentImageWrapPanel`) | all seven wrap modes, position, text distances, anchor lock | short set: Inline / Square / Top and bottom (the current mode stays visible when it is another one and is NAMED next to its glyph), alt text, caption, replace, delete, "more options"; 44 px buttons; docked like the text toolbar | `ShortSet` parameter (`data-short-set="true"`) |
+| Image sheet (`TmDocumentImageInspector`) | picture, size and rotation, wrapping, position, order, accessibility | wrapping, alignment, alt text | `ShortSet` |
+| Table sheet (`TmDocumentTablePropertiesPanel`) | width, alignment, padding, background, border + the cell properties | alignment (with a visible word under each glyph) and a "Rows and columns" section of six labelled 44 px buttons (insert row below / above, column right / left, delete row / column) | `ShortSet`; the cell properties are rendered only off a phone; `RunTableSheetCommandAsync` |
+| Table context menu | Cell properties, Table properties, merge / split cells, header row | Table properties (leads to the short table sheet) and the light edits (rows, columns, delete); `document-table-cell-properties`, merge, split and the header row are not rendered | `@if (!IsMobileLayout)` |
+| Selection mini toolbar in a table cell | formatting buttons, then the four table quick actions | the table quick actions FIRST, a divider, then B / I / U, link, comment; font size, colour pickers, strikethrough and clear formatting stay in the ribbon. Docked above the action bar (`data-docked`), 44 px controls, scroll cue on the edges that hide more | `_document-editor-sheets.css`, `IsMobileLayout` in `TmDocumentEditor.razor` |
+| Floating toolbars and the zoom pill while a sheet is open | shown | hidden (`IsPhoneSheetOpen`), back when the sheet closes (the selection is kept) | `TmDocumentEditor.razor` |
+| Zoom | status bar, View tab, pinch / ctrl+wheel | the zoom pill (current zoom -> Fit page / Fit text column / 100 %), the View tab zoom and the two-finger pinch | `TmDocumentZoomPill`, `view/touch-pinch.mjs` |
+
+Reachable on a phone and NOT restricted by G2, kept on purpose: delete table (table context menu), insert page break and symbol. (Protect document, mark editable
+region, merge / split cells and the header row were tablet-only from the phase 19 fix round on.)
+
+## Readable scale on a phone
+
+A phone fits the A4 page to the column (about 0.4 at 390 px, text at 5 - 6 px) and keeps that as the default (decision `DE-PHONE-READABLE-SCALE`: no sideways
+scrolling). The way to a readable size is one tap or one gesture away, and both are the reader's own zoom (the automatic fit lets go until "Fit page"):
+
+- **The zoom pill** (`TmDocumentZoomPill`, bottom end of the document region above the action bar, hidden behind a sheet) shows the zoom and opens a menu:
+  **Fit page** (the automatic fit, the engine's `resetZoom`), **Fit text column** (the engine's `fitTextColumn`: the scale at which the page WITHOUT its margins
+  fills the column - about 0.57 on a 390 px phone - and the left margin is scrolled out of view) and **100 %**.
+- **The two-finger pinch** on the document region: the shared core `pointer-gesture.js` `attachPinch` (touch pointers only; `view/touch-pinch.mjs` wires it to the
+  engine's `pinchZoom`, one command per animation frame), with `touch-action: pan-x pan-y` on the viewport so one finger still scrolls and the browser's own page zoom
+  does not run. Ctrl+wheel stays the engine's own handler.
+
+A reading reflow (laying the document out at the column width, as the mobile mockups show) is the real fix and a layout-engine change; it stays a remaining task.
+
 ## One side sheet (tablet)
 
 The inspector region shares the document's grid cell and overlays it (`pointer-events: none` on the region, the sheet itself takes the hits), so opening
@@ -55,9 +95,10 @@ alignment + the list. The published `data-priority` stays the registry's rank. T
 
 ## Registry scope
 
-`DocumentEditorCommandRegistry.PhoneRestrictedCommands` is `insertEquation`, `cellProperties` and `compareDocuments` - the REGISTERED commands of the
-tablet-and-up set; they are disabled on a phone layout whatever the context says. Page layout and the style management are not registry commands: the
-phone ribbon does not render them.
+`DocumentEditorCommandRegistry.PhoneRestrictedCommands` is `insertEquation`, `cellProperties`, `compareDocuments`, `insertSigningField`, `showRuler`,
+`toggleRuler` (the alias) and `showBlocks` - the REGISTERED commands of the tablet-and-up set. On a phone layout they are hidden (`IsVisible` is `false`,
+so the command palette does not list them) and disabled whatever the context says. Page layout and the style management are not registry commands: the
+phone ribbon does not render them. See "Phone surface" below for the whole table.
 
 ## Not on a phone, on purpose
 
@@ -73,7 +114,7 @@ phone: a container narrower than its page (plus gutters) shows the page as wide 
 that holds the page shows it at 100 percent (the fit never enlarges). The engine's resize observer re-applies the fit on every width change (a
 rotation, the keyboard dismissing, a host resize), so Blazor keeps no pending flag; a layout switch asks the engine to resolve it once more because the
 padding of the column belongs to the layout. The reader's own zoom wins over the fit until "Page width" / Reset zoom; a sheet never refits (it overlays
-the column). `PageFitMode="Off"` restores the old fixed zoom, `FitWidth` makes the page always follow the column. The reader can always get back: the status-bar zoom menu entry "Automatic", the View tab's "Automatic zoom" and Ctrl+0 run the engine's `resetZoom`. A desktop container whose docked inspector would squeeze the page below 75 percent (about 1024 - 1136 px) keeps the desktop ribbon and navigation and shows only the inspector as the tablet sheet (decision `DE-AUTO-FIT-READABLE-FLOOR`, see the developer guide). Not done in this phase: a phone's reflow to a text column ("fit text column") instead of a scaled page - tracked as remaining work.
+the column). `PageFitMode="Off"` restores the old fixed zoom, `FitWidth` makes the page always follow the column. The reader can always get back: the status-bar zoom menu entry "Automatic", the View tab's "Automatic zoom" and Ctrl+0 run the engine's `resetZoom`. A desktop container whose docked inspector would squeeze the page below 75 percent (about 1024 - 1136 px) keeps the desktop ribbon and navigation and shows only the inspector as the tablet sheet (decision `DE-AUTO-FIT-READABLE-FLOOR`, see the developer guide). A phone's reflow to a text column ("fit text column") instead of a scaled page is still open - see "Readable scale on a phone" (decision `DE-PHONE-READABLE-SCALE`).
 
 ## Touch
 

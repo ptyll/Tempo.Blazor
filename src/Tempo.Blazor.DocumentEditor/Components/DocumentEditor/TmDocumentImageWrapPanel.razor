@@ -4,6 +4,7 @@
 
 <div class="tm-document-image-wrap-panel"
      data-testid="@TestId("document-image-wrap-panel")"
+     data-short-set="@(ShortSet ? "true" : null)"
      data-human-testid="document-image-toolbar"
      role="group"
      aria-label="@Loc["TmDocumentEditor_ImageWrapPanelLabel"]"
@@ -60,7 +61,7 @@
                 aria-pressed="@AriaPressed(CurrentWrapMode == DocumentWrapMode.Inline)"
                 @onclick="() => OnWrapModeChanged.InvokeAsync(DocumentWrapMode.Inline)">
             <TmIcon Name="@WrapIcon(DocumentWrapMode.Inline)" Size="IconSize.Xs" />
-            <span class="tm-document-editor__sr-only">@Loc["TmDocumentEditor_ImageWrapInline"]</span>
+            <span class="@WrapLabelClass(DocumentWrapMode.Inline)">@Loc["TmDocumentEditor_ImageWrapInline"]</span>
         </button>
 
         <button class="tm-document-image-wrap-panel__btn @(CurrentWrapMode == DocumentWrapMode.Square ? "tm-document-image-wrap-panel__btn--active" : "")"
@@ -72,32 +73,38 @@
                 aria-pressed="@AriaPressed(CurrentWrapMode == DocumentWrapMode.Square)"
                 @onclick="() => OnWrapModeChanged.InvokeAsync(DocumentWrapMode.Square)">
             <TmIcon Name="@WrapIcon(DocumentWrapMode.Square)" Size="IconSize.Xs" />
-            <span class="tm-document-editor__sr-only">@Loc["TmDocumentEditor_ImageWrapSquare"]</span>
+            <span class="@WrapLabelClass(DocumentWrapMode.Square)">@Loc["TmDocumentEditor_ImageWrapSquare"]</span>
         </button>
 
-        <button class="tm-document-image-wrap-panel__btn @(CurrentWrapMode == DocumentWrapMode.Tight ? "tm-document-image-wrap-panel__btn--active" : "")"
-                type="button"
-                data-testid="@TestId("document-image-wrap-tight")"
-                data-human-testid="document-image-wrap-button"
-                data-wrap-mode="Tight"
-                title="@Loc["TmDocumentEditor_ImageWrapTight"]"
-                aria-pressed="@AriaPressed(CurrentWrapMode == DocumentWrapMode.Tight)"
-                @onclick="() => OnWrapModeChanged.InvokeAsync(DocumentWrapMode.Tight)">
-            <TmIcon Name="@WrapIcon(DocumentWrapMode.Tight)" Size="IconSize.Xs" />
-            <span class="tm-document-editor__sr-only">@Loc["TmDocumentEditor_ImageWrapTight"]</span>
-        </button>
+        @if (ShowWrapMode(DocumentWrapMode.Tight))
+        {
+            <button class="tm-document-image-wrap-panel__btn @(CurrentWrapMode == DocumentWrapMode.Tight ? "tm-document-image-wrap-panel__btn--active" : "")"
+                    type="button"
+                    data-testid="@TestId("document-image-wrap-tight")"
+                    data-human-testid="document-image-wrap-button"
+                    data-wrap-mode="Tight"
+                    title="@Loc["TmDocumentEditor_ImageWrapTight"]"
+                    aria-pressed="@AriaPressed(CurrentWrapMode == DocumentWrapMode.Tight)"
+                    @onclick="() => OnWrapModeChanged.InvokeAsync(DocumentWrapMode.Tight)">
+                <TmIcon Name="@WrapIcon(DocumentWrapMode.Tight)" Size="IconSize.Xs" />
+                <span class="@WrapLabelClass(DocumentWrapMode.Tight)">@Loc["TmDocumentEditor_ImageWrapTight"]</span>
+            </button>
+        }
 
-        <button class="tm-document-image-wrap-panel__btn @(CurrentWrapMode == DocumentWrapMode.Through ? "tm-document-image-wrap-panel__btn--active" : "")"
-                type="button"
-                data-testid="@TestId("document-image-wrap-through")"
-                data-human-testid="document-image-wrap-button"
-                data-wrap-mode="Through"
-                title="@Loc["TmDocumentEditor_ImageWrapThrough"]"
-                aria-pressed="@AriaPressed(CurrentWrapMode == DocumentWrapMode.Through)"
-                @onclick="() => OnWrapModeChanged.InvokeAsync(DocumentWrapMode.Through)">
-            <TmIcon Name="@WrapIcon(DocumentWrapMode.Through)" Size="IconSize.Xs" />
-            <span class="tm-document-editor__sr-only">@Loc["TmDocumentEditor_ImageWrapThrough"]</span>
-        </button>
+        @if (ShowWrapMode(DocumentWrapMode.Through))
+        {
+            <button class="tm-document-image-wrap-panel__btn @(CurrentWrapMode == DocumentWrapMode.Through ? "tm-document-image-wrap-panel__btn--active" : "")"
+                    type="button"
+                    data-testid="@TestId("document-image-wrap-through")"
+                    data-human-testid="document-image-wrap-button"
+                    data-wrap-mode="Through"
+                    title="@Loc["TmDocumentEditor_ImageWrapThrough"]"
+                    aria-pressed="@AriaPressed(CurrentWrapMode == DocumentWrapMode.Through)"
+                    @onclick="() => OnWrapModeChanged.InvokeAsync(DocumentWrapMode.Through)">
+                <TmIcon Name="@WrapIcon(DocumentWrapMode.Through)" Size="IconSize.Xs" />
+                <span class="@WrapLabelClass(DocumentWrapMode.Through)">@Loc["TmDocumentEditor_ImageWrapThrough"]</span>
+            </button>
+        }
 
         <button class="tm-document-image-wrap-panel__btn @(CurrentWrapMode == DocumentWrapMode.TopBottom ? "tm-document-image-wrap-panel__btn--active" : "")"
                 type="button"
@@ -108,35 +115,41 @@
                 aria-pressed="@AriaPressed(CurrentWrapMode == DocumentWrapMode.TopBottom)"
                 @onclick="() => OnWrapModeChanged.InvokeAsync(DocumentWrapMode.TopBottom)">
             <TmIcon Name="@WrapIcon(DocumentWrapMode.TopBottom)" Size="IconSize.Xs" />
-            <span class="tm-document-editor__sr-only">@Loc["TmDocumentEditor_ImageWrapTopBottom"]</span>
+            <span class="@WrapLabelClass(DocumentWrapMode.TopBottom)">@Loc["TmDocumentEditor_ImageWrapTopBottom"]</span>
         </button>
 
-        <button class="tm-document-image-wrap-panel__btn @(CurrentWrapMode == DocumentWrapMode.BehindText ? "tm-document-image-wrap-panel__btn--active" : "")"
-                type="button"
-                data-testid="@TestId("document-image-wrap-behind")"
-                data-human-testid="document-image-wrap-button"
-                data-wrap-mode="BehindText"
-                title="@Loc["TmDocumentEditor_ImageWrapBehindText"]"
-                aria-pressed="@AriaPressed(CurrentWrapMode == DocumentWrapMode.BehindText)"
-                @onclick="() => OnWrapModeChanged.InvokeAsync(DocumentWrapMode.BehindText)">
-            <TmIcon Name="@WrapIcon(DocumentWrapMode.BehindText)" Size="IconSize.Xs" />
-            <span class="tm-document-editor__sr-only">@Loc["TmDocumentEditor_ImageWrapBehindText"]</span>
-        </button>
+        @if (ShowWrapMode(DocumentWrapMode.BehindText))
+        {
+            <button class="tm-document-image-wrap-panel__btn @(CurrentWrapMode == DocumentWrapMode.BehindText ? "tm-document-image-wrap-panel__btn--active" : "")"
+                    type="button"
+                    data-testid="@TestId("document-image-wrap-behind")"
+                    data-human-testid="document-image-wrap-button"
+                    data-wrap-mode="BehindText"
+                    title="@Loc["TmDocumentEditor_ImageWrapBehindText"]"
+                    aria-pressed="@AriaPressed(CurrentWrapMode == DocumentWrapMode.BehindText)"
+                    @onclick="() => OnWrapModeChanged.InvokeAsync(DocumentWrapMode.BehindText)">
+                <TmIcon Name="@WrapIcon(DocumentWrapMode.BehindText)" Size="IconSize.Xs" />
+                <span class="@WrapLabelClass(DocumentWrapMode.BehindText)">@Loc["TmDocumentEditor_ImageWrapBehindText"]</span>
+            </button>
+        }
 
-        <button class="tm-document-image-wrap-panel__btn @(CurrentWrapMode == DocumentWrapMode.InFrontOfText ? "tm-document-image-wrap-panel__btn--active" : "")"
-                type="button"
-                data-testid="@TestId("document-image-wrap-in-front")"
-                data-human-testid="document-image-wrap-button"
-                data-wrap-mode="InFrontOfText"
-                title="@Loc["TmDocumentEditor_ImageWrapInFrontOfText"]"
-                aria-pressed="@AriaPressed(CurrentWrapMode == DocumentWrapMode.InFrontOfText)"
-                @onclick="() => OnWrapModeChanged.InvokeAsync(DocumentWrapMode.InFrontOfText)">
-            <TmIcon Name="@WrapIcon(DocumentWrapMode.InFrontOfText)" Size="IconSize.Xs" />
-            <span class="tm-document-editor__sr-only">@Loc["TmDocumentEditor_ImageWrapInFrontOfText"]</span>
-        </button>
+        @if (ShowWrapMode(DocumentWrapMode.InFrontOfText))
+        {
+            <button class="tm-document-image-wrap-panel__btn @(CurrentWrapMode == DocumentWrapMode.InFrontOfText ? "tm-document-image-wrap-panel__btn--active" : "")"
+                    type="button"
+                    data-testid="@TestId("document-image-wrap-in-front")"
+                    data-human-testid="document-image-wrap-button"
+                    data-wrap-mode="InFrontOfText"
+                    title="@Loc["TmDocumentEditor_ImageWrapInFrontOfText"]"
+                    aria-pressed="@AriaPressed(CurrentWrapMode == DocumentWrapMode.InFrontOfText)"
+                    @onclick="() => OnWrapModeChanged.InvokeAsync(DocumentWrapMode.InFrontOfText)">
+                <TmIcon Name="@WrapIcon(DocumentWrapMode.InFrontOfText)" Size="IconSize.Xs" />
+                <span class="@WrapLabelClass(DocumentWrapMode.InFrontOfText)">@Loc["TmDocumentEditor_ImageWrapInFrontOfText"]</span>
+            </button>
+        }
     </div>
 
-    @if (CurrentWrapMode != DocumentWrapMode.Inline)
+    @if (CurrentWrapMode != DocumentWrapMode.Inline && !ShortSet)
     {
         <div class="tm-document-image-wrap-panel__group tm-document-image-wrap-panel__group--segmented">
             <span class="tm-document-image-wrap-panel__label">@Loc["TmDocumentEditor_ImagePosition"]</span>
@@ -173,7 +186,7 @@
         </div>
     }
 
-    @if (CurrentWrapMode != DocumentWrapMode.Inline)
+    @if (CurrentWrapMode != DocumentWrapMode.Inline && !ShortSet)
     {
         <div class="tm-document-image-wrap-panel__group tm-document-image-wrap-panel__group--distance"
              data-testid="@TestId("document-image-distance-group")">
@@ -239,6 +252,13 @@
 </div>
 
 @code {
+    /// <summary>
+    /// The short set of a phone (decision G2: viewing plus light edits): the wrapping offers Inline, Square and Top and bottom (the current mode
+    /// stays visible when it is another one), and the horizontal position, the text distances and the anchor lock - the advanced properties of a
+    /// tablet and up - are not rendered. Defaults to <c>false</c> (the full toolbar).
+    /// </summary>
+    [Parameter] public bool ShortSet { get; set; }
+
     /// <summary>Current text wrapping mode for the selected image.</summary>
     [Parameter] public DocumentWrapMode CurrentWrapMode { get; set; } = DocumentWrapMode.Inline;
     /// <summary>Current horizontal position for non-inline image wrapping.</summary>
@@ -277,6 +297,13 @@
     [Parameter] public EventCallback OnDelete { get; set; }
     /// <summary>Raised when more image options are requested.</summary>
     [Parameter] public EventCallback OnMoreOptionsRequested { get; set; }
+
+    // The wrapping modes of the short set; any other mode shows only while it is the current one (so the pressed state is never hidden).
+    private bool ShowWrapMode(DocumentWrapMode mode) => !ShortSet || mode == CurrentWrapMode;
+
+    // A phone reads WHICH wrapping is on: the pressed mode shows its name next to its glyph (the other glyphs keep their screen-reader name).
+    private string WrapLabelClass(DocumentWrapMode mode)
+        => ShortSet && mode == CurrentWrapMode ? "tm-document-image-wrap-panel__btn-label" : "tm-document-editor__sr-only";
 
     private static double ParseDistance(object? value) =>
         double.TryParse(value?.ToString(), out var d) ? Math.Max(0, d) : 0;

@@ -553,6 +553,20 @@
            "More". The core TmMobileActionBar sticks inside the editor's container; the print preview has an action bar of its own. *@
         @if (IsMobileLayout && !CanvasPrintPreviewActive)
         {
+            @if (UsingCanvasEngine && !IsPhoneSheetOpen && _miniToolbar is not { IsVisible: true })
+            {
+                @* Phase 19: the way to a readable size is one tap away - the pill shows the zoom and offers Fit page / Fit text column / 100 %. *@
+                <div class="tm-document-editor__zoom-pill-slot" data-testid="@TestId("document-zoom-pill-slot")">
+                    <TmDocumentZoomPill ZoomText="@ZoomStatusLabel"
+                                        IsFitPage="@ZoomFittedAutomatically"
+                                        CanFitPage="@ShowAutomaticZoom"
+                                        TestIdPrefix="@TestIdPrefix"
+                                        OnFitPage="SetZoomAutomaticAsync"
+                                        OnFitTextColumn="SetZoomTextColumnAsync"
+                                        OnZoom100="@(() => SetZoomPercentAsync(100))" />
+                </div>
+            }
+
             <TmMobileActionBar Items="@PhoneActionItems"
                                MaxVisible="@PhoneActionBarVisible"
                                LayoutMode="TmLayoutMode.Mobile"
@@ -839,18 +853,22 @@
                 </TmDocumentFloatingPanel>
             }
 
-            @if (_miniToolbar is { IsVisible: true } && IsObjectMiniToolbar && _canvasActiveImage is { } objectImage)
+            @if (_miniToolbar is { IsVisible: true } && !IsPhoneSheetOpen && IsObjectMiniToolbar && _canvasActiveImage is { } objectImage)
             {
                 @* B3: floating image toolbar (Word/GDocs parity) anchored above the selected object. *@
                 <div class="tm-document-editor__mini-toolbar tm-document-editor__mini-toolbar--object @(string.Equals(_miniToolbar.Placement, "above", StringComparison.Ordinal) ? "tm-document-editor__mini-toolbar--object-above" : null)"
-                     style="@MiniToolbarFloatingStyle(_miniToolbar)"
+                     style="@(IsMobileLayout ? null : MiniToolbarFloatingStyle(_miniToolbar))"
+                     data-docked="@(IsMobileLayout ? "true" : null)"
                      data-testid="@TestId("document-mini-toolbar")"
                      data-human-testid="document-floating-toolbar"
                      data-mini-toolbar-mode="object"
                      @onpointerdown:preventDefault="true"
                      @onpointerdown:stopPropagation="true"
                      @onclick:stopPropagation="true">
-                    <TmDocumentImageWrapPanel CurrentWrapMode="@objectImage.Layout.Wrap.Mode"
+                    @* Decision G2: a phone gets the short set (Inline / Square / Top and bottom, caption, alt text); the distances, the horizontal
+                       position and the anchor lock are tablet-and-up, like in the image sheet. *@
+                    <TmDocumentImageWrapPanel ShortSet="@IsMobileLayout"
+                                              CurrentWrapMode="@objectImage.Layout.Wrap.Mode"
                                               DistanceLeft="@objectImage.Layout.Wrap.DistanceLeft"
                                               DistanceRight="@objectImage.Layout.Wrap.DistanceRight"
                                               DistanceTop="@objectImage.Layout.Wrap.DistanceTop"
@@ -870,10 +888,11 @@
                                               OnMoreOptionsRequested="FocusActiveImageOptionsFromMiniToolbarAsync" />
                 </div>
             }
-            else if (_miniToolbar is { IsVisible: true })
+            else if (_miniToolbar is { IsVisible: true } && !IsPhoneSheetOpen)
             {
                 <section class="tm-document-editor__mini-toolbar"
-                         style="@MiniToolbarFloatingStyle(_miniToolbar)"
+                         style="@(IsMobileLayout ? null : MiniToolbarFloatingStyle(_miniToolbar))"
+                         data-docked="@(IsMobileLayout ? "true" : null)"
                          role="group"
                          aria-label="@Loc["TmDocumentEditor_MiniToolbarLabel"]"
                          data-testid="@TestId("document-mini-toolbar")"
@@ -881,6 +900,11 @@
                          @onpointerdown:preventDefault="true"
                          @onpointerdown:stopPropagation="true"
                          @onclick:stopPropagation="true">
+                    @if (MiniToolbarInTable && IsMobileLayout)
+                    {
+                        @MiniToolbarTableActions
+                        <span class="tm-document-editor__mini-separator" role="separator"></span>
+                    }
                     <button type="button"
                             data-testid="@TestId("document-mini-bold")"
                             aria-label="@Loc["TmDocumentEditor_Bold"]"
@@ -911,76 +935,79 @@
                             @onclick='() => RunFloatingSelectionRegistryCommandAsync(_miniToolbar.Selection, "underline", null, false)'>
                         <TmIcon Name="underline" Size="IconSize.Sm" />
                     </button>
-                    <button type="button"
-                            data-testid="@TestId("document-mini-strikethrough")"
-                            aria-label="@Loc["TmDocumentEditor_Strikethrough"]"
-                            aria-pressed="@FormattingAriaPressed(_formattingState.Strikethrough)"
-                            disabled="@(!IsCommandEnabled("strikethrough"))"
-                            @onpointerdown:preventDefault="true"
-                            @onmousedown:preventDefault="true"
-                            @onclick='() => RunFloatingSelectionRegistryCommandAsync(_miniToolbar.Selection, "strikethrough", null, false)'>
-                        <TmIcon Name="strikethrough" Size="IconSize.Sm" />
-                    </button>
-                    <select class="tm-document-editor__mini-font-size"
-                            value="@NormalizeMiniToolbarFontSize()"
-                            disabled="@(!IsCommandEnabled("fontSize"))"
-                            @onpointerdown:stopPropagation="true"
-                            @onmousedown:stopPropagation="true"
-                            @onchange="HandleMiniToolbarFontSizeChangedAsync"
-                            data-testid="@TestId("document-mini-font-size")"
-                            aria-label="@Loc["TmDocumentEditor_FontSize"]"
-                            title="@Loc["TmDocumentEditor_FontSize"]">
-                        @foreach (var size in BuildMiniToolbarFontSizeOptions(_formattingState.FontSize))
-                        {
-                            <option value="@size">@($"{size} pt")</option>
-                        }
-                    </select>
-                    <TmColorPicker Value="@NormalizeMiniToolbarTextColor()"
-                                   ValueChanged="HandleMiniToolbarTextColorAppliedAsync"
-                                   Format="ColorFormat.Hex"
-                                   ShowAlpha="false"
-                                   ShowGradient="false"
-                                   ShowHexInput="true"
-                                   ShowPalette="true"
-                                   PaletteColors="MiniToolbarTextColors"
-                                   PaletteColumns="6"
-                                   ShowClearButton="false"
-                                   ShowApplyButton="true"
-                                   ShowCancelButton="true"
-                                   OpenChanged="HandleMiniToolbarColorPickerOpenChangedAsync"
-                                   Disabled="@(!IsCommandEnabled("textColor"))"
-                                   Placeholder="@Loc["TmDocumentEditor_TextColor"]"
-                                   TriggerIcon="type"
-                                   TriggerAriaLabel="@Loc["TmDocumentEditor_TextColor"]"
-                                   ApplyText="@Loc["TmDocumentEditor_ApplyColor"]"
-                                   CancelText="@Loc["TmDocumentEditor_CancelColor"]"
-                                   Class="@GetMiniToolbarColorPickerClass(_formattingState.TextColorMixed)"
-                                   data-testid="@TestId("document-mini-text-color")"
-                                   aria-label="@Loc["TmDocumentEditor_TextColor"]"
-                                   title="@Loc["TmDocumentEditor_TextColor"]" />
-                    <TmColorPicker Value="@NormalizeMiniToolbarHighlightColor()"
-                                   ValueChanged="HandleMiniToolbarHighlightColorAppliedAsync"
-                                   Format="ColorFormat.Hex"
-                                   ShowAlpha="false"
-                                   ShowGradient="false"
-                                   ShowHexInput="true"
-                                   ShowPalette="true"
-                                   PaletteColors="MiniToolbarHighlightColors"
-                                   PaletteColumns="6"
-                                   ShowClearButton="false"
-                                   ShowApplyButton="true"
-                                   ShowCancelButton="true"
-                                   OpenChanged="HandleMiniToolbarColorPickerOpenChangedAsync"
-                                   Disabled="@(!IsCommandEnabled("highlightColor"))"
-                                   Placeholder="@Loc["TmDocumentEditor_HighlightColor"]"
-                                   TriggerIcon="highlighter"
-                                   TriggerAriaLabel="@Loc["TmDocumentEditor_HighlightColor"]"
-                                   ApplyText="@Loc["TmDocumentEditor_ApplyColor"]"
-                                   CancelText="@Loc["TmDocumentEditor_CancelColor"]"
-                                   Class="@GetMiniToolbarColorPickerClass(_formattingState.HighlightColorMixed)"
-                                   data-testid="@TestId("document-mini-highlight")"
-                                   aria-label="@Loc["TmDocumentEditor_HighlightColor"]"
-                                   title="@Loc["TmDocumentEditor_HighlightColor"]" />
+                    @if (!IsMobileLayout)
+                    {
+                        <button type="button"
+                                data-testid="@TestId("document-mini-strikethrough")"
+                                aria-label="@Loc["TmDocumentEditor_Strikethrough"]"
+                                aria-pressed="@FormattingAriaPressed(_formattingState.Strikethrough)"
+                                disabled="@(!IsCommandEnabled("strikethrough"))"
+                                @onpointerdown:preventDefault="true"
+                                @onmousedown:preventDefault="true"
+                                @onclick='() => RunFloatingSelectionRegistryCommandAsync(_miniToolbar.Selection, "strikethrough", null, false)'>
+                            <TmIcon Name="strikethrough" Size="IconSize.Sm" />
+                        </button>
+                        <select class="tm-document-editor__mini-font-size"
+                                value="@NormalizeMiniToolbarFontSize()"
+                                disabled="@(!IsCommandEnabled("fontSize"))"
+                                @onpointerdown:stopPropagation="true"
+                                @onmousedown:stopPropagation="true"
+                                @onchange="HandleMiniToolbarFontSizeChangedAsync"
+                                data-testid="@TestId("document-mini-font-size")"
+                                aria-label="@Loc["TmDocumentEditor_FontSize"]"
+                                title="@Loc["TmDocumentEditor_FontSize"]">
+                            @foreach (var size in BuildMiniToolbarFontSizeOptions(_formattingState.FontSize))
+                            {
+                                <option value="@size">@($"{size} pt")</option>
+                            }
+                        </select>
+                        <TmColorPicker Value="@NormalizeMiniToolbarTextColor()"
+                                       ValueChanged="HandleMiniToolbarTextColorAppliedAsync"
+                                       Format="ColorFormat.Hex"
+                                       ShowAlpha="false"
+                                       ShowGradient="false"
+                                       ShowHexInput="true"
+                                       ShowPalette="true"
+                                       PaletteColors="MiniToolbarTextColors"
+                                       PaletteColumns="6"
+                                       ShowClearButton="false"
+                                       ShowApplyButton="true"
+                                       ShowCancelButton="true"
+                                       OpenChanged="HandleMiniToolbarColorPickerOpenChangedAsync"
+                                       Disabled="@(!IsCommandEnabled("textColor"))"
+                                       Placeholder="@Loc["TmDocumentEditor_TextColor"]"
+                                       TriggerIcon="type"
+                                       TriggerAriaLabel="@Loc["TmDocumentEditor_TextColor"]"
+                                       ApplyText="@Loc["TmDocumentEditor_ApplyColor"]"
+                                       CancelText="@Loc["TmDocumentEditor_CancelColor"]"
+                                       Class="@GetMiniToolbarColorPickerClass(_formattingState.TextColorMixed)"
+                                       data-testid="@TestId("document-mini-text-color")"
+                                       aria-label="@Loc["TmDocumentEditor_TextColor"]"
+                                       title="@Loc["TmDocumentEditor_TextColor"]" />
+                        <TmColorPicker Value="@NormalizeMiniToolbarHighlightColor()"
+                                       ValueChanged="HandleMiniToolbarHighlightColorAppliedAsync"
+                                       Format="ColorFormat.Hex"
+                                       ShowAlpha="false"
+                                       ShowGradient="false"
+                                       ShowHexInput="true"
+                                       ShowPalette="true"
+                                       PaletteColors="MiniToolbarHighlightColors"
+                                       PaletteColumns="6"
+                                       ShowClearButton="false"
+                                       ShowApplyButton="true"
+                                       ShowCancelButton="true"
+                                       OpenChanged="HandleMiniToolbarColorPickerOpenChangedAsync"
+                                       Disabled="@(!IsCommandEnabled("highlightColor"))"
+                                       Placeholder="@Loc["TmDocumentEditor_HighlightColor"]"
+                                       TriggerIcon="highlighter"
+                                       TriggerAriaLabel="@Loc["TmDocumentEditor_HighlightColor"]"
+                                       ApplyText="@Loc["TmDocumentEditor_ApplyColor"]"
+                                       CancelText="@Loc["TmDocumentEditor_CancelColor"]"
+                                       Class="@GetMiniToolbarColorPickerClass(_formattingState.HighlightColorMixed)"
+                                       data-testid="@TestId("document-mini-highlight")"
+                                       aria-label="@Loc["TmDocumentEditor_HighlightColor"]"
+                                       title="@Loc["TmDocumentEditor_HighlightColor"]" />
+                    }
                     <button type="button"
                             data-testid="@TestId("document-mini-link")"
                             aria-label="@Loc["TmDocumentEditor_Link"]"
@@ -999,57 +1026,26 @@
                             @onclick='() => RunFloatingSelectionRegistryCommandAsync(_miniToolbar.Selection, "addComment")'>
                         <TmIcon Name="message-square" Size="IconSize.Sm" />
                     </button>
-                    <button type="button"
-                            data-testid="@TestId("document-mini-clear-formatting")"
-                            aria-label="@Loc["TmDocumentEditor_ClearFormatting"]"
-                            title="@Loc["TmDocumentEditor_ClearFormatting"]"
-                            disabled="@(!IsCommandEnabled("clearFormatting"))"
-                            @onpointerdown:preventDefault="true"
-                            @onmousedown:preventDefault="true"
-                            @onclick='() => RunFloatingSelectionRegistryCommandAsync(_miniToolbar.Selection, "clearFormatting", null, false)'>
-                        <TmIcon Name="eraser" Size="IconSize.Sm" />
-                    </button>
+                    @if (!IsMobileLayout)
+                    {
+                        <button type="button"
+                                data-testid="@TestId("document-mini-clear-formatting")"
+                                aria-label="@Loc["TmDocumentEditor_ClearFormatting"]"
+                                title="@Loc["TmDocumentEditor_ClearFormatting"]"
+                                disabled="@(!IsCommandEnabled("clearFormatting"))"
+                                @onpointerdown:preventDefault="true"
+                                @onmousedown:preventDefault="true"
+                                @onclick='() => RunFloatingSelectionRegistryCommandAsync(_miniToolbar.Selection, "clearFormatting", null, false)'>
+                            <TmIcon Name="eraser" Size="IconSize.Sm" />
+                        </button>
+                    }
 
-                    @* B8: table quick-actions shown when the selection mini toolbar is anchored inside a table cell. *@
-                    @if (MiniToolbarInTable)
+                    @* B8: table quick-actions shown when the selection mini toolbar is anchored inside a table cell. A phone shows them FIRST (see the top
+                       of this toolbar): they are what a reader in a table came for and the row scrolls sideways. *@
+                    @if (MiniToolbarInTable && !IsMobileLayout)
                     {
                         <span class="tm-document-editor__mini-separator" role="separator"></span>
-                        <button type="button"
-                                data-testid="@TestId("document-mini-table-row-after")"
-                                aria-label="@Loc["TmDocumentEditor_InsertRow"]"
-                                title="@Loc["TmDocumentEditor_InsertRow"]"
-                                @onpointerdown:preventDefault="true"
-                                @onmousedown:preventDefault="true"
-                                @onclick="InsertTableRowFromContextAsync">
-                            <TmIcon Name="between-horizontal-end" Size="IconSize.Sm" />
-                        </button>
-                        <button type="button"
-                                data-testid="@TestId("document-mini-table-column-after")"
-                                aria-label="@Loc["TmDocumentEditor_InsertColumn"]"
-                                title="@Loc["TmDocumentEditor_InsertColumn"]"
-                                @onpointerdown:preventDefault="true"
-                                @onmousedown:preventDefault="true"
-                                @onclick="InsertTableColumnFromContextAsync">
-                            <TmIcon Name="between-vertical-end" Size="IconSize.Sm" />
-                        </button>
-                        <button type="button"
-                                data-testid="@TestId("document-mini-table-delete-row")"
-                                aria-label="@Loc["TmDocumentEditor_DeleteRow"]"
-                                title="@Loc["TmDocumentEditor_DeleteRow"]"
-                                @onpointerdown:preventDefault="true"
-                                @onmousedown:preventDefault="true"
-                                @onclick="DeleteTableRowFromContextAsync">
-                            <TmIcon Name="rows-3" Size="IconSize.Sm" />
-                        </button>
-                        <button type="button"
-                                data-testid="@TestId("document-mini-table-delete-column")"
-                                aria-label="@Loc["TmDocumentEditor_DeleteColumn"]"
-                                title="@Loc["TmDocumentEditor_DeleteColumn"]"
-                                @onpointerdown:preventDefault="true"
-                                @onmousedown:preventDefault="true"
-                                @onclick="DeleteTableColumnFromContextAsync">
-                            <TmIcon Name="columns-3" Size="IconSize.Sm" />
-                        </button>
+                        @MiniToolbarTableActions
                     }
                 </section>
             }
@@ -1254,29 +1250,33 @@
                         <TmIcon Name="insert-column" Size="IconSize.Sm" />
                         <span>@Loc["TmDocumentEditor_AddColumnAfter"]</span>
                     </button>
-                    <div class="tm-document-editor__context-separator" role="separator"></div>
-                    <button type="button"
-                            role="menuitem"
-                            data-testid="@TestId("document-table-merge-cells")"
-                            @onclick="MergeTableCellsFromContextAsync">
-                        <TmIcon Name="merge" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_MergeRight"]</span>
-                    </button>
-                    <button type="button"
-                            role="menuitem"
-                            data-testid="@TestId("document-table-split-cell")"
-                            @onclick="SplitTableCellFromContextAsync">
-                        <TmIcon Name="split" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_SplitCell"]</span>
-                    </button>
-                    <div class="tm-document-editor__context-separator" role="separator"></div>
-                    <button type="button"
-                            role="menuitem"
-                            data-testid="@TestId("document-table-toggle-header")"
-                            @onclick="ToggleTableHeaderRowFromContextAsync">
-                        <TmIcon Name="table-header" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_ToggleHeaderRow"]</span>
-                    </button>
+                    @if (!IsMobileLayout)
+                    {
+                        @* Decision G2 (phase 19): merging / splitting cells and the header row are tablet-and-up table authoring. *@
+                        <div class="tm-document-editor__context-separator" role="separator"></div>
+                        <button type="button"
+                                role="menuitem"
+                                data-testid="@TestId("document-table-merge-cells")"
+                                @onclick="MergeTableCellsFromContextAsync">
+                            <TmIcon Name="merge" Size="IconSize.Sm" />
+                            <span>@Loc["TmDocumentEditor_MergeRight"]</span>
+                        </button>
+                        <button type="button"
+                                role="menuitem"
+                                data-testid="@TestId("document-table-split-cell")"
+                                @onclick="SplitTableCellFromContextAsync">
+                            <TmIcon Name="split" Size="IconSize.Sm" />
+                            <span>@Loc["TmDocumentEditor_SplitCell"]</span>
+                        </button>
+                        <div class="tm-document-editor__context-separator" role="separator"></div>
+                        <button type="button"
+                                role="menuitem"
+                                data-testid="@TestId("document-table-toggle-header")"
+                                @onclick="ToggleTableHeaderRowFromContextAsync">
+                            <TmIcon Name="table-header" Size="IconSize.Sm" />
+                            <span>@Loc["TmDocumentEditor_ToggleHeaderRow"]</span>
+                        </button>
+                    }
                     <div class="tm-document-editor__context-separator" role="separator"></div>
                     <button type="button"
                             role="menuitem"
@@ -1300,16 +1300,20 @@
                         <span>@Loc["TmDocumentEditor_DeleteTable"]</span>
                     </button>
                     <div class="tm-document-editor__context-separator" role="separator"></div>
-                    <button type="button"
-                            role="menuitem"
-                            data-testid="@TestId("document-table-cell-properties")"
-                            @onpointerdown="OpenCellPropertiesFromContextAsync"
-                            @onpointerdown:preventDefault="true"
-                            @onpointerdown:stopPropagation="true"
-                            @onclick="OpenCellPropertiesFromContextAsync">
-                        <TmIcon Name="square" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_CellProperties"]</span>
-                    </button>
+                    @if (!IsMobileLayout)
+                    {
+                        @* Decision G2 (phase 19): the cell properties are a tablet-and-up surface; a phone's context menu leads to the short table sheet only. *@
+                        <button type="button"
+                                role="menuitem"
+                                data-testid="@TestId("document-table-cell-properties")"
+                                @onpointerdown="OpenCellPropertiesFromContextAsync"
+                                @onpointerdown:preventDefault="true"
+                                @onpointerdown:stopPropagation="true"
+                                @onclick="OpenCellPropertiesFromContextAsync">
+                            <TmIcon Name="square" Size="IconSize.Sm" />
+                            <span>@Loc["TmDocumentEditor_CellProperties"]</span>
+                        </button>
+                    }
                     <button type="button"
                             role="menuitem"
                             data-testid="@TestId("document-table-table-properties")"
@@ -1580,6 +1584,46 @@
         }
     </text>;
 
+    // The four quick actions of the selection toolbar inside a table cell (a phone shows them first, a tablet / desktop after the formatting buttons).
+    private RenderFragment MiniToolbarTableActions => @<text>
+<button type="button"
+                                data-testid="@TestId("document-mini-table-row-after")"
+                                aria-label="@Loc["TmDocumentEditor_InsertRow"]"
+                                title="@Loc["TmDocumentEditor_InsertRow"]"
+                                @onpointerdown:preventDefault="true"
+                                @onmousedown:preventDefault="true"
+                                @onclick="InsertTableRowFromContextAsync">
+                            <TmIcon Name="between-horizontal-end" Size="IconSize.Sm" />
+                        </button>
+                        <button type="button"
+                                data-testid="@TestId("document-mini-table-column-after")"
+                                aria-label="@Loc["TmDocumentEditor_InsertColumn"]"
+                                title="@Loc["TmDocumentEditor_InsertColumn"]"
+                                @onpointerdown:preventDefault="true"
+                                @onmousedown:preventDefault="true"
+                                @onclick="InsertTableColumnFromContextAsync">
+                            <TmIcon Name="between-vertical-end" Size="IconSize.Sm" />
+                        </button>
+                        <button type="button"
+                                data-testid="@TestId("document-mini-table-delete-row")"
+                                aria-label="@Loc["TmDocumentEditor_DeleteRow"]"
+                                title="@Loc["TmDocumentEditor_DeleteRow"]"
+                                @onpointerdown:preventDefault="true"
+                                @onmousedown:preventDefault="true"
+                                @onclick="DeleteTableRowFromContextAsync">
+                            <TmIcon Name="rows-3" Size="IconSize.Sm" />
+                        </button>
+                        <button type="button"
+                                data-testid="@TestId("document-mini-table-delete-column")"
+                                aria-label="@Loc["TmDocumentEditor_DeleteColumn"]"
+                                title="@Loc["TmDocumentEditor_DeleteColumn"]"
+                                @onpointerdown:preventDefault="true"
+                                @onmousedown:preventDefault="true"
+                                @onclick="DeleteTableColumnFromContextAsync">
+                            <TmIcon Name="columns-3" Size="IconSize.Sm" />
+                        </button>
+    </text>;
+
     // Q2-5: the table and the cell are ONE inspector with two foldable sections.
     private RenderFragment<bool> TableInspector => showHeader => @<text>
         @if (ActiveTableContent is { } activeTable && ActiveTableCell is { } activeCell)
@@ -1606,6 +1650,35 @@
                     @* Decision G2: the cell properties are a tablet-and-up surface. *@
                     <TmDocumentCellPropertiesPanel Cell="activeCell"
                                                    CellChanged="SetActiveCellPropertiesFromPanelAsync" />
+                }
+                else
+                {
+                    @* Phase 19 fix round: the row / column actions of a phone are labelled 44 px buttons here (the selection toolbar is hidden behind a sheet). *@
+                    <TmDocumentInspectorSection Title="@Loc["TmDocumentEditor_TableRowsColumns"]"
+                                                Icon="rows-3"
+                                                SectionTestId="document-table-rows-columns-section"
+                                                TestIdPrefix="@TestIdPrefix">
+                        <div class="tm-document-table-rows-columns" role="group" aria-label="@Loc["TmDocumentEditor_TableRowsColumns"]" data-testid="@TestId("document-table-rows-columns")">
+                            <button type="button" class="tm-document-table-rows-columns__button" data-testid="@TestId("document-table-sheet-row-after")" @onclick='() => RunTableSheetCommandAsync("insertTableRowAfter")'>
+                                <TmIcon Name="between-horizontal-end" Size="IconSize.Sm" /><span>@Loc["TmDocumentEditor_InsertRow"]</span>
+                            </button>
+                            <button type="button" class="tm-document-table-rows-columns__button" data-testid="@TestId("document-table-sheet-row-before")" @onclick='() => RunTableSheetCommandAsync("insertTableRowBefore")'>
+                                <TmIcon Name="between-horizontal-start" Size="IconSize.Sm" /><span>@Loc["TmDocumentEditor_InsertRowBefore"]</span>
+                            </button>
+                            <button type="button" class="tm-document-table-rows-columns__button" data-testid="@TestId("document-table-sheet-column-after")" @onclick='() => RunTableSheetCommandAsync("insertTableColumnAfter")'>
+                                <TmIcon Name="between-vertical-end" Size="IconSize.Sm" /><span>@Loc["TmDocumentEditor_InsertColumn"]</span>
+                            </button>
+                            <button type="button" class="tm-document-table-rows-columns__button" data-testid="@TestId("document-table-sheet-column-before")" @onclick='() => RunTableSheetCommandAsync("insertTableColumnBefore")'>
+                                <TmIcon Name="panel-left-open" Size="IconSize.Sm" /><span>@Loc["TmDocumentEditor_InsertColumnBefore"]</span>
+                            </button>
+                            <button type="button" class="tm-document-table-rows-columns__button" data-testid="@TestId("document-table-sheet-delete-row")" @onclick='() => RunTableSheetCommandAsync("deleteTableRow")'>
+                                <TmIcon Name="rows-3" Size="IconSize.Sm" /><span>@Loc["TmDocumentEditor_DeleteRow"]</span>
+                            </button>
+                            <button type="button" class="tm-document-table-rows-columns__button" data-testid="@TestId("document-table-sheet-delete-column")" @onclick='() => RunTableSheetCommandAsync("deleteTableColumn")'>
+                                <TmIcon Name="columns-3" Size="IconSize.Sm" /><span>@Loc["TmDocumentEditor_DeleteColumn"]</span>
+                            </button>
+                        </div>
+                    </TmDocumentInspectorSection>
                 }
             </section>
         }

@@ -205,7 +205,7 @@ public sealed class TmDocumentEditorSheetsTests : LocalizationTestBase
 
         var registered = Tempo.Blazor.Components.DocumentEditor.Registry.DocumentEditorCommandRegistry.PhoneRestrictedCommands
             .Where(name => phoneRegistry.GetState(name) is not null).ToList();
-        registered.Should().BeEquivalentTo(new[] { "insertEquation", "cellProperties", "compareDocuments" }, "every member of the G2 set is a registered command (no dead names)");
+        registered.Should().BeEquivalentTo(new[] { "insertEquation", "cellProperties", "compareDocuments", "insertSigningField", "showRuler", "showBlocks", "protectDocument", "markEditableRegion", "mergeTableCells", "splitTableCell" }, "every member of the G2 set is a registered command (no dead names; toggleRuler is the alias)");
         foreach (var name in registered)
         {
             phoneRegistry.GetState(name)!.IsEnabled.Should().BeFalse($"{name} is tablet-and-up (decision G2)");
@@ -214,7 +214,7 @@ public sealed class TmDocumentEditorSheetsTests : LocalizationTestBase
         tabletRegistry.GetState("insertEquation")!.IsEnabled.Should().BeTrue("a tablet edits in full");
         tabletRegistry.GetState("compareDocuments")!.IsEnabled.Should().BeTrue();
         Tempo.Blazor.Components.DocumentEditor.Registry.DocumentEditorCommandRegistry.PhoneRestrictedCommands
-            .Should().BeEquivalentTo(["insertEquation", "cellProperties", "compareDocuments"], "only registered commands belong in the set");
+            .Where(name => name != "toggleRuler").Should().BeEquivalentTo(["insertEquation", "cellProperties", "compareDocuments", "insertSigningField", "showRuler", "showBlocks", "protectDocument", "markEditableRegion", "mergeTableCells", "splitTableCell"], "only registered commands belong in the set");
     }
 
     [Fact]
@@ -474,6 +474,23 @@ public sealed class TmDocumentEditorSheetsTests : LocalizationTestBase
         tableSheet.QuerySelector("[data-testid='document-table-properties-width']").Should().BeNull("the width is tablet-and-up");
         tableSheet.QuerySelector("[data-testid='document-table-properties-border']").Should().BeNull("the border is tablet-and-up");
         tableSheet.QuerySelector("[data-testid='document-cell-properties-panel']").Should().BeNull("cell properties are tablet-and-up");
+
+        // Phase 19 (fix round): the alignment names itself, and the row / column actions are labelled buttons of the sheet (the toolbar hides behind it).
+        tableSheet.QuerySelectorAll(".tm-document-table-properties__segment-label").Select(l => l.TextContent.Trim()).Should().Equal("Left", "Center", "Right");
+        var rowsColumns = tableSheet.QuerySelector("[data-testid='document-table-rows-columns']");
+        rowsColumns.Should().NotBeNull();
+        rowsColumns!.QuerySelectorAll("button").Select(b => b.TextContent.Trim()).Should()
+            .Equal("Insert row below", "Insert row above", "Insert column right", "Insert column left", "Delete row", "Delete column");
+    }
+
+    [Fact]
+    public async Task Tablet_TableInspector_HasNoRowsAndColumnsSection_ThatIsThePhoneSheetsOwn()
+    {
+        var cut = RenderEditor(TmLayoutMode.Tablet, document => document.Blocks.Add(TableBlock()));
+        await cut.InvokeAsync(() => typeof(TmDocumentEditor).GetField("_selection", Instance)!.SetValue(cut.Instance, new DocumentEditorSelectionState { ActiveTableId = "tbl-1", ActiveTableCellId = "cell-1" }));
+        cut.Render();
+
+        cut.FindAll("[data-testid='document-table-rows-columns']").Should().BeEmpty();
     }
 
     [Fact]

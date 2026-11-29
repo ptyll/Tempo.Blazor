@@ -4979,6 +4979,19 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     private Task InsertTableRowBeforeFromContextAsync()
         => RunTableContextCommandAsync("insertTableRowBefore");
 
+    // The row / column buttons of a phone's table sheet: the command runs against the cell the inspector shows (the selection toolbar behind the sheet
+    // is not involved) and the sheet stays open, so a reader can add several rows.
+    private async Task RunTableSheetCommandAsync(string command)
+    {
+        if (!UsingCanvasEngine || _canvasHost is null || ActiveTableCell is null)
+        {
+            return;
+        }
+
+        await _canvasHost.ExecCommandAsync(command, new { cellId = ActiveTableCell.Id, tableId = ActiveTableBlock?.Id });
+        await SyncCanvasEngineStateAsync();
+    }
+
     private Task InsertTableRowFromContextAsync()
         => RunTableContextCommandAsync("insertTableRowAfter");
 
@@ -6996,6 +7009,21 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         await InvokeAsync(StateHasChanged);
     }
 
+    // "Fit text column" (the phone's zoom pill): the page margins are cropped so the text fills the column - a reader's zoom (the automatic fit lets go).
+    private async Task SetZoomTextColumnAsync()
+    {
+        CloseFieldPopoversForViewportChange();
+        _zoomPageWidth = false;
+        _zoomAutoFit = "off";
+        _zoomPreset = "custom";
+        if (await RouteToCanvasEngineAsync("fitTextColumn", null, focus: true))
+        {
+            return;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
     // "Whole page": the whole page fits the document region (the engine's fitPage preset - a reader zoom, the automatic fit is off).
     private async Task SetZoomWholePageAsync()
     {
@@ -7097,6 +7125,10 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     // ── Phase 8 (DE-2.7): the sheets of a phone ────────────────────────────
 
     // The object whose short bottom sheet is offered: an image first (it is a deliberate selection), then a table. Null when nothing is selected.
+    // A phone's sheet (the inspector, find, the image / table sheet) covers the page: the floating selection toolbar and the zoom pill give way to it and come
+    // back (the selection is kept) when it is closed.
+    private bool IsPhoneSheetOpen => IsMobileLayout && (_contextSheetOpen || _sidePanelOpen || _findPanelOpen);
+
     private string? ContextSheetKind => HasImageInspector ? "image" : HasTableInspector ? "table" : null;
 
     private bool _contextSheetOpen;

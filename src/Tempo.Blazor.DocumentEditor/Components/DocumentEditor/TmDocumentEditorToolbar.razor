@@ -942,34 +942,42 @@
                                           Command="compareDocuments"
                                           TestId="@TestId("document-compare-open")" />
                 }
-                <DocumentRibbonButton Icon="lock"
-                                      Text="@Loc["TmDocumentEditor_ProtectDocument"]"
-                                      Disabled="@(!IsCommandEnabled("protectDocument", fallback: true))"
-                                      Tooltip="@Loc["TmDocumentEditor_ProtectDocument"]"
-                                      Pressed="@(IsDocumentProtected)"
-                                      OnClick='() => ExecuteToolbarCommandAsync("protectDocument", OnProtectDocument)'
-                                      TestId="@TestId("document-protect-document")"
-                                      Command="protectDocument" />
-                <DocumentRibbonButton Icon="pencil"
-                                      Text="@Loc["TmDocumentEditor_MarkEditableRegion"]"
-                                      Disabled="@(!IsCommandEnabled("markEditableRegion"))"
-                                      Tooltip="@Loc["TmDocumentEditor_MarkEditableRegion"]"
-                                      OnClick='() => ExecuteToolbarCommandAsync("markEditableRegion", OnMarkEditableRegion)'
-                                      TestId="@TestId("document-mark-editable-region")"
-                                      Command="markEditableRegion" />
+                @if (!PhoneLayout)
+                {
+                    @* Decision G2 (phase 19): protecting a document and marking an editable region are authoring - tablet and up. *@
+                    <DocumentRibbonButton Icon="lock"
+                                          Text="@Loc["TmDocumentEditor_ProtectDocument"]"
+                                          Disabled="@(!IsCommandEnabled("protectDocument", fallback: true))"
+                                          Tooltip="@Loc["TmDocumentEditor_ProtectDocument"]"
+                                          Pressed="@(IsDocumentProtected)"
+                                          OnClick='() => ExecuteToolbarCommandAsync("protectDocument", OnProtectDocument)'
+                                          TestId="@TestId("document-protect-document")"
+                                          Command="protectDocument" />
+                    <DocumentRibbonButton Icon="pencil"
+                                          Text="@Loc["TmDocumentEditor_MarkEditableRegion"]"
+                                          Disabled="@(!IsCommandEnabled("markEditableRegion"))"
+                                          Tooltip="@Loc["TmDocumentEditor_MarkEditableRegion"]"
+                                          OnClick='() => ExecuteToolbarCommandAsync("markEditableRegion", OnMarkEditableRegion)'
+                                          TestId="@TestId("document-mark-editable-region")"
+                                          Command="markEditableRegion" />
+                }
             </TmToolbarGroup>
         }
         else if (_activeRibbonTab == DocumentRibbonTab.View)
         {
             <TmToolbarGroup Class="tm-document-editor__ribbon-group" Label="@Loc["TmDocumentEditor_TabView"]">
-                <DocumentRibbonButton Icon="ruler"
-                                      Text="@Loc["TmDocumentEditor_Ruler"]"
-                                      Disabled="@(!IsCommandEnabled("showRuler", fallback: true))"
-                                      Tooltip="@PageSurfaceCommandTitle("showRuler", Loc["TmDocumentEditor_Ruler"])"
-                                      Pressed="@(ShowRuler)"
-                                      OnClick="ToggleRulerAsync"
-                                      Command="showRuler"
-                                      TestId="@TestId("document-toggle-ruler")" />
+                @if (!PhoneLayout)
+                {
+                    @* Decision G2 (phase 19): the ruler and the block outline are tablet-and-up page-surface aids - a phone renders no ruler. *@
+                    <DocumentRibbonButton Icon="ruler"
+                                          Text="@Loc["TmDocumentEditor_Ruler"]"
+                                          Disabled="@(!IsCommandEnabled("showRuler", fallback: true))"
+                                          Tooltip="@PageSurfaceCommandTitle("showRuler", Loc["TmDocumentEditor_Ruler"])"
+                                          Pressed="@(ShowRuler)"
+                                          OnClick="ToggleRulerAsync"
+                                          Command="showRuler"
+                                          TestId="@TestId("document-toggle-ruler")" />
+                }
                 <DocumentRibbonButton Icon="minus"
                                       Text="@Loc["TmDocumentEditor_ZoomOut"]"
                                       Tooltip="@Loc["TmDocumentEditor_ZoomOut"]"
@@ -1009,14 +1017,17 @@
                                           Command="resetZoom"
                                           TestId="@TestId("document-zoom-automatic")" />
                 }
-                <DocumentRibbonButton Icon="layout-panel-top"
-                                      Text="@Loc["TmDocumentEditor_ShowBlocks"]"
-                                      Disabled="@(!IsCommandEnabled("showBlocks", fallback: true))"
-                                      Tooltip="@PageSurfaceCommandTitle("showBlocks", Loc["TmDocumentEditor_ShowBlocks"])"
-                                      Pressed="@(ShowBlocks)"
-                                      OnClick="OnShowBlocksToggle"
-                                      TestId="@TestId("document-show-blocks")"
-                                      Command="showBlocks" />
+                @if (!PhoneLayout)
+                {
+                    <DocumentRibbonButton Icon="layout-panel-top"
+                                          Text="@Loc["TmDocumentEditor_ShowBlocks"]"
+                                          Disabled="@(!IsCommandEnabled("showBlocks", fallback: true))"
+                                          Tooltip="@PageSurfaceCommandTitle("showBlocks", Loc["TmDocumentEditor_ShowBlocks"])"
+                                          Pressed="@(ShowBlocks)"
+                                          OnClick="OnShowBlocksToggle"
+                                          TestId="@TestId("document-show-blocks")"
+                                          Command="showBlocks" />
+                }
                 <DocumentRibbonButton Icon="pilcrow"
                                       Text="@Loc["TmDocumentEditor_NonPrintingCharacters"]"
                                       Disabled="@(!IsCommandEnabled("toggleNonPrintingCharacters", fallback: true))"

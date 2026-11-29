@@ -64766,7 +64766,7 @@
               "name": "PhoneRestrictedCommands",
               "kind": "Property",
               "type": "static IReadOnlySet<string>",
-              "description": "The REGISTERED commands of decision G2 that are tablet-and-up: equations, the cell properties and comparing against sources. On a phone layout (IsPhoneLayout) they are disabled whatever the rest of the context says, so the command palette and the keyboard cannot reach what the phone chrome hides. The set only bites on registered commands: the other G2 members (page layout, creating / renaming / deleting a style) are not registry commands - they are toolbar buttons and dialogs the phone chrome simply does not render."
+              "description": "The REGISTERED commands of decision G2 that are tablet-and-up: equations, the cell properties, comparing against sources, authoring a signing field, document protection (protectDocument, markEditableRegion), merging / splitting table cells and - since the phone-surface audit of phase 19 - the page-surface aids of the View tab (the ruler and the block outline: a phone renders no ruler even when the host switched it on). Names match case-insensitively. On a phone layout (IsPhoneLayout) they are HIDDEN (IsVisible is false, so the command palette does not list them) and disabled whatever the rest of the context says, so neither the palette nor the keyboard can reach what the phone chrome does not render. The set only bites on registered commands: the other G2 members (page layout, creating / renaming / deleting a style) are not registry commands - they are toolbar buttons and dialogs the phone chrome simply does not render. toggleRuler is the alias of showRuler some hosts register under their own name; it is listed so that alias is hidden too."
             },
             {
               "name": "Version",
@@ -71653,7 +71653,7 @@
           "kind": "Component",
           "category": "Document Editor",
           "namespace": "Tempo.Blazor.Components.DocumentEditor",
-          "description": "Floating toolbar for a selected image offering alt-text, caption, replace, and delete actions, a seven-mode text-wrap control, and (for non-inline modes) horizontal position, edge-distance fields, an anchor lock, and a more-options button.",
+          "description": "Floating toolbar for a selected image offering alt-text, caption, replace, and delete actions, a seven-mode text-wrap control, and (for non-inline modes) horizontal position, edge-distance fields, an anchor lock, and a more-options button. With ShortSet (a phone) only the short set is rendered.",
           "packageId": "Tempo.Blazor.DocumentEditor",
           "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentImageWrapPanel.razor",
           "documentationStatus": "merged",
@@ -71775,6 +71775,12 @@
               "type": "EventCallback<DocumentWrapMode>",
               "isRequired": false,
               "description": "Raised when the image wrap mode changes."
+            },
+            {
+              "name": "ShortSet",
+              "type": "bool",
+              "isRequired": false,
+              "description": "The short set of a phone (decision G2): wrapping offers Inline, Square and Top and bottom (the current mode stays visible), and the horizontal position, the text distances and the anchor lock are not rendered. Defaults to false (the full toolbar)."
             }
           ]
         },
@@ -73234,6 +73240,61 @@
           ]
         },
         {
+          "itemName": "TmDocumentZoomPill",
+          "kind": "Component",
+          "category": "Document Editor",
+          "namespace": "Tempo.Blazor.Components.DocumentEditor",
+          "description": "The zoom pill of the document editor on a phone: it shows the current zoom and opens a three-entry menu - Fit page (back to the automatic fit), Fit text column (the page margins are cropped so the text fills the column) and 100 %. The host places it above the action bar; the pinch itself is the canvas engine's own.",
+          "packageId": "Tempo.Blazor.DocumentEditor",
+          "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentZoomPill.razor",
+          "documentationStatus": "merged",
+          "requiredImports": [
+            "@using Tempo.Blazor.Components.DocumentEditor"
+          ],
+          "parameters": [
+            {
+              "name": "CanFitPage",
+              "type": "bool",
+              "isRequired": false,
+              "default": "true",
+              "description": "Whether \"Fit page\" can run (a host that pinned PageFitMode.Off has no automatic fit to return to)."
+            },
+            {
+              "name": "IsFitPage",
+              "type": "bool",
+              "isRequired": false,
+              "description": "Whether the automatic fit is what the page shows now (the \"Fit page\" entry is then the pressed one).",
+              "default": "false"
+            },
+            {
+              "name": "OnFitPage",
+              "type": "EventCallback",
+              "isRequired": false,
+              "description": "Raised by \"Fit page\": back to the automatic fit."
+            },
+            {
+              "name": "OnFitTextColumn",
+              "type": "EventCallback",
+              "isRequired": false,
+              "description": "Raised by \"Fit text column\": the page margins are cropped so the text fills the column."
+            },
+            {
+              "name": "OnZoom100",
+              "type": "EventCallback",
+              "isRequired": false,
+              "description": "Raised by \"100 %\"."
+            },
+            {
+              "name": "ZoomText",
+              "type": "string",
+              "isRequired": true,
+              "default": "\"100 %\"",
+              "description": "The zoom as the reader reads it, culture formatted (\"57 %\").",
+              "editorRequired": true
+            }
+          ]
+        },
+        {
           "itemName": "IndexedDbDocumentOfflineStore",
           "kind": "Class",
           "category": "Services",
@@ -74388,6 +74449,10 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/view/touch-pinch.mjs",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/view/view-change-notifier.mjs",
           "kind": "JavaScript"
         },
@@ -74405,6 +74470,10 @@
         },
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/view/__tests__/page-thumbnails.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/view/__tests__/touch-pinch.test.mjs",
           "kind": "JavaScript"
         },
         {
@@ -74545,6 +74614,10 @@
         },
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/undo-stack.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/__tests__/hit-test-caret-stop-at.test.mjs",
           "kind": "JavaScript"
         },
         {
@@ -75661,11 +75734,11 @@
         }
       ],
       "summary": {
-        "itemCount": 244,
-        "manualItemCount": 244,
-        "generatedItemCount": 241,
+        "itemCount": 245,
+        "manualItemCount": 245,
+        "generatedItemCount": 242,
         "generatedOnlyItemCount": 0,
-        "componentCount": 48,
+        "componentCount": 49,
         "publicApiTypeCount": 193
       }
     },
@@ -152204,10 +152277,10 @@
   ],
   "summary": {
     "packageCount": 29,
-    "itemCount": 3794,
-    "manualItemCount": 3794,
+    "itemCount": 3795,
+    "manualItemCount": 3795,
     "generatedOnlyItemCount": 0,
-    "componentCount": 580,
+    "componentCount": 581,
     "publicApiTypeCount": 3162
   }
 }

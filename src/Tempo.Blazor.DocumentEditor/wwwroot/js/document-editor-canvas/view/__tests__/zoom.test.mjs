@@ -194,3 +194,29 @@ test('fitWidth is the reader asking for the fit: the mode is always "always", ne
     const fit = applyZoomCommand(normalizeZoomState({ autoFit: 'narrow', percent: 100 }), 'fitWidth', { autoFit: 'narrow' }, { ...A4, viewportWidth: 650 });
     assert.equal(fit.state.autoFit, 'always');
 });
+
+// Phase 19 fix round: "Fit text column" - the page margins are cropped so the text fills the column of a phone.
+test('fit text column scales the TEXT column (the page without its margins) to the column and is the reader\'s own zoom', () => {
+    const metrics = { pageWidth: 794, pageHeight: 1123, viewportWidth: 358, viewportHeight: 700, paddingInline: 16, textColumnWidth: 602, marginLeft: 96 };
+    const result = applyZoomCommand({ preset: ZOOM_PRESETS.FIT_WIDTH, scale: 0.4, autoFit: AUTO_FIT_MODES.NARROW }, 'fitTextColumn', null, metrics);
+
+    assert.equal(result.handled, true);
+    assert.equal(result.zoom.scale, 0.568, '(358 - 16) / 602');
+    assert.equal(result.zoom.preset, ZOOM_PRESETS.CUSTOM);
+    assert.equal(result.zoom.autoFit, AUTO_FIT_MODES.OFF, 'the reader asked for it: the automatic fit lets go until Automatic zoom');
+    assert.equal(isZoomCommand('fitTextColumn'), true);
+});
+
+test('fit text column never enlarges past 100 percent and falls back to the page width without margins', () => {
+    const wide = applyZoomCommand({}, 'fitTextColumn', null, { pageWidth: 794, viewportWidth: 1400, paddingInline: 48, textColumnWidth: 602 });
+    assert.equal(wide.zoom.scale, 1);
+
+    const bare = applyZoomCommand({}, 'fitTextColumn', null, { pageWidth: 800, viewportWidth: 448, paddingInline: 48 });
+    assert.equal(bare.zoom.scale, 0.5, 'no margin metrics: the text column is the page');
+});
+
+test('the text column crop scrolls the left margin out of view and never scrolls negative', async () => {
+    const { computeTextColumnScrollLeft } = await import('../zoom-controller.mjs');
+    assert.ok(Math.abs(computeTextColumnScrollLeft({ pageLeft: 8, marginLeft: 96, scale: 0.568, gutter: 8 }) - 54.528) < 1e-9);
+    assert.equal(computeTextColumnScrollLeft({ pageLeft: 8, marginLeft: 0, scale: 1, gutter: 8 }), 0);
+});

@@ -17,14 +17,19 @@ public sealed class DocumentEditorCommandRegistry
     private string? _lastContextSignature;
 
     /// <summary>
-    /// The REGISTERED commands of decision G2 that are tablet-and-up: equations, the cell properties and comparing against sources. On a phone layout
-    /// (<see cref="DocumentEditorCommandContext.IsPhoneLayout"/>) they are disabled whatever the rest of the context says, so the command palette and the
-    /// keyboard cannot reach what the phone chrome hides. The set only bites on registered commands: the other G2 members (page layout, creating /
-    /// renaming / deleting a style) are not registry commands - they are toolbar buttons and dialogs the phone chrome simply does not render.
+    /// The REGISTERED commands of decision G2 that are tablet-and-up: equations, the cell properties, comparing against sources, authoring a signing field, document
+    /// protection (<c>protectDocument</c>, <c>markEditableRegion</c>), merging / splitting table cells and - since the phone-surface audit of phase 19 - the
+    /// page-surface aids of the View tab (the ruler and the block outline: a phone renders no ruler even when the host switched it on). Names match case-insensitively.
+    /// On a phone layout (<see cref="DocumentEditorCommandContext.IsPhoneLayout"/>) they are HIDDEN (<see cref="DocumentEditorCommandState.IsVisible"/> is
+    /// <c>false</c>, so the command palette does not list them) and disabled whatever the rest of the context says, so neither the palette nor the keyboard can
+    /// reach what the phone chrome does not render. The set only bites on registered commands: the other G2 members (page layout, creating / renaming /
+    /// deleting a style) are not registry commands - they are toolbar buttons and dialogs the phone chrome simply does not render. <c>toggleRuler</c> is the
+    /// alias of <c>showRuler</c> some hosts register under their own name; it is listed so that alias is hidden too.
     /// </summary>
     public static IReadOnlySet<string> PhoneRestrictedCommands { get; } = new[]
     {
-        "insertEquation", "cellProperties", "compareDocuments"
+        "insertEquation", "cellProperties", "compareDocuments", "insertSigningField", "showRuler", "toggleRuler", "showBlocks",
+        "protectDocument", "markEditableRegion", "mergeTableCells", "splitTableCell"
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -169,7 +174,8 @@ public sealed class DocumentEditorCommandRegistry
         HashSet<string> forcedDisableReasons)
     {
         var value = command.ComputeValue(context);
-        var isVisible = command.ComputeVisible(context);
+        // A tablet-and-up command is not offered on a phone at all (decision G2): hidden, so the command palette never lists it.
+        var isVisible = command.ComputeVisible(context) && !(context.IsPhoneLayout && PhoneRestrictedCommands.Contains(command.Name));
 
         if (forcedDisableReasons.Count > 0)
         {
