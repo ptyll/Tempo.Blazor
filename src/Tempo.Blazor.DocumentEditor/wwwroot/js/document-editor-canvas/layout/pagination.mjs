@@ -27,6 +27,7 @@ import { layoutMathRun } from '../math/math-layout.mjs';
 import { normalizeSigningFieldRun } from '../controls/signing-field-model.mjs';
 import { hashJson } from '../render/signature-hash.mjs';
 import { ensureStyleStore } from '../styles/style-store.mjs';
+import { layoutThemeProjection } from './layout-theme.mjs';
 
 const DEFAULT_BLOCK_GAP = 8;
 const DEFAULT_LIST_LABEL_GAP = 12;
@@ -46,8 +47,9 @@ export function layoutCanvasDocument(model, options = {}) {
     const pageSettings = resume ? resume.pageSettings : normalizePageSettings(sourceModel.pageSettings || options.pageSettings || DEFAULT_PAGE_SETUP);
     const metrics = ensureMeasurementService(options.fontMetrics || createFontMetricsService(options.fontMetricsOptions));
     const layoutEngine = createCanvasLayoutEngine(sourceModel, metrics, options);
-    // Everything a paragraph/table layout reads from the MODEL besides the block itself (theme, style store, hyphenation). It joins the flow
-    // signature, so a theme change (e.g. the body font size) invalidates every cached block layout instead of serving stale ones.
+    // Everything a paragraph/table layout reads from the MODEL besides the block itself (the theme without its paint-only keys, the style store,
+    // hyphenation). It joins the flow signature, so a theme change (e.g. the body font size) invalidates every cached block layout instead of serving
+    // stale ones; a paint-only theme key (page background, shadow, guides - layout/layout-theme.mjs) keeps the cache warm.
     // (The style store is materialized first, exactly as the layout does on its first style lookup, so the signature is stable across calls.)
     ensureStyleStore(sourceModel);
     const layoutEnvironment = layoutEnvironmentSignature(sourceModel, options);
@@ -210,7 +212,8 @@ export function layoutCanvasDocument(model, options = {}) {
                     cacheStats.hits += 1;
                     cacheStats.reusedBlockIds.push(tableKey);
                     const tableLayout = cached.result.tableLayout;
-                    ensurePage(cached.result.flowAfter.pageIndex, currentSection);
+                    // Re-create exactly the pages the fresh layout of this table ensured (a trailing page it opened without placing a row on it too).
+                    ensurePage(Math.max(cached.result.flowAfter.pageIndex, cached.result.ensuredPageIndex ?? 0), currentSection);
                     blockLayouts.push(tableLayout);
                     blockLayouts.push(...(tableLayout.nestedBlocks || []));
                     textRects.push(...tableTextRects(tableLayout.nestedBlocks || []));
@@ -221,6 +224,11 @@ export function layoutCanvasDocument(model, options = {}) {
                 }
             }
 
+            let tableEnsuredPageIndex = 0;
+            const tableEnsurePage = index => {
+                tableEnsuredPageIndex = Math.max(tableEnsuredPageIndex, Number(index) || 0);
+                return ensurePage(index, currentSection);
+            };
             const tableLayout = layoutCanvasTable({
                 model: sourceModel,
                 block,
@@ -229,7 +237,7 @@ export function layoutCanvasDocument(model, options = {}) {
                 metrics,
                 layoutEngine,
                 normalizeTextBlock,
-                ensurePage: index => ensurePage(index, currentSection),
+                ensurePage: tableEnsurePage,
                 sequence: tableSequence,
             });
             if (cursorY > columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex).y && tableLayout.rect.y + tableLayout.rect.height > columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex).bottom) {
@@ -242,7 +250,7 @@ export function layoutCanvasDocument(model, options = {}) {
                     metrics,
                     layoutEngine,
                     normalizeTextBlock,
-                    ensurePage: index => ensurePage(index, currentSection),
+                    ensurePage: tableEnsurePage,
                     sequence: tableSequence,
                 }));
             }
@@ -263,6 +271,7 @@ export function layoutCanvasDocument(model, options = {}) {
                         // cursorY already includes spacingAfter here; the retry path may also have
                         // moved to another column/page, so capture the final flow state verbatim.
                         flowAfter: { pageIndex: currentPageIndex, columnIndex: currentColumnIndex, cursorY },
+                        ensuredPageIndex: Math.max(tableEnsuredPageIndex, currentPageIndex),
                     },
                 });
             }
@@ -388,6 +397,10 @@ export function layoutCanvasDocument(model, options = {}) {
                 for (const fragment of paragraphLayout.fragments) {
                     ensurePage(fragment.pageIndex, currentSection);
                 }
+
+                // The fresh layout also opens the page its line breaker probed for the next line (a paragraph that ends at the very bottom of a page
+                // leaves a trailing, still empty page when the document ends there); a reuse must open the same pages or the page count diverges.
+                ensurePage(paragraphLayout.ensuredPageIndex ?? 0, currentSection);
             }
         }
 
@@ -588,7 +601,7 @@ function layoutEnvironmentSignature(model, options) {
         return memo.signature;
     }
 
-    const signature = hashJson([theme, styles, hyphenation]) ?? `!${Math.random()}`;
+    const signature = hashJson([layoutThemeProjection(theme), styles, hyphenation]) ?? `!${Math.random()}`;
     if (memoKey) {
         layoutEnvironmentMemo.set(memoKey, { theme, hyphenation, signature });
     }
@@ -792,9 +805,15 @@ function layoutTextBlockAcrossPages(context) {
         layoutEngine,
         metrics,
         pages,
-        ensurePage,
+        ensurePage: ensureBasePage,
         sequence,
     } = context;
+    // Highest page index this paragraph's own layout opened (reported as `ensuredPageIndex`, so a cached reuse can open the same pages).
+    let ensuredPageIndex = 0;
+    const ensurePage = (index, ...rest) => {
+        ensuredPageIndex = Math.max(ensuredPageIndex, Number(index) || 0);
+        return ensureBasePage(index, ...rest);
+    };
     let currentPageIndex = context.currentPageIndex;
     let currentColumnIndex = Number(context.currentColumnIndex || 0) || 0;
     const section = context.section || null;
@@ -900,6 +919,7 @@ function layoutTextBlockAcrossPages(context) {
         currentPageIndex: flowEnd.pageIndex,
         currentColumnIndex: flowEnd.columnIndex,
         cursorY: flowEnd.bottom,
+        ensuredPageIndex,
     };
 }
 

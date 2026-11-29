@@ -2266,7 +2266,33 @@ export function hitTestOnPage(layout, pageIndex, x, y) {
     }
 
     const pageLayout = filterLayoutToPage(layout, pageIndex);
-    return hitTestPoint(pageLayout, x, y);
+    return hitTestPoint(pageLayout, x, y) || lastCaretStopBefore(layout, pageIndex);
+}
+
+// A page that holds no caret stop (a document imported with a bare trailing page break: the layout opens the page, no block lands on it) would make a click
+// there a dead click. The caret falls back to the LAST stop of the nearest earlier page, so the reader keeps a caret and can keep typing.
+function lastCaretStopBefore(layout, pageIndex) {
+    const page = Number(pageIndex || 0) || 0;
+    let best = null;
+    for (const stop of collectCaretStops(layout)) {
+        const stopPage = Number(stop.pageIndex || 0) || 0;
+        if (stopPage >= page) {
+            continue;
+        }
+
+        if (best === null || stopPage >= Number(best.pageIndex || 0)) {
+            best = stop;
+        }
+    }
+
+    return best
+        ? {
+            blockId: best.blockId,
+            offset: Number(best.offset || 0) || 0,
+            lineId: best.lineId || null,
+            pageIndex: Number(best.pageIndex || 0) || 0,
+        }
+        : null;
 }
 
 export function hitTestMathSlot(layout, pageIndex, x, y) {

@@ -9601,6 +9601,37 @@ function hashJson(value) {
   return typeof text === "string" ? hashText(text) : null;
 }
 
+// src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/layout-theme.mjs
+var PAINT_ONLY_THEME_KEYS = Object.freeze([
+  "pageBackgroundPaint",
+  "bodyAreaPaint",
+  "marginGuidePaint",
+  "columnSeparatorPaint",
+  "pageBorderPaint",
+  "pageShadow",
+  "pageBorder",
+  "pageBackground",
+  "workspaceBackground",
+  "debug"
+]);
+var PAINT_ONLY = new Set(PAINT_ONLY_THEME_KEYS);
+function layoutThemeProjection(theme) {
+  if (theme === null || typeof theme !== "object") {
+    return theme ?? null;
+  }
+  const projection = {};
+  for (const key of Reflect.ownKeys(theme)) {
+    if (typeof key !== "string" || PAINT_ONLY.has(key)) {
+      continue;
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(theme, key);
+    if (descriptor && descriptor.enumerable) {
+      projection[key] = descriptor.value;
+    }
+  }
+  return projection;
+}
+
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/pagination.mjs
 var DEFAULT_BLOCK_GAP = 8;
 var DEFAULT_LIST_LABEL_GAP = 12;
@@ -9743,7 +9774,7 @@ function layoutCanvasDocument(model, options = {}) {
           cacheStats.hits += 1;
           cacheStats.reusedBlockIds.push(tableKey);
           const tableLayout2 = cached.result.tableLayout;
-          ensurePage(cached.result.flowAfter.pageIndex, currentSection);
+          ensurePage(Math.max(cached.result.flowAfter.pageIndex, cached.result.ensuredPageIndex ?? 0), currentSection);
           blockLayouts.push(tableLayout2);
           blockLayouts.push(...tableLayout2.nestedBlocks || []);
           textRects.push(...tableTextRects(tableLayout2.nestedBlocks || []));
@@ -9753,6 +9784,11 @@ function layoutCanvasDocument(model, options = {}) {
           continue;
         }
       }
+      let tableEnsuredPageIndex = 0;
+      const tableEnsurePage = (index) => {
+        tableEnsuredPageIndex = Math.max(tableEnsuredPageIndex, Number(index) || 0);
+        return ensurePage(index, currentSection);
+      };
       const tableLayout = layoutCanvasTable({
         model: sourceModel,
         block,
@@ -9761,7 +9797,7 @@ function layoutCanvasDocument(model, options = {}) {
         metrics,
         layoutEngine,
         normalizeTextBlock,
-        ensurePage: (index) => ensurePage(index, currentSection),
+        ensurePage: tableEnsurePage,
         sequence: tableSequence
       });
       if (cursorY > columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex).y && tableLayout.rect.y + tableLayout.rect.height > columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex).bottom) {
@@ -9774,7 +9810,7 @@ function layoutCanvasDocument(model, options = {}) {
           metrics,
           layoutEngine,
           normalizeTextBlock,
-          ensurePage: (index) => ensurePage(index, currentSection),
+          ensurePage: tableEnsurePage,
           sequence: tableSequence
         }));
       }
@@ -9793,7 +9829,8 @@ function layoutCanvasDocument(model, options = {}) {
             tableLayout,
             // cursorY already includes spacingAfter here; the retry path may also have
             // moved to another column/page, so capture the final flow state verbatim.
-            flowAfter: { pageIndex: currentPageIndex, columnIndex: currentColumnIndex, cursorY }
+            flowAfter: { pageIndex: currentPageIndex, columnIndex: currentColumnIndex, cursorY },
+            ensuredPageIndex: Math.max(tableEnsuredPageIndex, currentPageIndex)
           }
         });
       }
@@ -9902,6 +9939,7 @@ function layoutCanvasDocument(model, options = {}) {
         for (const fragment of paragraphLayout.fragments) {
           ensurePage(fragment.pageIndex, currentSection);
         }
+        ensurePage(paragraphLayout.ensuredPageIndex ?? 0, currentSection);
       }
     }
     if (paragraphLayout === null) {
@@ -10060,7 +10098,7 @@ function layoutEnvironmentSignature(model, options) {
   if (memo && memo.theme === theme && memo.hyphenation === hyphenation) {
     return memo.signature;
   }
-  const signature = hashJson([theme, styles, hyphenation]) ?? `!${Math.random()}`;
+  const signature = hashJson([layoutThemeProjection(theme), styles, hyphenation]) ?? `!${Math.random()}`;
   if (memoKey) {
     layoutEnvironmentMemo.set(memoKey, { theme, hyphenation, signature });
   }
@@ -10223,9 +10261,14 @@ function layoutTextBlockAcrossPages(context) {
     layoutEngine,
     metrics,
     pages,
-    ensurePage,
+    ensurePage: ensureBasePage,
     sequence
   } = context;
+  let ensuredPageIndex = 0;
+  const ensurePage = (index, ...rest) => {
+    ensuredPageIndex = Math.max(ensuredPageIndex, Number(index) || 0);
+    return ensureBasePage(index, ...rest);
+  };
   let currentPageIndex = context.currentPageIndex;
   let currentColumnIndex = Number(context.currentColumnIndex || 0) || 0;
   const section = context.section || null;
@@ -10313,7 +10356,8 @@ function layoutTextBlockAcrossPages(context) {
     listLabels,
     currentPageIndex: flowEnd.pageIndex,
     currentColumnIndex: flowEnd.columnIndex,
-    cursorY: flowEnd.bottom
+    cursorY: flowEnd.bottom,
+    ensuredPageIndex
   };
 }
 function paragraphFlowEnd(layout, fallbackPageIndex, fallbackColumnIndex, fallbackY) {
@@ -10958,7 +11002,7 @@ function createHeaderFooterSignature(model, totalPages) {
     return () => "";
   }
   const shared = hashJson([
-    model.theme || null,
+    layoutThemeProjection(model.theme || null),
     model.styles || null,
     model.metadata || null,
     totalPages,

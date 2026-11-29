@@ -3,6 +3,7 @@ import { createCanvasRunStyle, normalizeCanvasAlignment } from './canvas-text-st
 import { CANVAS_RENDER_LAYERS } from '../render/layers.mjs';
 import { normalizeSigningFieldRun } from '../controls/signing-field-model.mjs';
 import { hashJson } from '../render/signature-hash.mjs';
+import { layoutThemeProjection } from './layout-theme.mjs';
 
 const HEADER = 0;
 const FOOTER = 1;
@@ -76,7 +77,7 @@ export function createHeaderFooterSignature(model, totalPages) {
     }
 
     const shared = hashJson([
-        model.theme || null,
+        layoutThemeProjection(model.theme || null),
         model.styles || null,
         model.metadata || null,
         totalPages,
