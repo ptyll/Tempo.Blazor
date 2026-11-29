@@ -141,6 +141,11 @@ public partial class TmDocumentEditor
         && _sidePanelOpen
         && _activeSidePanelTab == DocumentSidePanelTab.Properties;
 
+    // Phase 25 (DE-IMAGE-CARD-ACTIONS-ONLY-BESIDE-INSPECTOR, last step of the order below -> above -> beside -> collapse): with room on no side ("overlap") the card would lie
+    // on the image AND repeat the open inspector - it gives way entirely (the inspector has alt text, caption, replace and delete).
+    private bool ObjectCardHiddenForInspector =>
+        ObjectCardActionsOnly && string.Equals(_miniToolbar?.Placement, "overlap", StringComparison.Ordinal);
+
     private bool HasImageInspector =>
         (UsingCanvasEngine && _canvasActiveImage is not null) || ActiveImageContent is not null;
 

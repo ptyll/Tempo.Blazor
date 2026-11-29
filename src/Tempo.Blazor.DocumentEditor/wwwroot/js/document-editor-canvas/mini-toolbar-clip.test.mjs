@@ -109,7 +109,7 @@ test('an object selected inside the clip keeps the object reason and its source'
     assert.equal(payload.objectSelectionSource, 'keyboard');
 });
 
-test('the object panel prefers below only when the CLIP rect has the room, not the window', () => {
+test('the object panel takes the room of the CLIP rect into account, not the window', () => {
     // object top = 150 + 50 = 200, bottom 320; room in the clip below = 600 - 8 - 330 = 262 (< 420) although the window has 462. Above it there is no room either
     // and the clip is too narrow to take the card beside the object (340 .. 560 + 330): the card lies on the image ('overlap'), pulled up to the clip top -
     // never above (over the ribbon).
@@ -119,7 +119,7 @@ test('the object panel prefers below only when the CLIP rect has the room, not t
     assert.equal(bounded.top, clip.top + 8, 'a card taller than the clip starts at the top of the clip');
     const flowing = buildMiniToolbarPayload(stack(150), objectState(50), null);
     assert.equal(flowing.placement, 'below');
-    assert.equal(flowing.top, 320 + 10, 'with room below the card sits right under the object');
+    assert.equal(flowing.top, 320 + 8, 'with room below (none above) the card sits right under the object');
 });
 
 test('the object card is pulled up so that its whole height stays inside the clip when the object is low', () => {
@@ -138,7 +138,7 @@ test('an object near the bottom of a tall clip with room above grows UP from the
     // object top = 500 + 100 = 600, bottom 720: 70 below, 522 above.
     const payload = buildMiniToolbarPayload(stack(500), objectState(100), tall);
     assert.equal(payload.placement, 'above');
-    assert.equal(payload.top, 600 - 10);
+    assert.equal(payload.top, 600 - 8);
     assert.ok(payload.top - 420 >= tall.top + 8, 'the card translated up by its own height stays under the clip top');
 });
 
@@ -273,7 +273,7 @@ test('a measured card height decides the placement: a 300 px card fits below whe
     assert.equal(buildMiniToolbarPayload(stack(380), objectState(100), tall).placement, 'side', 'the 420 px estimate fits neither above nor below -> beside the object');
     const above = buildMiniToolbarPayload(stack(380), objectState(100), tall, 300);
     assert.equal(above.placement, 'above', 'a measured 300 px card fits above the object');
-    assert.equal(above.top, 470);
+    assert.equal(above.top, 472);
 });
 
 // Phase 20 (carry-forward of the phase 18 UX review): the image card used to land ON the image when the frame had no room above or below it, and then
@@ -283,7 +283,7 @@ test('with no room above or below the card goes beside the object, on its right 
     // object x 140 .. 340 (page left 100 + 40, width 200), top = 190 + 20 = 210, bottom 330; right side: 900 - 8 - 350 = 542 >= 320.
     const payload = buildMiniToolbarPayload(stack(190), objectState(20), frame);
     assert.equal(payload.placement, 'side');
-    assert.equal(payload.left, 340 + 10, 'the card starts a gap to the right of the object');
+    assert.equal(payload.left, 340 + 8, 'the card starts a gap to the right of the object');
     assert.ok(payload.left + payload.width <= frame.right - 8 + 0.001, 'the card stays inside the clip');
     // top = max(clip top + 8, min(object top 210, clip bottom - 420 - 8)) = max(208, 92): inside the clip, never above its top
     assert.equal(payload.top, 208);
@@ -299,7 +299,7 @@ test('the side card moves to the LEFT of the object when its right edge has no r
     // page left 380: object x 420 .. 620; right: 700 - 8 - 630 = 62 < 320; left: 420 - 10 - 8 = 402 >= 320 -> left side.
     const left = buildMiniToolbarPayload(stack(190, 380), objectState(20), wide);
     assert.equal(left.placement, 'side');
-    assert.equal(left.left, 420 - 10 - left.width, 'the card ends a gap before the object');
+    assert.equal(left.left, 420 - 8 - left.width, 'the card ends a gap before the object');
     assert.ok(left.left >= wide.left + 8);
 });
 
@@ -321,7 +321,7 @@ test('the side card keeps its whole height inside the clip: it is pulled up from
 // data-image-card="actions" - and the card is 360 wide so the action row fits on one line.
 test('the card height estimate is the compact row while the editor root says the card is actions-only', () => {
     const root = { querySelector: () => null, getAttribute: name => (name === 'data-image-card' ? 'actions' : null) };
-    assert.equal(measureObjectPanelHeight({ closest: () => root }), 96);
+    assert.equal(measureObjectPanelHeight({ closest: () => root }), 60);
     const full = { querySelector: () => null, getAttribute: () => null };
     assert.equal(measureObjectPanelHeight({ closest: () => full }), 420);
 });
@@ -331,14 +331,139 @@ test('a rendered card is measured even when the root says actions-only (the meas
     assert.equal(measureObjectPanelHeight({ closest: () => root }), 58);
 });
 
-test('an actions-only card fits BELOW an object with a small room where the full card would not', () => {
+test('an actions-only card fits ABOVE an object with a small room where the full card would not', () => {
     const tall = { left: 50, top: 60, right: 640, bottom: 800 };
     // object top = 380 + 100 = 480, bottom 600: 800 - 8 - 610 = 182 below; a clip this narrow has no room beside the object either.
     assert.equal(buildMiniToolbarPayload(stack(380), objectState(100), tall, 420).placement, 'overlap');
-    assert.equal(buildMiniToolbarPayload(stack(380), objectState(100), tall, 96).placement, 'below');
+    assert.equal(buildMiniToolbarPayload(stack(380), objectState(100), tall, 60).placement, 'above');
 });
 
 test('the object card is 360 px wide', () => {
     const payload = buildMiniToolbarPayload(stack(150), objectState(100), { left: 0, top: 0, right: 1200, bottom: 900 });
     assert.equal(payload.width, 360);
+});
+
+// Phase 25 (UX review of the card): ABOVE first. A card below the image covered the caption and the text under it.
+test('the card goes ABOVE the object when the room above holds it, even when the room below would hold it too', () => {
+    const roomy = { left: 50, top: 60, right: 1100, bottom: 900 };
+    // object top = 500 + 100 = 600 (room above 600 - 8 - 60 - 8 = 524), bottom 720 (room below 900 - 8 - 728 = 164 < 420): above.
+    assert.equal(buildMiniToolbarPayload(stack(500), objectState(100), roomy).placement, 'above');
+    // object top = 300 + 100 = 400 (room above 324 < 420), bottom 520 (room below 900 - 8 - 528 = 364 < 420) -> side; with a 300 px card: above wins over below.
+    assert.equal(buildMiniToolbarPayload(stack(300), objectState(100), roomy, 300).placement, 'above');
+    const both = { left: 50, top: 0, right: 1100, bottom: 1400 };
+    assert.equal(buildMiniToolbarPayload(stack(500), objectState(100), both).placement, 'above', 'room on both sides: above');
+    assert.equal(buildMiniToolbarPayload(stack(0), objectState(20), both).placement, 'below', 'no room above: below');
+});
+
+test('the card below an image starts under its caption, never on it', () => {
+    const caption = { x: 40, y: 124, width: 200, height: 22 };
+    // image rect y 20 .. 140 on a page at 190 -> bottom 330; the caption reaches 190 + 146 = 336.
+    const state = { ...objectState(20), object: { ...objectState(20).object, captionRect: caption } };
+    const below = buildMiniToolbarPayload(stack(190), state, { left: 0, top: 200, right: 1200, bottom: 900 });
+    assert.equal(below.placement, 'below');
+    assert.equal(below.top, 190 + 146 + 8, 'a gap under the caption');
+    const bare = buildMiniToolbarPayload(stack(190), objectState(20), { left: 0, top: 200, right: 1200, bottom: 900 });
+    assert.equal(bare.top, 190 + 140 + 8, 'without a caption the card starts under the image');
+});
+
+// An open inspector sheet (tablet, a narrow desktop) overlays the right of the document region: the card may neither lie on it nor sit under its edge.
+const hostWithSheet = (sheetLeft, regionRight = 1000) => {
+    const rect = (left, right) => ({ left, right, top: 100, bottom: 800, width: right - left, height: 700 });
+    const root = {
+        querySelector: selector => {
+            if (selector === '[data-region="doc"]') return { getBoundingClientRect: () => rect(380, regionRight) };
+            if (selector.startsWith('[data-region="inspector"]')) {
+                return sheetLeft == null ? null : { querySelector: () => ({ getBoundingClientRect: () => rect(sheetLeft, regionRight) }) };
+            }
+            return null;
+        },
+    };
+    return { closest: () => root, parentElement: null };
+};
+
+test('miniToolbarClipRect stops at the left edge of an open overlay inspector sheet (a gap before it)', () => {
+    assert.equal(miniToolbarClipRect(hostWithSheet(600)).right, 600 - 8);
+    assert.equal(miniToolbarClipRect(hostWithSheet(null)).right, 1000, 'no sheet: the region edge');
+});
+
+test('the card is hidden - never laid over the sheet - when the sheet leaves less room than its width', () => {
+    const narrow = { left: 382, top: 200, right: 592, bottom: 800, limitedBySheet: true };
+    const payload = buildMiniToolbarPayload(stack(150, 382), objectState(100), narrow);
+    assert.equal(payload.isVisible, false);
+    assert.equal(payload.reason, 'canvas-object-no-room');
+    assert.equal(payload.objectSelectionSource, 'pointer', 'the deliberate selection still opens the inspector');
+    const roomy = buildMiniToolbarPayload(stack(150, 382), objectState(100), { left: 382, top: 200, right: 800, bottom: 800, limitedBySheet: true });
+    assert.equal(roomy.isVisible, true);
+    assert.ok(roomy.left + roomy.width <= 800 - 8 + 0.001);
+});
+
+test('a narrow region WITHOUT an overlay sheet (a phone: the card is docked) never hides the card', () => {
+    const phone = { left: 16, top: 100, right: 374, bottom: 800 };
+    assert.equal(buildMiniToolbarPayload(stack(150, 16), objectState(100), phone).isVisible, true);
+});
+
+test('miniToolbarClipRect reports limitedBySheet only while an overlay sheet caps it', () => {
+    assert.equal(miniToolbarClipRect(hostWithSheet(600)).limitedBySheet, true);
+    assert.notEqual(miniToolbarClipRect(hostWithSheet(null)).limitedBySheet, true);
+});
+
+// Phase 25 (review C1): a revision / comment marker lies over its text; the click that ends a drag or a double click on it must not replace the range the gesture selected.
+test('a click on a marker selects its thread only when the press left a caret; after a drag or a double click (a range) it leaves the selection alone', () => {
+    const marker = { closest: selector => (selector.includes('data-revision-id') ? marker : null), getAttribute: name => (name === 'data-revision-id' ? 'rev-1' : '') };
+    const run = selection => {
+        const calls = [];
+        const fake = {
+            selectionController: { getSelection: () => selection },
+            selectRevision: id => calls.push(['select', id]),
+            liveRegion: { announceRevision: () => {} },
+            onAnnotationSelected: () => {},
+        };
+        let prevented = false;
+        CanvasDocumentEngine.prototype.handleClick.call(fake, { target: marker, preventDefault: () => { prevented = true; }, stopPropagation: () => {} });
+        return { calls, prevented };
+    };
+
+    const caret = run({ anchor: { blockId: 'p1', offset: 3 }, focus: { blockId: 'p1', offset: 3 } });
+    assert.deepEqual(caret.calls, [['select', 'rev-1']]);
+    assert.equal(caret.prevented, true);
+
+    const range = run({ anchor: { blockId: 'p1', offset: 3 }, focus: { blockId: 'p1', offset: 9 } });
+    assert.deepEqual(range.calls, []);
+    assert.equal(range.prevented, false);
+});
+
+// Phase 25: the card flips between the full toolbar and the one-row card; a measurement of the card in the OTHER mode is stale for the next placement.
+test('a measurement of the card in the other mode (full vs one-row) is ignored in favour of the estimate of the wanted mode', () => {
+    const cardOf = (height, actionsOnly) => ({ offsetHeight: height, querySelector: selector => (selector === '[data-actions-only="true"]' && actionsOnly ? {} : null) });
+    const hostOf = (card, rootMode) => ({ closest: () => ({ querySelector: () => card, getAttribute: name => (name === 'data-image-card' ? rootMode : null) }) });
+
+    assert.equal(measureObjectPanelHeight(hostOf(cardOf(58, true), null)), 420, 'a one-row card measured, the full one wanted');
+    assert.equal(measureObjectPanelHeight(hostOf(cardOf(300, false), 'actions')), 60, 'the full card measured, the one-row one wanted');
+    assert.equal(measureObjectPanelHeight(hostOf(cardOf(300, false), null)), 300, 'same mode: the measurement wins');
+    assert.equal(measureObjectPanelHeight(hostOf(cardOf(58, true), 'actions')), 58, 'same mode: the measurement wins');
+});
+
+test('replaceObjectCardPlacement reports a new placement once the card changed mode, and nothing when the placement is the same', () => {
+    const reports = [];
+    const objectSelection = objectState(100, 'pointer');
+    const fake = {
+        host: { closest: () => ({ querySelector: () => null, getAttribute: name => (name === 'data-image-card' ? 'actions' : null) }) },
+        document: {},
+        canvasStack: stack(150),
+        lastSelectionStateForToolbar: objectSelection,
+        lastMiniToolbarPayload: { isVisible: true, placement: 'below', top: 1, left: 1 },
+        onSelectionChange: payload => reports.push(payload),
+    };
+
+    CanvasDocumentEngine.prototype.replaceObjectCardPlacement.call(fake);
+    assert.equal(reports.length, 1, 'the one-row card needs another placement than the old one');
+    assert.equal(reports[0].objectSelectionSource, 'layout', 'a re-report never reopens an inspector the reader closed');
+    assert.equal(fake.lastMiniToolbarPayload, reports[0]);
+
+    CanvasDocumentEngine.prototype.replaceObjectCardPlacement.call(fake);
+    assert.equal(reports.length, 1, 'the same placement is not reported again');
+
+    fake.lastMiniToolbarPayload = { isVisible: false };
+    CanvasDocumentEngine.prototype.replaceObjectCardPlacement.call(fake);
+    assert.equal(reports.length, 1, 'a hidden card is left to the next selection report');
 });

@@ -2,11 +2,19 @@
 @inherits Tempo.Blazor.Components.TmComponentBase
 @using Tempo.Blazor.Abstractions.Layout
 @using Tempo.Blazor.Components.Overlay
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
 
 @* Redesign 146c7e1b, phase 19 (fix round): the zoom pill of a phone. The page of a phone is fitted to the column (about 0.4 - text at 5 - 6 px), so the way to a
    readable size has to be one tap away: the pill shows the current zoom and opens a three-entry menu - Fit page (back to the automatic fit), Fit text
    column (the page margins are cropped, about 0.57) and 100 %. It floats at the end of the document region above the action bar (the host places it);
-   the menu is a core popover anchored to the pill (never a sheet: three short entries). The pinch is the engine's own (view/touch-pinch.mjs). *@
+   the menu is a core popover anchored to the pill (never a sheet: three short entries). The pinch is the engine's own (view/touch-pinch.mjs).
+   Phase 25 (DE-ZOOM-PILL-RADIOGROUP-APG, reworked after the review): the menu is an APG MENU - role=menu over three role=menuitemradio entries (a choice of one
+   zoom, so the radio flavour). The focus lands on the checked entry when it opens; ONE tab stop (the checked entry, else the first enabled one); the arrows move
+   the tab stop and the focus (wrapping, skipping a disabled entry), Home / End jump to the ends, Space / Enter pick through the native click; the arrows are
+   cancelled for the browser by a small module (menu-keys.mjs) so they never scroll the page behind the popover. *@
 <div class="tm-document-zoom-pill"
      data-testid="@TestId("document-zoom-pill")">
     <button @ref="_button"
@@ -34,19 +42,21 @@
                                  Placement="OverlayPlacement.Top"
                                  Align="OverlayAlign.End"
                                  LayoutMode="TmLayoutMode.Desktop"
+                                 FocusOnOpen="false"
+                                 OnOpened="HandleOpenedAsync"
                                  OnClose="@(_ => CloseAsync())">
-            <div class="tm-document-zoom-pill__menu" role="radiogroup" aria-label="@Loc["TmDocumentEditor_ZoomPillTitle"]">
-                <button type="button" role="radio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-fit-page")" aria-checked="@Checked(IsFitPage)" disabled="@(!CanFitPage)" @onclick="() => ChooseAsync(OnFitPage)">
+            <div @ref="_menu" class="tm-document-zoom-pill__menu" role="menu" aria-label="@Loc["TmDocumentEditor_ZoomPillTitle"]">
+                <button @ref="_fitPageRadio" type="button" role="menuitemradio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-fit-page")" aria-checked="@Checked(IsFitPage)" tabindex="@TabIndexOf(0)" disabled="@(!CanFitPage)" @onkeydown="e => HandleRadioKeyDownAsync(0, e)" @onclick="() => ChooseAsync(OnFitPage)">
                     <TmIcon Name="scan" Size="IconSize.Sm" />
                     <span>@Loc["TmDocumentEditor_ZoomFitPage"]</span>
                     @if (IsFitPage) { <span class="tm-document-zoom-pill__check" aria-hidden="true"><TmIcon Name="check" Size="IconSize.Sm" /></span> }
                 </button>
-                <button type="button" role="radio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-fit-text")" aria-checked="@Checked(IsFitTextColumn)" @onclick="() => ChooseAsync(OnFitTextColumn)">
+                <button @ref="_fitTextRadio" type="button" role="menuitemradio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-fit-text")" aria-checked="@Checked(IsFitTextColumn)" tabindex="@TabIndexOf(1)" @onkeydown="e => HandleRadioKeyDownAsync(1, e)" @onclick="() => ChooseAsync(OnFitTextColumn)">
                     <TmIcon Name="align-justify" Size="IconSize.Sm" />
                     <span>@Loc["TmDocumentEditor_ZoomFitTextColumn"]</span>
                     @if (IsFitTextColumn) { <span class="tm-document-zoom-pill__check" aria-hidden="true"><TmIcon Name="check" Size="IconSize.Sm" /></span> }
                 </button>
-                <button type="button" role="radio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-100")" aria-checked="@Checked(IsZoom100)" @onclick="() => ChooseAsync(OnZoom100)">
+                <button @ref="_zoom100Radio" type="button" role="menuitemradio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-100")" aria-checked="@Checked(IsZoom100)" tabindex="@TabIndexOf(2)" @onkeydown="e => HandleRadioKeyDownAsync(2, e)" @onclick="() => ChooseAsync(OnZoom100)">
                     <TmIcon Name="percent" Size="IconSize.Sm" />
                     <span>@Loc["TmDocumentEditor_Zoom100"]</span>
                     @if (IsZoom100) { <span class="tm-document-zoom-pill__check" aria-hidden="true"><TmIcon Name="check" Size="IconSize.Sm" /></span> }
@@ -58,7 +68,17 @@
 
 @code {
     private ElementReference _button;
+    private ElementReference _menu;
+    private IJSObjectReference? _keysModule;
+    private const string KeysModulePath = "./_content/Tempo.Blazor.DocumentEditor/js/document-editor/interop/menu-keys.mjs";
+    private bool _refocus;
+    private ElementReference _fitPageRadio;
+    private ElementReference _fitTextRadio;
+    private ElementReference _zoom100Radio;
     private bool _open;
+
+    // The radio the arrows last moved to; null = the checked one. Reset on every open, so the tab stop starts from the current zoom again.
+    private int? _activeRadio;
 
     /// <summary>The zoom as the reader reads it, culture formatted ("57 %").</summary>
     [Parameter, EditorRequired] public string ZoomText { get; set; } = "100 %";
@@ -86,21 +106,199 @@
 
     private static string Checked(bool value) => value ? "true" : "false";
 
-    private Task ToggleAsync()
+    private const int RadioCount = 3;
+
+    private bool IsRadioEnabled(int index) => index != 0 || CanFitPage;
+
+    private bool IsRadioChecked(int index) => index switch { 0 => IsFitPage, 1 => IsFitTextColumn, _ => IsZoom100 };
+
+    private ElementReference RadioRef(int index) => index switch { 0 => _fitPageRadio, 1 => _fitTextRadio, _ => _zoom100Radio };
+
+    // The roving tab stop: the radio the arrows moved to, else the checked one, else the first enabled one (a disabled radio is never a tab stop).
+    private int TabStopIndex
     {
-        _open = !_open;
-        return Task.CompletedTask;
+        get
+        {
+            if (_activeRadio is { } active && IsRadioEnabled(active))
+            {
+                return active;
+            }
+
+            for (var i = 0; i < RadioCount; i++)
+            {
+                if (IsRadioEnabled(i) && IsRadioChecked(i))
+                {
+                    return i;
+                }
+            }
+
+            for (var i = 0; i < RadioCount; i++)
+            {
+                if (IsRadioEnabled(i))
+                {
+                    return i;
+                }
+            }
+
+            return 0;
+        }
     }
 
-    private Task CloseAsync()
+    private string TabIndexOf(int index) => index == TabStopIndex ? "0" : "-1";
+
+    private int? NextEnabled(int from, int step)
     {
+        for (var n = 1; n <= RadioCount; n++)
+        {
+            var candidate = ((from + (step * n)) % RadioCount + RadioCount) % RadioCount;
+            if (IsRadioEnabled(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task HandleRadioKeyDownAsync(int index, KeyboardEventArgs args)
+    {
+        int? target = args.Key switch
+        {
+            "ArrowDown" or "ArrowRight" => NextEnabled(index, 1),
+            "ArrowUp" or "ArrowLeft" => NextEnabled(index, -1),
+            "Home" => NextEnabled(-1, 1),
+            "End" => NextEnabled(RadioCount, -1),
+            _ => null,
+        };
+
+        if (target is not { } next)
+        {
+            return;
+        }
+
+        _activeRadio = next;
+        try
+        {
+            await RadioRef(next).FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            // The menu closed (or the circuit went away) between the key and the focus move.
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        // The entry the focus is on became disabled (the host pinned PageFitMode.Off while Fit page was focused): the focus would be lost with it.
+        if (_open && _activeRadio is { } active && !IsRadioEnabled(active))
+        {
+            _activeRadio = null;
+            _refocus = true;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_refocus)
+        {
+            _refocus = false;
+            await FocusTabStopAsync();
+        }
+    }
+
+    private async Task HandleOpenedAsync()
+    {
+        await AttachKeysAsync();
+        await FocusTabStopAsync();
+    }
+
+    // The focus goes to the checked entry (the tab stop) when the menu opens, so the keyboard lands where the current zoom is.
+    private async Task FocusTabStopAsync()
+    {
+        try
+        {
+            await RadioRef(TabStopIndex).FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            // The menu closed (or the circuit went away) before the focus move.
+        }
+    }
+
+    private async Task AttachKeysAsync()
+    {
+        try
+        {
+            _keysModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", KeysModulePath);
+            if (_keysModule is not null)
+            {
+                await _keysModule.InvokeVoidAsync("attachMenuKeys", _menu);
+            }
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        {
+            // Best effort: without the module the arrows still move the focus, they may also scroll the page behind.
+        }
+    }
+
+    private async Task DetachKeysAsync()
+    {
+        if (_keysModule is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _keysModule.InvokeVoidAsync("detachMenuKeys", _menu);
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        {
+            // The menu is gone with its listener.
+        }
+    }
+
+    private async Task ToggleAsync()
+    {
+        if (_open)
+        {
+            await DetachKeysAsync();
+        }
+
+        _open = !_open;
+        _activeRadio = null;
+    }
+
+    private async Task CloseAsync()
+    {
+        await DetachKeysAsync();
         _open = false;
-        return Task.CompletedTask;
+        _activeRadio = null;
     }
 
     private async Task ChooseAsync(EventCallback callback)
     {
+        await DetachKeysAsync();
         _open = false;
+        _activeRadio = null;
         await callback.InvokeAsync();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (_keysModule is not null)
+        {
+            try
+            {
+                await _keysModule.DisposeAsync();
+            }
+            catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+            {
+                // The runtime is already gone.
+            }
+        }
     }
 }

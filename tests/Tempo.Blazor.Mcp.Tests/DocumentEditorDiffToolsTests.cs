@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Server;
 using Tempo.Blazor.DocumentEditor.Models;
 using Tempo.Blazor.DocumentFormats.Docx;
 using Tempo.Blazor.DocumentFormats.HeadlessLayout;
@@ -96,9 +98,24 @@ public class DocumentEditorDiffToolsTests
         ((TextRun)((ParagraphBlockContent)doc.Blocks[0].Content).Inlines[0]).Text = "Dva.";
         var comparison = new CountingComparisonService();
 
-        await DocumentEditorDiffTools.DiffVersions(provider, doc.DocumentId, baseVersionId: version.Id, comparison: comparison);
+        await DocumentEditorDiffTools.DiffVersions(provider, doc.DocumentId, baseVersionId: version.Id, services: new ServiceCollection().AddSingleton<Tempo.Blazor.DocumentEditor.Services.DocumentComparisonService>(comparison).BuildServiceProvider());
 
         comparison.Calls.Should().Be(1, "the tool compares through the service the host registered");
+    }
+
+    // Phase 25 (6fbbb013 leftover): a host that skips AddTempoDocumentEditorMcpTools has no DocumentComparisonService in its container, and the SDK then took a
+    // `DocumentComparisonService? comparison` parameter for a JSON input of the tool. The service comes from the IServiceProvider the SDK always binds.
+    [Theory]
+    [InlineData(nameof(DocumentEditorDiffTools.DiffVersions))]
+    [InlineData(nameof(DocumentEditorDiffTools.ExportRedline))]
+    public void TheToolSchema_HasNoComparisonOrServiceInput_WhenTheServiceIsNotRegistered(string method)
+    {
+        var tool = McpServerTool.Create(typeof(DocumentEditorDiffTools).GetMethod(method)!, target: null, new McpServerToolCreateOptions { Services = new ServiceCollection().BuildServiceProvider() });
+
+        var properties = tool.ProtocolTool.InputSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToList();
+
+        properties.Should().NotContain(name => name.Contains("comparison", StringComparison.OrdinalIgnoreCase) || name.Equals("services", StringComparison.OrdinalIgnoreCase));
+        properties.Should().Contain("documentId");
     }
 
     private sealed class CountingComparisonService : Tempo.Blazor.DocumentEditor.Services.DocumentComparisonService

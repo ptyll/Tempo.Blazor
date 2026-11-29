@@ -845,8 +845,11 @@ function annotationCommandsForRun(textCommand, run) {
                 blockId: textCommand.blockId,
                 runId: textCommand.runId,
                 x: textCommand.x,
+                y: textCommand.y,
                 width: textCommand.width,
                 height: textCommand.height,
+                start: textCommand.start,
+                end: textCommand.end,
                 revisionId: mark.revisionId || '',
             });
         }

@@ -194,8 +194,9 @@ public sealed class TmDocumentEditorInspectorContextTests : LocalizationTestBase
 
     [Theory]
     [InlineData("below")]
-    [InlineData("overlap")]
-    public async Task Desktop_TheImageCard_IsTheFirstRowOnly_WhileTheImageInspectorIsOpen_WhateverItsPlacement(string placement)
+    [InlineData("above")]
+    [InlineData("side")]
+    public async Task Desktop_TheImageCard_IsTheFirstRowOnly_WhileTheImageInspectorIsOpen_WhereverItHasRoom(string placement)
     {
         var cut = RenderEditor(TmLayoutMode.Desktop);
         await SelectImageAsync(cut);
@@ -209,6 +210,21 @@ public sealed class TmDocumentEditorInspectorContextTests : LocalizationTestBase
         card.QuerySelectorAll("[data-wrap-mode]").Should().BeEmpty("the inspector's Text wrapping section is open next to it");
         card.QuerySelector("[data-testid='document-image-more-options']").Should().BeNull();
         cut.Find(".tm-document-editor").GetAttribute("data-image-card").Should().Be("actions", "the engine sizes the card by it");
+    }
+
+    [Fact]
+    public async Task Desktop_TheImageCard_GivesWayEntirely_WhenItHasRoomOnNoSideAndTheInspectorIsOpen()
+    {
+        // Phase 25: the last step of the order below -> above -> beside -> collapse. A card on the image that repeats the open inspector is no card at all.
+        var cut = RenderEditor(TmLayoutMode.Desktop);
+        await SelectImageAsync(cut);
+
+        await ReportObjectCardAsync(cut, "overlap");
+        cut.Render();
+
+        cut.Find("[data-testid='document-side-panel']").GetAttribute("data-context").Should().Be("image");
+        cut.FindAll("[data-testid='document-mini-toolbar']").Should().BeEmpty("it would lie on the image and repeat the inspector");
+        cut.Find(".tm-document-editor").GetAttribute("data-image-card").Should().Be("actions");
     }
 
     [Fact]

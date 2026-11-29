@@ -1161,8 +1161,14 @@
 }
 
 @container tm-doc-panel (width < 23rem) {
+    /* The labels keep a visible gap (phase 25: four tabs read as one run of text at gap 0); the room for it comes from the header's own padding, not from the tabs. */
     .tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs {
-        gap: 0;
+        gap: var(--tm-space-1);
+    }
+
+    .tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__header {
+        gap: var(--tm-space-1);
+        padding-inline: var(--tm-space-1);
     }
 
     .tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__badge {
@@ -2206,6 +2212,16 @@
 .tm-document-image-wrap-panel__group:last-child {
     padding-block-end: 0;
     border-block-end: 0;
+}
+
+/* Inside the floating object card the panel is the card's CONTENT, not a second card: the card already has the surface, the border, the radius and the
+   shadow, so the panel keeps none of them (a card inside a card read as a double frame). */
+.tm-document-editor__mini-toolbar--object .tm-document-image-wrap-panel {
+    padding: var(--tm-space-1);
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
 }
 
 .tm-document-image-wrap-panel__label {

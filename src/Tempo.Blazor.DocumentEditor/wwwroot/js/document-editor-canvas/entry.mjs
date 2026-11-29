@@ -469,6 +469,7 @@ export class CanvasDocumentEngine {
         this.mounted = true;
         this.attachAutoFitObserver();
         this.attachTouchPinch();
+        this.attachObjectCardModeObserver();
         return this;
     }
 
@@ -1254,6 +1255,8 @@ export class CanvasDocumentEngine {
         this.autoFitObserver?.destroy?.();
         this.autoFitObserver = null;
         this.detachTouchPinch();
+        this.objectCardObserver?.disconnect?.();
+        this.objectCardObserver = null;
         this.renderListeners?.clear();
         this.canvasStack.destroy();
         if (this.accessibilityMirror.root.parentNode) {
@@ -1897,6 +1900,44 @@ export class CanvasDocumentEngine {
         this.onSelectionChange?.(payload);
     }
 
+    // The host flips the object card between the full toolbar and the one-row card (data-image-card on the editor root) when the Image inspector opens or closes. The card
+    // grows UP from the object when it is placed above, so a placement computed for the other size would lay it over the ribbon: the placement is computed again
+    // once the card is rendered in its new mode.
+    attachObjectCardModeObserver() {
+        const root = this.host?.closest?.('.tm-document-editor');
+        const Observer = this.document?.defaultView?.MutationObserver || globalThis.MutationObserver;
+        if (!root || typeof Observer !== 'function') {
+            return;
+        }
+
+        this.objectCardObserver = new Observer(() => this.replaceObjectCardPlacement());
+        this.objectCardObserver.observe(root, { attributes: true, attributeFilter: ['data-image-card'] });
+    }
+
+    replaceObjectCardPlacement() {
+        const run = () => {
+            const state = this.lastSelectionStateForToolbar;
+            const previous = this.lastMiniToolbarPayload;
+            if (!state?.object || !previous?.isVisible || !this.onSelectionChange) {
+                return;
+            }
+
+            const payload = buildMiniToolbarPayload(this.canvasStack, { ...state, objectSelectionSource: 'layout' }, miniToolbarClipRect(this.host), measureObjectPanelHeight(this.host));
+            if (payload.isVisible === previous.isVisible && payload.placement === previous.placement && payload.top === previous.top && payload.left === previous.left) {
+                return;
+            }
+
+            this.lastMiniToolbarPayload = payload;
+            this.onSelectionChange(payload);
+        };
+        const frame = this.document?.defaultView?.requestAnimationFrame;
+        if (typeof frame === 'function') {
+            frame.call(this.document.defaultView, run);
+        } else {
+            run();
+        }
+    }
+
     // A scroll never changes the selection, but it can move it out of (or back into) the frame's scroller: the toolbar is told ONLY when its
     // visibility flips, so a scroll frame costs no host round trip while the selection stays on one side of the clip edge.
     refreshMiniToolbarClip() {
@@ -1980,6 +2021,15 @@ export class CanvasDocumentEngine {
     handleClick(event) {
         const annotation = closestElement(event?.target, '[data-comment-id], [data-revision-id]');
         if (annotation) {
+            // A marker lies over the text it marks, so a drag or a double click that ends on it also raises a click: the range (or word) the gesture just
+            // selected is the result - only a plain click (a collapsed caret, placed by the press itself) selects the thread.
+            const current = this.selectionController?.getSelection?.();
+            const isRange = !!current?.anchor && !!current?.focus
+                && (current.anchor.blockId !== current.focus.blockId || current.anchor.offset !== current.focus.offset);
+            if (isRange) {
+                return;
+            }
+
             const commentId = annotation.getAttribute?.('data-comment-id') || '';
             const revisionId = annotation.getAttribute?.('data-revision-id') || '';
             if (commentId) {
@@ -2602,22 +2652,36 @@ function firstRectForMatch(textRects, match) {
 export function miniToolbarClipRect(host) {
     const scrollerRect = resolveMarkedScrollViewport(host)?.getBoundingClientRect?.();
     const chromeBottom = stickyChromeBottom(host);
+    // A tablet's (or a narrow desktop's) inspector is a side sheet that OVERLAYS the document: the card must not float over it either.
+    const sheetLeft = overlayInspectorLeft(host);
+    const capRight = right => (sheetLeft === null ? right : Math.min(right, sheetLeft - OBJECT_CARD_GAP));
     if (!scrollerRect) {
         // A flowing editor still has side chrome: the docked inspector sits to the right of the document region, so the card (the beside-the-image placement
         // reaches sideways) must stay inside the region's own left / right edges, not float over the inspector.
         const regionRect = host?.closest?.('.tm-document-editor')?.querySelector?.('[data-region="doc"]')?.getBoundingClientRect?.();
         const regionWidth = Number(regionRect?.width) || 0;
         const left = regionWidth > 0 ? Number(regionRect.left) || 0 : 0;
-        const right = regionWidth > 0 ? Number(regionRect.right) || Infinity : Infinity;
-        return chromeBottom > 0 || regionWidth > 0 ? { left, top: chromeBottom, right, bottom: Infinity } : null;
+        const right = capRight(regionWidth > 0 ? Number(regionRect.right) || Infinity : Infinity);
+        return chromeBottom > 0 || regionWidth > 0 || sheetLeft !== null ? { left, top: chromeBottom, right, bottom: Infinity, ...(sheetLeft !== null ? { limitedBySheet: true } : {}) } : null;
     }
 
     return {
         left: Number(scrollerRect.left) || 0,
         top: Math.max(Number(scrollerRect.top) || 0, chromeBottom),
-        right: Number(scrollerRect.right) || 0,
+        right: capRight(Number(scrollerRect.right) || 0),
         bottom: Number(scrollerRect.bottom) || 0,
+        ...(sheetLeft !== null ? { limitedBySheet: true } : {}),
     };
+}
+
+// The left edge (viewport coordinates) of an open inspector that overlays the document region (a tablet side sheet, a narrow desktop's sheet), or null
+// when the inspector is docked beside the region, closed, or the editor has none.
+function overlayInspectorLeft(host) {
+    const root = host?.closest?.('.tm-document-editor');
+    const region = root?.querySelector?.('[data-region="inspector"][data-presentation="sheet"]');
+    const panel = region?.querySelector?.('.tm-document-side-panel');
+    const rect = panel?.getBoundingClientRect?.();
+    return rect && Number(rect.width) > 0 && Number(rect.height) > 0 ? Number(rect.left) : null;
 }
 
 // The bottom edge (viewport coordinates) of the sticky chrome that can cover the top of the document region: the editor's ribbon and the ruler shell.
@@ -2638,22 +2702,30 @@ function stickyChromeBottom(host) {
     return bottom;
 }
 
+// The gap between the card and the object it belongs to (the space-2 token, 8 px at the default root).
+const OBJECT_CARD_GAP = 8;
+
 // The estimate of the tall object card (image panel) until it has been rendered once: measureObjectPanelHeight reads the real offsetHeight afterwards.
 const OBJECT_PANEL_HEIGHT = 420;
 // Beside an open Image inspector the card is its first row only (the host marks the editor root data-image-card="actions"): one row of buttons in a padded frame.
-const OBJECT_PANEL_ACTIONS_HEIGHT = 96;
+const OBJECT_PANEL_ACTIONS_HEIGHT = 60;
 // The card is 360 px wide (phase 20: the action row and the wrap group each fit one line).
 const OBJECT_PANEL_WIDTH = 360;
 
 export function measureObjectPanelHeight(host) {
     const root = host?.closest?.('.tm-document-editor');
     const card = root?.querySelector?.('.tm-document-editor__mini-toolbar--object');
+    const wantsActionsOnly = root?.getAttribute?.('data-image-card') === 'actions';
     const height = Number(card?.offsetHeight);
-    if (Number.isFinite(height) && height > 0) {
+    // The rendered card is only a measurement of the card the NEXT placement is for when it is in the same mode: the host flips it between the full toolbar and the
+    // one-row card (the Image inspector opened / closed), and a 60 px one-row measurement taken for a card that is 300 px tall once re-rendered put it above the object
+    // and over the ribbon. A card in the other mode still has to re-render, so the estimate of the wanted mode stands in.
+    const renderedActionsOnly = card?.querySelector?.('[data-actions-only="true"]') ? true : card?.querySelector ? false : wantsActionsOnly;
+    if (Number.isFinite(height) && height > 0 && renderedActionsOnly === wantsActionsOnly) {
         return height;
     }
 
-    return root?.getAttribute?.('data-image-card') === 'actions' ? OBJECT_PANEL_ACTIONS_HEIGHT : OBJECT_PANEL_HEIGHT;
+    return wantsActionsOnly ? OBJECT_PANEL_ACTIONS_HEIGHT : OBJECT_PANEL_HEIGHT;
 }
 
 function normalizeClipRect(clip, viewportWidth, viewportHeight) {
@@ -2662,6 +2734,7 @@ function normalizeClipRect(clip, viewportWidth, viewportHeight) {
         top: Math.max(0, Number(clip?.top ?? 0) || 0),
         right: Math.min(viewportWidth, Number(clip?.right ?? viewportWidth) || viewportWidth),
         bottom: Math.min(viewportHeight, Number(clip?.bottom ?? viewportHeight) || viewportHeight),
+        limitedBySheet: clip?.limitedBySheet === true,
     };
 }
 
@@ -2684,7 +2757,13 @@ export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = 
             const viewportHeight = Number(globalThis.innerHeight || pageBounds.height || 768) || 768;
             const clip = normalizeClipRect(clipRect, viewportWidth, viewportHeight);
             const objectTop = pageBounds.top + (Number(object.rect.y || 0) || 0) * scale;
-            const objectBottom = pageBounds.top + ((Number(object.rect.y || 0) || 0) + Math.max(1, Number(object.rect.height || 0) || 0)) * scale;
+            // The caption belongs to the image: the card below it starts under the caption, not on it.
+            const captionBottom = object.captionRect
+                ? pageBounds.top + ((Number(object.captionRect.y || 0) || 0) + (Number(object.captionRect.height || 0) || 0)) * scale
+                : 0;
+            const objectBottom = Math.max(
+                pageBounds.top + ((Number(object.rect.y || 0) || 0) + Math.max(1, Number(object.rect.height || 0) || 0)) * scale,
+                captionBottom);
             const objectLeft = pageBounds.left + (Number(object.rect.x || 0) || 0) * scale;
             const objectRight = objectLeft + Math.max(1, Number(object.rect.width || 0) || 0) * scale;
             const centerX = pageBounds.left + ((Number(object.rect.x || 0) || 0) + Math.max(1, Number(object.rect.width || 0) || 0) / 2) * scale;
@@ -2699,35 +2778,46 @@ export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = 
                 };
             }
 
-            // The image panel is a tall multi-row card (OBJECT_PANEL_HEIGHT), not a 44px strip: anchored above the object top it grew DOWN over the whole
-            // image, so the object could not be dragged. Order of preference: BELOW the object; ABOVE it (grows upward from the object top, so it must fit
-            // above INSIDE the clip - a clamp to the clip top would put it over the ribbon); BESIDE it (phase 20: the right edge, else the left, at the object's
-            // top, kept whole inside the clip); only with room on no side ('overlap') the card sits below, pulled up so it stays in the clip - the host
-            // collapses it then while the Image inspector is open, because it lies on the image and repeats the inspector.
-            const spaceBelow = clip.bottom - 8 - (objectBottom + 10);
-            const spaceAbove = objectTop - 10 - clip.top - 8;
-            const spaceRight = clip.right - 8 - (objectRight + 10);
-            const spaceLeft = objectLeft - 10 - (clip.left + 8);
+            // The card is wider than the room the clip leaves because an overlay inspector sheet took the right of the region: it is hidden, never laid over the sheet.
+            // (Without a sheet a narrow region is a phone, whose card is docked and ignores the position.)
+            if (clip.limitedBySheet && clip.right - clip.left - 2 * OBJECT_CARD_GAP < width) {
+                return {
+                    isVisible: false,
+                    reason: 'canvas-object-no-room',
+                    objectSelectionSource: selectionState.objectSelectionSource || 'layout',
+                    selection,
+                };
+            }
+
+            // The image panel is a tall multi-row card (OBJECT_PANEL_HEIGHT), not a 44px strip. Order of preference (phase 25, UX review: ABOVE first, so a card never
+            // covers the caption and the text under the image): ABOVE the object (it grows upward from the object top, so it must fit above INSIDE the clip - a clamp
+            // to the clip top would put it over the ribbon); BELOW it (under the caption); BESIDE it (the right edge, else the left, at the object's top, kept whole
+            // inside the clip); only with room on no side ('overlap') the card sits below, pulled up so it stays in the clip - the host gives way entirely then while
+            // the Image inspector is open, because it lies on the image and repeats the inspector.
+            const spaceBelow = clip.bottom - OBJECT_CARD_GAP - (objectBottom + OBJECT_CARD_GAP);
+            const spaceAbove = objectTop - OBJECT_CARD_GAP - clip.top - OBJECT_CARD_GAP;
+            const spaceRight = clip.right - OBJECT_CARD_GAP - (objectRight + OBJECT_CARD_GAP);
+            const spaceLeft = objectLeft - OBJECT_CARD_GAP - (clip.left + OBJECT_CARD_GAP);
             let placement;
-            if (spaceBelow >= objectPanelHeight) {
-                placement = 'below';
-            } else if (spaceAbove >= objectPanelHeight) {
+            if (spaceAbove >= objectPanelHeight) {
                 placement = 'above';
+            } else if (spaceBelow >= objectPanelHeight) {
+                placement = 'below';
             } else if (spaceRight >= width || spaceLeft >= width) {
                 placement = 'side';
             } else {
                 placement = 'overlap';
             }
 
-            const pulledUp = Math.max(clip.top + 8, Math.min(objectBottom + 10, clip.bottom - objectPanelHeight - 8));
+            const pulledUp = Math.max(clip.top + OBJECT_CARD_GAP, Math.min(objectBottom + OBJECT_CARD_GAP, clip.bottom - objectPanelHeight - OBJECT_CARD_GAP));
             const top = placement === 'above'
-                ? objectTop - 10
+                ? objectTop - OBJECT_CARD_GAP
                 : placement === 'side'
-                    ? Math.max(clip.top + 8, Math.min(objectTop, clip.bottom - objectPanelHeight - 8))
+                    ? Math.max(clip.top + OBJECT_CARD_GAP, Math.min(objectTop, clip.bottom - objectPanelHeight - OBJECT_CARD_GAP))
                     : pulledUp;
             const left = placement === 'side'
-                ? (spaceRight >= width ? objectRight + 10 : objectLeft - 10 - width)
-                : Math.max(clip.left + 8, Math.min(clip.right - width - 8, centerX - width / 2));
+                ? (spaceRight >= width ? objectRight + OBJECT_CARD_GAP : objectLeft - OBJECT_CARD_GAP - width)
+                : Math.max(clip.left + OBJECT_CARD_GAP, Math.min(clip.right - width - OBJECT_CARD_GAP, centerX - width / 2));
             return {
                 isVisible: true,
                 left,

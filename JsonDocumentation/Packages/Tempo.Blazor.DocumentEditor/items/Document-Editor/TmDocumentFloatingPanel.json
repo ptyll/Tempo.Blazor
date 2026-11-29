@@ -114,6 +114,13 @@
       "description": "Unprefixed test id of the panel root."
     },
     {
+      "name": "FlipMinRoom",
+      "type": "int",
+      "isRequired": false,
+      "default": "240",
+      "description": "Room (px, 0 or more - a negative value is taken as 0) on the preferred side that is enough to stay there; the panel is capped to the room it gets. A panel that must be seen whole (the table grid) passes 0: it flips to the opposite side as soon as its natural height does not fit below."
+    },
+    {
       "name": "Placement",
       "type": "OverlayPlacement",
       "isRequired": false,

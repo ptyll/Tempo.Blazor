@@ -474,28 +474,61 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
     public async Task PopupItems_StayOnTheBar_AndOpenUnclipped()
     {
         var (page, errors) = await OpenAsync(1440, 900, touch: false);
-        // The demo page has grown (the host controls above the editor, phases 12 and 16): at 900 px the ribbon sits about 520 px down and the 287 px grid, which opens
-        // under its trigger, would leave the viewport. This spec asserts that the popup is not clipped BY THE TOOLBAR; bring the editor to the top first.
-        await WaitForPredicateAsync(page, """
-            () => {
-                const editor = document.querySelector('.tm-document-editor');
-                editor.scrollIntoView({ block: 'start' });
-                return Math.abs(editor.getBoundingClientRect().top) < 2;
-            }
-            """, 15_000);
         await page.GetByTestId("document-ribbon-tab-insert").ClickAsync();
         await page.GetByTestId("document-toolbar-table").ClickAsync();
         var grid = page.Locator("[data-testid='document-table-grid-picker']");
         await Assertions.Expect(grid).ToBeVisibleAsync(new() { Timeout = 10_000 });
         var box = (await grid.BoundingBoxAsync())!;
         Assert.IsTrue(box.X >= 0 && box.Y >= 0 && box.X + box.Width <= 1440 && box.Y + box.Height <= 900,
-            $"the table grid is a fixed popup centred in the viewport, not confined by the toolbar ({box.X},{box.Y},{box.Width},{box.Height})");
+            $"the table grid sits wholly inside the viewport (overlay flip/shift, no scroll workaround) ({box.X},{box.Y},{box.Width},{box.Height})");
+        // The popup is placed by the core overlay (flip when the natural height does not fit below): the panel is not capped into a scroller and the last cell is reachable.
+        var probe = await page.EvaluateAsync<string>("""
+            () => {
+                const panel = document.querySelector('[data-testid="document-table-grid-panel"]');
+                const last = document.querySelector('[data-testid="document-table-grid-cell-9-9"]').getBoundingClientRect();
+                const body = panel.querySelector('.tm-document-floating-panel__body');
+                const r = panel.getBoundingClientRect();
+                return JSON.stringify({ top: r.top, bottom: r.bottom, scrolls: panel.scrollHeight > panel.clientHeight + 1 || body.scrollHeight > body.clientHeight + 1, lastBottom: last.bottom, lastRight: last.right, view: innerHeight });
+            }
+            """);
+        using (var doc = System.Text.Json.JsonDocument.Parse(probe))
+        {
+            var root = doc.RootElement;
+            Assert.IsFalse(root.GetProperty("scrolls").GetBoolean(), $"the table grid panel is not capped into a scroller ({probe})");
+            Assert.IsTrue(root.GetProperty("top").GetDouble() >= 0 && root.GetProperty("bottom").GetDouble() <= 900, $"the whole panel is inside the 900 px viewport ({probe})");
+            Assert.IsTrue(root.GetProperty("lastBottom").GetDouble() <= 900 && root.GetProperty("lastRight").GetDouble() <= 1440, $"the last grid cell is inside the viewport ({probe})");
+        }
         await page.Keyboard.PressAsync("Escape");
 
         await page.GetByTestId("document-toolbar-image").ClickAsync();
         await Assertions.Expect(page.GetByTestId("document-canvas-image-dialog")).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await page.Keyboard.PressAsync("Escape");
         AssertNoClientErrors(errors, "popups");
+        await page.Context.CloseAsync();
+    }
+
+    [TestMethod]
+    [Description("A short window (1280 x 600): the table grid panel is capped to the room of the side it flips to - inside the window, never over its trigger, the grid reachable by scrolling inside the panel")]
+    public async Task TableGrid_InAShortWindow_StaysInsideTheViewport_AndOffItsTrigger()
+    {
+        var (page, errors) = await OpenAsync(1280, 600, touch: false);
+        await page.GetByTestId("document-ribbon-tab-insert").ClickAsync();
+        await page.GetByTestId("document-toolbar-table").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("document-table-grid-picker")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        var probe = await page.EvaluateAsync<string>("""
+            () => {
+                const panel = document.querySelector('[data-testid="document-table-grid-panel"]').getBoundingClientRect();
+                const trigger = document.querySelector('[data-testid="document-toolbar-table"]').getBoundingClientRect();
+                const overlap = Math.min(panel.right, trigger.right) > Math.max(panel.left, trigger.left) && Math.min(panel.bottom, trigger.bottom) > Math.max(panel.top, trigger.top);
+                return JSON.stringify({ top: panel.top, bottom: panel.bottom, left: panel.left, right: panel.right, overlap, view: [innerWidth, innerHeight] });
+            }
+            """);
+        using var doc = System.Text.Json.JsonDocument.Parse(probe);
+        var root = doc.RootElement;
+        Assert.IsTrue(root.GetProperty("top").GetDouble() >= -0.5 && root.GetProperty("bottom").GetDouble() <= 600.5 && root.GetProperty("left").GetDouble() >= -0.5 && root.GetProperty("right").GetDouble() <= 1280.5, $"the panel is inside the 1280 x 600 viewport ({probe})");
+        Assert.IsFalse(root.GetProperty("overlap").GetBoolean(), $"the panel never covers its trigger ({probe})");
+        await page.Keyboard.PressAsync("Escape");
+        AssertNoClientErrors(errors, "table grid short window");
         await page.Context.CloseAsync();
     }
 

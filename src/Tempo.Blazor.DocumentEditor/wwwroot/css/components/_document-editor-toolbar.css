@@ -565,6 +565,9 @@
 .tm-document-table-grid-picker {
     display: grid;
     gap: var(--tm-space-2);
+    /* centred in its panel: the grid is narrower than the compact panel body, a start-aligned grid read as off-centre */
+    inline-size: fit-content;
+    margin-inline: auto;
     user-select: none;
 }
 
@@ -589,10 +592,34 @@
     transition: background 60ms, border-color 60ms;
 }
 
-.tm-document-table-grid-picker__cell--highlighted,
-.tm-document-table-grid-picker__cell--focus {
+.tm-document-table-grid-picker__cell--highlighted {
     background: var(--tm-color-primary-subtle);
     border-color: var(--tm-color-primary);
+}
+
+/* The keyboard cell carries the shared focus ring on top of the highlight: it must stay readable inside a lit-up block of cells (it used to look like one more highlighted cell). */
+.tm-document-table-grid-picker__cell--focus {
+    position: relative;
+    z-index: 1;
+    background: var(--tm-color-primary-subtle);
+    border-color: var(--tm-color-primary);
+    box-shadow: var(--tm-focus-ring);
+}
+
+/* In a bottom sheet (a phone) the ten columns share the sheet's width: finger-sized square cells instead of a 24 px grid hugging the start edge. */
+.tm-overlay-panel-sheet__content .tm-document-table-grid-picker {
+    inline-size: min(100%, 22rem);
+}
+
+.tm-overlay-panel-sheet__content .tm-document-table-grid-picker__row {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+}
+
+.tm-overlay-panel-sheet__content .tm-document-table-grid-picker__cell {
+    inline-size: auto;
+    block-size: auto;
+    aspect-ratio: 1;
 }
 
 .tm-document-table-grid-picker__dims {

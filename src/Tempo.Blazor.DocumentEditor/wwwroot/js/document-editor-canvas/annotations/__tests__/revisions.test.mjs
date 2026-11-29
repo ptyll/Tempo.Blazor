@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { canCreateRestrictedSuggestion, canEditRestrictedSelection } from '../restricted-editing.mjs';
+import { createCanvasCommentOverlay } from '../comment-overlay.mjs';
 import { applyReviewDecision, applyReviewDecisionAll, buildRevisionMarkers, createCanvasRevisionOverlay } from '../revision-render.mjs';
 import { applyDeletionRevision, applyFormattingRevision } from '../track-changes.mjs';
 
@@ -124,6 +125,35 @@ test('revision overlay keeps DOM order and element identity when y swaps', () =>
         'a y swap must not reorder the DOM (Accept would hit the neighbour)');
     assert.equal(second[0], first[0], 'rev-a element instance must survive the re-render (===)');
     assert.equal(second[1], first[1], 'rev-b element instance must survive the re-render (===)');
+});
+
+// Phase 25: at a fitted scale (0.388 on a phone) a marker is the anchor command's page-unit box times the scale plus the page offset - on the text line, not at the
+// page top. The anchors here are hand-written in the shape the display list emits (display-list.test.mjs pins that shape: x, y, width, height, start, end).
+test('revision and comment markers sit on their text line at a fitted scale of 0.388, from display-list-shaped anchors (placement from the canvas stack)', () => {
+    const document = createFakeDocument();
+    const stack = { root: new FakeElement('DIV'), getPagePlacements: () => new Map([['0', { offsetX: 12, offsetY: 1139, scale: 0.388 }]]) };
+    const revisions = createCanvasRevisionOverlay({ document }).mount(stack);
+    const comments = createCanvasCommentOverlay({ document }).mount(stack);
+    const model = {
+        revisions: [{ id: 'rev-a', type: 'Insertion', action: 'Pending', range: { blockId: 'p1', startOffset: 0, endOffset: 3 } }],
+        comments: [{ id: 'c-a', anchor: { blockId: 'p1', startOffset: 0, endOffset: 3 }, entries: [] }],
+    };
+    const render = { displayList: { commands: [
+        { type: 'revisionAnchor', revisionId: 'rev-a', blockId: 'p1', pageIndex: 0, x: 100, y: 300, width: 40, height: 19, start: 0, end: 3 },
+        { type: 'commentAnchor', commentId: 'c-a', blockId: 'p1', pageIndex: 0, x: 100, y: 300, width: 40, height: 19, start: 0, end: 3 },
+    ] } };
+
+    revisions.update(model, render);
+    comments.update(model, render);
+
+    const expectedTop = 300 * 0.388 + 1139;
+    const revisionStyle = revisions.root.children[0].style;
+    const commentStyle = comments.root.children[0].style;
+    for (const style of [revisionStyle, commentStyle]) {
+        assert.ok(Math.abs(parseFloat(style.top) - expectedTop) <= 2, `top ${style.top} is within 2 px of ${expectedTop}`);
+        assert.ok(Math.abs(parseFloat(style.left) - (100 * 0.388 + 12)) <= 2);
+        assert.ok(Math.abs(parseFloat(style.height) - 19 * 0.388) <= 2);
+    }
 });
 
 test('restricted editing blocks suggestion provider changes outside editable regions', () => {

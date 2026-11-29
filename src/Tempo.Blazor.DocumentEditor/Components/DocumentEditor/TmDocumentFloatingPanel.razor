@@ -28,7 +28,7 @@
                 OnOpened="HandleOpenedAsync"
                 OnSheetDone="HandleSheetDoneAsync"
                 ConstrainHeight="true"
-                FlipMinRoom="240"
+                FlipMinRoom="Math.Max(0, FlipMinRoom)"
                 MobilePresentation="PanelPresentation.Auto"
                 LayoutMode="@LayoutMode"
                 IsSheetChanged="HandleIsSheetChanged"
@@ -88,6 +88,12 @@
 
     /// <summary>Preferred side of <see cref="Anchor"/>. Defaults to below.</summary>
     [Parameter] public OverlayPlacement Placement { get; set; } = OverlayPlacement.Bottom;
+
+    /// <summary>
+    /// Room (px, 0 or more - a negative value is taken as 0) on the preferred side that is enough to stay there; the panel is capped to the room it gets. Defaults to 240, which suits a list that scrolls inside its panel.
+    /// A panel that must be seen whole (the table grid) passes 0: it flips to the opposite side as soon as its natural height does not fit below.
+    /// </summary>
+    [Parameter] public int FlipMinRoom { get; set; } = 240;
 
     /// <summary>Cross-axis alignment against <see cref="Anchor"/>. Defaults to the start edge.</summary>
     [Parameter] public OverlayAlign Align { get; set; } = OverlayAlign.Start;

@@ -7733,6 +7733,13 @@
           "description": "Unprefixed test id of the close (X) button."
         },
         {
+          "name": "FlipMinRoom",
+          "type": "int",
+          "isRequired": false,
+          "default": "240",
+          "description": "Room (px, 0 or more - a negative value is taken as 0) on the preferred side that is enough to stay there; the panel is capped to the room it gets. A panel that must be seen whole (the table grid) passes 0: it flips to the opposite side as soon as its natural height does not fit below."
+        },
+        {
           "name": "FocusOnOpen",
           "type": "bool",
           "isRequired": false,
@@ -10533,6 +10540,10 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/signature-hash.mjs",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/signing-field-render.mjs",
       "kind": "JavaScript"
     },
@@ -10570,6 +10581,10 @@
     },
     {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/__tests__/page-background.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/__tests__/page-display-cache.test.mjs",
       "kind": "JavaScript"
     },
     {
@@ -11377,6 +11392,10 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/interop/menu-keys.mjs",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/interop/region-cycle.mjs",
       "kind": "JavaScript"
     },
@@ -11394,6 +11413,10 @@
     },
     {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/interop/__tests__/find-panel-keys.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/interop/__tests__/menu-keys.test.mjs",
       "kind": "JavaScript"
     },
     {

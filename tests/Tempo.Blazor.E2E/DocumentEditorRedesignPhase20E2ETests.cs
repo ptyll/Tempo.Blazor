@@ -162,8 +162,8 @@ public sealed class DocumentEditorRedesignPhase20E2ETests : WasmTestBase
 
         await page.GetByTestId("document-zoom-pill-button").ClickAsync();
         await Assertions.Expect(page.GetByTestId("document-zoom-pill-fit-text")).ToBeVisibleAsync(new() { Timeout = 10_000 });
-        Assert.AreEqual("radiogroup", await page.Locator(".tm-document-zoom-pill__menu").GetAttributeAsync("role"), "the menu is a radio group");
-        Assert.AreEqual("radio", await page.GetByTestId("document-zoom-pill-fit-text").GetAttributeAsync("role"));
+        Assert.AreEqual("menu", await page.Locator(".tm-document-zoom-pill__menu").GetAttributeAsync("role"), "the menu is an APG menu");
+        Assert.AreEqual("menuitemradio", await page.GetByTestId("document-zoom-pill-fit-text").GetAttributeAsync("role"));
         Assert.AreEqual("true", await page.GetByTestId("document-zoom-pill-fit-page").GetAttributeAsync("aria-checked"), "the fitted page is the Fit page entry");
         Assert.AreEqual("false", await page.GetByTestId("document-zoom-pill-fit-text").GetAttributeAsync("aria-checked"));
         await Assertions.Expect(page.GetByTestId("document-zoom-pill-fit-page").Locator(".tm-document-zoom-pill__check")).ToHaveCountAsync(1);

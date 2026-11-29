@@ -28,6 +28,20 @@ test('comment overlay builds readable markers from inline comment marks and sele
     assert.equal(markers[0].status, 'open');
 });
 
+// Phase 25 (UX 8): one comment over three runs of one line (a bold word inside it) is one highlight, not three boxes with a seam.
+test('the boxes of one comment that touch or overlap on a line are merged into one marker', () => {
+    const run = (x, width, y = 100) => ({ type: 'commentAnchor', commentId: 'c1', blockId: 'p1', pageIndex: 0, x, y, width, height: 18, start: 0, end: 1 });
+    const render = { displayList: { commands: [run(10, 20), run(30, 12), run(41, 30), run(200, 20), run(10, 20, 140)] } };
+
+    const markers = buildCommentMarkers({ comments: [{ id: 'c1', status: 'Open', anchor: { type: 'TextRange', blockId: 'p1', startOffset: 0, endOffset: 5 } }] }, render);
+
+    assert.equal(markers.length, 3, 'three touching runs -> one; a far run on the same line and a run on another line stay apart');
+    const first = markers[0];
+    assert.equal(first.rect.x, 10);
+    assert.equal(first.rect.width, 61, 'from the first left edge to the last right edge (41 + 30)');
+    assert.equal(markers.filter(marker => marker.rect.y === 100).length, 2);
+});
+
 test('comment overlay renders rail-synchronized marker elements', () => {
     const document = createFakeDocument();
     const parent = document.createElement('div');

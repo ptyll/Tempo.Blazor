@@ -105,7 +105,7 @@ export function createCanvasSelectionController(options = {}) {
             return;
         }
 
-        const pageElement = findPageElement(event.target);
+        const pageElement = findPageElementForEvent(event);
         const point = normalizePointerPoint(event, pageElement);
         const objectHandle = point ? objectResizeHandleAt(layout, objectSelection, point.pageIndex, point.x, point.y) : null;
         const objectHit = point ? imageObjectAtPoint(layout, point.pageIndex, point.x, point.y) : null;
@@ -281,7 +281,7 @@ export function createCanvasSelectionController(options = {}) {
             return;
         }
 
-        const pageElement = findPageElement(event.target) || pageElementForIndex(pointerState.startPoint?.pageIndex);
+        const pageElement = findPageElementForEvent(event) || pageElementForIndex(pointerState.startPoint?.pageIndex);
         const point = normalizePointerPoint(event, pageElement);
         if (pointerState.mode === 'object-move'
             || pointerState.mode === 'object-resize'
@@ -413,7 +413,7 @@ export function createCanvasSelectionController(options = {}) {
             return;
         }
 
-        const pageElement = findPageElement(event.target);
+        const pageElement = findPageElementForEvent(event);
         const point = normalizePointerPoint(event, pageElement);
         if (!point) {
             root.style.cursor = '';
@@ -895,6 +895,8 @@ export function createCanvasSelectionController(options = {}) {
             role: String(block?.role || block?.object?.role || 'imageBlock'),
             pageIndex: Number(block?.pageIndex || 0) || 0,
             rect: { ...rect },
+            // The caption of an image sits under it and belongs to it (the object card must not cover it).
+            captionRect: block?.captionRect ? { ...block.captionRect } : null,
             width: Math.max(1, Number(rect.width || 0) || 1),
             height: Math.max(1, Number(rect.height || 0) || 1),
             rotation: Number(block?.object?.rotation ?? block?.rotation ?? 0) || 0,
@@ -1516,6 +1518,28 @@ export function createCanvasSelectionController(options = {}) {
         }
 
         return findDescendant(pageElement, node => node.getAttribute?.('data-testid') === 'document-canvas-selection-overlay');
+    }
+
+    // The comment / revision markers are overlay elements of the canvas stack, not children of a page: a pointer press that lands on one (they lie over the
+    // text they mark) resolves its page from the point under the pointer, so the caret, a drag and a double click work on a marked run like on any other.
+    function findPageElementForEvent(event) {
+        const direct = findPageElement(event?.target);
+        if (direct || !isAnnotationMarker(event?.target) || typeof doc.elementsFromPoint !== 'function') {
+            return direct;
+        }
+
+        for (const element of doc.elementsFromPoint(Number(event.clientX) || 0, Number(event.clientY) || 0) || []) {
+            const page = findPageElement(element);
+            if (page) {
+                return page;
+            }
+        }
+
+        return null;
+    }
+
+    function isAnnotationMarker(target) {
+        return typeof target?.closest === 'function' && !!target.closest('[data-comment-id], [data-revision-id]');
     }
 
     function findPageElement(target) {
@@ -2146,6 +2170,7 @@ function resolveObjectSelection(layout, selection) {
         role: String(block.role || block.object?.role || selection.role || 'imageBlock'),
         pageIndex: Number(block.pageIndex || 0) || 0,
         rect: { ...(block.rect || {}) },
+        captionRect: block.captionRect ? { ...block.captionRect } : null,
         width: Math.max(1, Number(block.rect?.width || selection.width || 1) || 1),
         height: Math.max(1, Number(block.rect?.height || selection.height || 1) || 1),
         rotation: Number(block.object?.rotation ?? selection.rotation ?? 0) || 0,

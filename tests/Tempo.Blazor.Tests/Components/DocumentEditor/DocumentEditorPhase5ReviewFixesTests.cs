@@ -96,6 +96,49 @@ public sealed class DocumentEditorPhase5ReviewFixesTests : LocalizationTestBase
         RuleBody(css, ".tm-document-floating-panel").Should().Contain("max-block-size:");
     }
 
+    // Redesign 146c7e1b, phase 25: a panel that must be seen whole (the table grid) asks the overlay for no "useful room" threshold, so the overlay flips it
+    // above its trigger as soon as the natural height does not fit below - no editor-side positioning, the core overlay is untouched.
+    [Fact]
+    public void FloatingPanel_ANegativeFlipMinRoom_IsTakenAsZero()
+    {
+        var module = JSInterop.SetupModule(OverlayModulePath);
+        module.SetupVoid("open", _ => true).SetVoidResult();
+        module.SetupVoid("update", _ => true).SetVoidResult();
+        module.SetupVoid("close", _ => true).SetVoidResult();
+
+        Render<TmDocumentFloatingPanel>(p => p
+            .Add(x => x.IsOpen, true)
+            .Add(x => x.Title, "Panel")
+            .Add(x => x.FlipMinRoom, -50)
+            .Add(x => x.LayoutMode, TmLayoutMode.Desktop)
+            .AddChildContent("<p>Body</p>"));
+
+        var options = module.Invocations["open"].Should().ContainSingle().Subject.Arguments[4]!;
+        options.GetType().GetProperty("flipMinRoom")!.GetValue(options).Should().Be(0);
+    }
+
+    [Fact]
+    public void FloatingPanel_FlipMinRoomIsAParameter_AndTheTableGridAsksForZero()
+    {
+        var module = JSInterop.SetupModule(OverlayModulePath);
+        module.SetupVoid("open", _ => true).SetVoidResult();
+        module.SetupVoid("update", _ => true).SetVoidResult();
+        module.SetupVoid("close", _ => true).SetVoidResult();
+
+        Render<TmDocumentFloatingPanel>(p => p
+            .Add(x => x.IsOpen, true)
+            .Add(x => x.Title, "Panel")
+            .Add(x => x.FlipMinRoom, 0)
+            .Add(x => x.LayoutMode, TmLayoutMode.Desktop)
+            .AddChildContent("<p>Body</p>"));
+
+        var options = module.Invocations["open"].Should().ContainSingle().Subject.Arguments[4]!;
+        options.GetType().GetProperty("flipMinRoom")!.GetValue(options).Should().Be(0);
+
+        var toolbar = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "Tempo.Blazor.DocumentEditor", "Components", "DocumentEditor", "TmDocumentEditorToolbar.razor"));
+        toolbar.Should().MatchRegex("(?s)<TmDocumentFloatingPanel\\b[^>]*?Kind=\"table\"[^>]*?FlipMinRoom=\"0\"[^>]*?>", "the table grid asks for no useful-room threshold");
+    }
+
     [Fact]
     public void FrameRules_AreKeyedOffTheFrame_BecauseThePanelRootClassIsNotAppliedInASheet()
     {

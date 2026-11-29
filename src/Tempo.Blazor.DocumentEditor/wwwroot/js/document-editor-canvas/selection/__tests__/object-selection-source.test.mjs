@@ -120,3 +120,26 @@ test('keyboard object cycling reports keyboard once', () => {
 
     assert.deepEqual(sources(reports).filter(source => source !== 'layout'), ['keyboard']);
 });
+
+// Phase 25 (review C1): the revision markers lie over the tracked text now; a press that lands on one must still drive the canvas selection.
+test('a press that lands on a comment / revision marker over an object resolves its page from the point under the pointer', () => {
+    const { reports, root, point, doc } = createHarness();
+    const pageElement = point.target;
+    const marker = { closest: selector => (selector.includes('data-testid="document-canvas-page"') ? null : selector.includes('data-revision-id') ? marker : null) };
+    doc.elementsFromPoint = () => [marker, pageElement];
+
+    root.dispatch('mousedown', { ...point, target: marker });
+    doc.dispatch('mouseup', { ...point, target: marker });
+
+    assert.equal(reports.at(-1).object?.objectId, 'img-1', 'the object under the marker was selected');
+});
+
+test('a press on something that is no marker and no page is still ignored', () => {
+    const { reports, root, point, doc } = createHarness();
+    const stray = { closest: () => null };
+    doc.elementsFromPoint = () => [stray, point.target];
+
+    root.dispatch('mousedown', { ...point, target: stray });
+
+    assert.equal(reports.length, 0);
+});

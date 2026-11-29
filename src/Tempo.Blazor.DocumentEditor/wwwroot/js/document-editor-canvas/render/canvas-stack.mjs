@@ -378,11 +378,11 @@ export function createCanvasStack(options = {}) {
             const marginSummary = paintDisplayList(
                 page.layers,
                 { ...displayList, commands: marginCommands },
-                { contentControlRenderMode });
+                { contentControlRenderMode, zoomScale });
             const bodySummary = paintDisplayList(
                 page.layers,
                 { ...displayList, commands: bodyCommands },
-                { contentControlRenderMode, clipRect: pageBodyClipRect(pageLayout) });
+                { contentControlRenderMode, zoomScale, clipRect: pageBodyClipRect(pageLayout) });
             const paintSummary = {
                 paintedCommandCount: marginSummary.paintedCommandCount + bodySummary.paintedCommandCount,
                 textRunCount: marginSummary.textRunCount + bodySummary.textRunCount,
@@ -1551,8 +1551,9 @@ function repaintPageFromDisplayList(page, pageLayout, displayList, contentContro
 
     const pageCommands = (displayList.commands || []).filter(command => command.pageIndex === pageLayout.index);
     const { bodyCommands, marginCommands } = partitionPageCommands(pageCommands);
-    paintDisplayList(page.layers, { ...displayList, commands: marginCommands }, { contentControlRenderMode });
-    paintDisplayList(page.layers, { ...displayList, commands: bodyCommands }, { contentControlRenderMode, clipRect: pageBodyClipRect(pageLayout) });
+    const zoomScale = Math.max(0.01, Number(page.pageElement?.getAttribute?.('data-canvas-page-zoom-scale') || 1) || 1);
+    paintDisplayList(page.layers, { ...displayList, commands: marginCommands }, { contentControlRenderMode, zoomScale });
+    paintDisplayList(page.layers, { ...displayList, commands: bodyCommands }, { contentControlRenderMode, zoomScale, clipRect: pageBodyClipRect(pageLayout) });
 }
 
 function partitionPageCommands(commands) {

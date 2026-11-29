@@ -12220,8 +12220,11 @@ function annotationCommandsForRun(textCommand2, run) {
         blockId: textCommand2.blockId,
         runId: textCommand2.runId,
         x: textCommand2.x,
+        y: textCommand2.y,
         width: textCommand2.width,
         height: textCommand2.height,
+        start: textCommand2.start,
+        end: textCommand2.end,
         revisionId: mark.revisionId || ""
       });
     }

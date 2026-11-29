@@ -856,7 +856,7 @@
                 </TmDocumentFloatingPanel>
             }
 
-            @if (_miniToolbar is { IsVisible: true } && !IsPhoneSheetOpen && IsObjectMiniToolbar && _canvasActiveImage is { } objectImage)
+            @if (_miniToolbar is { IsVisible: true } && !IsPhoneSheetOpen && !ObjectCardHiddenForInspector && IsObjectMiniToolbar && _canvasActiveImage is { } objectImage)
             {
                 @* B3: floating image toolbar (Word/GDocs parity) anchored above the selected object. *@
                 <div class="tm-document-editor__mini-toolbar tm-document-editor__mini-toolbar--object @(string.Equals(_miniToolbar.Placement, "above", StringComparison.Ordinal) ? "tm-document-editor__mini-toolbar--object-above" : null)"
@@ -893,7 +893,7 @@
                                               OnMoreOptionsRequested="FocusActiveImageOptionsFromMiniToolbarAsync" />
                 </div>
             }
-            else if (_miniToolbar is { IsVisible: true } && !IsPhoneSheetOpen)
+            else if (_miniToolbar is { IsVisible: true } && !IsPhoneSheetOpen && !ObjectCardHiddenForInspector)
             {
                 <section class="tm-document-editor__mini-toolbar"
                          style="@(IsMobileLayout ? null : MiniToolbarFloatingStyle(_miniToolbar))"
