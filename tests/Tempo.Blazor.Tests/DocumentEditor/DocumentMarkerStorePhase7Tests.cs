@@ -1,4 +1,3 @@
-using System.Reflection;
 using FluentAssertions;
 using Tempo.Blazor.DocumentEditor.Models;
 
@@ -44,35 +43,20 @@ public sealed class DocumentMarkerStorePhase7Tests
         left.Overlaps(disjoint).Should().BeFalse();
     }
 
-#pragma warning disable CS0618 // the obsolete class names are still returned (opaque identifiers) until the next major
     [Fact]
-    public void Phase7_DocumentMarkerPresentation_MapsKnownTypesToStableClasses()
-    {
-        DocumentMarkerPresentation.For(DocumentMarkerType.Search).CssClass.Should().Be("tm-wysiwyg-marker--search");
-        DocumentMarkerPresentation.For(DocumentMarkerType.SearchActive).ActiveCssClass.Should().BeNull();
-        DocumentMarkerPresentation.For(DocumentMarkerType.Comment).TestId.Should().Be("document-comment-marker");
-        DocumentMarkerPresentation.For(DocumentMarkerType.RevisionDeletion).CssClass.Should().Be("tm-wysiwyg-marker--revision-delete");
-        DocumentMarkerPresentation.For(DocumentMarkerType.RemoteSelection).CssClass.Should().Be("tm-wysiwyg-marker--remote-selection");
-        DocumentMarkerPresentation.For(DocumentMarkerType.RestrictedRegion).CssClass.Should().Be("tm-wysiwyg-marker--restricted-region");
-    }
-#pragma warning restore CS0618
-
-    [Fact]
-    public void DocumentMarkerPresentation_CssClassMembers_AreObsolete_BecauseNothingStylesThemAnymore()
+    public void DocumentMarkerPresentation_CarriesNoCssClassMembers_TheLegacyWysiwygSurfaceIsGone()
     {
         var presentation = typeof(DocumentMarkerPresentation);
-        foreach (var member in new MemberInfo[] { presentation.GetProperty(nameof(DocumentMarkerPresentation.TestId))!, presentation.GetMethod(nameof(DocumentMarkerPresentation.For))!, presentation.GetProperty("CssClass")!, presentation.GetProperty("ActiveCssClass")! })
-        {
-            var obsolete = member.GetCustomAttribute<ObsoleteAttribute>();
-            if (member.Name is "TestId")
-            {
-                obsolete.Should().BeNull("the test id is still a live identifier");
-                continue;
-            }
 
-            obsolete.Should().NotBeNull(member.Name);
-            obsolete!.Message.Should().Contain("opaque identifiers").And.Contain("2.14");
-        }
+        presentation.GetProperty("CssClass").Should().BeNull();
+        presentation.GetProperty("ActiveCssClass").Should().BeNull();
+        presentation.GetMethod("For").Should().BeNull();
+        presentation.GetProperty(nameof(DocumentMarkerPresentation.TestId)).Should().NotBeNull();
+        presentation.GetProperty(nameof(DocumentMarkerPresentation.IsInteractive)).Should().NotBeNull();
+
+        var presentationValue = new DocumentMarkerPresentation { TestId = "document-comment-marker", IsInteractive = true };
+        presentationValue.TestId.Should().Be("document-comment-marker");
+        presentationValue.IsInteractive.Should().BeTrue();
     }
 
     [Fact]

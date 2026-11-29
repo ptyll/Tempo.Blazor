@@ -92,6 +92,11 @@ export function runtimeTokenDefinitions(source) {
     definitions.add(match[1]);
   }
 
+  // The documented tracker form: attach(element, { property: '--tm-...' }) (tm-visual-viewport.js).
+  for (const match of stripped.matchAll(/\bproperty:\s*['"](--tm-[a-zA-Z0-9-]+)['"]/g)) {
+    definitions.add(match[1]);
+  }
+
   // Razor attribute-embedded interpolation, e.g. style="@(c ? $"--tm-a: {c}" : null)".
   for (const match of stripped.matchAll(/\$?@?"\s*(--tm-[a-zA-Z0-9-]+)\s*:/g)) {
     definitions.add(match[1]);

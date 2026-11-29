@@ -74539,47 +74539,7 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/accessibility/.gitkeep",
-          "kind": "Asset"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/accessibility/announcements.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/accessibility/labels.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/accessibility/object-aria.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/clipboard/.gitkeep",
-          "kind": "Asset"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/clipboard/paste-text.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/collaboration/.gitkeep",
-          "kind": "Asset"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/a11y.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/bidi-line.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/caret.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/clipboard.mjs",
           "kind": "JavaScript"
         },
         {
@@ -74587,55 +74547,7 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/comments.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/core-editor.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/edit-format.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/edit-model.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/edit-table.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/find-replace.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/format-state.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/header-footer.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/hit-test.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/input-surface.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/list-layout.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/list-model.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/object-overlay.mjs",
           "kind": "JavaScript"
         },
         {
@@ -74643,23 +74555,7 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/paragraph-styles.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/render-host.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/selection-overlay.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/track-changes.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/undo-stack.mjs",
           "kind": "JavaScript"
         },
         {
@@ -74671,63 +74567,7 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/.gitkeep",
-          "kind": "Asset"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/anchor-ranges.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/blazor-formatting-state.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/block-export.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/block-import.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/build-indexes.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/canonical-document.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/comment-resolver.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/comment-revision-export.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/document-export.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/export-types.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/find-block.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/fingerprint.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/first-block.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/formatting-scalar.mjs",
           "kind": "JavaScript"
         },
         {
@@ -74735,19 +74575,7 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/import-orchestrator.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/indexes.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/inherited-style.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/inline-marker-ranges.mjs",
           "kind": "JavaScript"
         },
         {
@@ -74755,27 +74583,7 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/insert-text-run.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/limit-finder.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/marker-readers.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/marker-store.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/marks.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/model-finders.mjs",
           "kind": "JavaScript"
         },
         {
@@ -74783,91 +74591,7 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/object-selection-restore.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/object-selection-snapshot.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/range-formatting.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/region-info.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/replace-model.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/revision-normalize.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/run-finders.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/run-mutators.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/runs-for-range.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/runtime-markers.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/schema-validation.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/schema.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/selection-normalize.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/selection-post-fixer.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/selection-range.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/selection-snapshot.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/selection-to-range.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/selection-token.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/split-paragraph-runs.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/stats.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/table-cell-factory.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/test-projections.mjs",
           "kind": "JavaScript"
         },
         {
@@ -74879,199 +74603,11 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/timing.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/typing-style.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/validate-model.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/value-readers.mjs",
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core/word-boundary.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/.gitkeep",
-          "kind": "Asset"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/apply-operation-dispatcher.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/command-dispatcher.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/differ.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/dirty-state.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/handlers-image.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/handlers-paragraph-attribute.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/handlers-restore-snapshot.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/handlers-revision-decision.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/handlers-simple.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/handlers-split.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/handlers-table.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/handlers-text-edit.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/handlers-text.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/handlers-tracked.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/history-controller.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/id-counters.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/normalize-revision.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/operation-affected.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/operation-classifiers.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/operation-types.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/operations.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/revision-decorative.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/revision-engine.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/revision-groups.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/revision-helpers.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/revision-list.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/revision-merge.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/revision-run-mutators.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/track-changes.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/transactions.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/history/validate-operation.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/input/.gitkeep",
-          "kind": "Asset"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/input/autocomplete-trigger.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/input/before-input.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/input/command-classifiers.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/input/command-id.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/input/command-marks.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/input/command-name.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/input/formatting-state.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/input/layout-text-edit-model.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/input/pending-marks.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/input/typing-change-buffer.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/input/typing-coalescer.mjs",
           "kind": "JavaScript"
         },
         {
@@ -75123,10 +74659,6 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/.gitkeep",
-          "kind": "Asset"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/anchored-drawing-scope.mjs",
           "kind": "JavaScript"
         },
@@ -75143,10 +74675,6 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/caret-affinity.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/caret-interval-collector.mjs",
           "kind": "JavaScript"
         },
@@ -75156,10 +74684,6 @@
         },
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/caret-math.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/caret-rect.mjs",
           "kind": "JavaScript"
         },
         {
@@ -75191,10 +74715,6 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/line-box-scorer.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/line-breaker-fallback.mjs",
           "kind": "JavaScript"
         },
@@ -75208,18 +74728,6 @@
         },
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/line-draft.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/nearest-text-position-line-box.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/object-exclusion-hit-rect.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/object-hit-collectors.mjs",
           "kind": "JavaScript"
         },
         {
@@ -75263,10 +74771,6 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/test-text-measurer.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/text-exclusion-factory.mjs",
           "kind": "JavaScript"
         },
@@ -75280,14 +74784,6 @@
         },
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/text-exclusion.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/text-measurement.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/wrap-snapshot-intervals.mjs",
           "kind": "JavaScript"
         },
         {
@@ -75307,18 +74803,6 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/.gitkeep",
-          "kind": "Asset"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/active-image-target.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/affected-paragraphs.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/anchor-region.mjs",
           "kind": "JavaScript"
         },
@@ -75335,31 +74819,7 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/drawing-index.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/drawing-kind.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/drawing-runs.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/drawing-snapshot.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/drop-region.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/editor-widget.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/find-drawing-by-asset.mjs",
           "kind": "JavaScript"
         },
         {
@@ -75367,59 +74827,11 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/hit-priority.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/horizontal-position.mjs",
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/image-insert-payload.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/image-insert.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/image-move-snap.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/image-move-track.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/image-object.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/image-pointer-model-target.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/image-preview-controller.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/image-resize-preview.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/image-resize.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/image-target-helpers.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/insert-image-payload.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/insert-image-selection-target.mjs",
           "kind": "JavaScript"
         },
         {
@@ -75435,22 +74847,6 @@
           "kind": "JavaScript"
         },
         {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/preview-intervals-signature.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/sync-image-layout.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/table-controller.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/wrap-mode-test.mjs",
-          "kind": "JavaScript"
-        },
-        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/objects/wrap-mode-value.mjs",
           "kind": "JavaScript"
         },
@@ -75461,334 +74857,6 @@
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/README.md",
           "kind": "Asset"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/.gitkeep",
-          "kind": "Asset"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/atomic-overlays.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/atomic-renderer.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/behind-text-surface.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/block-text-line-rects.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/collect-wysiwyg-page-objects.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/css-escape.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/dom-selection.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/dom-text-mapping.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/dom-text-point.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/drawing-figure-style.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/editable-surface.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/engine-table-html.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/escape.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/find-layout-object-for-render.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/find-nearest-body-paragraph.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/floating-position.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/floating-viewport.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/focus-region.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/header-footer-region.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/heading-finder.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/image-figure-classes.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/image-layout-bubble.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/inline-drawing-helpers.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/inline-formatted-html.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/inline-style-sanitise.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/inline-style.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/live-block-finder.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/live-paragraph-fast-patch.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/live-paragraph-text.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/marker-span-html.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/markers-for-block.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/mini-toolbar-predicate.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/model-projections.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/native-caret-range.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/non-printing.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/object-aria-html.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/object-overlay-html.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/object-pointer-target.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/overlay-renderers.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/page-finder.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/project-paragraph-around-exclusions.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/projected-line-intervals.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/projected-paragraph-state.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/projected-segment-reflow.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/projected-segment-split.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/projected-wysiwyg-line.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/rect-helpers.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/render-helpers.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/render-snapshot.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/review-display-mode.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/revision-color.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/run-text.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/search-markers.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/selection-rect.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/sync-wysiwyg-object-layer-positions.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/text-overlap.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/text-position-dom-context.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/wysiwyg-dom-text-exclusions.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/wysiwyg-layout-geometry.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/wysiwyg-object-layer-rect.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/wysiwyg-object-render-entry.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/wysiwyg-object-visual-rect.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/render/wysiwyg-render-helpers.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/.gitkeep",
-          "kind": "Asset"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/boundary-patch.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/command-execute.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/diagnostics.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/entry.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/instance-manager.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/instance-results.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/latency-histograms.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/layout-render-metrics.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/operation-performance.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/performance-metrics.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/performance-probe.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/strict-performance-helpers.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/strict-performance-recorders.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/strict-performance-stats.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/typing-hot-path.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/watchdog-helpers.mjs",
-          "kind": "JavaScript"
-        },
-        {
-          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/runtime/watchdog.mjs",
-          "kind": "JavaScript"
         }
       ],
       "summary": {

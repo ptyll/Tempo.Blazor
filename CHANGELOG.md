@@ -30,7 +30,7 @@
 - Demo data: the comments-and-revisions document is reviewed by three authors (Demo Reviewer, Alex Novak, Jana Dvorakova) in both demo hosts, so the review cards show three avatar colours.
 - Tests: the Compare to `DocumentRedlineBuilder` path is pinned end to end for "Hello world." to "Hello there.", and the unchanged-run spacing rule of `DocumentTextDiffHelper` is pinned after a deletion.
 
-### Breaking / Migration — document editor: removed legacy WYSIWYG styles and knobs, alignment markup, obsolete marker class names
+### Breaking / Migration — document editor: removed legacy WYSIWYG styles and knobs, alignment markup, marker class names
 
 **(a) Removed CSS custom properties.** The knobs of the legacy DOM WYSIWYG surface were declared on `:where(:root)` and are deleted together with every rule that read them: `--tm-document-page-width`, `--tm-document-page-margin-left`, `--tm-document-page-margin-right`, `--tm-document-page-fit-zoom`, `--tm-document-zoom`, `--tm-document-header-distance-from-top`, `--tm-document-footer-distance-from-bottom`, `--tm-document-paragraph-spacing-after`, `--tm-document-body-font-family`, `--tm-document-body-font-size`, `--tm-document-body-line-height`, `--tm-wysiwyg-inline-drawing-width`, `--tm-wysiwyg-inline-drawing-height`, `--tm-wysiwyg-remote-cursor-color`, `--tm-wysiwyg-remote-cursor-ink`, and the editor's seven z-order knobs that no rule reads any more: `--tm-document-z-behind-text`, `-z-text`, `-z-search`, `-z-object`, `-z-in-front`, `-z-selection`, `-z-object-overlay` (`--tm-document-z-revision`, `-z-comment` and `-z-floating-ui` stay).
 
@@ -48,7 +48,27 @@
 
 **(c) Removed classes.** Every `.tm-wysiwyg-*` and `.tm-document-wysiwyg-host*` rule (page, block, image, marker, search match, remote cursor, inline drawing, guides, handles, show-blocks) is gone from the editor stylesheets - about 1 700 lines in `_document-editor.css`, `_document-editor-find.css` and `_document-editor-sheets.css`. The canvas editor never rendered those elements; nothing emitted the classes. A host stylesheet that targeted them has nothing left to style. Before / after captures of the editor in both themes are pixel-identical.
 
-**(d) `DocumentMarkerPresentation` is obsolete.** `CssClass`, `ActiveCssClass` and `For(DocumentMarkerType)` are marked `[Obsolete]`: the class names are opaque identifiers that no stylesheet styles since 2.14. Use `Type`, `IsInteractive` and `TestId`; the members are removed in the next major.
+**(d) `DocumentMarkerPresentation` lost its CSS class members** (shipped without `[Obsolete]`, removed in 2.14.0): see the Breaking / Migration block "the legacy DOM WYSIWYG JavaScript is deleted" below.
+
+### Breaking / Migration — document editor: the legacy DOM WYSIWYG JavaScript is deleted, `DocumentMarkerPresentation` loses its CSS class members (`Tempo.Blazor.DocumentEditor`, `Tempo.Blazor.Abstractions`)
+
+Plan 146c7e1b phase 28, decision `DE-LEGACY-WYSIWYG-JS-REMOVED`: the canvas editor is the only renderer, and the dead JavaScript chain of the old DOM surface is gone. No behavior of the canvas editor changes: the headless layout bundle (`tempo-document-headless-layout.bundle.mjs`) is byte-identical (same SHA-256 before and after), and nothing a Razor / `.cs` file loads imported any deleted module.
+
+**(a) Removed static assets.** 223 modules under `_content/Tempo.Blazor.DocumentEditor/js/document-editor/` are no longer shipped: all of `render/` and `runtime/` (including `runtime/entry.mjs`), `core-engine/render-host.mjs`, `core/marker-store.mjs`, `objects/image-move-track.mjs`, and every module that was reachable only through them (the `history/`, `input/`, `accessibility/` and `clipboard/` chains, most of `core/`, `core-engine/` and `objects/`, and the unused `layout/` helpers). The kept modules are listed in that folder's `README.md`.
+
+| Before | After |
+|---|---|
+| A host that imported `_content/Tempo.Blazor.DocumentEditor/js/document-editor/runtime/entry.mjs` (or any `render/*` / `runtime/*` module) to mount the old DOM surface | 404. The component mounts the canvas editor; the public API is `TmDocumentEditor` and its parameters, unchanged. A per-file CSP hash list or a hand-picked static-asset set may drop every deleted path. |
+| `render/…` / `runtime/…` entries in a host's own service-worker or preload manifest | Remove them. The `interop/*.mjs` modules the components load by themselves are unchanged. |
+
+**(b) `DocumentMarkerPresentation` (Abstractions, public NuGet API).** `CssClass`, `ActiveCssClass` and `For(DocumentMarkerType)` shipped without `[Obsolete]` up to and including 2.13.0 and are removed in 2.14.0 without a deprecation release (the phase-26 `[Obsolete]` mark never shipped). This is a breaking change in a minor release. The record keeps `TestId` and `IsInteractive`.
+
+| Before | After |
+|---|---|
+| `DocumentMarkerPresentation.For(DocumentMarkerType.Comment).CssClass` | No replacement: no stylesheet styled those names and the canvas editor paints its own overlays. Key off `DocumentMarker.Type`. |
+| `DocumentMarkerPresentation.For(type).TestId` / `.IsInteractive` | Construct `new DocumentMarkerPresentation { TestId = "document-comment-marker", IsInteractive = true }` yourself; the stable ids used so far were `document-search-marker`, `document-search-marker-active`, `document-comment-marker`, `document-revision-marker`, `document-remote-selection-marker`, `document-restricted-region-marker`, `document-mention-query-marker`, `document-token-query-marker`. |
+
+**(c) Guard.** `no-legacy-surface-imports.test.mjs` fails when `document-editor/render/` or `runtime/` reappears, when a module imports `core-engine/render-host.mjs`, or when a module in `document-editor/` is loaded by nothing.
 
 ### Performance — document editor: the display list is assembled and cached per page (`Tempo.Blazor.DocumentEditor`)
 
