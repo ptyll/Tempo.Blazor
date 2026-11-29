@@ -133,7 +133,7 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
         foreach (var width in new[] { 1800, 1600, 1500, 1400, 1300, 1200, 1100, 1000, 900, 800, 740, 700 })
         {
             await WidenEditorAsync(page, width);
-            await page.WaitForTimeoutAsync(700);
+            await WaitForLayoutToSettleAsync(page, "[data-testid='document-ribbon-toolbar'], [data-testid='document-ribbon-toolbar'] .tm-toolbar-more");
             var state = await page.EvaluateAsync<string>(
                 """
                 () => {
@@ -161,7 +161,7 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
         Assert.IsTrue(sawLabelsShown, "wide hosts keep them");
         // Widening takes the labels back.
         await WidenEditorAsync(page, 1800);
-        await page.WaitForTimeoutAsync(900);
+        await WaitForLayoutToSettleAsync(page, "[data-testid='document-ribbon-toolbar'], [data-testid='document-ribbon-toolbar'] .tm-toolbar-more");
         Assert.AreEqual(4, await page.Locator("[data-testid='document-ribbon-toolbar'] .tm-toolbar-btn[data-large='true']:visible .tm-toolbar-btn-text:visible").CountAsync(), "the labels come back when the host widens");
         AssertNoClientErrors(errors, "labels first");
         await page.Context.CloseAsync();
@@ -173,14 +173,19 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
     {
         var (page, errors) = await OpenAsync(1440, 900, touch: false);
         await page.EvaluateAsync("() => { const host = document.querySelector('.tm-document-editor-host'); host.style.width = '640px'; host.style.maxWidth = '640px'; }");
-        await page.WaitForTimeoutAsync(700);
-        // The editor sits below the demo page's own header: bring it to the top of the viewport like a reader would.
-        await page.EvaluateAsync("() => { const host = document.querySelector('[data-testid=\"document-editor-host\"]'); window.scrollTo(0, window.scrollY + host.getBoundingClientRect().top - 8); }");
-        await page.WaitForTimeoutAsync(300);
+        // The editor sits below the demo page's own header: bring it to the top of the viewport like a reader would. Narrowing the host re-fits the page (the
+        // document gets shorter), which moves the scroll limit under a one-shot scrollTo - scroll until the host really sits at the top, then look at the menu.
+        await WaitForPredicateAsync(page, """
+            () => {
+                const host = document.querySelector('[data-testid="document-editor-host"]');
+                window.scrollTo(0, window.scrollY + host.getBoundingClientRect().top - 8);
+                return Math.abs(host.getBoundingClientRect().top - 8) < 2 && document.querySelector('.tm-document-editor-host').getBoundingClientRect().width <= 660;
+            }
+            """, 15_000);
         await page.Locator("[data-testid='document-ribbon-toolbar'] .tm-toolbar-more").ClickAsync();
         var menu = page.Locator("[role='menu']").First;
         await Assertions.Expect(menu).ToBeVisibleAsync(new() { Timeout = 10_000 });
-        await page.WaitForTimeoutAsync(300);
+        await WaitForLayoutToSettleAsync(page, "[role='menu'], [data-testid='document-ribbon-toolbar'] .tm-toolbar-more");
         var geometry = await page.EvaluateAsync<string>(
             """
             () => {
@@ -262,7 +267,7 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
     {
         var (page, errors) = await OpenAsync(1024, 768, touch: true);
         await page.GetByTestId("document-ribbon-tab-insert").ClickAsync();
-        await page.WaitForTimeoutAsync(400);
+        await WaitForLayoutToSettleAsync(page, "[data-testid='document-ribbon-toolbar'], [data-testid='document-ribbon-toolbar'] .tm-toolbar-more");
 
         // At 1024 the Insert row keeps its popups on the bar or in More; either way the equation palette must open.
         await ClickPopupItemAsync(page, "document-toolbar-equation", "Equation");
@@ -335,7 +340,7 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
 
         await page.EvaluateAsync("() => { const host = document.querySelector('.tm-document-editor-host'); host.style.width = '640px'; host.style.maxWidth = '640px'; }");
         await WaitForPredicateAsync(page, "() => document.querySelector('[data-testid=\"document-ribbon-toolbar\"] .tm-toolbar-more') !== null", 15_000);
-        await page.WaitForTimeoutAsync(400);
+        await WaitForLayoutToSettleAsync(page, "[data-testid='document-ribbon-toolbar'], [data-testid='document-ribbon-toolbar'] .tm-toolbar-more");
         var collapsed = JsonSerializer.Deserialize<string[]>(await page.EvaluateAsync<string>(Priorities()))!;
         Assert.IsTrue(collapsed.Contains("secondary"), "narrow: the Secondary commands left the bar");
         // Only the buttons the toolbar itself ranks count: a button inside a popup-owning item is part of a pinned item.
@@ -349,7 +354,7 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
         }
 
         await page.EvaluateAsync("() => { const host = document.querySelector('.tm-document-editor-host'); host.style.width = ''; host.style.maxWidth = ''; }");
-        await page.WaitForTimeoutAsync(800);
+        await WaitForLayoutToSettleAsync(page, "[data-testid='document-ribbon-toolbar'], [data-testid='document-ribbon-toolbar'] .tm-toolbar-more");
         var widened = JsonSerializer.Deserialize<string[]>(await page.EvaluateAsync<string>(Priorities()))!;
         Assert.IsTrue(widened.Length < collapsed.Length, $"widening brings commands back ({collapsed.Length} -> {widened.Length})");
         AssertNoClientErrors(errors, "priority");
@@ -363,7 +368,7 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
         var (page, errors) = await OpenAsync(1440, 900, touch: false);
         await page.EvaluateAsync("() => { const host = document.querySelector('.tm-document-editor-host'); host.style.width = '640px'; host.style.maxWidth = '640px'; }");
         await WaitForPredicateAsync(page, "() => document.querySelector('[data-testid=\"document-ribbon-toolbar\"] .tm-toolbar-more') !== null", 15_000);
-        await page.WaitForTimeoutAsync(400);
+        await WaitForLayoutToSettleAsync(page, "[data-testid='document-ribbon-toolbar'], [data-testid='document-ribbon-toolbar'] .tm-toolbar-more");
 
         var trigger = page.Locator("[data-testid='document-ribbon-toolbar'] .tm-toolbar-more");
         await trigger.ClickAsync();
@@ -395,7 +400,7 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
         var (page, errors) = await OpenAsync(1440, 900, touch: false);
         await page.EvaluateAsync("() => { const host = document.querySelector('.tm-document-editor-host'); host.style.width = '640px'; host.style.maxWidth = '640px'; }");
         await WaitForPredicateAsync(page, "() => document.querySelector('[data-testid=\"document-ribbon-toolbar\"] .tm-toolbar-more') !== null", 15_000);
-        await page.WaitForTimeoutAsync(400);
+        await WaitForLayoutToSettleAsync(page, "[data-testid='document-ribbon-toolbar'], [data-testid='document-ribbon-toolbar'] .tm-toolbar-more");
 
         // Tab from the active ribbon tab lands on the toolbar's single roving tab stop.
         await page.GetByTestId("document-ribbon-tab-home").FocusAsync();
@@ -435,8 +440,11 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
         // OverflowOnly: never a bar button, so nothing can overlap or intercept it.
         Assert.AreEqual(0, await page.Locator("button[data-testid='document-view-json']:visible").CountAsync(), "the JSON tool is not on the bar");
         await OpenMoreAsync(page);
-        await page.Locator("[role='menu'] [data-testid='document-view-json']").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("document-json-debug-modal")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        // The JSON tool serialises the whole document on the page's only thread. Playwright's own post-click gate ("waiting for scheduled navigations to
+        // finish") is a wait for that thread to answer and ran into its 30 s limit on a loaded machine although the click had landed ("click action done"):
+        // the click does not wait for it, the modal's visibility (the real state) is what the spec waits for.
+        await page.Locator("[role='menu'] [data-testid='document-view-json']").ClickAsync(new() { NoWaitAfter = true });
+        await Assertions.Expect(page.GetByTestId("document-json-debug-modal")).ToBeVisibleAsync(new() { Timeout = 30_000 });
         await page.GetByTestId("document-json-debug-close").ClickAsync();
         await Assertions.Expect(page.GetByTestId("document-json-debug-modal")).ToBeHiddenAsync(new() { Timeout = 5_000 });
 
@@ -468,7 +476,13 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
         var (page, errors) = await OpenAsync(1440, 900, touch: false);
         // The demo page has grown (the host controls above the editor, phases 12 and 16): at 900 px the ribbon sits about 520 px down and the 287 px grid, which opens
         // under its trigger, would leave the viewport. This spec asserts that the popup is not clipped BY THE TOOLBAR; bring the editor to the top first.
-        await page.EvaluateAsync("() => document.querySelector('.tm-document-editor').scrollIntoView({ block: 'start' })");
+        await WaitForPredicateAsync(page, """
+            () => {
+                const editor = document.querySelector('.tm-document-editor');
+                editor.scrollIntoView({ block: 'start' });
+                return Math.abs(editor.getBoundingClientRect().top) < 2;
+            }
+            """, 15_000);
         await page.GetByTestId("document-ribbon-tab-insert").ClickAsync();
         await page.GetByTestId("document-toolbar-table").ClickAsync();
         var grid = page.Locator("[data-testid='document-table-grid-picker']");
@@ -493,7 +507,7 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
         foreach (var hostWidth in new[] { 800, 420, 320 })
         {
             await page.EvaluateAsync("w => { const host = document.querySelector('.tm-document-editor-host'); host.style.width = w + 'px'; host.style.maxWidth = w + 'px'; }", hostWidth);
-            await page.WaitForTimeoutAsync(700);
+            await WaitForLayoutToSettleAsync(page, "[data-testid='document-ribbon-toolbar'], [data-testid='document-ribbon-toolbar'] .tm-toolbar-more");
             var probe = await page.EvaluateAsync<string>(
                 """
                 () => {
@@ -548,7 +562,10 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
                 && document.querySelectorAll('[data-canvas-text-rect]').length >= 1
                 && document.querySelector('[data-testid="document-ribbon-toolbar"]')
             """, 60_000);
-        await page.WaitForTimeoutAsync(600);
+        // The layout is final (progressive layout done, the fit zoom applied, the toolbar measured) before a spec reads a box or opens a popup: a fixed 600 ms
+        // let the page shift under the next step on a loaded machine (the More menu / table grid flipped above the trigger, a menu closed mid-click).
+        await WaitForPredicateAsync(page, """() => document.querySelector('[data-testid="document-canvas-engine-root"]')?.getAttribute('data-canvas-layout-complete') === 'true'""", 60_000);
+        await WaitForLayoutToSettleAsync(page, ".tm-document-editor, [data-testid='document-ribbon-toolbar']");
         return (page, errors);
     }
 

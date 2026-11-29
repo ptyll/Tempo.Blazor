@@ -2,6 +2,8 @@ using System.Reflection;
 using Bunit;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Tempo.Blazor.Abstractions.Layout;
 using Tempo.Blazor.Components.Actions;
 using Tempo.Blazor.Components.DocumentEditor;
@@ -21,6 +23,34 @@ namespace Tempo.Blazor.Tests.Components.DocumentEditor;
 public sealed class TmDocumentEditorSheetsTests : LocalizationTestBase
 {
     private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    /// <summary>
+    /// The editor's debounced toolbar/format sync (200 ms) and the find panel's search debounce (200 ms) both run on the injected
+    /// <see cref="TimeProvider"/>. On the wall clock a loaded machine decides WHEN they fire (a sync that reads the mocked engine back
+    /// reports "nothing selected" and closes what the test just opened; a search that waits on a starved timer misses a 5 s wait). A fake
+    /// clock makes every one of them a step the test takes itself (<see cref="TypeInFind"/>).
+    /// </summary>
+    private readonly FakeTimeProvider _clock = new();
+
+    public TmDocumentEditorSheetsTests() => Services.AddSingleton<TimeProvider>(_clock);
+
+    /// <summary>
+    /// The find panel's own rendered handle. The "Page N" spans appear when the panel re-renders ON ITS OWN (the page answer arrives after the search, with no
+    /// editor render behind it), and a child-only render never refreshes the snapshot of the editor handle - waiting on <c>cut</c> then reads a stale tree
+    /// (found by a 60-repetition run under CPU stress: the panel held both pages, <c>cut</c> found no span).
+    /// </summary>
+    private static IRenderedComponent<TmDocumentFindPanel> FindPanelOf(IRenderedComponent<TmDocumentEditor> cut)
+        => cut.FindComponent<TmDocumentFindPanel>();
+
+    /// <summary>Types into the find input and lets the search debounce elapse on the fake clock.</summary>
+    private void TypeInFind(IRenderedComponent<TmDocumentEditor> cut, string text)
+    {
+        cut.Find("[data-testid='document-find-input']").Input(text);
+        _clock.Advance(FindDebounce + TimeSpan.FromMilliseconds(1));
+    }
+
+    /// <summary>The find panel's search debounce (<c>TmDocumentFindPanel.SearchDebounceMs</c>, 200 ms).</summary>
+    private static readonly TimeSpan FindDebounce = TimeSpan.FromMilliseconds(200);
 
     private IRenderedComponent<TmDocumentEditor> RenderEditor(
         TmLayoutMode mode,
@@ -569,14 +599,15 @@ public sealed class TmDocumentEditorSheetsTests : LocalizationTestBase
 
         await cut.InvokeAsync(() => (Task)typeof(TmDocumentEditor).GetMethod("OpenFindFromChromeAsync", Instance)!.Invoke(cut.Instance, null)!);
         cut.Render();
-        cut.Find("[data-testid='document-find-input']").Input("agreement");
+        TypeInFind(cut, "agreement");
 
         // The sheet: the inspector's context (data-context), the find panel keeps its test id, nothing floats.
         cut.Find("[data-testid='document-side-panel']").GetAttribute("data-context").Should().Be("find");
         cut.FindAll("[data-region='inspector'] [data-testid='document-find-panel']").Should().ContainSingle();
         cut.FindComponents<TmDocumentFloatingPanel>().Where(panel => panel.Instance.Kind == "find").Should().BeEmpty();
 
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid='document-find-result-page']").Select(span => span.TextContent)
+        var panel = FindPanelOf(cut);
+        panel.WaitForAssertion(() => panel.FindAll("[data-testid='document-find-result-page']").Select(span => span.TextContent)
             .Should().Equal(pages.Select(page => $"Page {page}")), TimeSpan.FromSeconds(5));
         // ONE engine call for the whole visible set.
         JSInterop.Invocations.Count(invocation => invocation.Identifier == "getBlockPageMapJson").Should().Be(1);
@@ -593,10 +624,11 @@ public sealed class TmDocumentEditorSheetsTests : LocalizationTestBase
 
         cut.Find("[data-testid='document-header-search']").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid='document-find-input']").Should().NotBeNull());
-        cut.Find("[data-testid='document-find-input']").Input("agreement");
+        TypeInFind(cut, "agreement");
 
-        cut.WaitForAssertion(
-            () => cut.FindAll("[data-testid='document-find-result-page']").Select(span => span.TextContent).Should().HaveCount(count).And.OnlyContain(text => text == "Page 2"),
+        var panel = FindPanelOf(cut);
+        panel.WaitForAssertion(
+            () => panel.FindAll("[data-testid='document-find-result-page']").Select(span => span.TextContent).Should().HaveCount(count).And.OnlyContain(text => text == "Page 2"),
             TimeSpan.FromSeconds(5));
         cut.FindComponents<TmDocumentFloatingPanel>().Where(panel => panel.Instance.Kind == "find").Should().ContainSingle();
         await Task.CompletedTask;
@@ -613,15 +645,16 @@ public sealed class TmDocumentEditorSheetsTests : LocalizationTestBase
         await cut.InvokeAsync(() => (Task)typeof(TmDocumentEditor).GetMethod("OpenFindFromChromeAsync", Instance)!.Invoke(cut.Instance, null)!);
         cut.Render();
         cut.WaitForAssertion(() => JSInterop.Invocations.Count(invocation => invocation.Identifier == "subscribeLayoutProgress").Should().Be(1));
-        cut.Find("[data-testid='document-find-input']").Input("agreement");
+        TypeInFind(cut, "agreement");
         cut.WaitForAssertion(() => JSInterop.Invocations.Count(invocation => invocation.Identifier == "getBlockPageMapJson").Should().Be(1));
-        cut.FindAll("[data-testid='document-find-result-page']").Should().BeEmpty("the progressive layout has not reached them");
+        FindPanelOf(cut).FindAll("[data-testid='document-find-result-page']").Should().BeEmpty("the progressive layout has not reached them");
 
         // The engine reports that the layout moved: the pages are asked for again - once, not in a loop.
         SetDocumentCanvasBlockPageMapJson(PageMap(Enumerable.Repeat<int?>(5, count)));
         var host = cut.FindComponent<TmDocumentCanvasEngineHost>();
         await cut.InvokeAsync(() => host.Instance.OnCanvasLayoutProgress("{}"));
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid='document-find-result-page']").Select(span => span.TextContent).Should().HaveCount(count).And.OnlyContain(text => text == "Page 5"), TimeSpan.FromSeconds(5));
+        var panel = FindPanelOf(cut);
+        panel.WaitForAssertion(() => panel.FindAll("[data-testid='document-find-result-page']").Select(span => span.TextContent).Should().HaveCount(count).And.OnlyContain(text => text == "Page 5"), TimeSpan.FromSeconds(5));
         JSInterop.Invocations.Count(invocation => invocation.Identifier == "getBlockPageMapJson").Should().Be(2);
 
         cut.Find("[data-testid='document-find-close']").Click();
@@ -679,7 +712,7 @@ public sealed class TmDocumentEditorSheetsTests : LocalizationTestBase
         cut.WaitForAssertion(() => cut.Find("[data-testid='document-canvas-engine-host']").Should().NotBeNull());
         await cut.InvokeAsync(() => (Task)typeof(TmDocumentEditor).GetMethod("OpenFindFromChromeAsync", Instance)!.Invoke(cut.Instance, null)!);
         cut.Render();
-        cut.Find("[data-testid='document-find-input']").Input("agreement");
+        TypeInFind(cut, "agreement");
         var panel = cut.FindComponent<TmDocumentFindPanel>().Instance;
 
         var observer = cut.FindComponent<TmLayoutObserver>();

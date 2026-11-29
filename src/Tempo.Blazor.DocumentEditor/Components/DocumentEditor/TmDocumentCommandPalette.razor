@@ -11,7 +11,10 @@
    aria-disabled with its reason as the description), the category groups, the shortcut keys and the mobile layout. What the editor
    adds is only a modifier class (tm-document-command-palette), the stable document-command-palette* test ids and the order of its
    categories (Debug last). *@
-@if (IsOpen && VisibleCommands.Count > 0)
+@* Mounted for the whole time the host says it is open (phase 22): a registry snapshot with no visible command - the registry is rebuilt by every
+   selection sync - used to unmount the palette under the reader, and the next snapshot mounted a new one. An empty list is the palette's own
+   empty state; the editor decides whether to open at all (OpenCommandPaletteAsync). *@
+@if (IsOpen)
 {
     <TmCommandPalette IsOpen="true"
                       IsOpenChanged="HandleOpenChangedAsync"

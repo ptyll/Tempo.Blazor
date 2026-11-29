@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Text.Json;
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using FluentAssertions;
 using Tempo.Blazor.Abstractions.Layout;
 using Tempo.Blazor.Components.DocumentEditor;
@@ -19,6 +21,15 @@ namespace Tempo.Blazor.Tests.Components.DocumentEditor;
 public sealed class DocumentEditorPhoneSurfaceTests : LocalizationTestBase
 {
     private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    /// <summary>
+    /// The editor's debounced toolbar/format sync (200 ms) reads the mocked engine back and reports "nothing selected", which closes the mini toolbar a test has
+    /// just opened. On the wall clock a loaded machine decides whether that happens before the assertion; a fake clock keeps the sync from ever firing by itself
+    /// (the same fix as <c>TmDocumentEditorInspectorContextTests</c>).
+    /// </summary>
+    private readonly FakeTimeProvider _clock = new();
+
+    public DocumentEditorPhoneSurfaceTests() => Services.AddSingleton<TimeProvider>(_clock);
 
     /// <summary>The REGISTERED commands a phone must not offer (hidden in the palette, disabled everywhere): the tablet-and-up set of decision G2.</summary>
     private static readonly string[] TabletOnlyRegistryCommands =

@@ -461,6 +461,9 @@ public sealed class DocumentEditorRedesignPhase2E2ETests : WasmTestBase
             () => document.querySelector('[data-testid="document-canvas-engine-root"]')
                 ?.getAttribute('data-canvas-selection-cell-id') === 'contract-pricing-table-r1-item'
             """, 10_000);
+        // The in-table flag is pushed to the root by the editor's debounced selection sync: once it is there, that sync (and the inspector context it
+        // resolves) has rendered. A palette opened BEFORE it was closed by that render (the search input vanished under the fill, 2 of 9 loaded runs).
+        await WaitForPredicateAsync(page, "() => document.querySelector('[data-testid=\"document-canvas-engine-root\"]')?.getAttribute('data-canvas-selection-in-table') === 'true'", 15_000);
         await DocumentEditorRedesignPhase2CaptureE2ETests.RunPaletteCommandAsync(page, "tableProperties");
         await Assertions.Expect(page.GetByTestId("document-table-properties-panel")).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await DocumentEditorRedesignPhase2CaptureE2ETests.RunPaletteCommandAsync(page, "cellProperties");
@@ -574,7 +577,7 @@ public sealed class DocumentEditorRedesignPhase2E2ETests : WasmTestBase
                 && document.querySelectorAll('[data-canvas-text-rect]').length >= 1
                 && document.querySelector('[data-testid="document-ribbon-tab-review"]')
             """, 45_000);
-        await page.WaitForTimeoutAsync(400);
+        await WaitForLayoutToSettleAsync(page, ".tm-document-editor, [data-testid='document-ribbon-toolbar']");
         return page;
     }
 }
@@ -758,10 +761,30 @@ public sealed class DocumentEditorRedesignPhase2CaptureE2ETests : BaselineGenera
         await page.GetByTestId("document-canvas-hidden-input").FocusAsync();
         await page.Keyboard.PressAsync("Control+Shift+P");
         await Assertions.Expect(page.GetByTestId("document-command-palette")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        try { await Assertions.Expect(page.GetByTestId("document-command-palette-search")).ToBeVisibleAsync(new() { Timeout = 8_000 }); }
+        catch (PlaywrightException)
+        {
+            // A failure names what kept the search box from having a box, not only that it was not visible.
+            var dump = await page.EvaluateAsync<string>("""
+                () => {
+                    const input = document.querySelector('[data-testid="document-command-palette-search"]');
+                    const header = input && input.parentElement;
+                    const list = document.querySelector('.tm-command-palette-list');
+                    const f = el => !el ? 'none' : (() => { const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return el.tagName + '.' + (el.className || '').toString().slice(0, 30) + ' disp=' + cs.display + ' pos=' + cs.position + ' vis=' + cs.visibility + ' w=' + cs.width + ' h=' + cs.height + ' rect=' + Math.round(r.width) + 'x' + Math.round(r.height) + ' offH=' + el.offsetHeight + ' rects=' + el.getClientRects().length + ' flex=' + cs.flex + ' ov=' + cs.overflow + ' maxH=' + cs.maxHeight + ' contain=' + cs.contain + ' cv=' + cs.contentVisibility; })();
+                    const scope = document.querySelector('.tm-command-palette');
+                    return ['input: ' + f(input), 'header: ' + f(header), 'list: ' + f(list), 'scope: ' + f(scope), 'scopeParent: ' + f(scope && scope.parentElement), 'backdrop: ' + f(scope && scope.closest('.tm-command-palette-backdrop')),
+                        'popoverOpen=' + (scope && scope.closest('[popover]') ? scope.closest('[popover]').matches(':popover-open') : 'n/a'), 'fonts=' + document.fonts.status, 'active=' + (document.activeElement && (document.activeElement.getAttribute('data-testid') || document.activeElement.tagName))].join('\\n');
+                }
+                """);
+            Assert.Fail("The command palette is open but its search box has no box:" + Environment.NewLine + dump);
+        }
         await page.GetByTestId("document-command-palette-search").FillAsync(command);
         var item = page.Locator($"[data-testid='document-command-palette-item'][data-command='{command}']");
         await Assertions.Expect(item).ToBeEnabledAsync(new() { Timeout = 10_000 });
         await item.ClickAsync();
+        // The palette closes asynchronously: a spec that opens it again right away (two commands in a row) pressed the chord into the closing one, saw its
+        // wrapper still "visible" and then waited for a search input that was already going away.
+        await Assertions.Expect(page.GetByTestId("document-command-palette")).ToBeHiddenAsync(new() { Timeout = 10_000 });
     }
 
     internal static async Task<(double X, double Y)> ScrollToCanvasElementAsync(IPage page, string selector)
@@ -810,7 +833,7 @@ public sealed class DocumentEditorRedesignPhase2CaptureE2ETests : BaselineGenera
                 && document.querySelectorAll('[data-canvas-text-rect]').length >= 1
                 && document.querySelector('[data-testid="document-ribbon-tab-review"]')
             """, 60_000);
-        await page.WaitForTimeoutAsync(400);
+        await WaitForLayoutToSettleAsync(page, ".tm-document-editor, [data-testid='document-ribbon-toolbar']");
         return page;
     }
 

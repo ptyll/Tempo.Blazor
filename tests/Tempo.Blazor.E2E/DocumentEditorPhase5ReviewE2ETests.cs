@@ -58,7 +58,26 @@ public sealed class DocumentEditorPhase5ReviewE2ETests : WasmTestBase
             await ClickPopupItemAsync(page, "document-ribbon-tab-insert", "");
             await ClickPopupItemAsync(page, "document-insert-menu", "Insert");
             await Assertions.Expect(page.GetByTestId("document-token-insert-panel")).ToBeVisibleAsync(new() { Timeout = 10_000 });
-            await Assertions.Expect(page.Locator("[data-testid='document-token-insert-panel'] .tm-rte-token-item").First).ToBeVisibleAsync(new() { Timeout = 10_000 });
+            try
+            {
+                await Assertions.Expect(page.Locator("[data-testid='document-token-insert-panel'] .tm-rte-token-item").First).ToBeVisibleAsync(new() { Timeout = 10_000 });
+            }
+            catch (PlaywrightException)
+            {
+                // A failure names what hid the item (the ancestor chain with display / visibility / opacity / box), not only that it was hidden.
+                var dump = await page.EvaluateAsync<string>("""
+                    () => {
+                        const item = document.querySelector("[data-testid='document-token-insert-panel'] .tm-rte-token-item");
+                        const chain = [];
+                        for (let el = item; el && el !== document.documentElement; el = el.parentElement) {
+                            const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
+                            chain.push((el.tagName + '.' + (el.className || '').toString().slice(0, 40)) + ' disp=' + cs.display + ' vis=' + cs.visibility + ' op=' + cs.opacity + ' cv=' + cs.contentVisibility + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + (el.hidden ? ' [hidden]' : ''));
+                        }
+                        return 'panels=' + document.querySelectorAll("[data-testid='document-token-insert-panel']").length + ' items=' + document.querySelectorAll('.tm-rte-token-item').length + '\\n' + chain.join('\\n');
+                    }
+                    """);
+                Assert.Fail($"The first token item of the panel at {name} is not visible:{Environment.NewLine}{dump}");
+            }
 
             var container = width < 640 ? ".tm-overlay-panel-sheet" : "[data-testid='document-token-insert-panel']";
             // The list scrolls inside .tm-document-token-menu: the SCROLLER must be inside the panel (the list's own box is the full,

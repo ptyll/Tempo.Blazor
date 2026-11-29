@@ -77,6 +77,10 @@ Plan (146c7e1b), phase 19 (decision G2: a phone views and lightly edits). Additi
 - Documentation: the "Phone surface" table of `docs/document-editor-tablet-mobile.md` is the audit of what a phone reaches and `DocumentEditorPhoneSurfaceTests` its contract; `DE-PHONE-READABLE-SCALE` (developer guide) records why the fitted page stays at ~0.4 on a phone for now (reflow to a text column is the follow-up).
 - Tests: bUnit `DocumentEditorPhoneSurfaceTests` (registry, palette, ribbon table per tab, object mini toolbar, table context menu, documentation), `TmDocumentImageWrapPanelTests` (short set), `TmDocumentEditorSheetsTests` (restricted set); E2E `DocumentEditorPanelsResponsiveE2ETests.Phone_ImageSelection_*` / `Phone_TableCellSelection_*` / `Phone_ViewTab_And_Palette_*` at 390 and 320 (deterministic selection through the engine seam, real taps on the toolbar, action bar and sheet buttons) and the gated capture `DocumentEditorRedesignPhase19CaptureE2ETests`.
 
+### Fixed — document editor: the open command palette is no longer unmounted by an empty registry snapshot (`Tempo.Blazor.DocumentEditor`)
+
+Plan (146c7e1b), phase 22. `TmDocumentCommandPalette` stays mounted for as long as `IsOpen` is true. It used to render only while the registry state had a visible command, so a snapshot with none (the registry is rebuilt by every selection sync) unmounted the palette under the reader and the next snapshot mounted a new one. An empty list is now the palette's own empty state. No API change. The rest of the phase is test-only (deterministic fake clocks and waits for the flaky bUnit and Playwright specs).
+
 ### Fixed — document editor: text of a centred / right aligned line, the page flow, the status bar after a find (`Tempo.Blazor.DocumentEditor`)
 
 Plan (146c7e1b), phase 18. Behavioural fixes found in the reviews of phases 3, 6, 7, 9, 14 and 17; no public API changed except the additive members named below.

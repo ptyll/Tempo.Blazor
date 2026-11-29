@@ -202,7 +202,8 @@ public sealed class TmDocumentPageNavigatorTests : LocalizationTestBase
         source.DetachCalls.Should().BeGreaterThan(0, "disposing detaches the attempted source too, so a pending attach is cancelled");
         var before = source.DetachCalls;
         source.Gate.SetResult(true);
-        await Task.Delay(50);
+        // The late attach detaches itself from a continuation: wait for THAT call (a fixed delay is a wall-clock bet a loaded machine loses).
+        await source.WaitForDetachCallsAsync(before + 1);
 
         source.DetachCalls.Should().BeGreaterThan(before, "an attach that lands after the dispose detaches itself again");
     }
@@ -218,7 +219,8 @@ public sealed class TmDocumentPageNavigatorTests : LocalizationTestBase
         cut.Render(parameters => parameters.Add(p => p.ThumbnailSource, null));
         source.DetachCalls.Should().Be(1, "the attempted source is detached, not only an attached one");
         source.Gate.SetResult(true);
-        await Task.Delay(50);
+        // The detach of the late attach is the proof that the attach continuation has run to its end: only then is the tab stop worth asserting.
+        await source.WaitForDetachCallsAsync(2);
 
         cut.FindAll("[data-testid='document-page-navigator-item']").Select(item => item.GetAttribute("tabindex"))
             .Should().OnlyContain(value => value == null, "a late success of a replaced attach must not switch the roving tab stop on");
@@ -253,8 +255,12 @@ public sealed class TmDocumentPageNavigatorTests : LocalizationTestBase
 
     private sealed class FakeThumbnailSource : IDocumentPageThumbnailSource
     {
+        private readonly object _sync = new();
+        private readonly List<(int AtLeast, TaskCompletionSource Signal)> _detachWaiters = [];
+        private int _detachCalls;
+
         public int AttachCalls { get; private set; }
-        public int DetachCalls { get; private set; }
+        public int DetachCalls { get { lock (_sync) { return _detachCalls; } } }
         public bool AttachResult { get; init; } = true;
         public TaskCompletionSource<bool>? Gate { get; init; }
 
@@ -269,9 +275,34 @@ public sealed class TmDocumentPageNavigatorTests : LocalizationTestBase
             return AttachResult;
         }
 
+        /// <summary>Completes when <see cref="DetachCalls"/> has reached <paramref name="atLeast"/> (bounded, so a missing call fails instead of hanging).</summary>
+        public Task WaitForDetachCallsAsync(int atLeast)
+        {
+            lock (_sync)
+            {
+                if (_detachCalls >= atLeast)
+                {
+                    return Task.CompletedTask;
+                }
+
+                var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _detachWaiters.Add((atLeast, signal));
+                return signal.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            }
+        }
+
         public Task DetachPageThumbnailsAsync(ElementReference navigatorRoot)
         {
-            DetachCalls++;
+            lock (_sync)
+            {
+                _detachCalls++;
+                foreach (var waiter in _detachWaiters.Where(waiter => _detachCalls >= waiter.AtLeast).ToList())
+                {
+                    _detachWaiters.Remove(waiter);
+                    waiter.Signal.TrySetResult();
+                }
+            }
+
             return Task.CompletedTask;
         }
     }

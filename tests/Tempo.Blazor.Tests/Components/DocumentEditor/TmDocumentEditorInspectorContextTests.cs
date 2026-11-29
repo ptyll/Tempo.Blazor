@@ -229,6 +229,25 @@ public sealed class TmDocumentEditorInspectorContextTests : LocalizationTestBase
     }
 
     [Fact]
+    public async Task OpenCommandPalette_SurvivesTheSelectionSyncAndTheInspectorRender()
+    {
+        // Phase 22: the palette opened right after a table-cell click was closed / re-created by the selection sync that followed (the search input
+        // vanished under a fill). While the palette is open a selection report, the debounced read-back and the inspector render change nothing.
+        var cut = RenderEditor(TmLayoutMode.Desktop);
+        await SelectImageAsync(cut);
+        await cut.InvokeAsync(() => (Task)typeof(TmDocumentEditor).GetMethod("OpenCommandPaletteAsync", Instance)!.Invoke(cut.Instance, null)!);
+        cut.Render();
+        cut.Find("[data-testid='document-command-palette-search']").Should().NotBeNull();
+
+        await ReportObjectCardAsync(cut, "below");
+        _clock.Advance(TimeSpan.FromMilliseconds(250));
+        cut.Render();
+
+        cut.FindAll("[data-testid='document-command-palette']").Should().ContainSingle("the palette is still the one the reader opened");
+        cut.FindAll("[data-testid='document-command-palette-search']").Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task Desktop_AnActionOfTheCard_MovesTheFocusToTheImageInspector()
     {
         var cut = RenderEditor(TmLayoutMode.Desktop);
@@ -240,7 +259,8 @@ public sealed class TmDocumentEditorInspectorContextTests : LocalizationTestBase
 
         cut.Find("[data-testid='document-image-alt-text']").Click();
 
-        cut.WaitForAssertion(() => focusCalls().Should().BeGreaterThan(before,
+        // The focus is a JS call recorded by the mock, not a render of the editor: bUnit's render-driven wait would never re-check it, so poll.
+        await EventuallyAsync(() => focusCalls().Should().BeGreaterThan(before,
             "the button that opened the inspector may be gone after the render, so the focus goes to the inspector, not nowhere"));
     }
 

@@ -47,6 +47,44 @@ public abstract class LocalizationTestBase : BunitContext
         JSInterop.SetupVoid("tmColorPicker.unregister", _ => true).SetVoidResult();
     }
 
+    /// <summary>
+    /// Polls <paramref name="assertion"/> until it holds - it never renders anything. bUnit's <c>WaitForAssertion</c> is event-driven (it re-checks only
+    /// when the handle it waits on renders), so a condition that becomes true WITHOUT such a render (a JS call recorded by the mock, a callback captured by
+    /// the test, a provider's stored state) is never re-checked and the wait runs into its timeout on a loaded machine. Use it for exactly those
+    /// conditions. The last failure is rethrown when the time is up.
+    /// </summary>
+    /// <param name="assertion">The expectation; it may throw while the state is not there yet.</param>
+    /// <param name="timeout">How long to keep trying (5 seconds by default, bUnit's own budget for this suite).</param>
+    protected static Task EventuallyAsync(Action assertion, TimeSpan? timeout = null)
+        => EventuallyAsync(() => { assertion(); return Task.CompletedTask; }, timeout);
+
+    /// <summary><see cref="EventuallyAsync(Action, TimeSpan?)"/> for an assertion that awaits (a provider read).</summary>
+    protected static async Task EventuallyAsync(Func<Task> assertion, TimeSpan? timeout = null)
+    {
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(5));
+        while (true)
+        {
+            try
+            {
+                await assertion();
+                return;
+            }
+            catch (Exception) when (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20);
+            }
+        }
+    }
+
+    /// <summary>
+    /// <see cref="EventuallyAsync(Action, TimeSpan?)"/> that also re-renders <paramref name="cut"/> before every attempt. ONLY for a child component that
+    /// re-renders on its own, where the snapshot of the parent handle goes stale (prefer waiting on the child's own <c>IRenderedComponent</c>); a forced
+    /// render can hide a missing one, so it is not the default.
+    /// </summary>
+    protected static async Task EventuallyWithRenderAsync<TComponent>(IRenderedComponent<TComponent> cut, Action assertion, TimeSpan? timeout = null)
+        where TComponent : Microsoft.AspNetCore.Components.IComponent
+        => await EventuallyAsync(() => { cut.Render(); assertion(); }, timeout);
+
     /// <summary>Renders <see cref="TmDocumentEditor"/> with the default canvas-only shell.</summary>
     protected IRenderedComponent<TmDocumentEditor> RenderDocumentEditor(
         Action<ComponentParameterCollectionBuilder<TmDocumentEditor>> configure)

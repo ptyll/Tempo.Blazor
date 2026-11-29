@@ -224,7 +224,7 @@ public class TmDocumentEditorTests : LocalizationTestBase
         await cut.InvokeAsync(() => { });
 
         cut.WaitForAssertion(() =>
-            cut.Find("[data-testid='document-editor-live-region']").TextContent.Should().Contain("autosave-boom"));
+            cut.Find("[data-testid='document-editor-live-region']").TextContent.Should().Contain("autosave-boom"), TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -1021,6 +1021,9 @@ public class TmDocumentEditorTests : LocalizationTestBase
     [Fact]
     public async Task CanvasSelectionChanged_UsesCanvasUiStateForToolbar()
     {
+        // The debounced toolbar sync (200 ms, on the injected TimeProvider) reads the mocked engine back and would overwrite the pushed snapshot this test
+        // asserts. A fake clock never fires it by itself, so the pushed UI state is the only writer - no wall-clock race under a loaded machine.
+        Services.AddSingleton<TimeProvider>(new FakeTimeProvider());
         var provider = new InMemoryDocumentEditorProvider();
         var seeded = provider.SeedContractDocument("doc-1");
         var paragraph = seeded.Blocks.First(block => block.Content is ParagraphBlockContent);
@@ -1066,6 +1069,7 @@ public class TmDocumentEditorTests : LocalizationTestBase
             }
         });
 
+        // The fake clock keeps the debounced read-back away, so the pushed snapshot is the only writer; the toolbar renders with the editor.
         cut.Find("[data-testid='document-bold']").GetAttribute("aria-pressed").Should().Be("true");
         cut.Find("[data-testid='document-italic']").GetAttribute("aria-pressed").Should().Be("mixed");
         AlignmentChecked(cut, "document-align-right").Should().Be("true");
@@ -1782,6 +1786,9 @@ public class TmDocumentEditorTests : LocalizationTestBase
     {
         // Phase 5: the version dialog is the core TmModal (its own focus scope) - no DocumentEditorFocusTrapController module any more.
         JSInterop.Mode = JSRuntimeMode.Loose;
+        // The debounced toolbar sync rides the injected TimeProvider: on the wall clock it fires between the dialog steps of a loaded machine and re-renders
+        // the editor under the test (remaining 675d9041). A fake clock leaves every step to the test.
+        Services.AddSingleton<TimeProvider>(new FakeTimeProvider());
 
         var provider = new InMemoryDocumentEditorProvider();
         var seeded = provider.SeedContractDocument("doc-1");
@@ -1813,10 +1820,15 @@ public class TmDocumentEditorTests : LocalizationTestBase
         // The submit button lives in the modal footer and is bound to the form (the `form` attribute), so the dialog is submitted as a form.
         await cut.InvokeAsync(() => cut.Find("form.tm-document-version-dialog__form").Submit());
 
-        cut.WaitForAssertion(() => capturedSave.Should().NotBeNull());
+        // The save is a callback captured by the test, not a render of the editor: poll for it instead of waiting for a render that may already be over.
+        await EventuallyAsync(() => capturedSave.Should().NotBeNull());
         GetParagraphText(capturedSave!.Document!).Should().StartWith("Runtime version text");
-        var versions = await provider.GetVersionsAsync("doc-1");
-        versions.Should().ContainSingle();
+        IReadOnlyList<DocumentVersion> versions = [];
+        await EventuallyAsync(async () =>
+        {
+            versions = await provider.GetVersionsAsync("doc-1");
+            versions.Should().ContainSingle();
+        });
         DocumentEditorJson.Deserialize(versions[0].Snapshot.Json)
             .Blocks.Select(block => block.Content)
             .OfType<ParagraphBlockContent>()

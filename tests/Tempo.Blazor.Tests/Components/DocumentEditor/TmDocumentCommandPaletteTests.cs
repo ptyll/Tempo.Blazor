@@ -11,6 +11,29 @@ namespace Tempo.Blazor.Tests.Components.DocumentEditor;
 public class TmDocumentCommandPaletteTests : LocalizationTestBase
 {
     [Fact]
+    public void Open_StaysMounted_WhenTheRegistryStateIsMomentarilyEmpty()
+    {
+        // The registry state is rebuilt by every selection sync; a snapshot with no visible command used to UNMOUNT the open palette (the core
+        // palette with its focus scope and its search input), so a spec that had just opened it found the input gone or still 0 x 0 (the
+        // PropertiesPanels flake under load). While it is open the palette stays; an empty list is its own empty state.
+        var closed = false;
+        var cut = Render<TmDocumentCommandPalette>(parameters =>
+            parameters.Add(p => p.IsOpen, true)
+                      .Add(p => p.Commands, MakeCommands())
+                      .Add(p => p.OnClose, EventCallback.Factory.Create(this, () => closed = true)));
+        cut.Find("[data-testid='document-command-palette-search']").Should().NotBeNull();
+
+        cut.Render(parameters => parameters.Add(p => p.Commands, new Dictionary<string, DocumentEditorCommandState>()));
+
+        cut.FindAll("[data-testid='document-command-palette-search']").Should().ContainSingle("the palette is still mounted");
+        cut.FindAll("[data-testid='document-command-palette-item']").Should().BeEmpty();
+        closed.Should().BeFalse("a registry refresh is not a decision to close the palette");
+
+        cut.Render(parameters => parameters.Add(p => p.Commands, MakeCommands()));
+        cut.FindAll("[data-testid='document-command-palette-item']").Should().HaveCount(2, "the commands come back into the same palette");
+    }
+
+    [Fact]
     public void Closed_DoesNotRender()
     {
         var cut = Render<TmDocumentCommandPalette>(parameters =>

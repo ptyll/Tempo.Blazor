@@ -280,8 +280,9 @@ public sealed class DocumentEditorCanvasAccessibilityE2ETests : WasmTestBase
     /// calls <c>execCommand</c> was torn down by Chromium with "Execution context was destroyed, most likely because of a navigation"
     /// although the page never navigates - no frame navigation, no <c>Runtime.executionContextDestroyed</c>/<c>Cleared</c> CDP event,
     /// the same document and URL afterwards; the smaller evaluates around it (readyState, the module import, the handle read) all
-    /// succeeded and only the one that runs the engine command died, so the product is not the trigger. <c>WaitForFunction</c> is
-    /// Playwright's primitive for exactly that: it re-targets the function onto the live context and polls until it reports success.
+    /// succeeded and only the one that runs the engine command died, so the product is not the trigger. <c>WaitForPredicateAsync</c> re-issues the evaluate
+    /// on the live context until it reports success (an async predicate is really awaited there - R8; Playwright's own
+    /// <c>WaitForFunctionAsync</c> would take the Promise object for already-truthy).
     /// </para>
     /// <para>
     /// The retry may re-run a function that already executed the command before it died, so this seam is for IDEMPOTENT queries ONLY
@@ -295,7 +296,8 @@ public sealed class DocumentEditorCanvasAccessibilityE2ETests : WasmTestBase
         await page.WaitForSelectorAsync("[data-testid='document-canvas-engine-host'][data-canvas-engine-ready='true']", new PageWaitForSelectorOptions { Timeout = 30_000 });
         try
         {
-            await page.WaitForFunctionAsync(
+            await WaitForPredicateAsync(
+                page,
                 """
                 async ([nonce, query]) => {
                     const host = document.querySelector('[data-testid="document-canvas-engine-host"]');
@@ -310,7 +312,7 @@ public sealed class DocumentEditorCanvasAccessibilityE2ETests : WasmTestBase
                 }
                 """,
                 new object[] { nonce, query },
-                new PageWaitForFunctionOptions { Timeout = 30_000 });
+                30_000);
         }
         finally
         {
