@@ -104,7 +104,9 @@ public partial class TmDocumentEditor
     // The comparison is shown only while the document is edited normally; the print preview owns the doc region while it is up.
     private bool DiffModeActive => _diffRequest is not null && !CanvasPrintPreviewActive;
 
-    private int PrintPreviewPageCount => Math.Max(1, DocumentPageCount);
+    // The page total of the print preview is the one of the navigator list beside it (the engine's page metrics); the pushed UI-state count lags the real
+    // pagination, and a header that says "1 page" above a list of 79 is a lie.
+    private int PrintPreviewPageCount => Math.Max(1, UsingCanvasEngine && _pageMetrics.TotalPages > 0 ? _pageMetrics.TotalPages : DocumentPageCount);
 
     private int PrintPreviewCurrentPage => Math.Clamp(_activePageIndex + 1, 1, PrintPreviewPageCount);
 

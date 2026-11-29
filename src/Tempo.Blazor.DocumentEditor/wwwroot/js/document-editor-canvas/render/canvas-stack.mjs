@@ -335,7 +335,12 @@ export function createCanvasStack(options = {}) {
             page.pageElement.setAttribute('data-canvas-page-css-height', String(Math.round(cssHeight)));
             for (const kind of CANVAS_LAYER_KINDS) {
                 if (CANVAS_UNALLOCATED_LAYER_KINDS.includes(kind)) {
-                    page.layers.get(kind).__tmCanvasRepaint = () => repaintPageFromDisplayList(page, pageLayout, displayList, contentControlRenderMode);
+                    // The element is still a flow child of the page: its CSS box follows the zoom (an unscaled box made a fitted page wider than its column).
+                    // Only the BACKING STORE stays 0 x 0 - never configured, never cleared.
+                    const empty = page.layers.get(kind);
+                    empty.style.width = `${Math.max(1, Number(pageLayout.width) || 1) * zoomScale}px`;
+                    empty.style.height = `${Math.max(1, Number(pageLayout.height) || 1) * zoomScale}px`;
+                    empty.__tmCanvasRepaint = () => repaintPageFromDisplayList(page, pageLayout, displayList, contentControlRenderMode);
                     continue;
                 }
 

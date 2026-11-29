@@ -1,0 +1,10 @@
+{
+  "kind": "Interface",
+  "category": "Components",
+  "namespace": "Tempo.Blazor.Components.DocumentEditor",
+  "description": "The producer of the real page thumbnails: whatever can paint a page from the editor's current layout into the empty .tm-document-page-navigator__thumbnail[data-page-index] spans of a page navigator. TmDocumentCanvasEngineHost implements it over its engine, so the picture is painted in the browser from the display list and no bitmap crosses the interop.",
+  "packageId": "Tempo.Blazor.DocumentEditor",
+  "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/IDocumentPageThumbnailSource.cs",
+  "documentationStatus": "generated",
+  "itemName": "IDocumentPageThumbnailSource"
+}

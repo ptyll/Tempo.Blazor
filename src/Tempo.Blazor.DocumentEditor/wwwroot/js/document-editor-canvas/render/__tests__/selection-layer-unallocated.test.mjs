@@ -59,6 +59,27 @@ test('a second render of an unchanged page does not repaint it because of the em
     assert.deepEqual(content.context.calls.filter(call => call.name === 'clearRect'), [], 'the content layer was not cleared again: the page is in sync');
 });
 
+// Fáze 16 fix round (the AutoFit_* regression of phase 15): the empty layer is still a flow child of the page, so its CSS box must follow the page's zoom -
+// at 0.8 it was left at the unscaled 794 x 1123 and made the page wider than the fitted column (a horizontal scroll). Only the BACKING STORE stays 0 x 0.
+test('the unallocated layer follows the zoomed CSS box of the page while its backing store stays empty', () => {
+    const document = createFakeDocument();
+    const stack = createCanvasStack({ document, pixelRatioProvider: () => 2 });
+    const root = stack.mount(document.createElement('main'));
+    const viewState = { zoom: { scale: 0.8 } };
+
+    stack.render(layout, model, { viewport: { scrollTop: 0, height: 900 }, viewState });
+    stack.repaint({ viewport: { scrollTop: 0, height: 900 }, viewState });
+
+    const selection = layers(root).find(canvas => canvas.getAttribute('data-canvas-layer') === 'selection-caret');
+    const content = layers(root).find(canvas => canvas.getAttribute('data-canvas-layer') === 'content');
+    assert.equal(content.style.width, '635.2px', 'the painted layer is the zoomed box');
+    assert.equal(selection.style.width, content.style.width, 'the empty layer has the same zoomed width');
+    assert.equal(selection.style.height, content.style.height, 'and the same zoomed height');
+    assert.equal(selection.width, 0);
+    assert.equal(selection.height, 0, 'the backing store is still not allocated');
+    assert.deepEqual(selection.context.calls, [], 'and never configured or cleared');
+});
+
 function createFakeDocument() {
     return {
         createElement(tagName) {

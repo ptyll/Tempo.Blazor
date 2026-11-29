@@ -391,6 +391,7 @@
                         </header>
                         <TmDocumentPageNavigator Metrics="@_pageMetrics"
                                                  ActivePageIndex="@_activePageIndex"
+                                                 ThumbnailSource="@PageThumbnailSource"
                                                  ShowHeader="false"
                                                  TestIdPrefix="@TestIdPrefix"
                                                  OnNavigateToPage="NavigateToPageAsync" />
@@ -409,6 +410,7 @@
                                                ActiveBlockId="@_activeHeadingBlockId"
                                                Metrics="@_pageMetrics"
                                                ActivePageIndex="@_activePageIndex"
+                                               ThumbnailSource="@PageThumbnailSource"
                                                Collapsed="@NavCollapsed"
                                                CollapsedChanged="SetNavigationCollapsedAsync"
                                                OnNavigateToBlock="NavigateToBlockAsync"
@@ -467,6 +469,7 @@
                 <article class="tm-document-editor__page-surface" aria-label="@Loc["TmDocumentEditor_PageLabel"]" hidden="@DiffModeActive">
 
                         <TmDocumentCanvasEngineHost @ref="_canvasHost"
+                                            PageThumbnailMode="@PageThumbnailMode"
                                                     Document="@DisplayedDocument"
                                                     ReadOnly="@EffectiveReadOnly"
                                                     Permissions="@Permissions"
@@ -1509,6 +1512,7 @@
         <PagesContent>
             <TmDocumentPageNavigator Metrics="@_pageMetrics"
                                      ActivePageIndex="@_activePageIndex"
+                                     ThumbnailSource="@PageThumbnailSource"
                                      OnNavigateToPage="NavigateToPageAsync" />
         </PagesContent>
     </TmDocumentSidePanel>

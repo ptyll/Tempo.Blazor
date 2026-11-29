@@ -391,6 +391,8 @@ export class CanvasDocumentEngine {
         this.viewport = null;
         this.lastLayout = null;
         this.lastRender = null;
+        // Fáze 16: the page-navigator thumbnails ask to hear about every full render (never a repaint) to find the pages that changed.
+        this.renderListeners = new Set();
         this.lastPrintPreview = null;
         this.lastPrintDialog = null;
         this.applyingRemoteBatch = false;
@@ -804,6 +806,7 @@ export class CanvasDocumentEngine {
         // tracked editing (SuggestOnly role) set it via mount options, not via the runtime toggle.
         this.canvasStack.root?.setAttribute?.('data-canvas-track-changes-enabled', String(this.trackChangesEnabled));
         this.publishPerformanceDiagnostics(this.performanceMetrics.recordRender(now() - startedAt, render), render);
+        this.notifyRenderListeners();
         // The formatting diagnostics run the FULL command-state query (whole-document walks) and
         // write ~50 root attributes — diagnostics only, no runtime consumer. The per-keystroke input
         // render defers them; the debounced reconciliation render publishes the settled state.
@@ -817,6 +820,26 @@ export class CanvasDocumentEngine {
             render,
             architecture: this.getArchitecture(),
         };
+    }
+
+    // Fáze 16: subscribes to the end of every full render (the listener must stay O(1): it only flags a debounced reconcile). Returns the unsubscribe.
+    addRenderListener(listener) {
+        if (typeof listener !== 'function') {
+            return () => {};
+        }
+
+        this.renderListeners.add(listener);
+        return () => this.renderListeners.delete(listener);
+    }
+
+    notifyRenderListeners() {
+        for (const listener of Array.from(this.renderListeners)) {
+            try {
+                listener();
+            } catch {
+                // A thumbnail listener must never break the editor's own render.
+            }
+        }
     }
 
     // Perf plan N6.2: rebuilding the comment/revision marker DOM is O(display list) + a
@@ -1156,6 +1179,7 @@ export class CanvasDocumentEngine {
         this.rulerOverlay.destroy();
         this.autoFitObserver?.destroy?.();
         this.autoFitObserver = null;
+        this.renderListeners?.clear();
         this.canvasStack.destroy();
         if (this.accessibilityMirror.root.parentNode) {
             this.accessibilityMirror.root.parentNode.removeChild(this.accessibilityMirror.root);

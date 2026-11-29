@@ -64,6 +64,12 @@
       "type": "EventCallback",
       "isRequired": false,
       "description": "Raised by the 'Search in document' entry; the editor opens its find panel."
+    },
+    {
+      "name": "ThumbnailSource",
+      "type": "IDocumentPageThumbnailSource?",
+      "isRequired": false,
+      "description": "Paints the thumbnails of this navigator and moves its focus with the arrow keys (the editor passes its canvas host, which also decides - from the editor's PageThumbnailMode - whether the pictures are painted or the placeholder stays). Without a source the navigator is a plain list of page buttons, each one its own tab stop."
     }
   ],
   "cssClasses": [

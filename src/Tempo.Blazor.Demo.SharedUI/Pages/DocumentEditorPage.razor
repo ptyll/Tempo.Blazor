@@ -112,6 +112,15 @@
             </select>
         </label>
         <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            Page thumbnails
+            <select class="rounded-md border-slate-300 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    @bind="_pageThumbnailMode"
+                    data-testid="document-editor-page-thumbnail-mode">
+                <option value="@DocumentPageThumbnailMode.Auto">Auto (real page pictures)</option>
+                <option value="@DocumentPageThumbnailMode.Placeholder">Placeholder (static paper)</option>
+            </select>
+        </label>
+        <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
             <input class="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
                    type="checkbox"
                    @bind="_bounded"
@@ -253,6 +262,7 @@
 <TmDocumentEditor DocumentId="@_documentId"
                   LayoutMode="@_layoutMode"
                   PageFitMode="@_pageFitMode"
+                  PageThumbnailMode="@_pageThumbnailMode"
                   Height="@BoundedHeight"
                   ShowHeader="@_showHeader"
                   Subtitle="@(_headerSlots ? "Demo document" : null)"
@@ -295,6 +305,7 @@
     private string _documentId = "contract-demo";
     private TmLayoutMode _layoutMode = TmLayoutMode.Auto;
     private DocumentPageFitMode _pageFitMode = DocumentPageFitMode.Auto;
+    private DocumentPageThumbnailMode _pageThumbnailMode = DocumentPageThumbnailMode.Auto;
     private string _hostWidth = string.Empty;
 
     // The editor fills what is left of the viewport under the demo chrome (.demo-document-page): the ribbon cannot slide under the sticky demo top bar because
@@ -354,6 +365,9 @@
     {
         _documentId = ReadQueryString("documentId", _documentId);
         _bounded = !string.Equals(ReadQueryString("bounded", "true"), "false", StringComparison.OrdinalIgnoreCase);
+        _pageThumbnailMode = string.Equals(ReadQueryString("pageThumbnails", "auto"), "placeholder", StringComparison.OrdinalIgnoreCase)
+            ? DocumentPageThumbnailMode.Placeholder
+            : DocumentPageThumbnailMode.Auto;
         if (string.Equals(ReadQueryString("recovery", string.Empty), "2026-05-23", StringComparison.Ordinal))
         {
             _documentId = InMemoryDocumentEditorProvider.Recovery20260523DocumentId;

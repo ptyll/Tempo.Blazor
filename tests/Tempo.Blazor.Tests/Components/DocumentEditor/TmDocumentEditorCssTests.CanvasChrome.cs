@@ -360,6 +360,24 @@ public partial class TmDocumentEditorCssTests
     }
 
     [Fact]
+    public void CanvasChrome_Palette_HasACapabilityFallbackForRelativeColors_ThatIsNotAThemeBlock()
+    {
+        var css = ReadComponentCss(ChromeCss);
+
+        // A browser without relative colors drops the three oklch(from ...) declarations: one @supports not block names core tokens for exactly those three.
+        css.Should().Contain("@supports not (color: oklch(from red l c h))");
+        var fallbackStart = css.IndexOf("@supports not (color: oklch(from red l c h))", StringComparison.Ordinal);
+        var fallback = css.Substring(fallbackStart, css.IndexOf("/* ── F:", fallbackStart, StringComparison.Ordinal) - fallbackStart);
+        fallback.Should().Contain("--tm-document-canvas-accent: var(--tm-color-primary-700)")
+            .And.Contain("--tm-document-canvas-squiggle-spelling: var(--tm-color-danger)")
+            .And.Contain("--tm-document-canvas-header-footer-dim: color-mix(in srgb, var(--tm-color-gray-500) 16%, transparent)");
+        var fallbackBody = fallback[fallback.IndexOf('{')..];
+        fallbackBody.Should().NotContain("oklch(from").And.NotContain("[data-theme").And.NotContain("#").And.NotContain("rgb(");
+        System.Text.RegularExpressions.Regex.Matches(fallback, @"--tm-document-canvas-[a-z-]+:").Count.Should().Be(3, "only the three relative-color tokens have a fallback");
+        css.Should().NotContain("@media (prefers-color-scheme", "the fallback is a capability query, not a theme switch");
+    }
+
+    [Fact]
     public void CanvasChrome_TableRange_ReadsOnTheCellContent()
     {
         var root = CssRules.Body(CssRules.Parse(ReadComponentCss(ChromeCss)), ".tm-document-editor");

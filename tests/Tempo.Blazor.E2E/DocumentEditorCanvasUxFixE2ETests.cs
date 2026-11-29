@@ -280,7 +280,8 @@ public sealed class DocumentEditorCanvasUxFixE2ETests : WasmTestBase
         Assert.IsTrue(enginePageCount >= 2, $"B9 needs a multi-page document; engine reported {enginePageCount} page(s).");
 
         // DE-1.1: on a desktop container the page navigator is a permanent part of the left column (no Pages tab to click).
-        await page.GetByTestId("document-side-panel").WaitForAsync(new LocatorWaitForOptions { Timeout = 20_000 });
+        // (Phase 16: the inspector side panel is no longer guaranteed to be visible at 1440 px - the readable-floor rule of phase 11 presents it as a closed sheet - so the
+        // spec waits for the navigator itself, below.)
         // A 1440 px viewport leaves the editor a container below the wide step, so the column starts folded into its rail.
         var expandNavigation = page.GetByTestId("document-navigation-expand");
         if (await expandNavigation.CountAsync() > 0)
@@ -652,6 +653,9 @@ public sealed class DocumentEditorCanvasUxFixE2ETests : WasmTestBase
             }
         }
 
+        // Phase 13 intends the mini toolbar to hide while its selection is not on screen (the overlay anchors to what the reader sees): bring the image
+        // to the middle of the view and let two frames settle before sampling.
+        await CenterInViewAsync(page, $"[data-canvas-object][data-object-id=\"{LeftWrapImageId}\"]");
         var presence = await SampleMiniToolbarPresenceAsync(page);
         var toolbarMode = await page.EvaluateAsync<string>("() => document.querySelector('[data-testid=\"document-mini-toolbar\"]')?.getAttribute('data-mini-toolbar-mode') || ''");
         var hasImagePanel = await page.GetByTestId("document-image-wrap-panel").CountAsync();
@@ -710,6 +714,8 @@ public sealed class DocumentEditorCanvasUxFixE2ETests : WasmTestBase
                 """, 15_000);
         }
 
+        // Same as B3: the selected cell text is centred in the view before the toolbar is sampled.
+        await CenterInViewAsync(page, $"[data-canvas-text-rect][data-block-id=\"{cellBlockId}\"]");
         var presence = await SampleMiniToolbarPresenceAsync(page);
         var hasTableActions = await page.GetByTestId("document-mini-table-row-after").CountAsync();
         await ScreenshotAsync(page, Path.Combine(output, "00-cell-selected.png"));
@@ -992,6 +998,15 @@ public sealed class DocumentEditorCanvasUxFixE2ETests : WasmTestBase
 
     // Wheel-scrolls the canvas until a block's text rect mounts (virtualization mounts only visible pages) so
     // the mini toolbar can anchor to the block's page geometry.
+    private static async Task CenterInViewAsync(IPage page, string selector)
+    {
+        await page.EvaluateAsync(
+            "selector => document.querySelector(selector)?.scrollIntoView({ block: 'center', inline: 'nearest' })",
+            selector);
+        await page.EvaluateAsync("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+        await page.WaitForTimeoutAsync(250);
+    }
+
     private static async Task ScrollUntilTextRectAsync(IPage page, string blockId)
     {
         var (cx, cy) = await ReadViewportCenterAsync(page);

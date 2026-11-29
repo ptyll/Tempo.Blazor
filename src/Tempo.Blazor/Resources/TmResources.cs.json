@@ -2395,6 +2395,8 @@
   "TmDocumentEditor_PageBreak": "Konec stránky",
   "TmDocumentEditor_PageLabel": "Stránka dokumentu",
   "TmDocumentEditor_PageLabelFormat": "Stránka {0}",
+  "TmDocumentEditor_PageNavigatorItemLabel": "Stránka {0} z {1}",
+  "TmDocumentEditor_PageNavigatorItemLabelWithName": "{0}, {1}",
   "TmDocumentEditor_PageLayout": "Rozložení stránky",
   "TmDocumentEditor_PageNavigatorEmpty": "Žádné stránky nejsou dostupné",
   "TmDocumentEditor_PageNumber": "Číslo stránky",

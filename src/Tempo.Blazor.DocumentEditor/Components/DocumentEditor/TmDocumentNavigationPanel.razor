@@ -59,6 +59,7 @@ else
         <div class="tm-document-navigation__section tm-document-navigation__section--pages">
             <TmDocumentPageNavigator Metrics="@Metrics"
                                      ActivePageIndex="@ActivePageIndex"
+                                     ThumbnailSource="@ThumbnailSource"
                                      OnNavigateToPage="OnNavigateToPage" />
         </div>
     </div>
@@ -76,6 +77,9 @@ else
 
     /// <summary>Zero-based active page index.</summary>
     [Parameter] public int ActivePageIndex { get; set; }
+
+    /// <summary>Paints the page thumbnails of the embedded page navigator and moves its focus with the arrow keys (the editor passes its canvas host).</summary>
+    [Parameter] public IDocumentPageThumbnailSource? ThumbnailSource { get; set; }
 
     /// <summary>Whether the column is folded into its rail. Two-way with <see cref="CollapsedChanged"/>.</summary>
     [Parameter] public bool Collapsed { get; set; }

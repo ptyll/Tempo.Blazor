@@ -204,3 +204,56 @@ class RecordingContext {
     drawImage(...args) { this.calls.push({ name: 'drawImage', args }); }
     createLinearGradient() { return { addColorStop() {} }; }
 }
+
+// Fáze 16: the page-navigator thumbnails reuse the export renderer at a fraction of the page.
+test('exactScale keeps a fractional scale and a given canvas is repainted in place', () => {
+    const displayList = {
+        pages: [{ index: 0, width: 800, height: 1000 }],
+        commands: [
+            { id: 'fill', type: 'pageFill', layer: 'page-background', pageIndex: 0, x: 0, y: 0, width: 800, height: 1000, fill: '#fff' },
+        ],
+    };
+    const created = [];
+    const factory = createRecordingCanvasFactory();
+    const canvas = factory(1, 1);
+    created.push(canvas);
+
+    const result = renderDisplayListPageToCanvas(displayList, 0, { scale: 0.125, exactScale: true, canvas });
+    assert.equal(result.canvas, canvas, 'the passed canvas is the one that is painted');
+    assert.equal(result.scale, 0.125, 'a fractional scale is not lifted to the 1x export floor');
+    assert.equal(canvas.width, 100);
+    assert.equal(canvas.height, 125);
+    const setTransform = canvas.getContext('2d').calls.find(call => call.name === 'setTransform');
+    assert.deepEqual(setTransform.args, [0.125, 0, 0, 0.125, 0, 0]);
+    assert.equal(renderDisplayListPageToCanvas(displayList, 0, { scale: 0.125, canvas }).scale, 1, 'without exactScale the export floor still applies');
+});
+
+test('pageCommands replaces the whole-list filter', () => {
+    const displayList = {
+        pages: [{ index: 0, width: 100, height: 100 }],
+        commands: [{ id: 'ignored', type: 'pageFill', layer: 'page-background', pageIndex: 0, x: 0, y: 0, width: 100, height: 100, fill: '#f00' }],
+    };
+    const canvas = createRecordingCanvasFactory()(1, 1);
+    renderDisplayListPageToCanvas(displayList, 0, {
+        scale: 1,
+        canvas,
+        pageCommands: [{ id: 'given', type: 'pageFill', layer: 'page-background', pageIndex: 0, x: 0, y: 0, width: 100, height: 100, fill: '#0f0' }],
+    });
+    const fills = canvas.getContext('2d').calls.filter(call => call.name === 'fillRect');
+    assert.ok(fills.length >= 2, 'the white page fill plus the given command');
+});
+
+test('pageCommands is filtered by the printable layers: a caller can never paint editing chrome through it', () => {
+    const displayList = { pages: [{ index: 0, width: 100, height: 100 }], commands: [] };
+    const canvas = createRecordingCanvasFactory()(1, 1);
+    renderDisplayListPageToCanvas(displayList, 0, {
+        scale: 1,
+        canvas,
+        pageCommands: [
+            { id: 'caret', type: 'pageFill', layer: 'selection-caret', pageIndex: 0, x: 0, y: 0, width: 100, height: 100, fill: '#f00' },
+            { id: 'diag', type: 'pageFill', layer: 'diagnostics', pageIndex: 0, x: 0, y: 0, width: 100, height: 100, fill: '#0f0' },
+        ],
+    });
+    const fills = canvas.getContext('2d').calls.filter(call => call.name === 'fillRect');
+    assert.equal(fills.length, 1, 'only the opaque white page fill: the chrome commands were dropped');
+});

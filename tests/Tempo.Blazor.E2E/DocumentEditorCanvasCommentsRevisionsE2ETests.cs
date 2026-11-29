@@ -87,7 +87,7 @@ public sealed class DocumentEditorCanvasCommentsRevisionsE2ETests : WasmTestBase
         await WaitForLastCanvasCommandAsync(page, "upsertComment");
         await Assertions.Expect(page.Locator($"[data-testid='document-canvas-comment-marker'][data-comment-id='{createdCommentId}']").First)
             .ToBeVisibleAsync(new() { Timeout = 10_000 });
-        await page.GetByTestId("document-side-panel-tab-comments").ClickAsync();
+        await DocumentEditorRedesignE2EHelpers.OpenInspectorTabAsync(page, "comments");
         await Assertions.Expect(page.GetByTestId("document-comment-list"))
             .ToContainTextAsync(createdCommentText, new() { Timeout = 10_000 });
         await page.Locator($"[data-testid='document-canvas-comment-marker'][data-comment-id='{createdCommentId}']").First.ClickAsync();
@@ -164,7 +164,7 @@ public sealed class DocumentEditorCanvasCommentsRevisionsE2ETests : WasmTestBase
         await Assertions.Expect(page.Locator("[data-testid='document-canvas-revision-marker'][data-revision-id='canvas-phase17-revision-delete']"))
             .ToHaveCountAsync(0, new() { Timeout = 30_000 });
 
-        await page.GetByTestId("document-side-panel-tab-revisions").ClickAsync();
+        await DocumentEditorRedesignE2EHelpers.OpenInspectorTabAsync(page, "revisions");
         await page.GetByTestId("document-revision-reject-all").ClickAsync();
         await WaitForPendingRevisionCountAsync(page, 0);
         await Assertions.Expect(page.Locator("[data-testid='document-canvas-revision-marker']"))
@@ -194,6 +194,8 @@ public sealed class DocumentEditorCanvasCommentsRevisionsE2ETests : WasmTestBase
         await NavigateWithinBlazorAsync(page, $"/canvas-engine-host?documentId={Phase17DocumentId}&showToolbar=true");
         await OpenPhase17DocumentReadyAsync(page);
         await WaitForMirrorTextContainsAsync(page, "canvas-phase17-protected", "editable allowed");
+        // The reload opened a fresh editor: its inspector (a closed sheet at this width, phase 11) is opened again before the list is read.
+        await DocumentEditorRedesignE2EHelpers.OpenInspectorTabAsync(page, "comments");
         await Assertions.Expect(page.GetByTestId("document-comment-list"))
             .ToContainTextAsync(replyText, new() { Timeout = 10_000 });
         await Assertions.Expect(page.Locator("[data-testid='document-canvas-comment-marker'][data-comment-id='canvas-phase17-comment']").First)

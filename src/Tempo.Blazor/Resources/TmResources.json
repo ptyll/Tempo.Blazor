@@ -2357,6 +2357,8 @@
   "TmDocumentEditor_PageBreak": "Page break",
   "TmDocumentEditor_PageLabel": "Document page",
   "TmDocumentEditor_PageLabelFormat": "Page {0}",
+  "TmDocumentEditor_PageNavigatorItemLabel": "Page {0} of {1}",
+  "TmDocumentEditor_PageNavigatorItemLabelWithName": "{0}, {1}",
   "TmDocumentEditor_PageLayout": "Page layout",
   "TmDocumentEditor_PageNavigatorEmpty": "No pages available",
   "TmDocumentEditor_PageNumber": "Page number",

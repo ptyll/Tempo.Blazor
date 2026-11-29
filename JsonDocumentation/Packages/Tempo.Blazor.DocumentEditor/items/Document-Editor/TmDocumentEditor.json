@@ -27,6 +27,13 @@
       "description": "How the canvas engine fits the page to the document column. Auto (default) fits the page only when the column is narrower than the page - a desktop container of 1024 - 1400 px next to the docked inspector, a tablet, a phone - and never enlarges it; Off leaves the zoom alone; FitWidth always follows the width. The reader's own zoom wins over the fit until \"Automatic\" (Ctrl+0) or \"Page width\" is chosen. Changing the parameter after mount applies the new mode at once and REPLACES the reader's zoom. A desktop container whose docked inspector would squeeze the fitted page below 75 percent presents the inspector as the overlay sheet instead (decision DE-AUTO-FIT-READABLE-FLOOR)."
     },
     {
+      "name": "PageThumbnailMode",
+      "type": "DocumentPageThumbnailMode",
+      "isRequired": false,
+      "default": "DocumentPageThumbnailMode.Auto",
+      "description": "How the page navigator (the Pages list of the left column, the tablet / phone Pages sheet and the print preview's page strip) pictures a page. Auto (default) paints a scaled-down picture of the real page from the engine's display list: lazily (only the pages near the navigator's viewport, a couple of pages per idle frame), at a capped device pixel ratio and backing size, reusing and releasing the canvases, repainting only the pages whose content changed (debounced while typing) and only when a page's layout is complete. Placeholder keeps the static paper placeholder and paints nothing - for hosts that open giant documents. A page the layout has not reached yet, or a failed paint, shows the placeholder in both modes. The page buttons, their \"Page N of M\" names, the active-page marker and the keyboard model (one roving tab stop, arrow keys, Home / End) are the same in both modes. Canvas engine only."
+    },
+    {
       "name": "Height",
       "type": "string?",
       "isRequired": false,

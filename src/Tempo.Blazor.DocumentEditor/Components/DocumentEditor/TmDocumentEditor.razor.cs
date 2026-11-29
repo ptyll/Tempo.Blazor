@@ -110,6 +110,14 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     [Parameter] public DocumentPageFitMode PageFitMode { get; set; } = DocumentPageFitMode.Auto;
 
     /// <summary>
+    /// How the page navigator (the "Pages" list of the left column, the tablet / phone Pages sheet and the print preview's page strip) pictures a
+    /// page. <see cref="DocumentPageThumbnailMode.Auto"/> (default) paints a scaled-down picture of the real page, lazily and only for the pages
+    /// that change; <see cref="DocumentPageThumbnailMode.Placeholder"/> keeps the static paper placeholder and paints nothing - for hosts that open giant
+    /// documents. Canvas engine only; the page buttons, their "Page N of M" names, the active-page marker and the keyboard model are the same in both modes.
+    /// </summary>
+    [Parameter] public DocumentPageThumbnailMode PageThumbnailMode { get; set; } = DocumentPageThumbnailMode.Auto;
+
+    /// <summary>
     /// A CSS length (<c>600px</c>, <c>100%</c>, <c>calc(100dvh - 5rem)</c>, <c>clamp(20rem, 80dvh, 60rem)</c>, <c>var(--host-height)</c>) that bounds the height of the
     /// editor frame. <c>null</c> (default) keeps the editor in the flow of the page: it is as tall as its document and the page scrolls. With a value the frame is
     /// a flex column of that height - the header and the ribbon on top, the workspace in the middle, the status bar at the bottom - and the document region
@@ -1451,6 +1459,9 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     // "Automatic" is offered only while the host lets the engine fit the page narrowly: with PageFitMode Off there is no automatic zoom to return to,
     // with FitWidth the "Page width" entry already is that behaviour.
+    // Fáze 16: the canvas host paints the page-navigator thumbnails from its engine (null for the legacy renderer, which has no display list).
+    private IDocumentPageThumbnailSource? PageThumbnailSource => UsingCanvasEngine ? _canvasHost : null;
+
     private bool ShowAutomaticZoom => PageFitMode == DocumentPageFitMode.Auto && UsingCanvasEngine;
 
     // "Page width" is pressed only for the reader's own explicit fit (zoom.autoFit == always), not for the automatic fit that merely happens to be narrow.

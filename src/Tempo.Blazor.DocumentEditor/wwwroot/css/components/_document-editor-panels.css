@@ -1436,6 +1436,7 @@
 
 .tm-document-print-pages__icon {
     display: inline-flex;
+    align-self: center;
     color: var(--tm-color-text-secondary);
 }
 
@@ -2097,15 +2098,8 @@
 /* The thumbnails of the print preview are PAPER: white in every theme (the printed page does not flip), a page ratio and a few lines of text. */
 .tm-document-print-pages .tm-document-page-navigator__thumbnail {
     position: relative;
-    aspect-ratio: 210 / 297;
     background: var(--tm-paper);
     border-color: var(--tm-paper-border);
 }
 
-.tm-document-print-pages .tm-document-page-navigator__thumbnail::after {
-    content: "";
-    position: absolute;
-    inset: 14% 12% 14% 12%;
-    background: repeating-linear-gradient(to bottom, var(--tm-paper-border) 0 2px, transparent 2px 7px);
-    opacity: 0.8;
-}
+

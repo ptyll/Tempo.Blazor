@@ -1435,6 +1435,8 @@
 }
 
 .tm-document-page-navigator {
+    /* The page ratio a thumbnail reserves until the module has measured its page (it then sets this on the thumbnail itself). */
+    --tm-document-thumbnail-aspect: 210 / 297;
     display: grid;
     gap: var(--tm-space-3);
 }
@@ -1454,59 +1456,102 @@
     font-size: var(--tm-font-size-sm);
 }
 
+/* Fáze 16: the pages are a grid of paper cards with their number underneath (the reference), not a list of rows. The card is a real, lazily
+   painted picture of the page (a JS-owned canvas inside the thumbnail span - see view/page-thumbnails.mjs) over the paper placeholder. */
 .tm-document-page-navigator__list {
     display: grid;
-    gap: var(--tm-space-2);
+    grid-template-columns: repeat(auto-fill, minmax(var(--tm-space-20), 1fr));
+    gap: var(--tm-space-3);
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
+.tm-document-page-navigator__list > li {
+    min-width: 0;
+}
+
 .tm-document-page-navigator__item {
     display: grid;
-    grid-template-columns: 3rem minmax(0, 1fr);
-    gap: var(--tm-space-2);
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: var(--tm-space-1);
+    align-items: start;
     inline-size: 100%;
-    padding: var(--tm-space-2);
-    color: var(--tm-color-text);
+    padding: var(--tm-space-1);
+    color: var(--tm-color-text-muted);
     background: transparent;
-    border: 1px solid var(--tm-color-border-subtle);
+    border: 1px solid transparent;
     border-radius: var(--tm-radius-control);
-    text-align: start;
+    text-align: center;
     cursor: pointer;
 }
 
-.tm-document-page-navigator__item:hover,
+.tm-document-page-navigator__item:hover {
+    background: var(--tm-color-surface-hover);
+}
+
+/* The keyboard ring is an OUTLINE on the button with an offset, so it sits outside the card frame (the active frame is on the card inside): the two never
+   merge, and a focused active page shows both. */
 .tm-document-page-navigator__item:focus-visible {
     background: var(--tm-color-surface-hover);
-    outline: none;
+    outline: 2px solid var(--tm-border-color-focus);
+    outline-offset: 2px;
 }
 
+/* The active page is framed on its CARD (the picture), and its number takes the primary colour; the frame is a token, never part of the bitmap. */
 .tm-document-page-navigator__item--active {
-    border-color: color-mix(in srgb, var(--tm-color-primary) 45%, var(--tm-color-border));
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--tm-color-primary) 16%, transparent);
+    color: var(--tm-color-primary);
+    font-weight: var(--tm-font-weight-semibold);
 }
 
+.tm-document-page-navigator__item--active .tm-document-page-navigator__thumbnail {
+    border-color: var(--tm-color-primary);
+    box-shadow: 0 0 0 1px var(--tm-color-primary);
+}
+
+/* The paper is the PAGE of the document, not the theme: white in light and in dark mode (the canvas paints the document's own page colour on
+   top). The aspect ratio is the page's, published by the module once it knows the page; A4 until then. */
 .tm-document-page-navigator__thumbnail {
+    position: relative;
     display: block;
-    aspect-ratio: 0.72;
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
+    inline-size: 100%;
+    overflow: hidden;
+    aspect-ratio: var(--tm-document-thumbnail-aspect);
+    background: var(--tm-paper);
+    border: 1px solid var(--tm-paper-border);
     border-radius: var(--tm-radius-xs);
     box-shadow: var(--tm-shadow-xs);
 }
 
-.tm-document-page-navigator__virtual {
+.tm-document-page-navigator__thumbnail > canvas {
     display: block;
     inline-size: 100%;
-    block-size: 100%;
+    /* Never stretched: the canvas is painted at the page's own ratio, so its height follows its width. */
+    block-size: auto;
+}
+
+/* The placeholder (a page that is not painted: not near the viewport yet, not laid out yet, a failed paint, or PageThumbnailMode.Placeholder):
+   a few lines of text on the paper. A virtual page keeps the hatch. Both disappear once the canvas has painted. */
+.tm-document-page-navigator__thumbnail:not([data-thumbnail-state="painted"])::after {
+    content: "";
+    position: absolute;
+    inset: 14% 12%;
+    background: repeating-linear-gradient(to bottom, var(--tm-paper-border) 0 2px, transparent 2px 7px);
+    opacity: 0.5;
+}
+
+.tm-document-page-navigator__thumbnail[data-virtual="true"]:not([data-thumbnail-state="painted"])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    /* The hatch is paper ink too, so it reads the same in both themes (a theme border colour was invisible on the white paper in dark mode). */
     background: repeating-linear-gradient(
         135deg,
         transparent,
         transparent var(--tm-space-1),
-        color-mix(in srgb, var(--tm-color-border) 40%, transparent) var(--tm-space-1),
-        color-mix(in srgb, var(--tm-color-border) 40%, transparent) calc(var(--tm-space-1) * 2)
+        color-mix(in srgb, var(--tm-paper-border) 50%, transparent) var(--tm-space-1),
+        color-mix(in srgb, var(--tm-paper-border) 50%, transparent) calc(var(--tm-space-1) * 2)
     );
 }
 
@@ -1518,7 +1563,7 @@
 }
 
 .tm-document-page-navigator__overflow {
-    grid-column: 2;
+    grid-column: 1;
     color: var(--tm-color-warning-text);
     font-size: var(--tm-font-size-xs);
 }

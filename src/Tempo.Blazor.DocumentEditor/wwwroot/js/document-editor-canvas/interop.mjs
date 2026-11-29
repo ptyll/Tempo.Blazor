@@ -9,6 +9,7 @@ import { collectRedactedRunIds, translateDisplayListToLayoutSnapshot } from './r
 import { findSigningFieldAtSelection } from './controls/signing-field-selection.mjs';
 import { findContentControlAtSelection } from './controls/content-control-selection.mjs';
 import { extractSigningFields } from './controls/signing-field-areas.mjs';
+import { createPageThumbnails } from './view/page-thumbnails.mjs';
 
 const instances = new Map();
 let nextInstanceId = 1;
@@ -171,6 +172,7 @@ export function dispose(handle) {
     }
 
     state.viewNotifier?.destroy();
+    detachPageThumbnails(handle);
     state.engine.destroy();
     setReadyAttributes(state, false);
     instances.delete(handle);
@@ -733,6 +735,57 @@ function clampJpegQuality(quality) {
     }
 
     return Math.min(1, Math.max(0.1, value));
+}
+
+// Fáze 16: the real page thumbnails of TmDocumentPageNavigator. The navigator root is the Blazor-owned <aside>; the module paints a JS-owned canvas
+// into each of its empty thumbnail spans from the engine's CURRENT display list (no data URL crosses the interop). One session per navigator
+// root: attaching the same root again replaces its session (idempotent), `detachPageThumbnails(handle, root)` ends one, without a root all of them.
+// `optionsJson` `{ "paint": false }` is the KEYS-ONLY session of a host that keeps the placeholder (PageThumbnailMode.Placeholder): the navigator's arrow keys and
+// the active-page follow, no observers and no painting.
+export function attachPageThumbnails(handle, navigatorRoot, optionsJson) {
+    const state = getInstance(handle);
+    if (!navigatorRoot || typeof navigatorRoot.querySelectorAll !== 'function') {
+        return false;
+    }
+
+    const sessions = state.thumbnailSessions || (state.thumbnailSessions = new Map());
+    sessions.get(navigatorRoot)?.destroy();
+    const options = parseJson(optionsJson, {});
+    const engine = state.engine;
+    sessions.set(navigatorRoot, createPageThumbnails({
+        root: navigatorRoot,
+        document: navigatorRoot.ownerDocument || state.mountHost?.ownerDocument,
+        config: options.config || options,
+        getDisplayList: () => engine.lastRender?.displayList || null,
+        subscribe: listener => engine.addRenderListener(listener),
+    }));
+    return true;
+}
+
+export function detachPageThumbnails(handle, navigatorRoot) {
+    const state = instances.get(handle);
+    const sessions = state?.thumbnailSessions;
+    if (!sessions) {
+        return;
+    }
+
+    if (navigatorRoot) {
+        sessions.get(navigatorRoot)?.destroy();
+        sessions.delete(navigatorRoot);
+        return;
+    }
+
+    for (const session of sessions.values()) {
+        session.destroy();
+    }
+
+    sessions.clear();
+}
+
+// TEST-ONLY (no component calls it): the numbers behind the thumbnail budget tests (paints, cache hits, releases, alive canvases) of one navigator root.
+export function getPageThumbnailStatsJson(handle, navigatorRoot) {
+    const session = instances.get(handle)?.thumbnailSessions?.get(navigatorRoot);
+    return JSON.stringify(session ? session.getStats() : {});
 }
 
 // Phase 12: the reader's place survives a change of the frame around the document (fullscreen, a new Height) - capture before, restore after the render.

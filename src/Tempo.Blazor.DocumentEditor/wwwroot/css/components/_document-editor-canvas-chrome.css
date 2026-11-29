@@ -374,7 +374,11 @@
 
    THE PAPER. The chrome is drawn ON THE PAPER, and the paper of the page stays white in a dark theme too (the engine paints it). The dark theme's primary is a
    LIGHT blue (faint on white) and its danger a light red (2.8:1), so the accent and the squiggle clamp the lightness of the brand colour with a relative colour:
-   the brand hue at a lightness that reads on white in BOTH themes - one formula, no theme block of its own (the strict audit forbids one). */
+   the brand hue at a lightness that reads on white in BOTH themes - one formula, no theme block of its own (the strict audit forbids one).
+
+   THE FALLBACK. A browser without relative colors (oklch(from ...)) drops the three declarations that use it and the chrome would lose its accent. The
+   `@supports not` block after the rules is a CAPABILITY fallback for exactly those three tokens, never a theme switch: it names core tokens that read on white
+   (primary-700, danger, a gray) and the rest of the palette still derives from the accent. */
 
 .tm-document-editor,
 .tm-document-canvas-engine-host:not(.tm-document-editor .tm-document-canvas-engine-host) {
@@ -394,6 +398,15 @@
     --tm-document-canvas-header-footer-frame: color-mix(in srgb, var(--tm-document-canvas-accent) 85%, transparent);
     --tm-document-canvas-header-footer-label-ink: var(--tm-document-canvas-accent);
     --tm-document-canvas-header-footer-label-fill: color-mix(in srgb, var(--tm-color-white) 92%, transparent);
+}
+
+@supports not (color: oklch(from red l c h)) {
+    .tm-document-editor,
+    .tm-document-canvas-engine-host:not(.tm-document-editor .tm-document-canvas-engine-host) {
+        --tm-document-canvas-accent: var(--tm-color-primary-700);
+        --tm-document-canvas-squiggle-spelling: var(--tm-color-danger);
+        --tm-document-canvas-header-footer-dim: color-mix(in srgb, var(--tm-color-gray-500) 16%, transparent);
+    }
 }
 
 /* ── F: motion and forced colors ────────────────────────────────────────────────────────────────────── */

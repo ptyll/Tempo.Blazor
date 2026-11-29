@@ -2376,6 +2376,8 @@
   "TmDocumentEditor_PageBreak": "Saut de page",
   "TmDocumentEditor_PageLabel": "Page du document",
   "TmDocumentEditor_PageLabelFormat": "Page {0}",
+  "TmDocumentEditor_PageNavigatorItemLabel": "Page {0} sur {1}",
+  "TmDocumentEditor_PageNavigatorItemLabelWithName": "{0}, {1}",
   "TmDocumentEditor_PageLayout": "Mise en page",
   "TmDocumentEditor_PageNavigatorEmpty": "Aucune page",
   "TmDocumentEditor_PageNumber": "Numéro de page",

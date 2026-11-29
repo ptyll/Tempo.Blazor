@@ -100,3 +100,10 @@ in the page: `data-frame="bounded"` on the root. The tablet and the phone follow
   `canvas-selection-scrolled-out` once the selection leaves it, clamped inside it while partly visible).
 - Everything keys on `data-frame` and `data-layout`, so a frame bounded inside a narrow host is the same on a wide screen; a pinned `LayoutMode` is
   unaffected. See "The bounded frame" in [document-editor-developer-guide.md](document-editor-developer-guide.md).
+
+## Page thumbnails in the sheets (phase 16)
+
+The tablet / phone Pages tab holds the same `TmDocumentPageNavigator` as the desktop column, so its pages are real, lazily painted pictures too (`PageThumbnailMode.Auto`).
+The sheet mounts the navigator only while the Pages tab is open: opening it attaches the thumbnail module (the pages near the sheet's viewport paint first), closing it or
+switching the tab detaches it and gives every canvas back. The grid is `repeat(auto-fill, minmax(var(--tm-space-20), 1fr))`, so a wider sheet shows more columns; the cards stay
+tappable (the page button is the whole card). See [the developer guide](document-editor-developer-guide.md#page-thumbnails-phase-16).

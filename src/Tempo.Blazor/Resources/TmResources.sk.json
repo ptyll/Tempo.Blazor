@@ -2395,6 +2395,8 @@
   "TmDocumentEditor_PageBreak": "Zalomenie strany",
   "TmDocumentEditor_PageLabel": "Stránka dokumentu",
   "TmDocumentEditor_PageLabelFormat": "Strana {0}",
+  "TmDocumentEditor_PageNavigatorItemLabel": "Strana {0} z {1}",
+  "TmDocumentEditor_PageNavigatorItemLabelWithName": "{0}, {1}",
   "TmDocumentEditor_PageLayout": "Rozloženie strany",
   "TmDocumentEditor_PageNavigatorEmpty": "Nie sú k dispozícii žiadne strany",
   "TmDocumentEditor_PageNumber": "Číslo strany",

@@ -384,6 +384,41 @@ public partial class TmDocumentEditorCssTests
         panels.Should().Contain("[data-layout=\"mobile\"] .tm-document-print-actions__card--primary");
     }
 
+    // Fáze 16: the page navigator is a grid of paper cards over a JS-owned canvas.
+    [Fact]
+    public void PageNavigator_IsAGridOfPaperCards_WithTheActiveFrameOnTheCard_AndTokensOnly()
+    {
+        var css = ReadComponentCss("_document-editor.css");
+        var rules = CssRules.Parse(css);
+
+        CssRules.Body(rules, ".tm-document-page-navigator__list").Should().Contain("display: grid").And.Contain("grid-template-columns: repeat(auto-fill");
+        var thumbnail = CssRules.Body(rules, ".tm-document-page-navigator__thumbnail");
+        thumbnail.Should().Contain("aspect-ratio: var(--tm-document-thumbnail-aspect)", "the module publishes the real page ratio on the span")
+            .And.Contain("background: var(--tm-paper)", "the paper is the document's page, white in both themes, never a theme surface")
+            .And.Contain("border: 1px solid var(--tm-paper-border)").And.Contain("overflow: hidden");
+        CssRules.Body(rules, ".tm-document-page-navigator").Should().Contain("--tm-document-thumbnail-aspect: 210 / 297");
+        CssRules.Body(rules, ".tm-document-page-navigator__thumbnail > canvas").Should().Contain("inline-size: 100%");
+        CssRules.Body(rules, ".tm-document-page-navigator__item--active .tm-document-page-navigator__thumbnail")
+            .Should().Contain("border-color: var(--tm-color-primary)", "the active frame is a token on the card, never part of the bitmap");
+
+        // The placeholder lines and the virtual hatch go away once the canvas has painted.
+        css.Should().Contain(".tm-document-page-navigator__thumbnail:not([data-thumbnail-state=\"painted\"])::after");
+        css.Should().Contain(".tm-document-page-navigator__thumbnail[data-virtual=\"true\"]:not([data-thumbnail-state=\"painted\"])::before");
+        css.Should().NotContain(".tm-document-page-navigator__virtual", "a virtual page is an attribute of the span now, Blazor renders no child into it");
+        // Fix round: the keyboard ring is an offset OUTLINE of the button (outside the card frame), in a defined token; the canvas is never stretched; the hatch and the lines are paper ink.
+        CssRules.Body(rules, ".tm-document-page-navigator__item:focus-visible").Should().Contain("outline: 2px solid var(--tm-border-color-focus)").And.Contain("outline-offset: 2px");
+        CssRules.Body(rules, ".tm-document-page-navigator__thumbnail > canvas").Should().Contain("block-size: auto").And.NotContain("block-size: 100%");
+        css.Should().Contain("color-mix(in srgb, var(--tm-paper-border) 50%, transparent)", "the virtual hatch is paper ink, the same in both themes");
+        CssRules.Body(rules, ".tm-document-page-navigator__thumbnail:not([data-thumbnail-state=\"painted\"])::after").Should().Contain("opacity: 0.5");
+        thumbnail.Should().NotContainEquivalentOf("#").And.NotContainEquivalentOf("rgb(");
+
+        // The print preview strip shares the thumbnail: its paper rule must not pin a ratio over the page's own.
+        var panels = CssRules.Parse(ReadComponentCss("_document-editor-panels.css"));
+        CssRules.Body(panels, ".tm-document-print-pages .tm-document-page-navigator__thumbnail").Should().NotContain("aspect-ratio").And.NotContain("block-size").And.NotContain("height", "no fixed block size: the thumbnail's height is its width over the page ratio");
+        CssRules.Body(panels, ".tm-document-print-pages .tm-document-page-navigator__item").Should().NotContain("block-size").And.NotContain("height");
+        CssRules.Body(panels, ".tm-document-print-pages__icon").Should().Contain("align-self: center");
+    }
+
     [Fact]
     public void NoDecorativeGradients_AndRadiusTokens()
     {

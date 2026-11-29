@@ -448,6 +448,47 @@ measured by the core `tm-toolbar.js` (lowest rank leaves first, the later of equ
 - **Ruler tracking.** `render/ruler-tracking.mjs` batches the sideways scroll into one animation frame, reads every rect before it writes and writes only what
   changed; `--tm-document-ruler-block-size` is published only from the ResizeObserver (and only when the number changed).
 
+## Page thumbnails (phase 16)
+
+`TmDocumentPageNavigator` (the "Pages" list of the desktop column, the tablet / phone Pages sheet and the print preview's page strip) pictures every page with a
+scaled-down copy of the REAL page. `PageThumbnailMode` on `TmDocumentEditor` (additive; `Auto` default, `Placeholder` = the static paper, nothing painted, for hosts that
+open giant documents) is passed to the canvas host, which is the navigator's `ThumbnailSource`; the navigator and the navigation panel have no mode of their own (no
+source = the plain list of page buttons). The demo `/document-editor` has a "Page thumbnails" select and `/canvas-engine-host?pageThumbnails=placeholder` pins the mode.
+
+- **Who owns what.** Blazor renders an EMPTY `<span class="tm-document-page-navigator__thumbnail" data-page-index data-virtual>` per page (`<li @key>`) - it never renders a
+  child into it, so the child indexes Blazor keeps cannot drift. `view/page-thumbnails.mjs` owns what is inside: one JS-owned `<canvas>` per painted page. The navigator
+  asks its `IDocumentPageThumbnailSource` (public; `TmDocumentCanvasEngineHost` implements it) to `AttachPageThumbnailsAsync(navigatorRoot)` once after its first render and
+  `DetachPageThumbnailsAsync` on dispose / when the source goes away. The host does not report a success before the module really attached: an attach that arrives before
+  the engine is mounted waits on a completion source that the post-mount attach completes (false when the host is disposed or the mount fails first). A navigator guards
+  against a late attach (`_syncGeneration`): an attach that lands after a dispose or a source change detaches itself. Interop: `attachPageThumbnails(handle, root, optionsJson)`
+  (idempotent per root; options `{ "paint": false }` = the KEYS-ONLY session of `Placeholder`), `detachPageThumbnails(handle, root?)`, `getPageThumbnailStatsJson` (test-only);
+  `dispose` detaches every session. No data URL crosses the interop.
+- **What is painted.** `renderDisplayListPageToCanvas` (the export renderer, additive options `exactScale`, `canvas`, `pageCommands`, the last one filtered by the printable layers):
+  page background, content and objects only - never `selection-caret`, annotations or diagnostics, never the canvas palette - on the document's own page colour, so the paper
+  is the same in light and dark. A page is painted only when its layout is COMPLETE: with an unfinished progressive layout the last laid page and the later ones stay
+  `pending`. The frame and the active-page marker are CSS tokens; the keyboard ring is an outline of the button outside the card.
+- **The scheduler** (all in `page-thumbnails.mjs`, pure and node-tested): an `IntersectionObserver` rooted at the navigator's own scroller - the nearest ancestor that really
+  overflows, searched only up to the navigator's region (`.tm-document-navigation`, `.tm-document-print-pages`, `.tm-document-side-panel`, `[data-region]`, `.tm-modal`,
+  `.tm-document-editor`), else the viewport - re-resolved when the slots change and by one `ResizeObserver` on the navigator (which also re-queues the visible pages, so a slot
+  that had no width is painted when it gets one); one screen of margin; a queue painted at most 2 pages per idle callback / animation frame, nearest the middle of the view first;
+  the backing store capped at DPR 2 and 320 px; a content FINGERPRINT per page (a hash of its printable commands and size: text in full up to 4 KB, nested marks to depth 6, image
+  sources by their ends, `sequence` excluded because an edit renumbers every later page) as the cache key, computed in `paint()`; the engine reports every full render
+  (`addRenderListener`), a trailing 300 ms debounce (max wait 1.5 s) only QUEUES the visible pages and `paint()` decides (cache hit or repaint); a slot that leaves the window
+  gives its canvas back (size zeroed, 4 pooled), at most 30 canvases are alive and a page that the cap would give back at once is not painted.
+- **Observable state** on the span: `data-thumbnail-state` = `pending` | `painted` | `missing` (the layout is complete and has no such page) | `failed` (a paint threw);
+  `data-thumbnail-revision` counts the paints of THIS page. A page that is not `painted` shows the CSS paper placeholder (a few text lines; the hatch for `data-virtual`).
+  `IsVirtual` of the page metrics only marks the engine's own mounted window; thumbnails come from the display list, which holds every laid page. The demo document
+  `phase-22-canvas-performance` really is sparse past page 1 (a few lines at the foot of each page): the thumbnails say the same as the main canvas does.
+- **Keyboard and names.** Each page button is named "Page N of M" (a host label goes in front, the visible text stays inside the name; the overflow warning is the description).
+  With a source attached - in `Placeholder` mode too, as a keys-only session - the list is ONE tab stop (the active page, or the first page when the active one is not listed;
+  roving `tabindex`) and the module moves the focus: Left / Right by one (mirrored in a right-to-left list), Up / Down by the number of columns the grid really has, Home / End, with
+  `preventDefault` (Blazor cannot preventDefault conditionally). Without a source every page keeps its own tab stop. The active page follows the document scroll inside the
+  navigator's region by arithmetic on two rectangles - it never calls `focus()` and never scrolls an ancestor, and only a change of `aria-current` moves the list (the canvases
+  the module itself adds are mutations too and must not).
+- **Tests.** `view/__tests__/page-thumbnails.test.mjs` and `interop-page-thumbnails.test.mjs` (node), `TmDocumentPageNavigatorTests` / `TmDocumentNavigationPanelTests` /
+  `TmDocumentEditorPageThumbnailsTests` (bUnit), `DocumentEditorPageThumbnailsE2ETests` (E2E: real pixels, fidelity to the main canvas, one page repaints, 50 keys cost at most 3
+  repaints, a 90-page document keeps at most 30 canvases and never freezes the UI, keyboard in both modes, the same paper in both themes, tablet, phone, print preview).
+
 ## What the redesign did not do
 
 Share / "back" / the application shell, transactional footers (G8: every change applies at once and is undoable), a formatted diff, a Blocks tab

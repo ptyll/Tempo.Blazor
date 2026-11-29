@@ -48,6 +48,7 @@
                           SuggestionsEnabled="@SuggestionMode"
 	                      ShowToolbar="@ShowToolbar"
                           PageFitMode="@EffectivePageFitMode"
+                          PageThumbnailMode="@EffectivePageThumbnailMode"
                           Height="@EditorHeight"
                           ShowHeader="@(ShowHeader ?? true)"
                           PdfForensicWatermark="@(ForensicPdf ? new DocumentPdfForensicWatermarkOptions() : null)"
@@ -95,6 +96,15 @@
     [Parameter]
     [SupplyParameterFromQuery(Name = "pageFit")]
     public string? PageFit { get; set; }
+
+    /// <summary>The page navigator's thumbnails: <c>auto</c> (default, real lazily painted pictures) or <c>placeholder</c> (the static paper).</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "pageThumbnails")]
+    public string? PageThumbnails { get; set; }
+
+    private DocumentPageThumbnailMode EffectivePageThumbnailMode => string.Equals(PageThumbnails?.Trim(), "placeholder", StringComparison.OrdinalIgnoreCase)
+        ? DocumentPageThumbnailMode.Placeholder
+        : DocumentPageThumbnailMode.Auto;
 
     /// <summary>
     /// Bounds the editor frame (<c>TmDocumentEditor.Height</c>): <c>viewport</c> gives the editor exactly the viewport below the demo chrome (the page itself

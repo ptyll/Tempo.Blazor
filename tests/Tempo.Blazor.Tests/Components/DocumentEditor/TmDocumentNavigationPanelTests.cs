@@ -77,4 +77,28 @@ public class TmDocumentNavigationPanelTests : LocalizationTestBase
 
         navigated.Should().Be("h2");
     }
+
+    [Fact]
+    public void ThumbnailSource_ReachesTheEmbeddedPageNavigator()
+    {
+        var source = new RecordingThumbnailSource();
+        Render<TmDocumentNavigationPanel>(p => p
+            .Add(c => c.Metrics, new WysiwygPageMetrics { TotalPages = 1, RenderedPages = 1, Pages = [new WysiwygPageMetric { PageIndex = 0, PageNumber = 1 }] })
+            .Add(c => c.ThumbnailSource, source));
+
+        source.Attached.Should().Be(1, "the panel hands its source to the page navigator it hosts");
+    }
+
+    private sealed class RecordingThumbnailSource : IDocumentPageThumbnailSource
+    {
+        public int Attached { get; private set; }
+
+        public Task<bool> AttachPageThumbnailsAsync(Microsoft.AspNetCore.Components.ElementReference navigatorRoot)
+        {
+            Attached++;
+            return Task.FromResult(true);
+        }
+
+        public Task DetachPageThumbnailsAsync(Microsoft.AspNetCore.Components.ElementReference navigatorRoot) => Task.CompletedTask;
+    }
 }

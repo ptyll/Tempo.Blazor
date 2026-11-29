@@ -157,6 +157,13 @@
       "type": "bool",
       "isRequired": false,
       "description": "Whether canvas tracked changes are enabled."
+    },
+    {
+      "name": "PageThumbnailMode",
+      "type": "DocumentPageThumbnailMode",
+      "isRequired": false,
+      "default": "DocumentPageThumbnailMode.Auto",
+      "description": "Auto (default) lets the page navigators that attach through IDocumentPageThumbnailSource paint real thumbnails; Placeholder attaches only their keyboard session (arrow keys, the active page) and paints nothing. Set by TmDocumentEditor.PageThumbnailMode."
     }
   ]
 }

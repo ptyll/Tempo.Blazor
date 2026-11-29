@@ -156,6 +156,9 @@ public abstract class LocalizationTestBase : BunitContext
         module.Setup<string?>("cutSelection", _ => true).SetResult("""{"handled":true,"operation":"cut"}""");
         module.Setup<string?>("pasteFromSystemClipboard", _ => true).SetResult("""{"handled":true,"operation":"paste"}""");
         module.Setup<string?>("getSigningFieldsJson", _ => true).SetResult("[]");
+        // Fáze 16: the page navigator attaches its thumbnails through the canvas module (no page is painted under bUnit).
+        module.Setup<bool>("attachPageThumbnails", _ => true).SetResult(true);
+        module.SetupVoid("detachPageThumbnails", _ => true).SetVoidResult();
         module.Setup<string?>("captureCommentAnchorJson", _ => true).SetResult(null);
         module.Setup<string?>("setTrackChangesEnabled", _ => true).SetResult("{}");
         module.Setup<string?>("setReviewDisplayMode", _ => true).SetResult("{}");
@@ -4870,6 +4873,8 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_RuntimeRecoveryFailed"] = "Editor recovery failed. Please reload the page.",
         ["TmDocumentEditor_Pages"] = "Pages",
         ["TmDocumentEditor_PageLabelFormat"] = "Page {0}",
+        ["TmDocumentEditor_PageNavigatorItemLabel"] = "Page {0} of {1}",
+        ["TmDocumentEditor_PageNavigatorItemLabelWithName"] = "{0}, {1}",
         ["TmDocumentEditor_PageNavigatorEmpty"] = "No pages available",
         ["TmDocumentEditor_PageOverflow"] = "Overflow",
         ["TmDocumentEditor_NonPrintingCharacters"] = "Non-printing characters",
@@ -11010,6 +11015,8 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_RuntimeRecoveryFailed"] = "Obnova editoru selhala. Prosím, znovu načtěte stránku.",
         ["TmDocumentEditor_Pages"] = "Stránky",
         ["TmDocumentEditor_PageLabelFormat"] = "Stránka {0}",
+        ["TmDocumentEditor_PageNavigatorItemLabel"] = "Stránka {0} z {1}",
+        ["TmDocumentEditor_PageNavigatorItemLabelWithName"] = "{0}, {1}",
         ["TmDocumentEditor_PageNavigatorEmpty"] = "Žádné stránky nejsou dostupné",
         ["TmDocumentEditor_PageOverflow"] = "Přetéká",
         ["TmDocumentEditor_NonPrintingCharacters"] = "Netisknutelné znaky",

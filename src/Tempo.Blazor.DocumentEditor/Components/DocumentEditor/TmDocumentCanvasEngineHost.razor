@@ -9,6 +9,7 @@
 @using Tempo.Blazor.DocumentEditor.Services
 @inject IJSRuntime JSRuntime
 @implements IAsyncDisposable
+@implements IDocumentPageThumbnailSource
 
 @* Phase 14: the ruler slot is OUTSIDE the host. The host is a horizontal scroller (a scroll container on both axes) and a sticky element sticks to its
    nearest scroll container, so a ruler inside the host could never stick to the doc region (bounded frame) or to the window (flowing editor). The engine
@@ -272,6 +273,12 @@
 
         if (_handle is not null)
         {
+            if (_appliedThumbnailMode != PageThumbnailMode)
+            {
+                // The mode changed after the navigators attached (attach is idempotent per root): they get the new session.
+                await ApplyPendingPageThumbnailsAsync();
+            }
+
             await UpdateMountedModelAsync();
             return;
         }
@@ -320,6 +327,7 @@
         }
         catch (JSException ex) when (_disposed || ex.Message.Contains("Canvas engine host element is required.", StringComparison.Ordinal))
         {
+            FailPendingPageThumbnails();
             return;
         }
 
@@ -333,6 +341,109 @@
         await SetReviewDisplayModeAsync(ReviewDisplayMode);
 
         await MarkReadyAsync();
+        await ApplyPendingPageThumbnailsAsync();
+    }
+
+    // Fáze 16: the navigators that asked for thumbnails. The navigator renders in the same pass as this host, so its attach can arrive BEFORE the engine is
+    // mounted: the root is remembered and attached the moment the handle exists (and again for a new handle after a remount). The attach does NOT report a
+    // success until the module really attached: the call waits on a completion source that ApplyPendingPageThumbnailsAsync completes with the real result
+    // (false when the host is disposed or the mount fails first).
+    private readonly List<ElementReference> _thumbnailRoots = [];
+    private readonly Dictionary<string, TaskCompletionSource<bool>> _pendingThumbnailAttaches = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// <see cref="DocumentPageThumbnailMode.Auto"/> (default) paints the navigator thumbnails; <see cref="DocumentPageThumbnailMode.Placeholder"/> attaches only
+    /// the keyboard part of the navigator (arrow keys, the active page) and paints nothing. Set by <see cref="TmDocumentEditor.PageThumbnailMode"/>.
+    /// </summary>
+    [Parameter] public DocumentPageThumbnailMode PageThumbnailMode { get; set; } = DocumentPageThumbnailMode.Auto;
+
+    private string ThumbnailOptionsJson => PageThumbnailMode == DocumentPageThumbnailMode.Auto ? "{\"paint\":true}" : "{\"paint\":false}";
+
+    /// <inheritdoc />
+    public Task<bool> AttachPageThumbnailsAsync(ElementReference navigatorRoot)
+    {
+        if (_disposed)
+        {
+            return Task.FromResult(false);
+        }
+
+        var key = navigatorRoot.Id ?? string.Empty;
+        _thumbnailRoots.RemoveAll(root => root.Id == navigatorRoot.Id);
+        _thumbnailRoots.Add(navigatorRoot);
+        if (_module is not null && _handle is not null)
+        {
+            return InvokeAttachPageThumbnailsAsync(navigatorRoot);
+        }
+
+        // Not mounted yet: wait for the real attach (a second attach of the same root supersedes the first).
+        if (_pendingThumbnailAttaches.Remove(key, out var superseded))
+        {
+            superseded.TrySetResult(false);
+        }
+
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pendingThumbnailAttaches[key] = completion;
+        return completion.Task;
+    }
+
+    /// <inheritdoc />
+    public async Task DetachPageThumbnailsAsync(ElementReference navigatorRoot)
+    {
+        _thumbnailRoots.RemoveAll(root => root.Id == navigatorRoot.Id);
+        if (_pendingThumbnailAttaches.Remove(navigatorRoot.Id ?? string.Empty, out var pending))
+        {
+            pending.TrySetResult(false);
+        }
+
+        if (_disposed || _module is null || _handle is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _module.InvokeVoidAsync("detachPageThumbnails", _handle, navigatorRoot);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (JSException) { }
+    }
+
+    private DocumentPageThumbnailMode _appliedThumbnailMode = DocumentPageThumbnailMode.Auto;
+
+    private async Task ApplyPendingPageThumbnailsAsync()
+    {
+        _appliedThumbnailMode = PageThumbnailMode;
+        foreach (var root in _thumbnailRoots.ToArray())
+        {
+            var attached = await InvokeAttachPageThumbnailsAsync(root);
+            if (_pendingThumbnailAttaches.Remove(root.Id ?? string.Empty, out var pending))
+            {
+                pending.TrySetResult(attached);
+            }
+        }
+    }
+
+    // Nothing will attach any more (the host is disposed or its mount failed): every waiting navigator learns it.
+    private void FailPendingPageThumbnails()
+    {
+        foreach (var pending in _pendingThumbnailAttaches.Values)
+        {
+            pending.TrySetResult(false);
+        }
+
+        _pendingThumbnailAttaches.Clear();
+    }
+
+    private async Task<bool> InvokeAttachPageThumbnailsAsync(ElementReference navigatorRoot)
+    {
+        try
+        {
+            return await _module!.InvokeAsync<bool>("attachPageThumbnails", _handle, navigatorRoot, ThumbnailOptionsJson);
+        }
+        catch (JSDisconnectedException) { return false; }
+        catch (InvalidOperationException) { return false; }
+        catch (JSException) { return false; }
     }
 
     /// <summary>Returns the canonical document currently owned by the host boundary.</summary>
@@ -1067,6 +1178,7 @@
         }
 
         _disposed = true;
+        FailPendingPageThumbnails();
         try
         {
             if (_module is not null && _handle is not null)

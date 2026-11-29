@@ -68,7 +68,7 @@ public sealed class DocumentEditorRedesignPhase2E2ETests : WasmTestBase
     public async Task SidePanelActiveTab_IsAPrimaryUnderline()
     {
         var page = await OpenAsync(RevisionsDocumentId, 1440, 900, false);
-        await page.GetByTestId("document-side-panel-tab-revisions").ClickAsync();
+        await DocumentEditorRedesignE2EHelpers.OpenInspectorTabAsync(page, "revisions");
         await Assertions.Expect(page.GetByTestId("document-revision-item").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
 
         foreach (var (dark, indigo, name) in ThemeMatrix)
@@ -99,7 +99,7 @@ public sealed class DocumentEditorRedesignPhase2E2ETests : WasmTestBase
     public async Task RevisionPanel_PrimaryAction_IsFilledWithThePrimaryToken()
     {
         var page = await OpenAsync(RevisionsDocumentId, 1440, 900, false);
-        await page.GetByTestId("document-side-panel-tab-revisions").ClickAsync();
+        await DocumentEditorRedesignE2EHelpers.OpenInspectorTabAsync(page, "revisions");
         await Assertions.Expect(page.GetByTestId("document-revision-accept-all")).ToBeVisibleAsync(new() { Timeout = 15_000 });
 
         foreach (var (dark, indigo, name) in ThemeMatrix)
@@ -344,7 +344,7 @@ public sealed class DocumentEditorRedesignPhase2E2ETests : WasmTestBase
 
         // Revision panel: Accept all.
         page = await OpenAsync(RevisionsDocumentId, 1440, 900, false);
-        await page.GetByTestId("document-side-panel-tab-revisions").ClickAsync();
+        await DocumentEditorRedesignE2EHelpers.OpenInspectorTabAsync(page, "revisions");
         await Assertions.Expect(page.GetByTestId("document-revision-accept-all")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         foreach (var (dark, indigo, name) in ThemeMatrix)
         {
@@ -642,7 +642,7 @@ public sealed class DocumentEditorRedesignPhase2CaptureE2ETests : BaselineGenera
     public async Task CaptureRevisionPanel()
     {
         var page = await OpenAsync(RevisionsDocumentId, "/canvas-engine-host");
-        await page.GetByTestId("document-side-panel-tab-revisions").ClickAsync();
+        await DocumentEditorRedesignE2EHelpers.OpenInspectorTabAsync(page, "revisions");
         await Assertions.Expect(page.GetByTestId("document-revision-item").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
         foreach (var (dark, indigo, name) in ThemeMatrix)
         {
