@@ -10,7 +10,7 @@
    accent never carries it alone. *@
 <div class="@RootClass" @attributes="AdditionalAttributes" data-revision-type="@TypeKey">
     <div class="tm-document-review-card__head">
-    <TmAvatar Name="@AuthorName" Src="@AuthorAvatarUrl" Size="AvatarSize.Sm" Color="@AvatarColorFor(AuthorKey)" />
+    <TmAvatar Name="@AuthorName" Src="@AuthorAvatarUrl" Size="AvatarSize.Sm" ColorKey="@AuthorKey" />
     <button type="button"
             class="tm-document-review-card__summary @(ClassPrefix)__summary"
             @onclick="() => OnSelect.InvokeAsync()">
@@ -136,6 +136,8 @@
     /// <summary>
     /// BEM block of the host panel (<c>tm-document-revision-panel</c> or <c>tm-document-suggestion-panel</c>). The card keeps wearing its
     /// element classes (<c>__item</c>, <c>__preview</c>, <c>__action--accept</c>) so a host stylesheet written against the panel still hits it.
+    /// Removal is planned for the next major version (the card's own <c>tm-document-review-card__*</c> classes are the supported hooks); it is not marked
+    /// <c>[Obsolete]</c> yet because hosts that build with warnings as errors would break on a minor release.
     /// </summary>
     [Parameter] public string ClassPrefix { get; set; } = "tm-document-revision-panel";
 
@@ -178,28 +180,6 @@
         DocumentRevisionType.Table => "table",
         _ => "plus"
     };
-
-    private static readonly AvatarColor[] AvatarColors =
-    [
-        AvatarColor.Blue, AvatarColor.Pink, AvatarColor.Green, AvatarColor.Purple, AvatarColor.Orange, AvatarColor.Red
-    ];
-
-    // A stable colour per author (an ordinal hash, never string.GetHashCode which is randomised per process).
-    private static AvatarColor AvatarColorFor(string key)
-    {
-        if (string.IsNullOrEmpty(key))
-        {
-            return AvatarColor.Gray;
-        }
-
-        var hash = 17;
-        foreach (var ch in key)
-        {
-            hash = unchecked(hash * 31 + ch);
-        }
-
-        return AvatarColors[(hash & int.MaxValue) % AvatarColors.Length];
-    }
 
     private string RelativeTime(DateTimeOffset value)
         => (_relativeTime ??= TmRelativeTime.Resolve(Services, Loc)).Format(value);

@@ -70,6 +70,49 @@ public class DocumentEditorDiffToolsTests
     }
 
     [Fact]
+    public async Task DiffVersions_Segments_CarryAttachedToPrevious_SoAConsumerDoesNotInventASpaceBeforePunctuation()
+    {
+        var provider = new FakeDocumentEditorProvider();
+        var doc = BuildDocument("doc-diff-punct", "Hello world.");
+        provider.Add(doc);
+        var version = await provider.CreateVersionAsync(new DocumentVersionCreateRequest { DocumentId = doc.DocumentId, Kind = DocumentVersionKind.Major, Label = "v1" });
+        ((TextRun)((ParagraphBlockContent)doc.Blocks[0].Content).Inlines[0]).Text = "Hello there.";
+
+        var root = Parse(await DocumentEditorDiffTools.DiffVersions(provider, doc.DocumentId, baseVersionId: version.Id));
+
+        var segments = root.GetProperty("changes").EnumerateArray().Single().GetProperty("textDiff").EnumerateArray().ToList();
+        segments.All(segment => segment.TryGetProperty("attachedToPrevious", out var _flag)).Should().BeTrue("every segment states whether it sits against the previous one");
+        segments.Single(segment => segment.GetProperty("text").GetString() == ".").GetProperty("attachedToPrevious").GetBoolean().Should().BeTrue();
+        segments.First().GetProperty("attachedToPrevious").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task DiffVersions_UsesTheRegisteredComparisonService()
+    {
+        var provider = new FakeDocumentEditorProvider();
+        var doc = BuildDocument("doc-diff-di", "Jedna.");
+        provider.Add(doc);
+        var version = await provider.CreateVersionAsync(new DocumentVersionCreateRequest { DocumentId = doc.DocumentId, Kind = DocumentVersionKind.Major, Label = "v1" });
+        ((TextRun)((ParagraphBlockContent)doc.Blocks[0].Content).Inlines[0]).Text = "Dva.";
+        var comparison = new CountingComparisonService();
+
+        await DocumentEditorDiffTools.DiffVersions(provider, doc.DocumentId, baseVersionId: version.Id, comparison: comparison);
+
+        comparison.Calls.Should().Be(1, "the tool compares through the service the host registered");
+    }
+
+    private sealed class CountingComparisonService : Tempo.Blazor.DocumentEditor.Services.DocumentComparisonService
+    {
+        public int Calls { get; private set; }
+
+        public override DocumentCompareResult Compare(DocumentEditorDocument baseDocument, DocumentEditorDocument compareDocument)
+        {
+            Calls++;
+            return base.Compare(baseDocument, compareDocument);
+        }
+    }
+
+    [Fact]
     public async Task DiffVersions_TwoVersions_ComparesSnapshots()
     {
         var provider = new FakeDocumentEditorProvider();

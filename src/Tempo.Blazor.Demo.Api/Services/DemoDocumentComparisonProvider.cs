@@ -8,12 +8,13 @@ namespace Tempo.Blazor.Demo.Api.Services;
 public sealed class DemoDocumentComparisonProvider : IDocumentComparisonProvider
 {
     private readonly DemoDocumentEditorStore _store;
-    private readonly DocumentComparisonService _comparison = new();
+    private readonly DocumentComparisonService _comparison;
 
-    /// <summary>Creates the provider.</summary>
-    public DemoDocumentComparisonProvider(DemoDocumentEditorStore store)
+    /// <summary>Creates the provider; the comparison service is the one the host registered (the stock one without a registration).</summary>
+    public DemoDocumentComparisonProvider(DemoDocumentEditorStore store, DocumentComparisonService? comparison = null)
     {
         _store = store;
+        _comparison = comparison ?? new DocumentComparisonService();
     }
 
     /// <inheritdoc />

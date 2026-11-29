@@ -167,6 +167,40 @@ public class DocumentEditorToolbarDeclarativeMigrationTests : LocalizationTestBa
     }
 
     [Fact]
+    public void Toolbar_PageWidthIcon_DiffersFromTheFullscreenIcon()
+    {
+        // Phase 18 UX / phase 20: both used to wear the same four-arrow glyph (maximize-2 and maximize draw identically).
+        var cut = Render<TmDocumentEditorToolbar>(parameters => parameters.Add(p => p.ShowFullscreenButton, true));
+        cut.Find("[data-testid='document-ribbon-tab-view']").Click();
+
+        var pageWidth = cut.Find("[data-testid='document-zoom-page-width'] svg").InnerHtml;
+        var fullscreen = cut.Find("[data-testid='document-fullscreen'] svg").InnerHtml;
+
+        pageWidth.Should().NotBe(fullscreen);
+        pageWidth.Should().Contain("points=\"18 8 22 12 18 16\"", "Page width is the double-headed horizontal arrow (move-horizontal)");
+    }
+
+    [Fact]
+    public void Toolbar_AutomaticZoom_WearsItsOwnGlyph_NotTheScanOfAnotherZoomButton()
+    {
+        var cut = Render<TmDocumentEditorToolbar>(parameters => parameters.Add(p => p.ShowAutomaticZoom, true));
+        cut.Find("[data-testid='document-ribbon-tab-view']").Click();
+
+        var automatic = cut.Find("[data-testid='document-zoom-automatic'] svg").InnerHtml;
+        foreach (var other in new[] { "document-zoom-page-width", "document-zoom-in", "document-zoom-out" })
+        {
+            cut.Find($"[data-testid='{other}'] svg").InnerHtml.Should().NotBe(automatic, other);
+        }
+
+        automatic.Should().Be(new IconProbe().Glyph("wand-sparkles"), "Automatic is the wand: the page sizes itself");
+    }
+
+    private sealed class IconProbe : LocalizationTestBase
+    {
+        public string Glyph(string name) => Render<Tempo.Blazor.Components.Icons.TmIcon>(p => p.Add(c => c.Name, name)).Find("svg").InnerHtml;
+    }
+
+    [Fact]
     public void Toolbar_ViewTabRendersRegistryBackedCommands()
     {
         var cut = Render<TmDocumentEditorToolbar>(parameters => parameters

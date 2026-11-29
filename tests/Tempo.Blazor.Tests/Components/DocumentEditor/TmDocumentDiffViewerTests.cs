@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Bunit;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Components;
 using Tempo.Blazor.Components.DocumentEditor;
 using Tempo.Blazor.DocumentEditor.Models;
@@ -386,6 +387,42 @@ public sealed class TmDocumentDiffViewerTests : LocalizationTestBase
     private static AngleSharp.Dom.IElement FindVersionButton(IRenderedComponent<TmDocumentVersionPanel> cut, string testId, string label)
         => cut.FindAll($"[data-testid='{testId}']")
               .First(button => button.ParentElement?.ParentElement?.TextContent.Contains(label, StringComparison.OrdinalIgnoreCase) == true);
+
+    [Fact]
+    public void ChangedWord_IsNotSeparatedFromAFollowingFullStop()
+    {
+        var cut = Render<TmDocumentDiffViewer>(parameters => parameters
+            .Add(p => p.OldDocument, CreateDocument(("b1", "Hello world.")))
+            .Add(p => p.NewDocument, CreateDocument(("b1", "Hello there."))));
+
+        var newSide = cut.Find(".tm-document-diff__row [data-side='new']");
+        newSide.TextContent.Replace("\u00a0", " ").Should().NotMatchRegex(@"there\s+\.");
+        newSide.QuerySelector("ins")!.NextSibling!.TextContent.Should().Be(".", "the full stop follows the inserted word directly");
+    }
+
+    [Fact]
+    public void Viewer_ComparesThroughTheRegisteredService_WhenThereIsOne()
+    {
+        var service = new Tempo.Blazor.Tests.DocumentEditor.DocumentComparisonServiceTests.RecordingComparisonService();
+        Services.AddSingleton<DocumentComparisonService>(service);
+
+        var cut = Render<TmDocumentDiffViewer>(parameters => parameters
+            .Add(p => p.OldDocument, CreateDocument(("b1", "Hello")))
+            .Add(p => p.NewDocument, CreateDocument(("b1", "Hello there"))));
+
+        service.Calls.Should().Be(1);
+        cut.FindAll(".tm-document-diff__row").Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void Viewer_ComparesWithItsOwnInstance_WithoutARegistration()
+    {
+        var cut = Render<TmDocumentDiffViewer>(parameters => parameters
+            .Add(p => p.OldDocument, CreateDocument(("b1", "Hello")))
+            .Add(p => p.NewDocument, CreateDocument(("b1", "Hello there"))));
+
+        cut.FindAll(".tm-document-diff__row").Should().HaveCount(1);
+    }
 
     private static DocumentEditorDocument CreateDocument(params (string Id, string Text)[] blocks)
     {

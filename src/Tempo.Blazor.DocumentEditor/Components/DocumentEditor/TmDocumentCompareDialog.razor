@@ -6,6 +6,7 @@
 @using Tempo.Blazor.Components.Files
 @using Tempo.Blazor.DocumentEditor.Interfaces
 @using Tempo.Blazor.DocumentEditor.Models
+@using Microsoft.Extensions.DependencyInjection
 @using Tempo.Blazor.DocumentEditor.Services
 
 @* Redesign 146c7e1b, phase 5 (G6): the compare dialog is the core TmModal - top layer, core focus scope and a fullscreen panel on a
@@ -126,7 +127,15 @@
     [Parameter] public string? RestoreFocusTargetId { get; set; }
 
     private const long MaxCompareUploadSize = 20 * 1024 * 1024;
-    private readonly DocumentComparisonService _localComparison = new();
+    [Inject] private IServiceProvider Services { get; set; } = default!;
+
+    // The service the host registered (the stock one without a registration), resolved once when the dialog is created.
+    private DocumentComparisonService _localComparison = default!;
+
+    protected override void OnInitialized()
+    {
+        _localComparison = Services.GetService<DocumentComparisonService>() ?? new DocumentComparisonService();
+    }
     private string? _baseDocumentId;
     private string? _compareDocumentId;
     private DocumentEditorDocument? _baseUploadedDocument;

@@ -26,17 +26,18 @@ public class DocumentRedlineBuilderTests
             changes:
             [
                 Changed("b1", "Cena je 100 Kč", "Cena je 200 Kč",
-                    Segment(DocumentTextDiffSegmentKind.Unchanged, "Cena je "),
+                    Segment(DocumentTextDiffSegmentKind.Unchanged, "Cena je"),
                     Segment(DocumentTextDiffSegmentKind.Removed, "100"),
                     Segment(DocumentTextDiffSegmentKind.Added, "200"),
-                    Segment(DocumentTextDiffSegmentKind.Unchanged, " Kč")),
+                    Segment(DocumentTextDiffSegmentKind.Unchanged, "Kč")),
             ]);
 
         var redline = new DocumentRedlineBuilder().Build(result, Options());
 
         var block = redline.Blocks.Single(candidate => candidate.Id == "b1");
         var runs = ((ParagraphBlockContent)block.Content).Inlines.OfType<TextRun>().ToList();
-        runs.Select(run => run.Text).Should().Equal("Cena je ", "100", "200", " Kč");
+        // the segments are the diff helper's: the whitespace between two of them is folded away and put back inside the run it leads
+        runs.Select(run => run.Text).Should().Equal("Cena je", " 100", " 200", " Kč");
 
         RevisionIdOf(runs[0]).Should().BeNull("unchanged text carries no revision");
         var deletion = RevisionOf(redline, runs[1]);
@@ -60,7 +61,7 @@ public class DocumentRedlineBuilderTests
             changes:
             [
                 Changed("h1", "Smlouva o dílo", "Smlouva o půjčce",
-                    Segment(DocumentTextDiffSegmentKind.Unchanged, "Smlouva o "),
+                    Segment(DocumentTextDiffSegmentKind.Unchanged, "Smlouva o"),
                     Segment(DocumentTextDiffSegmentKind.Removed, "dílo"),
                     Segment(DocumentTextDiffSegmentKind.Added, "půjčce")),
             ]);
@@ -69,7 +70,7 @@ public class DocumentRedlineBuilderTests
 
         var block = redline.Blocks.Single(candidate => candidate.Id == "h1");
         var runs = ((HeadingBlockContent)block.Content).Inlines.OfType<TextRun>().ToList();
-        runs.Select(run => run.Text).Should().Equal("Smlouva o ", "dílo", "půjčce");
+        runs.Select(run => run.Text).Should().Equal("Smlouva o", " dílo", " půjčce");
         RevisionOf(redline, runs[1]).Type.Should().Be(DocumentRevisionType.Deletion);
         RevisionOf(redline, runs[2]).Type.Should().Be(DocumentRevisionType.Insertion);
     }
@@ -205,10 +206,10 @@ public class DocumentRedlineBuilderTests
             changes:
             [
                 Changed("b1", "Cena je 100 Kč", "Cena je 200 Kč",
-                    Segment(DocumentTextDiffSegmentKind.Unchanged, "Cena je "),
+                    Segment(DocumentTextDiffSegmentKind.Unchanged, "Cena je"),
                     Segment(DocumentTextDiffSegmentKind.Removed, "100"),
                     Segment(DocumentTextDiffSegmentKind.Added, "200"),
-                    Segment(DocumentTextDiffSegmentKind.Unchanged, " Kč")),
+                    Segment(DocumentTextDiffSegmentKind.Unchanged, "Kč")),
             ]);
 
         var first = new DocumentRedlineBuilder().Build(result, Options());

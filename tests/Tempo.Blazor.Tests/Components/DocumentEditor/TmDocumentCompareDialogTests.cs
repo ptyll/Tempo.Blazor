@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Bunit;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
@@ -17,6 +18,22 @@ namespace Tempo.Blazor.Tests.Components.DocumentEditor;
 /// </summary>
 public class TmDocumentCompareDialogTests : LocalizationTestBase
 {
+    [Fact]
+    public void TheComparisonService_IsResolvedOnce_WhenTheDialogIsCreated()
+    {
+        var resolved = 0;
+        Services.AddTransient<Tempo.Blazor.DocumentEditor.Services.DocumentComparisonService>(_ =>
+        {
+            resolved++;
+            return new Tempo.Blazor.DocumentEditor.Services.DocumentComparisonService();
+        });
+
+        var cut = Render<TmDocumentCompareDialog>(parameters => parameters.Add(p => p.CurrentDocument, Document("current", "Hello")));
+        cut.Render(parameters => parameters.Add(p => p.CurrentDocument, Document("current", "Hello again")));
+
+        resolved.Should().Be(1, "one resolution at initialization, not one per comparison or per render");
+    }
+
     [Fact]
     public void Sources_AreCards_WithTheirRoleAsTitle_AndAChangeButton()
     {

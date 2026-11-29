@@ -429,9 +429,22 @@
     cursor: pointer;
 }
 
-.tm-document-zoom-pill__item[aria-pressed="true"] {
+.tm-document-zoom-pill__item[aria-checked="true"] {
     color: var(--tm-color-primary);
     background: var(--tm-color-primary-subtle);
+}
+
+/* The trailing check says "this one" with a shape, not only with a colour. */
+.tm-document-zoom-pill__check {
+    margin-inline-start: auto;
+    flex: none;
+}
+
+@media (forced-colors: active) {
+    .tm-document-zoom-pill__item[aria-checked="true"] {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
 }
 
 .tm-document-zoom-pill__item:disabled {
@@ -522,12 +535,25 @@
    layout on a wide screen is the same) every control is a finger-sized target and the toolbar is DOCKED above the action bar instead of floating over the
    selected text it edits (the table row of a table cell is the first group, see the markup). */
 .tm-document-editor__mini-toolbar {
+    /* The cue is written in the writing direction: the fade at the INLINE START edge fades towards the end and the other way round. A gradient and a
+       background position have no logical keywords, so the four values are tokens a right-to-left context swaps (:dir(rtl)) - nothing below names a side. */
+    --tm-document-cue-toward-end: to right;
+    --tm-document-cue-toward-start: to left;
+    --tm-document-cue-at-start: left;
+    --tm-document-cue-at-end: right;
     background:
-        linear-gradient(to right, var(--tm-color-surface-elevated) 30%, transparent) left center / var(--tm-space-6) 100% no-repeat local,
-        linear-gradient(to left, var(--tm-color-surface-elevated) 30%, transparent) right center / var(--tm-space-6) 100% no-repeat local,
-        linear-gradient(to right, var(--tm-color-border), transparent) left center / var(--tm-space-2) 100% no-repeat scroll,
-        linear-gradient(to left, var(--tm-color-border), transparent) right center / var(--tm-space-2) 100% no-repeat scroll,
+        linear-gradient(var(--tm-document-cue-toward-end), var(--tm-color-surface-elevated) 30%, transparent) var(--tm-document-cue-at-start) center / var(--tm-space-6) 100% no-repeat local,
+        linear-gradient(var(--tm-document-cue-toward-start), var(--tm-color-surface-elevated) 30%, transparent) var(--tm-document-cue-at-end) center / var(--tm-space-6) 100% no-repeat local,
+        linear-gradient(var(--tm-document-cue-toward-end), var(--tm-color-border), transparent) var(--tm-document-cue-at-start) center / var(--tm-space-2) 100% no-repeat scroll,
+        linear-gradient(var(--tm-document-cue-toward-start), var(--tm-color-border), transparent) var(--tm-document-cue-at-end) center / var(--tm-space-2) 100% no-repeat scroll,
         var(--tm-color-surface-elevated);
+}
+
+.tm-document-editor__mini-toolbar:dir(rtl) {
+    --tm-document-cue-toward-end: to left;
+    --tm-document-cue-toward-start: to right;
+    --tm-document-cue-at-start: right;
+    --tm-document-cue-at-end: left;
 }
 
 .tm-document-editor__mini-toolbar > button {

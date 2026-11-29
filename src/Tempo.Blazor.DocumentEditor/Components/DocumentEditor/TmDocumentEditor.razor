@@ -36,6 +36,7 @@
      data-frame="@FrameDataValue"
      data-fullscreen="@(_isFullscreen ? "true" : null)"
      data-page-fit="@(_pageFitApplied ? "true" : null)"
+     data-image-card="@(ObjectCardActionsOnly ? "actions" : null)"
      data-can-view-audit="@CanViewAudit.ToString()"
      data-ribbon-keyboard-mode="@_ribbonKeyboardMode.ToString().ToLowerInvariant()"
      data-blazor-render-count="@NextBlazorRenderCount"
@@ -559,6 +560,8 @@
                 <div class="tm-document-editor__zoom-pill-slot" data-testid="@TestId("document-zoom-pill-slot")">
                     <TmDocumentZoomPill ZoomText="@ZoomStatusLabel"
                                         IsFitPage="@ZoomFittedAutomatically"
+                                        IsFitTextColumn="@ZoomIsTextColumn"
+                                        IsZoom100="@ZoomIsExactly100"
                                         CanFitPage="@ShowAutomaticZoom"
                                         TestIdPrefix="@TestIdPrefix"
                                         OnFitPage="SetZoomAutomaticAsync"
@@ -857,6 +860,7 @@
             {
                 @* B3: floating image toolbar (Word/GDocs parity) anchored above the selected object. *@
                 <div class="tm-document-editor__mini-toolbar tm-document-editor__mini-toolbar--object @(string.Equals(_miniToolbar.Placement, "above", StringComparison.Ordinal) ? "tm-document-editor__mini-toolbar--object-above" : null)"
+                     data-placement="@_miniToolbar.Placement"
                      style="@(IsMobileLayout ? null : MiniToolbarFloatingStyle(_miniToolbar))"
                      data-docked="@(IsMobileLayout ? "true" : null)"
                      data-testid="@TestId("document-mini-toolbar")"
@@ -868,6 +872,7 @@
                     @* Decision G2: a phone gets the short set (Inline / Square / Top and bottom, caption, alt text); the distances, the horizontal
                        position and the anchor lock are tablet-and-up, like in the image sheet. *@
                     <TmDocumentImageWrapPanel ShortSet="@IsMobileLayout"
+                                              ActionsOnly="@ObjectCardActionsOnly"
                                               CurrentWrapMode="@objectImage.Layout.Wrap.Mode"
                                               DistanceLeft="@objectImage.Layout.Wrap.DistanceLeft"
                                               DistanceRight="@objectImage.Layout.Wrap.DistanceRight"

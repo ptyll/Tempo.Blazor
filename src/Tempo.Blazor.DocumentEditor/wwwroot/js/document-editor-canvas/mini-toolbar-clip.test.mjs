@@ -110,10 +110,12 @@ test('an object selected inside the clip keeps the object reason and its source'
 });
 
 test('the object panel prefers below only when the CLIP rect has the room, not the window', () => {
-    // object top = 150 + 50 = 200, bottom 320; room in the clip below = 600 - 8 - 330 = 262 (< 420) although the window has 462. Above it there is no room either,
-    // so the card goes below and is pulled up to the clip top - never above (over the ribbon).
-    const bounded = buildMiniToolbarPayload(stack(150), objectState(50), clip);
-    assert.equal(bounded.placement, 'below');
+    // object top = 150 + 50 = 200, bottom 320; room in the clip below = 600 - 8 - 330 = 262 (< 420) although the window has 462. Above it there is no room either
+    // and the clip is too narrow to take the card beside the object (340 .. 560 + 330): the card lies on the image ('overlap'), pulled up to the clip top -
+    // never above (over the ribbon).
+    const narrowClip = { left: 50, top: 200, right: 560, bottom: 600 };
+    const bounded = buildMiniToolbarPayload(stack(150), objectState(50), narrowClip);
+    assert.equal(bounded.placement, 'overlap');
     assert.equal(bounded.top, clip.top + 8, 'a card taller than the clip starts at the top of the clip');
     const flowing = buildMiniToolbarPayload(stack(150), objectState(50), null);
     assert.equal(flowing.placement, 'below');
@@ -123,10 +125,12 @@ test('the object panel prefers below only when the CLIP rect has the room, not t
 test('the object card is pulled up so that its whole height stays inside the clip when the object is low', () => {
     const roomy = { left: 50, top: 100, right: 750, bottom: 780 };
     // object top = 400 + 100 = 500, bottom 620: 780 - 620 - 10 = 150 below (< 420), 500 - 10 - 100 - 8 = 382 above (< 420): below, pulled up to 780 - 420 - 8.
-    const payload = buildMiniToolbarPayload(stack(400), objectState(100), roomy);
-    assert.equal(payload.placement, 'below');
+    // The clip is narrow enough that there is no room beside the object either, so the card overlaps it.
+    const narrowRoomy = { left: 50, top: 100, right: 560, bottom: 780 };
+    const payload = buildMiniToolbarPayload(stack(400), objectState(100), narrowRoomy);
+    assert.equal(payload.placement, 'overlap');
     assert.equal(payload.top, 780 - 420 - 8);
-    assert.ok(payload.top + 420 <= roomy.bottom - 8 + 0.001);
+    assert.ok(payload.top + 420 <= narrowRoomy.bottom - 8 + 0.001);
 });
 
 test('an object near the bottom of a tall clip with room above grows UP from the object top, inside the clip', () => {
@@ -141,9 +145,11 @@ test('an object near the bottom of a tall clip with room above grows UP from the
 test('an image near the top of the frame (no room above) never flips above: the card goes below it, not over the ribbon', () => {
     const frame = { left: 50, top: 200, right: 750, bottom: 520 };
     // object top = 190 + 20 = 210, bottom 330: 180 below, none above.
-    const payload = buildMiniToolbarPayload(stack(190), objectState(20), frame);
+    // (a frame too narrow for a card beside the image: the card stays pulled into the frame, never above it)
+    const narrowFrame = { left: 50, top: 200, right: 560, bottom: 520 };
+    const payload = buildMiniToolbarPayload(stack(190), objectState(20), narrowFrame);
     assert.equal(payload.isVisible, true);
-    assert.equal(payload.placement, 'below');
+    assert.equal(payload.placement, 'overlap');
     assert.ok(payload.top >= frame.top + 8);
 });
 
@@ -160,6 +166,18 @@ test('miniToolbarClipRect of a flowing editor starts below the sticky ribbon and
 
     assert.equal(clipRect.top, 160, 'below the lower of the two sticky bars');
     assert.equal(clipRect.left, 0);
+});
+
+test('miniToolbarClipRect of a flowing editor stays between the edges of the document region (the docked inspector is not part of it)', () => {
+    const region = { getBoundingClientRect: () => ({ left: 300, top: 150, right: 980, bottom: 900, width: 680, height: 750 }) };
+    const root = { querySelector: selector => (selector === '[data-region="doc"]' ? region : null) };
+    const host = { parentElement: null, closest: selector => (selector === '.tm-document-editor' ? root : null) };
+
+    const clipRect = miniToolbarClipRect(host);
+
+    assert.equal(clipRect.left, 300);
+    assert.equal(clipRect.right, 980);
+    assert.equal(clipRect.bottom, Infinity);
 });
 
 test('miniToolbarClipRect of a bounded frame never starts above the sticky ruler that covers the top of its scroller', () => {
@@ -252,8 +270,75 @@ test('the card height is MEASURED from the rendered object toolbar (offsetHeight
 test('a measured card height decides the placement: a 300 px card fits below where the 420 px estimate would not', () => {
     const tall = { left: 50, top: 60, right: 750, bottom: 800 };
     // object top = 380 + 100 = 480, bottom 600: 800 - 8 - 610 = 182 below, 480 - 10 - 60 - 8 = 402 above.
-    assert.equal(buildMiniToolbarPayload(stack(380), objectState(100), tall).placement, 'below', 'the 420 px estimate fits neither side -> below, pulled up');
+    assert.equal(buildMiniToolbarPayload(stack(380), objectState(100), tall).placement, 'side', 'the 420 px estimate fits neither above nor below -> beside the object');
     const above = buildMiniToolbarPayload(stack(380), objectState(100), tall, 300);
     assert.equal(above.placement, 'above', 'a measured 300 px card fits above the object');
     assert.equal(above.top, 470);
+});
+
+// Phase 20 (carry-forward of the phase 18 UX review): the image card used to land ON the image when the frame had no room above or below it, and then
+// repeated the open Image inspector. It now goes BESIDE the object first; only with room on no side is it reported as 'overlap'.
+test('with no room above or below the card goes beside the object, on its right edge, at the object top', () => {
+    const frame = { left: 50, top: 200, right: 900, bottom: 520 };
+    // object x 140 .. 340 (page left 100 + 40, width 200), top = 190 + 20 = 210, bottom 330; right side: 900 - 8 - 350 = 542 >= 320.
+    const payload = buildMiniToolbarPayload(stack(190), objectState(20), frame);
+    assert.equal(payload.placement, 'side');
+    assert.equal(payload.left, 340 + 10, 'the card starts a gap to the right of the object');
+    assert.ok(payload.left + payload.width <= frame.right - 8 + 0.001, 'the card stays inside the clip');
+    // top = max(clip top + 8, min(object top 210, clip bottom - 420 - 8)) = max(208, 92): inside the clip, never above its top
+    assert.equal(payload.top, 208);
+    assert.ok(payload.top >= frame.top + 8);
+});
+
+test('the side card moves to the LEFT of the object when its right edge has no room', () => {
+    const frame = { left: 50, top: 200, right: 700, bottom: 520 };
+    // object x 340 .. 540 (page left 300 + 40): right: 700 - 8 - 550 = 142 < 320; left: 340 - 10 - 58 = 272 < 320 too -> overlap with page left 300.
+    const none = buildMiniToolbarPayload(stack(190, 300), objectState(20), frame);
+    assert.equal(none.placement, 'overlap', 'no side has 320 px');
+    const wide = { left: 0, top: 200, right: 700, bottom: 520 };
+    // page left 380: object x 420 .. 620; right: 700 - 8 - 630 = 62 < 320; left: 420 - 10 - 8 = 402 >= 320 -> left side.
+    const left = buildMiniToolbarPayload(stack(190, 380), objectState(20), wide);
+    assert.equal(left.placement, 'side');
+    assert.equal(left.left, 420 - 10 - left.width, 'the card ends a gap before the object');
+    assert.ok(left.left >= wide.left + 8);
+});
+
+test('a card that fits below or above is never moved beside the object', () => {
+    const roomy = { left: 50, top: 60, right: 1100, bottom: 800 };
+    assert.equal(buildMiniToolbarPayload(stack(100), objectState(0), roomy).placement, 'below');
+    assert.equal(buildMiniToolbarPayload(stack(500), objectState(100), roomy).placement, 'above');
+});
+
+test('the side card keeps its whole height inside the clip: it is pulled up from the object top when it would hang below', () => {
+    const frame = { left: 50, top: 100, right: 900, bottom: 520 };
+    // object top = 400 + 0 = 400, bottom 520: no room below (0), above 400 - 10 - 100 - 8 = 282 < 420 -> side; top clamp: 520 - 420 - 8 = 92 -> max(108, ...) = 108.
+    const payload = buildMiniToolbarPayload(stack(400), objectState(0), frame);
+    assert.equal(payload.placement, 'side');
+    assert.equal(payload.top, frame.top + 8);
+});
+
+// Phase 20 (fix round): beside an open Image inspector the card is its first row only, so the engine sizes it by that - the host marks the editor root with
+// data-image-card="actions" - and the card is 360 wide so the action row fits on one line.
+test('the card height estimate is the compact row while the editor root says the card is actions-only', () => {
+    const root = { querySelector: () => null, getAttribute: name => (name === 'data-image-card' ? 'actions' : null) };
+    assert.equal(measureObjectPanelHeight({ closest: () => root }), 96);
+    const full = { querySelector: () => null, getAttribute: () => null };
+    assert.equal(measureObjectPanelHeight({ closest: () => full }), 420);
+});
+
+test('a rendered card is measured even when the root says actions-only (the measurement wins over the estimate)', () => {
+    const root = { querySelector: () => ({ offsetHeight: 58 }), getAttribute: () => 'actions' };
+    assert.equal(measureObjectPanelHeight({ closest: () => root }), 58);
+});
+
+test('an actions-only card fits BELOW an object with a small room where the full card would not', () => {
+    const tall = { left: 50, top: 60, right: 640, bottom: 800 };
+    // object top = 380 + 100 = 480, bottom 600: 800 - 8 - 610 = 182 below; a clip this narrow has no room beside the object either.
+    assert.equal(buildMiniToolbarPayload(stack(380), objectState(100), tall, 420).placement, 'overlap');
+    assert.equal(buildMiniToolbarPayload(stack(380), objectState(100), tall, 96).placement, 'below');
+});
+
+test('the object card is 360 px wide', () => {
+    const payload = buildMiniToolbarPayload(stack(150), objectState(100), { left: 0, top: 0, right: 1200, bottom: 900 });
+    assert.equal(payload.width, 360);
 });

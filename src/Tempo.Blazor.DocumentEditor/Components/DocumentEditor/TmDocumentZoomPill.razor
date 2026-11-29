@@ -25,7 +25,7 @@
         <TmDocumentFloatingPanel IsOpen="true"
                                  Kind="zoom-pill"
                                  Title="@Loc["TmDocumentEditor_ZoomPillTitle"]"
-                                 Icon="search"
+                                 Icon="zoom-in"
                                  Width="DocumentFloatingPanelWidth.Compact"
                                  PanelTestId="document-zoom-pill-menu"
                                  CloseTestId="document-zoom-pill-close"
@@ -35,18 +35,21 @@
                                  Align="OverlayAlign.End"
                                  LayoutMode="TmLayoutMode.Desktop"
                                  OnClose="@(_ => CloseAsync())">
-            <div class="tm-document-zoom-pill__menu" role="group" aria-label="@Loc["TmDocumentEditor_ZoomPillTitle"]">
-                <button type="button" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-fit-page")" aria-pressed="@(IsFitPage ? "true" : "false")" disabled="@(!CanFitPage)" @onclick="() => ChooseAsync(OnFitPage)">
+            <div class="tm-document-zoom-pill__menu" role="radiogroup" aria-label="@Loc["TmDocumentEditor_ZoomPillTitle"]">
+                <button type="button" role="radio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-fit-page")" aria-checked="@Checked(IsFitPage)" disabled="@(!CanFitPage)" @onclick="() => ChooseAsync(OnFitPage)">
                     <TmIcon Name="scan" Size="IconSize.Sm" />
                     <span>@Loc["TmDocumentEditor_ZoomFitPage"]</span>
+                    @if (IsFitPage) { <span class="tm-document-zoom-pill__check" aria-hidden="true"><TmIcon Name="check" Size="IconSize.Sm" /></span> }
                 </button>
-                <button type="button" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-fit-text")" @onclick="() => ChooseAsync(OnFitTextColumn)">
+                <button type="button" role="radio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-fit-text")" aria-checked="@Checked(IsFitTextColumn)" @onclick="() => ChooseAsync(OnFitTextColumn)">
                     <TmIcon Name="align-justify" Size="IconSize.Sm" />
                     <span>@Loc["TmDocumentEditor_ZoomFitTextColumn"]</span>
+                    @if (IsFitTextColumn) { <span class="tm-document-zoom-pill__check" aria-hidden="true"><TmIcon Name="check" Size="IconSize.Sm" /></span> }
                 </button>
-                <button type="button" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-100")" @onclick="() => ChooseAsync(OnZoom100)">
-                    <TmIcon Name="scan-line" Size="IconSize.Sm" />
+                <button type="button" role="radio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-100")" aria-checked="@Checked(IsZoom100)" @onclick="() => ChooseAsync(OnZoom100)">
+                    <TmIcon Name="percent" Size="IconSize.Sm" />
                     <span>@Loc["TmDocumentEditor_Zoom100"]</span>
+                    @if (IsZoom100) { <span class="tm-document-zoom-pill__check" aria-hidden="true"><TmIcon Name="check" Size="IconSize.Sm" /></span> }
                 </button>
             </div>
         </TmDocumentFloatingPanel>
@@ -63,6 +66,12 @@
     /// <summary>Whether the automatic fit is what the page shows now (the "Fit page" entry is then the pressed one).</summary>
     [Parameter] public bool IsFitPage { get; set; }
 
+    /// <summary>Whether "Fit text column" is what the page shows now (the reader chose it and has not zoomed since): the entry is then the pressed one.</summary>
+    [Parameter] public bool IsFitTextColumn { get; set; }
+
+    /// <summary>Whether the zoom is exactly 100 % as a reader's zoom (not a fit): the "100 %" entry is then the pressed one.</summary>
+    [Parameter] public bool IsZoom100 { get; set; }
+
     /// <summary>Whether "Fit page" can run (the host pinned <c>PageFitMode.Off</c>: there is no automatic fit to return to).</summary>
     [Parameter] public bool CanFitPage { get; set; } = true;
 
@@ -74,6 +83,8 @@
 
     /// <summary>Raised by "100 %".</summary>
     [Parameter] public EventCallback OnZoom100 { get; set; }
+
+    private static string Checked(bool value) => value ? "true" : "false";
 
     private Task ToggleAsync()
     {

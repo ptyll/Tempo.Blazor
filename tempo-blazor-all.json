@@ -3664,7 +3664,13 @@
               "type": "AvatarColor",
               "isRequired": false,
               "default": "AvatarColor.Gray",
-              "description": "Background color for the initials fallback. Defaults to Gray."
+              "description": "Background color for the initials fallback. Defaults to Gray. A Color passed explicitly (even Gray) always wins over ColorKey."
+            },
+            {
+              "name": "ColorKey",
+              "type": "string?",
+              "isRequired": false,
+              "description": "Optional stable key (a user id, an e-mail, a name) that picks the background color automatically: an ordinal hash of the key indexes the Blue / Pink / Green / Purple / Orange / Red palette, so the same key has the same color in every render, process and host. Ignored when Color is passed explicitly; an empty key keeps the default Gray."
             },
             {
               "name": "Name",
@@ -71662,6 +71668,13 @@
           ],
           "parameters": [
             {
+              "name": "ActionsOnly",
+              "type": "bool",
+              "isRequired": false,
+              "description": "The card of an image whose Image inspector is open next to it: only the first row (alt text, caption, replace, delete) renders - the wrapping, the position, the text distances, the anchor lock and \"More image options\" are the inspector's own sections. Defaults to false (the full toolbar).",
+              "default": "false"
+            },
+            {
               "name": "CurrentHorizontalPosition",
               "type": "DocumentImageHorizontalPosition?",
               "isRequired": false,
@@ -73264,6 +73277,20 @@
               "type": "bool",
               "isRequired": false,
               "description": "Whether the automatic fit is what the page shows now (the \"Fit page\" entry is then the pressed one).",
+              "default": "false"
+            },
+            {
+              "name": "IsFitTextColumn",
+              "type": "bool",
+              "isRequired": false,
+              "description": "Whether \"Fit text column\" is what the page shows now (the reader chose it and has not zoomed since): the entry is then the pressed one.",
+              "default": "false"
+            },
+            {
+              "name": "IsZoom100",
+              "type": "bool",
+              "isRequired": false,
+              "description": "Whether the zoom is exactly 100 % as a reader's zoom (not a fit): the \"100 %\" entry is then the pressed one.",
               "default": "false"
             },
             {

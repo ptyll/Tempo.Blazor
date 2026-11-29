@@ -1,6 +1,7 @@
 @namespace Tempo.Blazor.Components.DocumentEditor
 @inherits Tempo.Blazor.Components.TmComponentBase
 @using Tempo.Blazor.DocumentEditor.Models
+@using Microsoft.Extensions.DependencyInjection
 @using Tempo.Blazor.DocumentEditor.Services
 @using Tempo.Blazor.Components.Inputs
 
@@ -142,6 +143,10 @@
 </section>
 
 @code {
+    private static readonly DocumentComparisonService FallbackComparison = new();
+
+    [Inject] private IServiceProvider Services { get; set; } = default!;
+
     private enum RowKind { Unchanged, Changed, Added, Removed }
 
     /// <summary>What a phone shows: only the older text, only the newer text, or the differences between them.</summary>
@@ -394,7 +399,7 @@
         var result = ComparisonResult;
         if (result is null && OldDocument is not null && NewDocument is not null)
         {
-            result = new DocumentComparisonService().Compare(OldDocument, NewDocument);
+            result = (Services.GetService<DocumentComparisonService>() ?? FallbackComparison).Compare(OldDocument, NewDocument);
         }
 
         _rows = result is null ? [] : BuildRows(result);
@@ -665,7 +670,7 @@
 
     private void WriteSegments(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder, ref int seq, IReadOnlyList<DocumentTextDiffSegment> segments, DocumentTextDiffSegmentKind? skip)
     {
-        var first = true;
+        DocumentTextDiffSegment? previous = null;
         foreach (var segment in segments)
         {
             if (skip is { } hidden && segment.Kind == hidden)
@@ -673,12 +678,15 @@
                 continue;
             }
 
-            if (!first)
+            // One space between two segments, except where the original text had none (a changed word followed straight by "." or ",").
+            // A removed run followed by its replacement always gets one, so the struck-through and the inserted word never fuse.
+            var replacementPair = previous is { Kind: DocumentTextDiffSegmentKind.Removed } && segment.Kind == DocumentTextDiffSegmentKind.Added;
+            if (previous is not null && (!segment.AttachedToPrevious || replacementPair))
             {
                 builder.AddContent(seq++, " ");
             }
 
-            first = false;
+            previous = segment;
             WriteSegment(builder, ref seq, segment.Kind, segment.Text);
         }
     }

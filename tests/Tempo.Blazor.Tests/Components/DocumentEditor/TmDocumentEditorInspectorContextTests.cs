@@ -159,6 +159,91 @@ public sealed class TmDocumentEditorInspectorContextTests : LocalizationTestBase
         return cut.InvokeAsync(() => open.Invoke(cut.Instance, [tab, true, true]));
     }
 
+    private static Task ReportObjectCardAsync(IRenderedComponent<TmDocumentEditor> cut, string placement, string source = "pointer")
+    {
+        var report = typeof(TmDocumentEditor).GetMethod("HandleCanvasMiniToolbarChangedAsync", Instance)!;
+        return cut.InvokeAsync(() => (Task)report.Invoke(cut.Instance, [new WysiwygMiniToolbarRequest
+        {
+            IsVisible = true,
+            Left = 400,
+            Top = 120,
+            Width = 320,
+            Height = 44,
+            Placement = placement,
+            Reason = "canvas-object-selection",
+            ObjectSelectionSource = source,
+            Selection = new WysiwygSelectionSnapshot { ObjectSelection = new WysiwygObjectSelectionSnapshot { ObjectId = "drawing-1" } },
+        }])!);
+    }
+
+    [Theory]
+    [InlineData("below")]
+    [InlineData("above")]
+    [InlineData("side")]
+    public async Task Desktop_TheImageCard_StaysWhenItHasRoomBesideOrBelowOrAboveTheImage_EvenWithTheInspectorOpen(string placement)
+    {
+        var cut = RenderEditor(TmLayoutMode.Desktop);
+        await SelectImageAsync(cut);
+
+        await ReportObjectCardAsync(cut, placement);
+        cut.Render();
+
+        cut.Find("[data-testid='document-side-panel']").GetAttribute("data-context").Should().Be("image", "the inspector opens for the chosen image");
+        cut.Find("[data-testid='document-mini-toolbar'][data-mini-toolbar-mode='object']").GetAttribute("data-placement").Should().Be(placement);
+    }
+
+    [Theory]
+    [InlineData("below")]
+    [InlineData("overlap")]
+    public async Task Desktop_TheImageCard_IsTheFirstRowOnly_WhileTheImageInspectorIsOpen_WhateverItsPlacement(string placement)
+    {
+        var cut = RenderEditor(TmLayoutMode.Desktop);
+        await SelectImageAsync(cut);
+
+        await ReportObjectCardAsync(cut, placement);
+        cut.Render();
+
+        cut.Find("[data-testid='document-side-panel']").GetAttribute("data-context").Should().Be("image");
+        var card = cut.Find("[data-testid='document-mini-toolbar'][data-mini-toolbar-mode='object']");
+        card.QuerySelector("[data-testid='document-image-wrap-panel']")!.GetAttribute("data-actions-only").Should().Be("true");
+        card.QuerySelectorAll("[data-wrap-mode]").Should().BeEmpty("the inspector's Text wrapping section is open next to it");
+        card.QuerySelector("[data-testid='document-image-more-options']").Should().BeNull();
+        cut.Find(".tm-document-editor").GetAttribute("data-image-card").Should().Be("actions", "the engine sizes the card by it");
+    }
+
+    [Fact]
+    public async Task Desktop_TheImageCard_IsTheFullToolbarAgain_WhenTheInspectorIsClosed()
+    {
+        var cut = RenderEditor(TmLayoutMode.Desktop);
+        await SelectImageAsync(cut);
+        await ReportObjectCardAsync(cut, "overlap");
+
+        await cut.InvokeAsync(() => typeof(TmDocumentEditor).GetMethod("CloseSidePanel", Instance)!.Invoke(cut.Instance, null));
+        await ReportObjectCardAsync(cut, "overlap", "layout");
+        cut.Render();
+
+        var card = cut.Find("[data-testid='document-mini-toolbar'][data-mini-toolbar-mode='object']");
+        card.QuerySelector("[data-testid='document-image-wrap-panel']")!.HasAttribute("data-actions-only").Should().BeFalse();
+        card.QuerySelectorAll("[data-wrap-mode]").Should().NotBeEmpty();
+        cut.Find(".tm-document-editor").HasAttribute("data-image-card").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Desktop_AnActionOfTheCard_MovesTheFocusToTheImageInspector()
+    {
+        var cut = RenderEditor(TmLayoutMode.Desktop);
+        await SelectImageAsync(cut);
+        await ReportObjectCardAsync(cut, "below");
+        cut.Render();
+        var focusCalls = () => JSInterop.Invocations.Count(i => i.Identifier.Contains("focus", StringComparison.OrdinalIgnoreCase));
+        var before = focusCalls();
+
+        cut.Find("[data-testid='document-image-alt-text']").Click();
+
+        cut.WaitForAssertion(() => focusCalls().Should().BeGreaterThan(before,
+            "the button that opened the inspector may be gone after the render, so the focus goes to the inspector, not nowhere"));
+    }
+
     [Fact]
     public async Task Desktop_ClickingTheSameImageAgain_ReopensTheDismissedContext()
     {

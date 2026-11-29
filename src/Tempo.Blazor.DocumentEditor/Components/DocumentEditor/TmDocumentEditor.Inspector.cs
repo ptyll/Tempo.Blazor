@@ -131,6 +131,16 @@ public partial class TmDocumentEditor
             || FindBlock(cellBlocks, focusBlockId) is not null;
     }
 
+    // Phase 20: the image card is the quick on-canvas set. While the Image inspector is open on the Properties tab (a desktop dock, a tablet sheet) the card is its first
+    // row only - alt text, caption, replace, delete - because the wrapping, the position, the distances, the lock and "More" are sections of that inspector and a
+    // full card would repeat them (and, with no room beside the image, lie on it). A phone has its own short set and sheet and is left alone.
+    private bool ObjectCardActionsOnly =>
+        IsObjectMiniToolbar
+        && HasImageInspector
+        && !IsMobileLayout
+        && _sidePanelOpen
+        && _activeSidePanelTab == DocumentSidePanelTab.Properties;
+
     private bool HasImageInspector =>
         (UsingCanvasEngine && _canvasActiveImage is not null) || ActiveImageContent is not null;
 

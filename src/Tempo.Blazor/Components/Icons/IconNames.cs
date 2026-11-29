@@ -367,6 +367,8 @@ public static class IconNames
     public const string Type          = "type";
     /// <summary>Icon name for: Maximize2, Expand.</summary>
     public const string Maximize2     = "maximize-2";
+    /// <summary>Icon name for: MoveHorizontal, a double-headed horizontal arrow (fit to width, resize along the row).</summary>
+    public const string MoveHorizontal = "move-horizontal";
     /// <summary>Icon name for: Minimize2, Collapse.</summary>
     public const string Minimize2     = "minimize-2";
     /// <summary>Icon name for: RotateCw, Refresh.</summary>

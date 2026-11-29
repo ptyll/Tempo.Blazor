@@ -18,13 +18,17 @@ namespace Tempo.Blazor.Mcp.DocumentEditor;
 [McpServerToolType]
 public static class DocumentEditorDiffTools
 {
+    // The service a host registered (DI) is injected into the tools; a host without a registration compares with the stock one.
+    private static readonly DocumentComparisonService DefaultComparison = new();
+
     [McpServerTool(Name = "document_editor_diff_versions")]
     [Description("Compare two saved versions of a DocumentEditor document — or a version against the CURRENT state (omit compareVersionId) — into a structured diff: summary counters, per-block changes (added/removed/changed) with old/new text and word-level diff segments. redlineAvailable signals whether document_editor_export_redline has anything to export.")]
     public static async Task<string> DiffVersions(
         IDocumentEditorProvider documents,
         [Description("DocumentEditor document id.")] string documentId,
         [Description("Base (older) version id — see document_editor_get_versions.")] string baseVersionId,
-        [Description("Compared (newer) version id; omit to compare against the current document state.")] string? compareVersionId = null)
+        [Description("Compared (newer) version id; omit to compare against the current document state.")] string? compareVersionId = null,
+        DocumentComparisonService? comparison = null)
     {
         var resolve = await ResolveComparisonAsync(documents, documentId, baseVersionId, compareVersionId);
         if (resolve.Error is not null)
@@ -32,7 +36,7 @@ public static class DocumentEditorDiffTools
             return resolve.Error;
         }
 
-        var result = new DocumentComparisonService().Compare(resolve.BaseDocument!, resolve.CompareDocument!);
+        var result = (comparison ?? DefaultComparison).Compare(resolve.BaseDocument!, resolve.CompareDocument!);
         if (!result.Success)
         {
             return McpToolResults.Failure(McpToolResults.Error, result.ErrorMessage ?? "The comparison failed.");
@@ -61,7 +65,8 @@ public static class DocumentEditorDiffTools
                 textDiff = change.TextDiff.Segments.Select(segment => new
                 {
                     kind = segment.Kind,
-                    text = segment.Text
+                    text = segment.Text,
+                    attachedToPrevious = segment.AttachedToPrevious
                 }).ToList()
             }).ToList()
         });
@@ -80,6 +85,7 @@ public static class DocumentEditorDiffTools
         [Description("Output format: docx (tracked changes) or pdf (review markup render).")] string format = "docx",
         [Description("Author name stamped on the tracked changes.")] string? authorName = null,
         [Description("ISO-8601 timestamp stamped on the tracked changes; defaults to now.")] string? timestamp = null,
+        DocumentComparisonService? comparison = null,
         CancellationToken cancellationToken = default)
     {
         var normalizedFormat = format.Trim().ToLowerInvariant();
@@ -105,7 +111,7 @@ public static class DocumentEditorDiffTools
             return resolve.Error;
         }
 
-        var result = new DocumentComparisonService().Compare(resolve.BaseDocument!, resolve.CompareDocument!);
+        var result = (comparison ?? DefaultComparison).Compare(resolve.BaseDocument!, resolve.CompareDocument!);
         if (!result.Success)
         {
             return McpToolResults.Failure(McpToolResults.Error, result.ErrorMessage ?? "The comparison failed.");

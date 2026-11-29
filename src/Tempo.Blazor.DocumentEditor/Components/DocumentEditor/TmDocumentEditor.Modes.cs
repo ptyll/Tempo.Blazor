@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Tempo.Blazor.Abstractions.Layout;
 using Tempo.Blazor.DocumentEditor.Models;
 using Tempo.Blazor.DocumentEditor.Services;
@@ -86,6 +87,7 @@ public partial class TmDocumentEditor
             await SetZoomPercentAsync(zoom);
         }
     }
+    private static readonly DocumentComparisonService _fallbackComparison = new();
     private DocumentCompareOpenRequest? _diffRequest;
     private string? _diffOldMeta;
     private string? _diffNewMeta;
@@ -182,7 +184,7 @@ public partial class TmDocumentEditor
             return;
         }
 
-        var result = new DocumentComparisonService().Compare(baseDocument, compareDocument);
+        var result = (ServiceProvider.GetService<DocumentComparisonService>() ?? _fallbackComparison).Compare(baseDocument, compareDocument);
         _diffOldMeta = VersionMeta(request.Base);
         _diffNewMeta = VersionMeta(request.Compare);
         _diffRequest = new DocumentCompareOpenRequest(

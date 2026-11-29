@@ -2595,14 +2595,21 @@ function firstRectForMatch(textRects, match) {
 
 // The rectangle the floating mini / object toolbar may live in. The toolbar is fixed to the viewport, so it must be clipped to the DOCUMENT region:
 //  - a bounded frame: the marked doc-region scroller (without it the toolbar floats over the ribbon and the header once the selection scrolled out);
-//  - a flowing editor: the window, below the sticky ribbon (phase 18: an image near the top of the page opened its panel OVER the ribbon);
+//  - a flowing editor: the window, below the sticky ribbon (phase 18: an image near the top of the page opened its panel OVER the ribbon) and between the
+//    left / right edges of the document region (phase 20: the docked inspector is not a place for the card);
 //  - in both, below the sticky ruler that covers the top of the scroller.
 // null = the window (a bare mount with no chrome around the host).
 export function miniToolbarClipRect(host) {
     const scrollerRect = resolveMarkedScrollViewport(host)?.getBoundingClientRect?.();
     const chromeBottom = stickyChromeBottom(host);
     if (!scrollerRect) {
-        return chromeBottom > 0 ? { left: 0, top: chromeBottom, right: Infinity, bottom: Infinity } : null;
+        // A flowing editor still has side chrome: the docked inspector sits to the right of the document region, so the card (the beside-the-image placement
+        // reaches sideways) must stay inside the region's own left / right edges, not float over the inspector.
+        const regionRect = host?.closest?.('.tm-document-editor')?.querySelector?.('[data-region="doc"]')?.getBoundingClientRect?.();
+        const regionWidth = Number(regionRect?.width) || 0;
+        const left = regionWidth > 0 ? Number(regionRect.left) || 0 : 0;
+        const right = regionWidth > 0 ? Number(regionRect.right) || Infinity : Infinity;
+        return chromeBottom > 0 || regionWidth > 0 ? { left, top: chromeBottom, right, bottom: Infinity } : null;
     }
 
     return {
@@ -2633,11 +2640,20 @@ function stickyChromeBottom(host) {
 
 // The estimate of the tall object card (image panel) until it has been rendered once: measureObjectPanelHeight reads the real offsetHeight afterwards.
 const OBJECT_PANEL_HEIGHT = 420;
+// Beside an open Image inspector the card is its first row only (the host marks the editor root data-image-card="actions"): one row of buttons in a padded frame.
+const OBJECT_PANEL_ACTIONS_HEIGHT = 96;
+// The card is 360 px wide (phase 20: the action row and the wrap group each fit one line).
+const OBJECT_PANEL_WIDTH = 360;
 
 export function measureObjectPanelHeight(host) {
-    const card = host?.closest?.('.tm-document-editor')?.querySelector?.('.tm-document-editor__mini-toolbar--object');
+    const root = host?.closest?.('.tm-document-editor');
+    const card = root?.querySelector?.('.tm-document-editor__mini-toolbar--object');
     const height = Number(card?.offsetHeight);
-    return Number.isFinite(height) && height > 0 ? height : OBJECT_PANEL_HEIGHT;
+    if (Number.isFinite(height) && height > 0) {
+        return height;
+    }
+
+    return root?.getAttribute?.('data-image-card') === 'actions' ? OBJECT_PANEL_ACTIONS_HEIGHT : OBJECT_PANEL_HEIGHT;
 }
 
 function normalizeClipRect(clip, viewportWidth, viewportHeight) {
@@ -2661,7 +2677,7 @@ export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = 
         const page = canvasStack?.pages?.get?.(String(object.pageIndex || 0));
         const pageBounds = page?.pageElement?.getBoundingClientRect?.();
         if (pageBounds) {
-            const width = 320;
+            const width = OBJECT_PANEL_WIDTH;
             const height = 44;
             const scale = Number(page?.pageElement?.getAttribute?.('data-canvas-page-zoom-scale') || 1) || 1;
             const viewportWidth = Number(globalThis.innerWidth || pageBounds.width || 1024) || 1024;
@@ -2684,18 +2700,37 @@ export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = 
             }
 
             // The image panel is a tall multi-row card (OBJECT_PANEL_HEIGHT), not a 44px strip: anchored above the object top it grew DOWN over the whole
-            // image, so the object could not be dragged. Prefer the space below the object; grow upward from the object top only when the panel fits
-            // above it INSIDE the clip (the 'above' panel is translated up by its own height, so a clamp to the clip top would put it over the ribbon).
-            // With room on neither side the panel goes below, pulled up so the whole card stays in the clip.
+            // image, so the object could not be dragged. Order of preference: BELOW the object; ABOVE it (grows upward from the object top, so it must fit
+            // above INSIDE the clip - a clamp to the clip top would put it over the ribbon); BESIDE it (phase 20: the right edge, else the left, at the object's
+            // top, kept whole inside the clip); only with room on no side ('overlap') the card sits below, pulled up so it stays in the clip - the host
+            // collapses it then while the Image inspector is open, because it lies on the image and repeats the inspector.
             const spaceBelow = clip.bottom - 8 - (objectBottom + 10);
             const spaceAbove = objectTop - 10 - clip.top - 8;
-            const placement = spaceBelow < objectPanelHeight && spaceAbove >= objectPanelHeight ? 'above' : 'below';
+            const spaceRight = clip.right - 8 - (objectRight + 10);
+            const spaceLeft = objectLeft - 10 - (clip.left + 8);
+            let placement;
+            if (spaceBelow >= objectPanelHeight) {
+                placement = 'below';
+            } else if (spaceAbove >= objectPanelHeight) {
+                placement = 'above';
+            } else if (spaceRight >= width || spaceLeft >= width) {
+                placement = 'side';
+            } else {
+                placement = 'overlap';
+            }
+
+            const pulledUp = Math.max(clip.top + 8, Math.min(objectBottom + 10, clip.bottom - objectPanelHeight - 8));
             const top = placement === 'above'
                 ? objectTop - 10
-                : Math.max(clip.top + 8, Math.min(objectBottom + 10, clip.bottom - objectPanelHeight - 8));
+                : placement === 'side'
+                    ? Math.max(clip.top + 8, Math.min(objectTop, clip.bottom - objectPanelHeight - 8))
+                    : pulledUp;
+            const left = placement === 'side'
+                ? (spaceRight >= width ? objectRight + 10 : objectLeft - 10 - width)
+                : Math.max(clip.left + 8, Math.min(clip.right - width - 8, centerX - width / 2));
             return {
                 isVisible: true,
-                left: Math.max(clip.left + 8, Math.min(clip.right - width - 8, centerX - width / 2)),
+                left,
                 top,
                 width,
                 height,

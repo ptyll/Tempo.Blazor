@@ -53,6 +53,38 @@ public sealed class TmDocumentImageWrapPanelTests : LocalizationTestBase
 
     // ─── The short set of a phone (phase 19, decision G2) ──────────────────────
 
+    // ─── ActionsOnly (phase 20 fix round): the card beside an open Image inspector is its first row only ──────────────
+
+    [Fact]
+    public void ActionsOnly_RendersTheFirstRowOnly_AltTextCaptionReplaceDelete()
+    {
+        var cut = Render<TmDocumentImageWrapPanel>(p => p
+            .Add(x => x.ActionsOnly, true)
+            .Add(x => x.CurrentWrapMode, DocumentWrapMode.Square));
+
+        cut.Find("[data-testid='document-image-wrap-panel']").GetAttribute("data-actions-only").Should().Be("true");
+        foreach (var id in new[] { "document-image-alt-text", "document-image-caption-toggle", "document-image-replace", "document-image-delete" })
+        {
+            cut.FindAll($"[data-testid='{id}']").Should().HaveCount(1, id);
+        }
+
+        cut.FindAll("[data-wrap-mode]").Should().BeEmpty("the wrapping is the inspector's Text wrapping section");
+        cut.FindAll("[data-testid='document-image-position-left']").Should().BeEmpty();
+        cut.FindAll("[data-testid='document-image-distance-group']").Should().BeEmpty();
+        cut.FindAll("[data-testid='document-image-anchor-group']").Should().BeEmpty();
+        cut.FindAll("[data-testid='document-image-more-options']").Should().BeEmpty("the inspector is already open");
+    }
+
+    [Fact]
+    public void ActionsOnly_Off_KeepsTheFullToolbar()
+    {
+        var cut = Render<TmDocumentImageWrapPanel>(p => p.Add(x => x.CurrentWrapMode, DocumentWrapMode.Square));
+
+        cut.Find("[data-testid='document-image-wrap-panel']").HasAttribute("data-actions-only").Should().BeFalse();
+        cut.FindAll("[data-wrap-mode]").Should().NotBeEmpty();
+        cut.FindAll("[data-testid='document-image-more-options']").Should().HaveCount(1);
+    }
+
     [Fact]
     public void ShortSet_OffersInlineSquareAndTopBottomOnly()
     {

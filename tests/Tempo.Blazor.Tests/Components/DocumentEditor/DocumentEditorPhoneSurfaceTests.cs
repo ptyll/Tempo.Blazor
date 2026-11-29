@@ -217,12 +217,20 @@ public sealed class DocumentEditorPhoneSurfaceTests : LocalizationTestBase
     }
 
     [Fact]
-    public async Task ImageMiniToolbar_OnATablet_KeepsEveryWrapModeAndTheAdvancedGroups()
+    public async Task ImageMiniToolbar_OnATablet_IsTheFirstRowWhileTheInspectorSheetIsOpen_AndKeepsEveryWrapModeAndTheAdvancedGroupsOtherwise()
     {
         var cut = RenderEditor(TmLayoutMode.Tablet);
         await SelectImageWithMiniToolbarAsync(cut, "square");
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid='document-image-wrap-panel']").HasAttribute("data-short-set").Should().BeFalse());
+        // the deliberate selection opened the inspector sheet: its sections are the wrapping, the distances and the lock, so the card repeats none of them (phase 20)
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-image-wrap-panel']").GetAttribute("data-actions-only").Should().Be("true"));
+        cut.FindAll("[data-testid='document-image-wrap-panel'] [data-wrap-mode]").Should().BeEmpty();
+
+        await cut.InvokeAsync(() => typeof(TmDocumentEditor).GetMethod("CloseSidePanel", Instance)!.Invoke(cut.Instance, null));
+        cut.Render();
+
+        cut.Find("[data-testid='document-image-wrap-panel']").HasAttribute("data-short-set").Should().BeFalse();
+        cut.Find("[data-testid='document-image-wrap-panel']").HasAttribute("data-actions-only").Should().BeFalse();
         cut.FindAll("[data-testid='document-image-wrap-panel'] [data-wrap-mode]").Should().HaveCount(7);
         cut.FindAll("[data-testid='document-image-distance-group']").Should().HaveCount(1);
         cut.FindAll("[data-testid='document-image-lock-anchor']").Should().HaveCount(1);
@@ -369,6 +377,97 @@ public sealed class DocumentEditorPhoneSurfaceTests : LocalizationTestBase
 
         cut.WaitForAssertion(() => cut.FindAll(".tm-document-zoom-pill__item").Select(b => b.TextContent.Trim())
             .Should().Equal("Fit page", "Fit text column", "100%"));
+    }
+
+    private static async Task PushZoomAsync(IRenderedComponent<TmDocumentEditor> cut, int percent, string preset, string autoFit)
+    {
+        var formatting = new TmDocumentCanvasEngineHost.CanvasEngineFormattingState { ZoomPercent = percent, ZoomPreset = preset, ZoomAutoFit = autoFit };
+        var host = cut.FindComponent<TmDocumentCanvasEngineHost>();
+        var json = JsonSerializer.Serialize(new { UiState = new TmDocumentCanvasEngineHost.CanvasEngineUiState { Formatting = formatting } }, DocumentEditorJson.Options);
+        await cut.InvokeAsync(() => host.Instance.OnCanvasViewChanged(json));
+    }
+
+    private static string?[] PillChecked(IRenderedComponent<TmDocumentEditor> cut)
+    {
+        cut.Find("[data-testid='document-zoom-pill-button']").Click();
+        cut.WaitForAssertion(() => cut.FindAll(".tm-document-zoom-pill__item").Should().HaveCount(3));
+        return cut.FindAll(".tm-document-zoom-pill__item").Select(item => item.GetAttribute("aria-checked")).ToArray();
+    }
+
+    [Fact]
+    public async Task ZoomPill_PressesFitPage_WhileTheAutomaticFitIsOn()
+    {
+        var cut = RenderEditor(TmLayoutMode.Mobile);
+        await PushZoomAsync(cut, 41, "fitWidth", "narrow");
+
+        PillChecked(cut).Should().Equal("true", "false", "false");
+    }
+
+    [Fact]
+    public async Task ZoomPill_Presses100_AtOneHundredPercentAsAReadersZoom()
+    {
+        var cut = RenderEditor(TmLayoutMode.Mobile);
+        await PushZoomAsync(cut, 100, "custom", "off");
+
+        PillChecked(cut).Should().Equal("false", "false", "true");
+    }
+
+    [Fact]
+    public async Task ZoomPill_PressesFitTextColumn_UntilTheReaderZoomsAgain()
+    {
+        var cut = RenderEditor(TmLayoutMode.Mobile);
+        // The engine answers the command (and every pull after it) with the percent the text column landed on.
+        SetDocumentCanvasFormattingStateJson("""{"ZoomPercent":57,"ZoomPreset":"custom","ZoomAutoFit":"off"}""");
+        cut.Find("[data-testid='document-zoom-pill-button']").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-zoom-pill-fit-text']").Should().NotBeNull());
+        cut.Find("[data-testid='document-zoom-pill-fit-text']").Click();
+
+        // the engine answers with the percent the text column landed on
+        await PushZoomAsync(cut, 57, "custom", "off");
+        PillChecked(cut).Should().Equal("false", "true", "false");
+
+        // a pinch to another scale drops the entry; nothing is pressed
+        await PushZoomAsync(cut, 83, "custom", "off");
+        cut.Find("[data-testid='document-zoom-pill-button']").Click();
+        cut.FindAll(".tm-document-zoom-pill__item").Count.Should().Be(0, "the click closed the open menu");
+        PillChecked(cut).Should().Equal("false", "false", "false");
+    }
+
+    [Fact]
+    public async Task ZoomPill_ATextColumnThatLandedOnTheOldPercent_IsNotRemembered_SoChoosing100PressesOnly100()
+    {
+        // The first report after the command carries the percent the page already had (the engine had not moved yet): that is no result of the command.
+        var cut = RenderEditor(TmLayoutMode.Mobile);
+        cut.Find("[data-testid='document-zoom-pill-button']").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-zoom-pill-fit-text']").Should().NotBeNull());
+        cut.Find("[data-testid='document-zoom-pill-fit-text']").Click();
+
+        await PushZoomAsync(cut, 100, "custom", "off");
+        cut.Find("[data-testid='document-zoom-pill-button']").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-zoom-pill-100']").Should().NotBeNull());
+        cut.Find("[data-testid='document-zoom-pill-100']").Click();
+        await PushZoomAsync(cut, 100, "custom", "off");
+
+        PillChecked(cut).Should().Equal("false", "false", "true");
+    }
+
+    [Fact]
+    public async Task ZoomPill_ATextColumn_IsForgotten_ByEveryOtherZoomCommand()
+    {
+        var cut = RenderEditor(TmLayoutMode.Mobile);
+        SetDocumentCanvasFormattingStateJson("""{"ZoomPercent":57,"ZoomPreset":"custom","ZoomAutoFit":"off"}""");
+        cut.Find("[data-testid='document-zoom-pill-button']").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-zoom-pill-fit-text']").Should().NotBeNull());
+        cut.Find("[data-testid='document-zoom-pill-fit-text']").Click();
+        await PushZoomAsync(cut, 57, "custom", "off");
+        PillChecked(cut).Should().Equal("false", "true", "false");
+        cut.Find("[data-testid='document-zoom-pill-button']").Click();
+
+        // the status bar's own percent step, then a report that happens to land on 57 again: the text column is not what the reader chose
+        await cut.InvokeAsync(() => (Task)typeof(TmDocumentEditor).GetMethod("SetZoomPercentAsync", Instance)!.Invoke(cut.Instance, [80])!);
+        await PushZoomAsync(cut, 57, "custom", "off");
+
+        PillChecked(cut).Should().Equal("false", "false", "false");
     }
 
     [Fact]

@@ -25,6 +25,20 @@
       "description": "Whether the automatic fit is what the page shows now (the \"Fit page\" entry is then the pressed one)."
     },
     {
+      "name": "IsFitTextColumn",
+      "type": "bool",
+      "isRequired": false,
+      "default": "false",
+      "description": "Whether \"Fit text column\" is what the page shows now (the reader chose it and has not zoomed since): the entry is then the pressed one."
+    },
+    {
+      "name": "IsZoom100",
+      "type": "bool",
+      "isRequired": false,
+      "default": "false",
+      "description": "Whether the zoom is exactly 100 % as a reader's zoom (not a fit): the \"100 %\" entry is then the pressed one."
+    },
+    {
       "name": "CanFitPage",
       "type": "bool",
       "isRequired": false,

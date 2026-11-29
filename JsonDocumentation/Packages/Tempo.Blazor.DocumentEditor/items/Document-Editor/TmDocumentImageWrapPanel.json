@@ -131,6 +131,13 @@
       "type": "bool",
       "isRequired": false,
       "description": "The short set of a phone (decision G2): wrapping offers Inline, Square and Top and bottom (the current mode stays visible), and the horizontal position, the text distances and the anchor lock are not rendered. Defaults to false (the full toolbar)."
+    },
+    {
+      "name": "ActionsOnly",
+      "type": "bool",
+      "isRequired": false,
+      "default": "false",
+      "description": "The card of an image whose Image inspector is open next to it: only the first row (alt text, caption, replace, delete) renders - the wrapping, the position, the text distances, the anchor lock and \"More image options\" are the inspector's own sections. Defaults to false (the full toolbar)."
     }
   ]
 }

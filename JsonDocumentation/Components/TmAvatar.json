@@ -44,7 +44,13 @@
       "type": "AvatarColor",
       "isRequired": false,
       "default": "Gray",
-      "description": "Background color for the initials fallback. Defaults to Gray."
+      "description": "Background color for the initials fallback. Defaults to Gray. A Color passed explicitly (even Gray) always wins over ColorKey."
+    },
+    {
+      "name": "ColorKey",
+      "type": "string?",
+      "isRequired": false,
+      "description": "Optional stable key (a user id, an e-mail, a name) that picks the background color automatically: an ordinal hash of the key indexes the Blue / Pink / Green / Purple / Orange / Red palette, so the same key has the same color in every render, process and host. Ignored when Color is passed explicitly; an empty key keeps the default Gray."
     }
   ],
   "cssClasses": [

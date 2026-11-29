@@ -33,28 +33,43 @@ public static class DocumentTextDiffHelper
         var diff = TextDiff.Words(oldText, newText);
         var segments = new List<DocumentTextDiffSegment>(diff.Hunks.Count);
 
+        // Whether the text that came BEFORE the current hunk ended with whitespace, per side: that decides if the first token of the hunk
+        // sits directly against the previous one ("there" then ".") or after a gap ("Hello" then "world").
+        var oldEndsWithSpace = true;
+        var newEndsWithSpace = true;
+
         foreach (var hunk in diff.Hunks)
         {
             switch (hunk.Kind)
             {
                 case TextDiffHunkKind.Equal:
-                    Append(segments, DocumentTextDiffSegmentKind.Unchanged, JoinTokens(hunk.OldText));
+                    Append(segments, DocumentTextDiffSegmentKind.Unchanged, hunk.OldText, oldEndsWithSpace || newEndsWithSpace);
                     break;
 
                 case TextDiffHunkKind.Delete:
-                    Append(segments, DocumentTextDiffSegmentKind.Removed, JoinTokens(hunk.OldText));
+                    Append(segments, DocumentTextDiffSegmentKind.Removed, hunk.OldText, oldEndsWithSpace);
                     break;
 
                 case TextDiffHunkKind.Insert:
-                    Append(segments, DocumentTextDiffSegmentKind.Added, JoinTokens(hunk.NewText));
+                    Append(segments, DocumentTextDiffSegmentKind.Added, hunk.NewText, newEndsWithSpace);
                     break;
 
                 default:
                     // A replacement is one decision in the shared engine but two segments here, in
                     // the same order the historical implementation emitted them.
-                    Append(segments, DocumentTextDiffSegmentKind.Removed, JoinTokens(hunk.OldText));
-                    Append(segments, DocumentTextDiffSegmentKind.Added, JoinTokens(hunk.NewText));
+                    Append(segments, DocumentTextDiffSegmentKind.Removed, hunk.OldText, oldEndsWithSpace);
+                    Append(segments, DocumentTextDiffSegmentKind.Added, hunk.NewText, newEndsWithSpace);
                     break;
+            }
+
+            if (hunk.OldText.Length > 0)
+            {
+                oldEndsWithSpace = char.IsWhiteSpace(hunk.OldText[^1]);
+            }
+
+            if (hunk.NewText.Length > 0)
+            {
+                newEndsWithSpace = char.IsWhiteSpace(hunk.NewText[^1]);
             }
         }
 
@@ -87,17 +102,23 @@ public static class DocumentTextDiffHelper
     public static string ExtractBlockPlainText(DocumentBlock block)
         => GetBlockText(block);
 
-    private static void Append(ICollection<DocumentTextDiffSegment> segments, DocumentTextDiffSegmentKind kind, string text)
+    private static void Append(ICollection<DocumentTextDiffSegment> segments, DocumentTextDiffSegmentKind kind, string hunkText, bool spaceBeforeHunk)
     {
+        var text = JoinTokens(hunkText);
         if (text.Length == 0)
         {
             return;
         }
 
+        // The first token is separated from the previous segment only when the original had whitespace there: either at the start of this
+        // hunk or at the end of the text before it. The very first segment has nothing to attach to.
+        var attached = segments.Count > 0 && !spaceBeforeHunk && !char.IsWhiteSpace(hunkText[0]);
+
         segments.Add(new DocumentTextDiffSegment
         {
             Kind = kind,
-            Text = text
+            Text = text,
+            AttachedToPrevious = attached
         });
     }
 
@@ -107,7 +128,9 @@ public static class DocumentTextDiffHelper
     /// carries the exact characters of the input, so the join has to run over the tokens rather
     /// than over the raw text — and it runs over the engine's own tokenizer
     /// (<see cref="DiffAlgorithm.TokenizeWords"/>) so this join can never drift from the tokens the
-    /// hunk boundaries were computed on.
+    /// hunk boundaries were computed on. The rule INSIDE a segment is frozen by the
+    /// pre-extraction goldens (<c>DiffFacadeRegressionTests</c>); the spacing BETWEEN segments is
+    /// carried by <see cref="DocumentTextDiffSegment.AttachedToPrevious"/>.
     /// </summary>
     private static string JoinTokens(string text)
     {

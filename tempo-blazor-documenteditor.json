@@ -7981,6 +7981,13 @@
       ],
       "parameters": [
         {
+          "name": "ActionsOnly",
+          "type": "bool",
+          "isRequired": false,
+          "description": "The card of an image whose Image inspector is open next to it: only the first row (alt text, caption, replace, delete) renders - the wrapping, the position, the text distances, the anchor lock and \"More image options\" are the inspector's own sections. Defaults to false (the full toolbar).",
+          "default": "false"
+        },
+        {
           "name": "CurrentHorizontalPosition",
           "type": "DocumentImageHorizontalPosition?",
           "isRequired": false,
@@ -9583,6 +9590,20 @@
           "type": "bool",
           "isRequired": false,
           "description": "Whether the automatic fit is what the page shows now (the \"Fit page\" entry is then the pressed one).",
+          "default": "false"
+        },
+        {
+          "name": "IsFitTextColumn",
+          "type": "bool",
+          "isRequired": false,
+          "description": "Whether \"Fit text column\" is what the page shows now (the reader chose it and has not zoomed since): the entry is then the pressed one.",
+          "default": "false"
+        },
+        {
+          "name": "IsZoom100",
+          "type": "bool",
+          "isRequired": false,
+          "description": "Whether the zoom is exactly 100 % as a reader's zoom (not a fit): the \"100 %\" entry is then the pressed one.",
           "default": "false"
         },
         {

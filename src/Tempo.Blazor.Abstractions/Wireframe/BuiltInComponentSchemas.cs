@@ -3344,6 +3344,11 @@ public sealed class BuiltInComponentSchemas : IWireframeSchemaSource
                 P("showHeader",     "Show Header",     PropType.Bool, false, cat: "Appearance"),
                 // The desktop layout's left column (document structure + pages). A tablet / phone container has none.
                 P("showNavigation", "Show Navigation", PropType.Bool, false, cat: "Appearance"),
+                // Maps to TmDocumentEditor.LayoutMode (TmLayoutMode), the same values as TmNotionEditor.layoutMode. "mobile" paints the phone
+                // variant (compact header, tabs, one tools row, action bar); "desktop" and "tablet" the ribbon variant; "auto" lets the
+                // frame width decide (a frame narrower than the default size is a phone).
+                P("layoutMode", "Layout Mode", PropType.Enum, "auto", cat: "Behavior",
+                    opts: ["auto", "desktop", "tablet", "mobile"]),
             ]
         };
 

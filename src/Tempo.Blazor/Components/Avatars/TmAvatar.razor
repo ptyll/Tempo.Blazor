@@ -27,8 +27,54 @@
     /// <summary>Shape variant. Defaults to Circle.</summary>
     [Parameter] public AvatarShape Shape { get; set; } = AvatarShape.Circle;
 
-    /// <summary>Background color for the initials fallback. Defaults to Gray.</summary>
+    /// <summary>
+    /// Background color for the initials fallback. Defaults to Gray. A <c>Color</c> the host passes explicitly (even Gray) always wins over
+    /// <see cref="ColorKey"/>.
+    /// </summary>
     [Parameter] public AvatarColor Color { get; set; } = AvatarColor.Gray;
+
+    /// <summary>
+    /// Optional stable key (a user id, an e-mail, a name) that picks the background color automatically: an ordinal hash of the key indexes the
+    /// Blue / Pink / Green / Purple / Orange / Red palette, so the same key has the same color in every render, process and host (never
+    /// <c>string.GetHashCode</c>, which is randomised per process). Ignored when <see cref="Color"/> is passed explicitly, and an empty key keeps
+    /// the default Gray. It reproduces, key for key, the palette <c>TmDocumentReviewCard</c> used to pick its author colors by hand.
+    /// </summary>
+    [Parameter] public string? ColorKey { get; set; }
+
+    // A Color the host passed at any point pins the color for this instance: the parameter is written once in markup, and a re-render that carries only some
+    // parameters (a hand-built ParameterView, a partial update) must not forget it. Only an instance that never saw a Color follows ColorKey.
+    private bool _colorExplicit;
+
+    /// <inheritdoc />
+    public override Task SetParametersAsync(ParameterView parameters)
+    {
+        if (parameters.TryGetValue<AvatarColor>(nameof(Color), out _))
+        {
+            _colorExplicit = true;
+        }
+
+        return base.SetParametersAsync(parameters);
+    }
+
+    // The same palette and ordinal hash as the author colors of the revision cards before ColorKey existed: a change of either one would recolor every author.
+    private static readonly AvatarColor[] KeyPalette =
+    [
+        AvatarColor.Blue, AvatarColor.Pink, AvatarColor.Green, AvatarColor.Purple, AvatarColor.Orange, AvatarColor.Red
+    ];
+
+    private static AvatarColor ColorForKey(string key)
+    {
+        var hash = 17;
+        foreach (var ch in key)
+        {
+            hash = unchecked(hash * 31 + ch);
+        }
+
+        return KeyPalette[(hash & int.MaxValue) % KeyPalette.Length];
+    }
+
+    private AvatarColor EffectiveColor
+        => !_colorExplicit && !string.IsNullOrEmpty(ColorKey) ? ColorForKey(ColorKey) : Color;
 
     private string CssClass
     {
@@ -44,7 +90,7 @@
                 _              => "tm-avatar-md"
             };
             var shapeClass  = Shape == AvatarShape.Square ? "tm-avatar-square" : "tm-avatar-circle";
-            var colorClass  = $"tm-avatar-{Color.ToString().ToLowerInvariant()}";
+            var colorClass  = $"tm-avatar-{EffectiveColor.ToString().ToLowerInvariant()}";
             return $"tm-avatar {sizeClass} {shapeClass} {colorClass}";
         }
     }

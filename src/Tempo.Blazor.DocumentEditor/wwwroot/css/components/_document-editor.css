@@ -2162,7 +2162,7 @@
 
 .tm-document-image-wrap-panel {
     width: fit-content;
-    max-width: min(24rem, calc(100vw - var(--tm-space-6)));
+    max-width: min(calc(24rem + var(--tm-space-8)), calc(100vw - var(--tm-space-6)));
     align-content: start;
     gap: var(--tm-space-2);
     background: var(--tm-color-surface-elevated);
@@ -2185,6 +2185,7 @@
 .tm-document-image-wrap-panel__group--segmented {
     width: fit-content;
     max-width: 100%;
+    flex-wrap: nowrap;
     gap: 0;
     padding: var(--tm-space-1);
     background: var(--tm-color-surface-secondary);
@@ -2195,6 +2196,11 @@
 .tm-document-image-wrap-panel__group--segmented .tm-document-image-wrap-panel__label {
     align-self: center;
     margin-inline-end: var(--tm-space-1);
+}
+
+/* ActionsOnly (beside an open Image inspector): the one row is the whole card - no gap to a second row. */
+.tm-document-image-wrap-panel[data-actions-only="true"] {
+    gap: 0;
 }
 
 .tm-document-image-wrap-panel__group:last-child {

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Tempo.Blazor.Components.Diagram.Services;
@@ -155,6 +156,7 @@ builder.Services.AddSingleton<Tempo.Blazor.Demo.Api.Services.McpCollaborationSig
 builder.Services.AddSingleton<DemoDocumentExportFontCatalog>();
 builder.Services.AddSingleton<DemoDocumentPdfExportProvider>();
 builder.Services.AddSingleton<DemoDocumentPdfExportCache>();
+builder.Services.TryAddSingleton<Tempo.Blazor.DocumentEditor.Services.DocumentComparisonService>();
 builder.Services.AddSingleton<DemoDocumentComparisonProvider>();
 builder.Services.AddSingleton<InMemoryDocumentCollaborationProvider>();
 builder.Services.AddSingleton<Tempo.Blazor.DocumentEditor.Interfaces.IDocumentCollaborationProvider>(

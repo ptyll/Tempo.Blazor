@@ -681,6 +681,44 @@ public class TmDocumentEditorTests : LocalizationTestBase
         cut.Find("[data-testid='document-status-zoom']").TextContent.Should().Contain("110%");
     }
 
+    // Phase 20 (decision DE-STATUS-PAGE-FOLLOWS-VIEW): "Page X of Y" names the page the reader is looking at - the engine's active page (the first page that
+    // reaches below the top quarter of the view) - and never the page of the caret: a reader who scrolled away from the caret keeps reading the page number of
+    // what is on the screen.
+    [Fact]
+    public async Task StatusBar_PageNumber_FollowsTheVisiblePage_NotTheCaret()
+    {
+        SetDocumentCanvasAnnotationsJson("""{"comments":[],"revisions":[],"wordCount":0,"pageCount":10}""");
+        SetDocumentCanvasPageMetricsJson("""{"totalPages":10,"renderedPages":3,"activePageIndex":0,"pages":[]}""");
+        var provider = new InMemoryDocumentEditorProvider();
+        var seeded = provider.SeedContractDocument("doc-1");
+        var (paragraph, inline) = GetFirstParagraphTextRun(seeded);
+        var cut = RenderDocumentEditor(parameters => parameters.Add(p => p.DocumentId, "doc-1").Add(p => p.Provider, provider));
+        await MarkCanvasReadyAsync(cut);
+
+        // The caret sits in the first paragraph (page 1) ...
+        await NotifyCanvasMiniToolbarAsync(cut, new WysiwygMiniToolbarRequest
+        {
+            IsVisible = false,
+            Reason = "canvas-selection-collapsed",
+            Selection = new WysiwygSelectionSnapshot
+            {
+                AnchorBlockId = paragraph.Id, AnchorInlineId = inline.Id, AnchorOffset = 2,
+                FocusBlockId = paragraph.Id, FocusInlineId = inline.Id, FocusOffset = 2, IsCollapsed = true
+            }
+        });
+
+        // ... while the reader scrolled to page 5: the engine reports its active page, the caret is not consulted.
+        SetDocumentCanvasPageMetricsJson("""{"totalPages":10,"renderedPages":3,"activePageIndex":4,"pages":[]}""");
+        await cut.InvokeAsync(() => (Task)typeof(TmDocumentEditor)
+            .GetMethod("SyncCanvasPageMetricsAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(cut.Instance, null)!);
+        cut.Render();
+
+        var status = cut.Find("[data-testid='document-status-page-count']");
+        status.GetAttribute("data-current-page").Should().Be("5");
+        status.TextContent.Should().Contain("Page 5 of 10");
+    }
+
     [Fact]
     public async Task Editor_StatusBarReplacesRibbonSaveStatusAndCountsDocumentText()
     {

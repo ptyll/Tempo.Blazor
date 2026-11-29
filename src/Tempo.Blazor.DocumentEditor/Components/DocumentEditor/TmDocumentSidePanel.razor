@@ -29,7 +29,9 @@
                                    CloseTestId="@(string.IsNullOrWhiteSpace(ContextCloseTestId) ? "document-side-panel-context-close" : ContextCloseTestId)"
                                    OnClose="@(OnContextClose.HasDelegate ? OnContextClose : OnClose)" />
 
-        <section class="tm-document-side-panel__body tm-document-side-panel__body--context"
+        <section @ref="_contextBody"
+                 tabindex="-1"
+                 class="tm-document-side-panel__body tm-document-side-panel__body--context"
                  role="region"
                  aria-labelledby="@_contextTitleId"
                  data-active-tab="@GetTabDataValue(EffectiveActiveTab)"
@@ -256,6 +258,8 @@ else if (ShowEdgeToggle)
     private const string PanelId = "document-side-panel-content";
     private const string TabScrollerModulePath = "./_content/Tempo.Blazor.DocumentEditor/js/document-editor/interop/side-panel-tabs.mjs";
     private ElementReference _tabList;
+    // The region of a contextual inspector (the Image tools): it has no tabs, so it is what a caller's "focus the inspector" lands on.
+    private ElementReference _contextBody;
     private IJSObjectReference? _tabScrollerModule;
     private ElementReference _attachedTabList;
 
@@ -424,7 +428,7 @@ else if (ShowEdgeToggle)
 
     /// <summary>Moves keyboard focus to the active side-panel tab.</summary>
     public ValueTask FocusActiveTabAsync()
-        => HasContext ? ValueTask.CompletedTask : EffectiveActiveTab switch
+        => HasContext ? _contextBody.FocusAsync(preventScroll: true) : EffectiveActiveTab switch
         {
             DocumentSidePanelTab.Comments => _commentsTab.FocusAsync(),
             DocumentSidePanelTab.Revisions => _revisionsTab.FocusAsync(),

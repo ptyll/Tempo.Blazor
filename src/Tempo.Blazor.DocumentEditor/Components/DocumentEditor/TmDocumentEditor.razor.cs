@@ -1,3 +1,4 @@
+using Tempo.Blazor.Localization;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -1449,6 +1450,27 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     // The automatic mode ("Fit 62 %") fitted the page the way the host configured it; "Page width" is the reader's own explicit fit, which keeps
     // following the column (enlarging included). A fit alone says nothing about how small the text got, so both carry the percent they resulted in.
+    // The pressed entries of the phone's zoom pill. "Fit text column" is an engine zoom the preset cannot name (it reports "custom"), so the editor remembers the percent
+    // that command ended at (the first view-state report after it) and the entry stays pressed only while the zoom still equals it - a pinch or a button drops it.
+    private bool _textColumnPending;
+    private int _textColumnFromPercent;
+    private int? _textColumnPercent;
+
+    // Every other zoom command (percent, buttons, automatic, whole page, page width, 100 %) ends the memory of "Fit text column", and so does a command the engine refused.
+    private void ForgetTextColumn()
+    {
+        _textColumnPending = false;
+        _textColumnPercent = null;
+    }
+
+    private static readonly HashSet<string> ZoomEngineCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "setZoom", "fitWidth", "fitPage", "zoomIn", "zoomOut", "zoom", "zoomPageWidth", "resetZoom", "pinchZoom",
+    };
+    private bool ReaderZoomActive => !_zoomPageWidth && string.Equals(_zoomAutoFit, "off", StringComparison.Ordinal) && string.Equals(_zoomPreset, "custom", StringComparison.Ordinal);
+    private bool ZoomIsTextColumn => ReaderZoomActive && _textColumnPercent is { } percent && percent == _zoomPercent;
+    private bool ZoomIsExactly100 => ReaderZoomActive && _zoomPercent == 100 && !ZoomIsTextColumn;
+
     private bool ZoomFittedAutomatically => _zoomPageWidth && string.Equals(_zoomAutoFit, "narrow", StringComparison.Ordinal);
 
     private string ZoomStatusLabel => !_zoomPageWidth
@@ -3512,6 +3534,8 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     private Task FocusActiveImageOptionsFromMiniToolbarAsync()
     {
         OpenSidePanel(DocumentSidePanelTab.Properties);
+        // The card may drop the button that was pressed once the inspector is open (it shrinks to its first row), so the focus goes to the inspector, not nowhere.
+        _focusSidePanelOnRender = true;
         return InvokeAsync(StateHasChanged);
     }
 
@@ -7016,11 +7040,17 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         _zoomPageWidth = false;
         _zoomAutoFit = "off";
         _zoomPreset = "custom";
+        // Armed BEFORE the route: the command's own answer carries the new zoom and is applied inside it. The percent the page had is kept, so a report that still
+        // carries it (the engine had not moved yet) is not taken for the result.
+        ForgetTextColumn();
+        _textColumnPending = true;
+        _textColumnFromPercent = _zoomPercent;
         if (await RouteToCanvasEngineAsync("fitTextColumn", null, focus: true))
         {
             return;
         }
 
+        ForgetTextColumn();
         await InvokeAsync(StateHasChanged);
     }
 
@@ -7753,8 +7783,8 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
                 _isDirty = true;
                 await PullCanvasAnnotationsAsync();
                 _revisionMessage = action == DocumentRevisionAction.Accepted
-                    ? Loc["TmDocumentEditor_AllRevisionsAccepted", reviewedCount]
-                    : Loc["TmDocumentEditor_AllRevisionsRejected", reviewedCount];
+                    ? Loc.Plural("TmDocumentEditor_AllRevisionsAccepted", reviewedCount)
+                    : Loc.Plural("TmDocumentEditor_AllRevisionsRejected", reviewedCount);
                 return;
             }
 
@@ -7802,8 +7832,8 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             }
 
             _revisionMessage = action == DocumentRevisionAction.Accepted
-                ? Loc["TmDocumentEditor_AllRevisionsAccepted", revisions.Count]
-                : Loc["TmDocumentEditor_AllRevisionsRejected", revisions.Count];
+                ? Loc.Plural("TmDocumentEditor_AllRevisionsAccepted", revisions.Count)
+                : Loc.Plural("TmDocumentEditor_AllRevisionsRejected", revisions.Count);
         }
         finally
         {
@@ -8401,6 +8431,10 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         }
 
         await LeaveComparisonForCommandAsync(command);
+        if (ZoomEngineCommands.Contains(command))
+        {
+            ForgetTextColumn();
+        }
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var result = await _canvasHost!.ExecCommandAsync(command, argument);
@@ -8708,6 +8742,13 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         _zoomPageWidth = string.Equals(fmt.ZoomPreset, "fitWidth", StringComparison.OrdinalIgnoreCase);
         _zoomPreset = string.IsNullOrWhiteSpace(fmt.ZoomPreset) ? "custom" : fmt.ZoomPreset;
         _zoomAutoFit = string.IsNullOrWhiteSpace(fmt.ZoomAutoFit) ? "off" : fmt.ZoomAutoFit;
+        if (_textColumnPending && fmt.ZoomPercent > 0 && string.Equals(_zoomPreset, "custom", StringComparison.OrdinalIgnoreCase) && _zoomPercent != _textColumnFromPercent)
+        {
+            // The report that moved the zoom to a custom percent after "Fit text column" carries the percent the text column landed on.
+            _textColumnPending = false;
+            _textColumnPercent = _zoomPercent;
+        }
+
         // data-page-fit on the root: a page fitted SMALLER than itself is narrower than the ruler (as wide as the page at 100 percent), which gives way on a tablet / phone.
         _pageFitApplied = _zoomPageWidth && _zoomPercent < 100;
 

@@ -409,6 +409,52 @@ document forgets the selected image (`ResetInspectorSelectionMemory`), so an obj
   not hard-code a page count in a spec - assert `>= 60` or read `data-canvas-page-count`. `large-perf-1000` is 150 paragraphs (about 18 pages) since the flow fix
   (it was 90 pages only because every split paragraph pushed its successor a page further).
 
+## Library polish and the remaining nits (phase 20)
+
+All additive; no existing public API changed shape.
+
+- **"Page X of Y" follows the VISIBLE page, not the caret** (decision `DE-STATUS-PAGE-FOLLOWS-VIEW`). The number is the engine's active page - the first page that
+  reaches below the top quarter of the view (`getPageMetricsJson.activePageIndex`) - so a reader who scrolls away from the caret still reads the number of what
+  is on the screen, and the status bar, the page navigator and the print preview agree. The caret is never consulted; "go to page" and a caret move that scrolls
+  the document change it only through the scroll. Pinned by `TmDocumentEditorTests.StatusBar_PageNumber_FollowsTheVisiblePage_NotTheCaret` and the bounded-frame
+  E2E (`Bounded_StatusBar_NamesThePageTheReaderIsOn`).
+- **Counts always go through `Loc.Plural`.** `TmDocumentEditor_AllRevisionsAccepted` / `_AllRevisionsRejected`, `_PendingActions`, `_PasteReportSummary`
+  and `TmDocumentComments_MentionCount` became plural families (`_One` / `_Other`, plus `_Few` / `_Many` in Czech and Slovak and `_Many` in French).
+  A host that overrode one of the PLAIN keys overrides the family keys now; `TmDocumentEditorPluralCountsTests` guards that no count of the editor is a plain key.
+- **Page width has its own icon.** The ribbon button wears `move-horizontal` (the double-headed horizontal arrow, `IconNames.MoveHorizontal`); Fullscreen keeps
+  `maximize`. The two used to draw the same four-arrow glyph.
+- **The zoom menu shows the current zoom.** The phone's zoom pill menu is a `role="radiogroup"` of three `role="radio"` entries with `aria-checked`: Fit page
+  while the automatic fit is on, Fit text column until the reader zooms again, 100 % at exactly 100 % as a reader's zoom; a pinch to any other scale checks
+  none. The checked entry has a trailing check icon (a shape, not only a colour) and a forced-colors `Highlight` outline. The glyphs are distinct (Fit page
+  `scan`, Fit text column `align-justify`, 100 % `percent`; the title is `zoom-in`). The editor remembers "Fit text column" only from the report that really moved
+  the zoom to a custom percent (a report that still carries the old percent is no result), and every other zoom command - percent, the buttons, automatic, whole
+  page, page width - forgets it. The View tab's "Automatic" button wears `wand-sparkles` (it used to be a second `scan`).
+- **The image card never lands on the image, and never repeats an open inspector.** The engine's object card (360 px wide, its wrap group on one row) prefers below
+  the object, then above it, then BESIDE it (`placement: "side"`, the right edge, else the left, at the object's top, kept whole inside the clip - the clip of a
+  flowing editor is the document region, never the docked inspector), and only with room on no side `"overlap"`. While the Image inspector is open on the
+  Properties tab (desktop dock or tablet sheet) the card is its first row only - `TmDocumentImageWrapPanel.ActionsOnly`: alt text, caption, replace, delete - because
+  the wrapping, the position, the distances, the lock and "More" are the inspector's sections; the root carries `data-image-card="actions"` and the engine
+  sizes the card by it. Any of the card's buttons moves the focus into the inspector (`TmDocumentSidePanel.FocusActiveTabAsync` lands on the contextual body
+  too). With the inspector closed the full card shows. `data-placement` is on the card.
+- **The mini-toolbar scroll cue is written in the writing direction.** The four values of its fade (`--tm-document-cue-toward-end` / `-toward-start` /
+  `-at-start` / `-at-end`) swap under `:dir(rtl)`; no gradient names a physical side. (The text-tab cue of the inspector still reads `scrollLeft` and is
+  left-to-right only - see the backlog.)
+- **The comparison is a service.** `DocumentComparisonService` is registered by `AddTempoBlazorDocumentEditor()`, `AddTempoDocumentEditorMcpTools()` and the demo
+  API (`TryAddSingleton`, unsealed with a virtual `Compare`); the editor, `TmDocumentDiffViewer`, `TmDocumentCompareDialog`, the MCP diff / redline tools and the demo
+  comparison provider resolve it and fall back to their own instance when a host (or a bUnit test) has no registration. A host registers its own subclass BEFORE the call to change how documents are compared.
+- **A changed word is not separated from the punctuation after it.** `DocumentTextDiffSegment.AttachedToPrevious` (new, default `false`) says the original text had
+  no whitespace between this segment and the previous one ("Hello world." -> "Hello there." gives `...|Added:there|Unchanged:.` with the full stop attached).
+  The block diff viewer lays a row out with one space between two segments except before an attached one, so "there ." is gone; a consumer that joined segments
+  itself with a space should do the same (the MCP projection carries `attachedToPrevious`; `DocumentRedlineBuilder` puts the space back inside the run it leads, so a
+  redline's old view and new view each read their own text). The join INSIDE a segment is unchanged (frozen by the pre-extraction goldens in `DiffFacadeRegressionTests`).
+- **The review card's author color is the core avatar's.** `TmDocumentReviewCard` passes the author key to `TmAvatar.ColorKey` (the same ordinal hash and palette it
+  used to compute itself, so no author changes color); `ClassPrefix` stays for compatibility and is planned for removal in the next major version (not
+  `[Obsolete]` yet: hosts that build with warnings as errors would break on a minor release). The avatar palette (Blue / Pink / Green / Purple / Orange / Red) shares the
+  semantic colors of the library (the same blue as "info", the green of "success"), so an author color can read like a status; a category-token palette of its own is a
+  future-major decision (the parity test pins today's colors until then).
+- **The wireframe stencil states the band.** `TmDocumentEditor` takes `layoutMode` (`auto` | `desktop` | `tablet` | `mobile`, the values of the other editors):
+  `mobile` paints the phone variant at any size, `desktop` / `tablet` the ribbon variant even in a narrow frame, `auto` (and an unknown value) keeps the width rule.
+
 ## Document-region modes and the comparison
 
 Besides editing the doc region has two modes (phase 7). The **print preview** is the engine's own state (`openPrintPreview`): no ribbon, page

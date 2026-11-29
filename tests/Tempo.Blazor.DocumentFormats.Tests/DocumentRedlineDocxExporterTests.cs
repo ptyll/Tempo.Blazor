@@ -37,16 +37,17 @@ public class DocumentRedlineDocxExporterTests
                     {
                         Segments =
                         [
-                            new DocumentTextDiffSegment { Kind = DocumentTextDiffSegmentKind.Unchanged, Text = "Cena je " },
+                            new DocumentTextDiffSegment { Kind = DocumentTextDiffSegmentKind.Unchanged, Text = "Cena je" },
                             new DocumentTextDiffSegment { Kind = DocumentTextDiffSegmentKind.Removed, Text = "100" },
                             new DocumentTextDiffSegment { Kind = DocumentTextDiffSegmentKind.Added, Text = "200" },
-                            new DocumentTextDiffSegment { Kind = DocumentTextDiffSegmentKind.Unchanged, Text = " Kč" },
+                            new DocumentTextDiffSegment { Kind = DocumentTextDiffSegmentKind.Unchanged, Text = "Kč" },
                         ],
                     },
                 },
             ],
         };
 
+        // The segments are what DocumentTextDiffHelper produces: the whitespace between two segments is folded away (AttachedToPrevious says when there was none).
         var export = await new DocumentRedlineDocxExporter().ExportAsync(result, new DocumentRedlineOptions
         {
             Author = new DocumentEditorAuthor { Id = "compare", DisplayName = "Porovnání" },
@@ -60,10 +61,10 @@ public class DocumentRedlineDocxExporterTests
         var deleted = body.Descendants(W + "del").ToList();
         inserted.Should().NotBeEmpty("added diff text must become w:ins");
         deleted.Should().NotBeEmpty("removed diff text must become w:del");
-        inserted.SelectMany(ins => ins.Descendants(W + "t")).Select(t => t.Value).Should().Contain("200");
+        inserted.SelectMany(ins => ins.Descendants(W + "t")).Select(t => t.Value).Should().Contain(" 200", "the separating space travels inside the inserted run");
         // Deleted runs use w:delText inside w:del.
         deleted.SelectMany(del => del.Descendants()).Where(node => node.Name.LocalName is "delText" or "t")
-            .Select(node => node.Value).Should().Contain("100");
+            .Select(node => node.Value).Should().Contain(" 100");
         inserted[0].Attribute(W + "author")!.Value.Should().Be("Porovnání");
     }
 

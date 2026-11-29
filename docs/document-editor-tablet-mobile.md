@@ -59,7 +59,7 @@ scrolling). The way to a readable size is one tap or one gesture away, and both 
 
 - **The zoom pill** (`TmDocumentZoomPill`, bottom end of the document region above the action bar, hidden behind a sheet) shows the zoom and opens a menu:
   **Fit page** (the automatic fit, the engine's `resetZoom`), **Fit text column** (the engine's `fitTextColumn`: the scale at which the page WITHOUT its margins
-  fills the column - about 0.57 on a 390 px phone - and the left margin is scrolled out of view) and **100 %**.
+  fills the column - about 0.57 on a 390 px phone - and the left margin is scrolled out of view) and **100 %**. The menu is a radio group and the entry that is the current zoom is the checked one (`role="radio"`, `aria-checked`, a trailing check icon): Fit page while the automatic fit is on, Fit text column until the reader zooms again, 100 % at exactly 100 % as a reader's zoom; a pinch to another scale checks none.
 - **The two-finger pinch** on the document region: the shared core `pointer-gesture.js` `attachPinch` (touch pointers only; `view/touch-pinch.mjs` wires it to the
   engine's `pinchZoom`, one command per animation frame), with `touch-action: pan-x pan-y` on the viewport so one finger still scrolls and the browser's own page zoom
   does not run. Ctrl+wheel stays the engine's own handler.

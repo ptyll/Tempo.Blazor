@@ -40,6 +40,27 @@ public class TmDocumentCommentsTests : LocalizationTestBase
         cut.FindAll(".tm-document-comments-layer__area").Should().BeEmpty("resolved threads are hidden by default");
     }
 
+    private static DocumentCommentThread MentionThread(string id) => new()
+    {
+        Id = id,
+        Comments = [new DocumentComment { Id = id + "-c", AuthorId = "u2", AuthorName = "Bo", Body = "@Ann look", Mentions = [new DocumentCommentMention { UserId = "u1", DisplayName = "Ann" }] }]
+    };
+
+    [Theory]
+    [InlineData(1, "1 mention")]
+    [InlineData(3, "3 mentions")]
+    public void Viewer_MentionBadge_UsesThePluralFamily(int count, string expected)
+    {
+        var cut = Render<TmDocumentPageViewer>(parameters =>
+            parameters.Add(p => p.Page, CreatePage())
+                      .Add(p => p.ShowToolbar, true)
+                      .Add(p => p.CommentsEnabled, true)
+                      .Add(p => p.CurrentUserId, "u1")
+                      .Add(p => p.CommentThreads, Enumerable.Range(0, count).Select(i => MentionThread($"t{i}")).ToList()));
+
+        cut.Find(".tm-document-page-viewer__mention-badge-name").TextContent.Trim().Should().Be(expected);
+    }
+
     [Fact]
     public void Viewer_Mobile_CommentsPanelInSheet_WithStickyComposer()
     {

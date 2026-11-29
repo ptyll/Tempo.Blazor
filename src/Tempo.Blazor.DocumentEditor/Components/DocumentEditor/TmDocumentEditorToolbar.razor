@@ -1000,7 +1000,7 @@
                                       OnClick="ZoomInAsync"
                                       Command="zoomIn"
                                       TestId="@TestId("document-zoom-in")" />
-                <DocumentRibbonButton Icon="maximize-2"
+                <DocumentRibbonButton Icon="move-horizontal"
                                       Text="@Loc["TmDocumentEditor_ZoomPageWidth"]"
                                       Tooltip="@Loc["TmDocumentEditor_ZoomPageWidth"]"
                                       Pressed="@(ZoomPageWidth)"
@@ -1009,7 +1009,7 @@
                                       TestId="@TestId("document-zoom-page-width")" />
                 @if (ShowAutomaticZoom)
                 {
-                    <DocumentRibbonButton Icon="scan"
+                    <DocumentRibbonButton Icon="wand-sparkles"
                                           Text="@Loc["TmDocumentEditor_ZoomAutomatic"]"
                                           Tooltip="@Loc["TmDocumentEditor_ZoomAutomatic"]"
                                           Pressed="@(ZoomAutoFit == "narrow")"

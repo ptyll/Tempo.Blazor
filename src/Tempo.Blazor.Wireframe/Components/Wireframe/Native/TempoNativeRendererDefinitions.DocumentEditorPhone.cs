@@ -9,8 +9,16 @@ internal static partial class TempoNativeRendererDefinitions
 {
     // The phone variant of the document editor (redesign phase 8, decision G2): a compact header row (title, state, search / undo / redo / kebab), the
     // tabs row (Home, Insert, Review, View), ONE tools row, the fitted page and the action bar (Comments, Print preview, the primary Save, More).
-    // Chosen by a frame narrower than the stencil's default width: a phone-sized frame is a phone layout.
-    private static bool IsDocumentEditorPhone(WireframeElement el) => el.W < 480;
+    // The additive `layoutMode` prop (auto | desktop | tablet | mobile, as on TmNotionEditor) states the band: "mobile" is the phone variant, "desktop" and
+    // "tablet" the ribbon variant whatever the frame width. "auto" - and any unknown value - keeps the original rule: a frame narrower than the stencil's
+    // default width is a phone-sized frame, so it paints the phone layout.
+    private static bool IsDocumentEditorPhone(WireframeElement el)
+        => el.Props.GetString("layoutMode", "auto") switch
+        {
+            "mobile" => true,
+            "desktop" or "tablet" => false,
+            _ => el.W < 480
+        };
 
     private static void RenderDocumentEditorPhone(WireframeElement el, RenderTreeBuilder b)
     {
