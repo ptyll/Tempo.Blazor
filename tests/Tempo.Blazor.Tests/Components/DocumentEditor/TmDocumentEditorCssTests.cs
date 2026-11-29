@@ -190,7 +190,7 @@ public partial class TmDocumentEditorCssTests
         // Narrow viewports: the panel clamps to the viewport and wraps its rows.
         CssRules.Body(rules, ".tm-document-find-panel").Should().Contain("max-width").And.Contain("100vw");
         CssRules.Body(rules, ".tm-document-find-panel__row").Should().Contain("flex-wrap");
-        CssRules.Body(rules, ".tm-document-find-panel__options").Should().Contain("flex-direction: column", "the options are a column of checkboxes");
+        CssRules.Body(rules, ".tm-document-find-panel__options").Should().Contain("flex-wrap: wrap", "phase 17: the options are compact wrapping rows of checkboxes (a short panel keeps room for the results)");
         // The count sits INSIDE the field, so the ring is drawn by the field when its input is focused.
         var focus = CssRules.Body(rules, ".tm-document-find-panel__field:focus-within");
         focus.Should().Contain("var(--tm-focus-ring)").And.NotContain("--tm-shadow-focus", "the focus ring is the shared token, not the glow");

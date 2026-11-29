@@ -10,6 +10,8 @@ import { findSigningFieldAtSelection } from './controls/signing-field-selection.
 import { findContentControlAtSelection } from './controls/content-control-selection.mjs';
 import { extractSigningFields } from './controls/signing-field-areas.mjs';
 import { createPageThumbnails } from './view/page-thumbnails.mjs';
+import { resolvePagesForRequests } from './search/page-for-offset.mjs';
+import { createLayoutProgressWatcher } from './search/layout-progress.mjs';
 
 const instances = new Map();
 let nextInstanceId = 1;
@@ -172,6 +174,7 @@ export function dispose(handle) {
     }
 
     state.viewNotifier?.destroy();
+    unsubscribeLayoutProgress(handle);
     detachPageThumbnails(handle);
     state.engine.destroy();
     setReadyAttributes(state, false);
@@ -661,6 +664,64 @@ export function getPageMetricsJson(handle) {
         // Perf plan N11.5: totalPages only covers the laid prefix until the progressive layout completes.
         layoutComplete: state.engine.progressiveLayout?.complete !== false,
     });
+}
+
+// Phase 17 (DE-2.3): the page every find result sits on, for the "Page N" of the results list. `requestsJson` is `[{ blockId, offset, length }]` (the block
+// id, the block-text offset and the length of each result); the answer is `{ pages, layoutComplete }`: `pages` has one entry per request, the 1-based page
+// number or `null` for a block the layout has not reached (a page of the progressive layout that is not laid out yet) or does not know, and
+// `layoutComplete` tells a null that will not change from one that is only "not yet". ONE call per result set: the engine's current display list is
+// indexed once.
+export function getBlockPageMapJson(handle, requestsJson) {
+    const state = getInstance(handle);
+    const requests = parseJson(requestsJson, []);
+    // The live render, not getSnapshot(): the full snapshot runs the O(document) command-state walk this read does not need.
+    const render = state.engine.lastRender;
+    return JSON.stringify({
+        pages: resolvePagesForRequests(render, requests),
+        layoutComplete: state.engine.progressiveLayout?.complete !== false,
+    });
+}
+
+// Phase 17: tells the host when the LAYOUT moved (the progressive layout reached more pages or finished, an edit re-paginated), so the find panel refreshes
+// the pages of its results instead of polling. Fed by the engine's render listener (O(1) per render); reported debounced (300 ms by default) and only when
+// the page count / laid pages / completion / model version really changed. `dotNetRef.OnCanvasLayoutProgress(json)` receives `{ pageCount, layoutComplete }`.
+// One subscription per instance (subscribing again replaces it); `unsubscribeLayoutProgress` and `dispose` end it.
+export function subscribeLayoutProgress(handle, dotNetRef, optionsJson) {
+    const state = getInstance(handle);
+    if (!dotNetRef || typeof dotNetRef.invokeMethodAsync !== 'function') {
+        return false;
+    }
+
+    unsubscribeLayoutProgress(handle);
+    const options = parseJson(optionsJson, {});
+    const engine = state.engine;
+    const watcher = createLayoutProgressWatcher({
+        read: () => ({
+            pageCount: Number(engine.lastRender?.pageCount ?? engine.lastRender?.displayList?.pages?.length ?? 0) || 0,
+            laidPages: Number(engine.progressiveLayout?.laidPages ?? 0) || 0,
+            complete: engine.progressiveLayout?.complete !== false,
+            version: Number(engine.modelStore?.getVersion?.() ?? 0) || 0,
+        }),
+        notify: payload => {
+            Promise.resolve(dotNetRef.invokeMethodAsync('OnCanvasLayoutProgress', JSON.stringify(payload))).catch(() => {});
+        },
+        debounceMs: Number(options.debounceMs) > 0 ? Number(options.debounceMs) : 300,
+    });
+    const unsubscribe = engine.addRenderListener(() => watcher.onRender());
+    state.layoutProgress = { watcher, unsubscribe };
+    return true;
+}
+
+export function unsubscribeLayoutProgress(handle) {
+    const state = instances.get(handle);
+    const subscription = state?.layoutProgress;
+    if (!subscription) {
+        return;
+    }
+
+    state.layoutProgress = null;
+    subscription.watcher.dispose();
+    subscription.unsubscribe();
 }
 
 // Signing bridge (plan S2): derive the signing fields (with their multi-page areas) from the engine's

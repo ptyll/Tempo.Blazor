@@ -47,6 +47,12 @@
       "isRequired": false
     },
     {
+      "name": "ResultPageResolver",
+      "type": "Func<IReadOnlyList<DocumentSearchResult>, CancellationToken, Task<IReadOnlyList<int?>>>?",
+      "isRequired": false,
+      "description": "Resolves the page of each result in the visible window of the list: receives the results and a token (cancelled by a newer search, by the end of the panel, or when the answer is no longer wanted) and answers one 1-based page number (or null = not known) per result, in order. The editor passes one engine call; a standalone panel or a headless search leaves it unset and no card shows a page. The panel never polls - it asks after a search, when the window grows and on RefreshPageNumbersAsync; one question is in flight at a time."
+    },
+    {
       "name": "OnNavigateRequested",
       "type": "EventCallback<int>",
       "isRequired": false,

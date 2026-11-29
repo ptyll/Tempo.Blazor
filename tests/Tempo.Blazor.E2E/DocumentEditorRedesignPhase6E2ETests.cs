@@ -82,6 +82,8 @@ public sealed class DocumentEditorRedesignPhase6E2ETests : WasmTestBase
         var cell = await DocumentEditorRedesignPhase2CaptureE2ETests.ScrollToCanvasElementAsync(page, "[data-canvas-table-cell][data-cell-id='contract-pricing-table-r1-item']");
         await page.Mouse.ClickAsync((float)cell.X, (float)cell.Y);
 
+        // The inspector is a closed sheet at 1440 since phase 11 (a caret in a table does not open it): the reader opens it, and the table is its context.
+        await OpenInspectorIfClosedAsync(page);
         var panel = page.GetByTestId("document-side-panel");
         await Assertions.Expect(panel).ToHaveAttributeAsync("data-context", "table", new() { Timeout = 10_000 });
         await Assertions.Expect(page.GetByTestId("document-side-panel-context-header").Locator("h2")).ToHaveTextAsync("Table");
@@ -157,10 +159,17 @@ public sealed class DocumentEditorRedesignPhase6E2ETests : WasmTestBase
             """, scrollBefore, 10_000);
         await Assertions.Expect(page.GetByTestId("document-find-result").Last).ToHaveAttributeAsync("aria-current", "true");
 
-        // Closing find returns the tabs.
+        // Closing find closes the sheet find opened (phase 11: the inspector is closed at 1440 until the reader opens it) ...
         await page.GetByTestId("document-find-close").ClickAsync();
         await Assertions.Expect(page.GetByTestId("document-find-panel")).ToBeHiddenAsync();
-        await Assertions.Expect(page.GetByTestId("document-side-panel").Locator("[role='tablist']")).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByTestId("document-side-panel")).ToBeHiddenAsync(new() { Timeout = 10_000 });
+
+        // ... and find opened over tabs the reader had open returns them.
+        await OpenInspectorTabAsync(page, "comments");
+        await page.Keyboard.PressAsync("Control+F");
+        await Assertions.Expect(page.GetByTestId("document-side-panel")).ToHaveAttributeAsync("data-context", "find", new() { Timeout = 10_000 });
+        await page.GetByTestId("document-find-close").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("document-side-panel").Locator("[role='tablist']")).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await page.Context.CloseAsync();
     }
 
@@ -209,7 +218,7 @@ public sealed class DocumentEditorRedesignPhase6E2ETests : WasmTestBase
     public async Task Revisions_CardsShowTheInsertedText_Avatar_AndRelativeTime()
     {
         var page = await OpenAsync(RevisionsDocumentId, 1440, 900, touch: false, "/canvas-engine-host");
-        await page.GetByTestId("document-side-panel-tab-revisions").ClickAsync();
+        await OpenInspectorTabAsync(page, "revisions");
         await Assertions.Expect(page.GetByTestId("document-revision-item").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
 
         var insertion = page.GetByTestId("document-revision-item").Filter(new() { Has = page.Locator("ins") }).First;
@@ -294,8 +303,8 @@ public sealed class DocumentEditorRedesignPhase6E2ETests : WasmTestBase
     {
         var page = await OpenAsync(RevisionsDocumentId, 1440, 900, touch: false, "/canvas-engine-host");
         await Assertions.Expect(page.GetByTestId("document-review-summary")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        // The sheet is closed at 1440 (phase 11): the review summary buttons below open it - that IS "activated from code".
         var tablist = page.GetByTestId("document-side-panel").Locator("[role='tablist']");
-        await Assertions.Expect(tablist).ToBeVisibleAsync();
 
         async Task AssertActiveTabInsideTheRowAsync(string what)
         {
@@ -321,6 +330,9 @@ public sealed class DocumentEditorRedesignPhase6E2ETests : WasmTestBase
         await Assertions.Expect(page.GetByTestId("document-revision-panel")).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await AssertActiveTabInsideTheRowAsync("Revisions");
 
+        // The open sheet overlays the review summary (phase 11): close it, then the summary opens the next tab from code.
+        await page.GetByTestId("document-side-panel-close").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("document-side-panel")).ToBeHiddenAsync(new() { Timeout = 10_000 });
         await page.GetByTestId("document-review-summary-comments").ClickAsync();
         await Assertions.Expect(page.GetByTestId("document-side-panel-tab-comments")).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 10_000 });
         await AssertActiveTabInsideTheRowAsync("Comments");
@@ -334,6 +346,436 @@ public sealed class DocumentEditorRedesignPhase6E2ETests : WasmTestBase
         await Assertions.Expect(page.GetByTestId("document-version-panel")).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await AssertActiveTabInsideTheRowAsync("Versions");
         await page.Context.CloseAsync();
+    }
+
+    // ─── Phase 17 (DE-2.3): the page of a result, the sticky Replace footer, the tablet find sheet ────────────────────────────
+
+    [TestMethod]
+    [Description("Phase 17: every result card names the page of its match, and 'go to result' lands the match on exactly that page - first and last result, flowing and bounded frame")]
+    public async Task Find_ResultCards_NameThePageOfTheirMatch_AndGoToResultLandsOnThatPage()
+    {
+        foreach (var bounded in new[] { false, true })
+        {
+            var context = await CreateContextAsync(ContextOptions(1440, 900, touch: false));
+            var page = await context.NewPageAsync();
+            var url = bounded
+                ? BoundedDocumentEditorUrl(BaseUrl, $"documentId={ContractDocumentId}")
+                : FlowingDocumentEditorUrl(BaseUrl, $"documentId={ContractDocumentId}");
+            await GotoAppReadyAsync(page, url, WaitUntilState.DOMContentLoaded);
+            await WaitForPredicateAsync(page, """
+                () => document.querySelector('[data-testid="document-canvas-engine-host"][data-canvas-engine-ready="true"]')
+                    && document.querySelector('[data-testid="document-canvas-engine-root"]')?.getAttribute('data-canvas-layout-complete') === 'true'
+                    && document.querySelectorAll('[data-canvas-text-rect]').length >= 1
+                """, 60_000);
+            await page.WaitForTimeoutAsync(400);
+            var mode = bounded ? "bounded" : "flowing";
+
+            await page.GetByTestId("document-canvas-engine-host").ClickAsync();
+            await page.Keyboard.PressAsync("Control+F");
+            await Assertions.Expect(page.GetByTestId("document-find-panel")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+            await page.GetByTestId("document-find-input").FillAsync("the");
+            await Assertions.Expect(page.GetByTestId("document-find-result-page").First).ToBeVisibleAsync(new() { Timeout = 10_000 });
+
+            // The page count comes from the engine, never from a constant.
+            var totalPages = int.Parse((await page.GetByTestId("document-canvas-engine-root").GetAttributeAsync("data-canvas-page-count"))!);
+            var cards = page.GetByTestId("document-find-result");
+            var count = await cards.CountAsync();
+            var pages = new List<int>();
+            for (var index = 0; index < count; index++)
+            {
+                var pageText = await cards.Nth(index).GetByTestId("document-find-result-page").InnerTextAsync();
+                pages.Add(int.Parse(pageText.Replace("Page", string.Empty).Trim()));
+            }
+
+            Assert.IsTrue(pages.All(number => number >= 1 && number <= totalPages), $"{mode}: every card names a real page (pages {string.Join(",", pages)} of {totalPages})");
+            CollectionAssert.AreEqual(pages.OrderBy(number => number).ToList(), pages, $"{mode}: the results run in document order, so the pages never go back");
+            Assert.AreEqual(1, pages.First(), $"{mode}: the first match of 'the' is on page 1");
+            Assert.IsTrue(pages.Distinct().Count() >= 2, $"{mode}: the contract spans pages ({string.Join(",", pages)})");
+
+            // The first and the last card: go to result, then the active highlight sits on the page the card named.
+            foreach (var index in new[] { 0, count - 1 })
+            {
+                await cards.Nth(index).ClickAsync();
+                await WaitForPredicateAsync(page, $$"""
+                    () => {
+                        const root = document.querySelector('[data-testid="document-canvas-engine-root"]');
+                        const active = root?.querySelector('[data-canvas-search-highlight="active"]');
+                        const pageIndex = active?.closest('[data-testid="document-canvas-page"]')?.getAttribute('data-page-index');
+                        return root?.getAttribute('data-canvas-search-active-index') === '{{index}}' && pageIndex === '{{pages[index] - 1}}';
+                    }
+                    """, 15_000);
+            }
+
+            await context.CloseAsync();
+        }
+    }
+
+    [TestMethod]
+    [Description("Phase 17: the find sheet of a tablet (820 px) is the inspector's ONE side sheet - the find panel keeps its test id, nothing floats, and it carries pages and the sticky Replace")]
+    public async Task Find_At820_IsTheOneSideSheet()
+    {
+        var page = await OpenContractAsync(820, 1180, touch: true);
+        Assert.AreEqual("tablet", await page.Locator(".tm-document-editor").First.GetAttributeAsync("data-layout"), "820 px is a tablet layout");
+
+        await page.GetByTestId("document-header-search").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("document-find-panel")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Assertions.Expect(page.GetByTestId("document-side-panel")).ToHaveAttributeAsync("data-context", "find");
+        Assert.AreEqual(1, await page.Locator("[data-region='inspector'] [data-testid='document-find-panel']").CountAsync(), "the find panel is the inspector's context");
+        Assert.AreEqual(0, await page.GetByTestId("document-find-floating").CountAsync(), "no floating find panel on a tablet");
+        Assert.AreEqual(1, await page.Locator(".tm-overlay-panel-sheet, [data-testid='document-side-panel']").CountAsync(), "one sheet, not two");
+
+        var box = await page.GetByTestId("document-find-panel").BoundingBoxAsync();
+        Assert.IsTrue(box is not null && box.X >= -1 && box.X + box.Width <= 821, "the sheet fits the 820 px viewport");
+
+        await page.GetByTestId("document-find-input").FillAsync("the");
+        await Assertions.Expect(page.GetByTestId("document-find-result-page").First).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await page.GetByTestId("document-find-replace-toggle").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("document-replace-input")).ToBeVisibleAsync();
+
+        // Closing it returns the sheet to the document.
+        await page.GetByTestId("document-find-close").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("document-find-panel")).ToBeHiddenAsync(new() { Timeout = 10_000 });
+        await page.Context.CloseAsync();
+    }
+
+    [TestMethod]
+    [Description("Phase 17: Replace is a sticky footer - with a long result list scrolled to the top, to the middle and to the end, the Replace field and both buttons stay inside the scroller (desktop dock, tablet sheet, phone sheet)")]
+    public async Task Find_ReplaceFooter_StaysVisibleWhileAThirtyResultListScrolls()
+    {
+        foreach (var (name, width, height, touch, opener, bounded) in new[]
+        {
+            ("1440", 1440, 900, false, "ctrl-f", false),
+            ("1440 bounded", 1440, 1000, false, "ctrl-f", true),
+            ("820 bounded", 820, 1180, true, "header-search", true),
+            ("820", 820, 1180, true, "header-search", false),
+            ("390", 390, 844, true, "header-search", false),
+        })
+        {
+            var page = bounded ? await OpenContractBoundedAsync(width, height, touch) : await OpenContractAsync(width, height, touch);
+            if (opener == "ctrl-f")
+            {
+                await page.GetByTestId("document-canvas-engine-host").ClickAsync();
+                await page.Keyboard.PressAsync("Control+F");
+            }
+            else
+            {
+                await page.GetByTestId("document-header-search").ClickAsync();
+            }
+
+            await Assertions.Expect(page.GetByTestId("document-find-panel")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+            await page.GetByTestId("document-find-replace-toggle").ClickAsync();
+            // A single letter matches everywhere: far more than thirty cards.
+            await page.GetByTestId("document-find-input").FillAsync("e");
+            await WaitForPredicateAsync(page, "() => document.querySelectorAll('[data-testid=\"document-find-result\"]').length >= 30", 15_000);
+            var cardCount = await page.GetByTestId("document-find-result").CountAsync();
+            Assert.IsTrue(cardCount >= 30, $"{name}: {cardCount} cards");
+
+            // ONE script measures the footer against the scroller it sticks in, at three scroll positions.
+            var measure = """
+                position => {
+                    const footer = document.querySelector('[data-testid="document-find-footer"]');
+                    let scroller = footer.parentElement;
+                    while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) {
+                        scroller = scroller.parentElement;
+                    }
+                    if (!scroller) { return { error: 'no scroller' }; }
+                    const max = scroller.scrollHeight - scroller.clientHeight;
+                    scroller.scrollTop = position === 'top' ? 0 : position === 'middle' ? max / 2 : max;
+                    const view = scroller.getBoundingClientRect();
+                    const rect = footer.getBoundingClientRect();
+                    const input = document.querySelector('[data-testid="document-replace-input"]').getBoundingClientRect();
+                    const buttons = ['document-find-replace-one', 'document-find-replace-all'].map(id => document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect());
+                    const inside = r => r.top >= view.top - 1 && r.bottom <= view.bottom + 1 && r.height > 0;
+                    return {
+                        scrollable: max > 0,
+                        // the flush bottom edge: how far the footer's bottom is above the scroller's bottom (0 = it sits ON the edge)
+                        gap: view.bottom - rect.bottom,
+                        // how much of the scroller the footer takes (the expanded footer must leave the results most of the frame)
+                        ratio: rect.height / scroller.clientHeight,
+                        footerInside: inside(rect),
+                        inputInside: inside(input),
+                        buttonsInside: buttons.every(inside),
+                        position: getComputedStyle(footer).position,
+                    };
+                }
+                """;
+            foreach (var position in new[] { "top", "middle", "end" })
+            {
+                var result = await page.EvaluateAsync<System.Text.Json.JsonElement>(measure, position);
+                Assert.IsFalse(result.TryGetProperty("error", out _), $"{name}/{position}: the results list scrolls");
+                Assert.IsTrue(result.GetProperty("scrollable").GetBoolean(), $"{name}/{position}: there is something to scroll");
+                Assert.AreEqual("sticky", result.GetProperty("position").GetString(), $"{name}/{position}: the footer is sticky");
+                Assert.IsTrue(result.GetProperty("footerInside").GetBoolean(), $"{name}/{position}: the footer is inside the scroller");
+                if (position == "end")
+                {
+                    Assert.IsTrue(result.GetProperty("gap").GetDouble() <= 1.0, $"{name}/end: the footer sits on the bottom edge of the scroller (gap {result.GetProperty("gap").GetDouble():0.#}px)");
+                }
+
+                if (name == "1440 bounded")
+                {
+                    Assert.IsTrue(result.GetProperty("ratio").GetDouble() <= 0.4, $"{name}/{position}: the expanded footer takes at most 40 % of the scroller (took {result.GetProperty("ratio").GetDouble():P0})");
+                }
+
+                Assert.IsTrue(result.GetProperty("inputInside").GetBoolean(), $"{name}/{position}: the Replace field is visible");
+                Assert.IsTrue(result.GetProperty("buttonsInside").GetBoolean(), $"{name}/{position}: Replace and Replace all are visible");
+            }
+
+            await page.Context.CloseAsync();
+        }
+    }
+
+    [TestMethod]
+    [Description("Phase 17 (UX): the FOLDED find panel shows at least one whole result card above the footer on open - the desktop dock (1440 bounded) and the tablet sheet (820 bounded)")]
+    public async Task Find_OnOpen_ShowsAResultCard_AboveTheFooter()
+    {
+        foreach (var (name, width, height, touch, opener) in new[] { ("1440", 1440, 1000, false, "ctrl-f"), ("820", 820, 1180, true, "header-search") })
+        {
+            var page = await OpenContractBoundedAsync(width, height, touch);
+            if (opener == "ctrl-f")
+            {
+                await page.GetByTestId("document-canvas-engine-host").ClickAsync();
+                await page.Keyboard.PressAsync("Control+F");
+            }
+            else
+            {
+                await page.GetByTestId("document-header-search").ClickAsync();
+            }
+
+            await page.GetByTestId("document-find-input").FillAsync("the");
+            await Assertions.Expect(page.GetByTestId("document-find-result").First).ToBeVisibleAsync(new() { Timeout = 10_000 });
+            await page.WaitForTimeoutAsync(300);
+            var whole = await page.EvaluateAsync<int>("""
+                () => {
+                    const footer = document.querySelector('[data-testid="document-find-footer"]').getBoundingClientRect();
+                    let scroller = document.querySelector('[data-testid="document-find-footer"]').parentElement;
+                    while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) { scroller = scroller.parentElement; }
+                    const view = scroller.getBoundingClientRect();
+                    return [...document.querySelectorAll('[data-testid="document-find-result"]')].filter(card => {
+                        const r = card.getBoundingClientRect();
+                        return r.top >= view.top - 1 && r.bottom <= Math.min(view.bottom, footer.top) + 1 && r.height > 0;
+                    }).length;
+                }
+                """);
+            Assert.IsTrue(whole >= 1, $"{name}: at least one whole result card is visible on open without scrolling (saw {whole})");
+            await page.Context.CloseAsync();
+        }
+    }
+
+    [TestMethod]
+    [Description("Phase 17: a result the keyboard focus scrolls into view stops ABOVE the sticky Replace footer, never under it")]
+    public async Task Find_TabbedResult_IsNotCoveredByTheStickyFooter()
+    {
+        var page = await OpenContractBoundedAsync(1440, 1000, touch: false);
+        await page.GetByTestId("document-canvas-engine-host").ClickAsync();
+        await page.Keyboard.PressAsync("Control+F");
+        await page.GetByTestId("document-find-replace-toggle").ClickAsync();
+        await page.GetByTestId("document-find-input").FillAsync("e");
+        await WaitForPredicateAsync(page, "() => document.querySelectorAll('[data-testid=\"document-find-result\"]').length >= 30", 15_000);
+        await page.GetByTestId("document-find-input").FocusAsync();
+
+        var covered = new List<string>();
+        for (var step = 0; step < 40; step++)
+        {
+            await page.Keyboard.PressAsync("Tab");
+            var state = await page.EvaluateAsync<System.Text.Json.JsonElement>("""
+                () => {
+                    const el = document.activeElement;
+                    if (el?.getAttribute('data-testid') !== 'document-find-result') { return { result: false }; }
+                    const footer = document.querySelector('[data-testid="document-find-footer"]').getBoundingClientRect();
+                    const r = el.getBoundingClientRect();
+                    return { result: true, overlap: Math.max(0, Math.min(r.bottom, footer.bottom) - Math.max(r.top, footer.top)), index: el.querySelector('.tm-document-find-panel__result-index')?.textContent };
+                }
+                """);
+            if (state.GetProperty("result").GetBoolean() && state.GetProperty("overlap").GetDouble() > 1)
+            {
+                covered.Add($"#{state.GetProperty("index").GetString()} ({state.GetProperty("overlap").GetDouble():0}px)");
+            }
+        }
+
+        Assert.AreEqual(0, covered.Count, $"focused results hidden under the footer: {string.Join(", ", covered)}");
+        await page.Context.CloseAsync();
+    }
+
+    [TestMethod]
+    [Description("Phase 17 (UX): data-short-frame follows the scroller's height (under 16rem) and a short frame's Replace footer scrolls with the content instead of covering the panel")]
+    public async Task Find_ReplaceFooter_IsNotSticky_InAVeryShortFrame()
+    {
+        var sawShort = false;
+        var sizes = new List<string>();
+        foreach (var height in new[] { 820, 740, 680, 620 })
+        {
+            var page = await OpenContractBoundedAsync(1440, height, touch: false);
+            await page.GetByTestId("document-header-search").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("document-find-panel")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+            await page.GetByTestId("document-find-input").FillAsync("the");
+            await Assertions.Expect(page.GetByTestId("document-find-result").First).ToBeVisibleAsync(new() { Timeout = 10_000 });
+            await page.WaitForTimeoutAsync(500);
+
+            var measured = await page.EvaluateAsync<System.Text.Json.JsonElement>("""
+                () => {
+                    const panel = document.querySelector('[data-testid="document-find-panel"]');
+                    let scroller = panel.parentElement;
+                    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) { scroller = scroller.parentElement; }
+                    return { height: scroller.clientHeight, attribute: panel.getAttribute('data-short-frame'), position: getComputedStyle(document.querySelector('[data-testid="document-find-footer"]')).position };
+                }
+                """);
+            var scrollerHeight = measured.GetProperty("height").GetDouble();
+            sizes.Add($"{height}px viewport -> scroller {scrollerHeight:0}px");
+            if (scrollerHeight < 1)
+            {
+                // The frame has collapsed altogether (a screen this low leaves the editor no room): nothing is measurable, nothing is asserted.
+                await page.Context.CloseAsync();
+                continue;
+            }
+
+            var expectShort = scrollerHeight < 256;
+            Assert.AreEqual(expectShort ? "true" : "false", measured.GetProperty("attribute").GetString(), $"{height}: data-short-frame follows the scroller ({scrollerHeight:0}px)");
+            Assert.AreEqual(expectShort ? "static" : "sticky", measured.GetProperty("position").GetString(), $"{height}: a short frame's footer scrolls, a tall one sticks ({scrollerHeight:0}px)");
+            sawShort |= expectShort;
+            await page.Context.CloseAsync();
+        }
+
+        Assert.IsTrue(sawShort, $"one of the frames was short ({string.Join("; ", sizes)})");
+    }
+
+    [TestMethod]
+    [Description("Phase 17 (UX): the page of a card is a trailing column on a wide panel (right of the sentence), the match mark does not split the word, the header Search button is a toggle (aria-pressed), the result focus ring is an inset outline distinct from the active card")]
+    public async Task Find_ResultCards_TrailingPage_NoSplitMark_PressedSearch_AndAnInsetFocusRing()
+    {
+        var page = await OpenContractBoundedAsync(1440, 1000, touch: false);
+        var search = page.GetByTestId("document-header-search");
+        await Assertions.Expect(search).ToHaveAttributeAsync("aria-pressed", "false");
+        await search.ClickAsync();
+        await Assertions.Expect(search).ToHaveAttributeAsync("aria-pressed", "true", new() { Timeout = 10_000 });
+        await page.GetByTestId("document-find-input").FillAsync("the");
+        await Assertions.Expect(page.GetByTestId("document-find-result-page").First).ToBeVisibleAsync(new() { Timeout = 10_000 });
+
+        var first = page.GetByTestId("document-find-result").First;
+        var text = await first.Locator(".tm-document-find-panel__result-text").BoundingBoxAsync();
+        var pageBox = await first.GetByTestId("document-find-result-page").BoundingBoxAsync();
+        Assert.IsTrue(pageBox!.X >= text!.X + text.Width - 1, $"the page is right of the sentence (page x {pageBox.X:0}, sentence right edge {text.X + text.Width:0})");
+        Assert.IsTrue(pageBox.Y < text.Y + text.Height, "on the sentence's row, not under it");
+
+        Assert.AreEqual("0px", await first.Locator("mark").First.EvaluateAsync<string>("el => getComputedStyle(el).paddingInlineStart"), "the mark adds no gap inside a word");
+
+        // Tab from the field into the results: the focused card has a solid INSIDE outline; the active card is only tinted.
+        await page.GetByTestId("document-find-input").FocusAsync();
+        for (var step = 0; step < 12; step++)
+        {
+            await page.Keyboard.PressAsync("Tab");
+            var testId = await page.EvaluateAsync<string?>("() => document.activeElement?.getAttribute('data-testid') ?? null");
+            if (testId == "document-find-result")
+            {
+                break;
+            }
+        }
+
+        var ring = await page.EvaluateAsync<System.Text.Json.JsonElement>("""
+            () => {
+                const el = document.activeElement; const cs = getComputedStyle(el);
+                return { testId: el.getAttribute('data-testid'), style: cs.outlineStyle, width: parseFloat(cs.outlineWidth), offset: parseFloat(cs.outlineOffset), active: el.getAttribute('aria-current') === 'true' };
+            }
+            """);
+        Assert.AreEqual("document-find-result", ring.GetProperty("testId").GetString(), "Tab reaches the first result");
+        Assert.AreEqual("solid", ring.GetProperty("style").GetString());
+        Assert.IsTrue(ring.GetProperty("offset").GetDouble() < 0, "the ring is drawn inside the card, so the scroller never clips it");
+        Assert.IsTrue(ring.GetProperty("width").GetDouble() >= 2);
+
+        await search.ClickAsync();
+        await Assertions.Expect(page.GetByTestId("document-find-panel")).ToBeHiddenAsync(new() { Timeout = 10_000 });
+        await Assertions.Expect(search).ToHaveAttributeAsync("aria-pressed", "false");
+        await page.Context.CloseAsync();
+    }
+
+    [TestMethod]
+    [Description("Phase 17: the tablet find sheet is the same inspector sheet as every other tab (phase 8 / 13 design: a card parked inside the document region), it names the context in its header and never reaches beyond the document region")]
+    public async Task Find_At820_Sheet_StaysInsideTheDocumentRegion_AndNamesItsContext()
+    {
+        var page = await OpenContractBoundedAsync(820, 1180, touch: true);
+        await page.GetByTestId("document-header-search").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("document-find-panel")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Assertions.Expect(page.GetByTestId("document-side-panel-context-header").Locator("h2")).ToHaveTextAsync("Find and replace");
+
+        var sheet = await page.GetByTestId("document-side-panel").BoundingBoxAsync();
+        var region = await page.Locator("[data-region='doc']").First.BoundingBoxAsync();
+        var status = await page.GetByTestId("document-status-bar").BoundingBoxAsync();
+        Assert.IsTrue(sheet!.X >= region!.X - 1 && sheet.X + sheet.Width <= region.X + region.Width + 1, "the sheet is inside the document region horizontally");
+        Assert.IsTrue(sheet.Y + sheet.Height <= status!.Y + 1, "the sheet ends above the status bar");
+        Assert.IsTrue(sheet.Height >= 250, $"the sheet has room for results ({sheet.Height:0} px)");
+        await page.Context.CloseAsync();
+    }
+
+    [TestMethod]
+    [Description("Phase 17: the keyboard of find - Enter / Shift+Enter and F3 / Shift+F3 step through the results while the focus stays in the find field, and the Tab order is field, results, Replace")]
+    public async Task Find_Keyboard_StepsWithEnterAndF3_KeepsTheFocus_AndTabsFindResultsReplace()
+    {
+        var page = await OpenContractAsync(1440, 900, touch: false);
+        await page.GetByTestId("document-canvas-engine-host").ClickAsync();
+        await page.Keyboard.PressAsync("Control+F");
+        await page.GetByTestId("document-find-replace-toggle").ClickAsync();
+        await page.GetByTestId("document-find-input").FillAsync("the");
+        await Assertions.Expect(page.GetByTestId("document-find-result").First).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        var count = page.GetByTestId("document-find-count");
+        var total = await page.GetByTestId("document-find-result").CountAsync();
+        await Assertions.Expect(count).ToHaveTextAsync($"1 of {total}");
+
+        async Task<string?> FocusedTestIdAsync()
+            => await page.EvaluateAsync<string?>("() => document.activeElement?.getAttribute('data-testid') ?? null");
+
+        await page.GetByTestId("document-find-input").FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(count).ToHaveTextAsync($"2 of {total}");
+        Assert.AreEqual("document-find-input", await FocusedTestIdAsync(), "Enter keeps the focus in the find field");
+        await page.Keyboard.PressAsync("Shift+Enter");
+        await Assertions.Expect(count).ToHaveTextAsync($"1 of {total}");
+        Assert.AreEqual("document-find-input", await FocusedTestIdAsync());
+
+        await page.Keyboard.PressAsync("F3");
+        await Assertions.Expect(count).ToHaveTextAsync($"2 of {total}");
+        Assert.AreEqual("document-find-input", await FocusedTestIdAsync(), "F3 keeps the focus in the find field");
+        await page.Keyboard.PressAsync("Shift+F3");
+        await Assertions.Expect(count).ToHaveTextAsync($"1 of {total}");
+
+        // Tab order: the field, then the results, then the Replace footer.
+        await page.GetByTestId("document-find-input").FocusAsync();
+        var seen = new List<string>();
+        for (var step = 0; step < 200 && !seen.Contains("document-replace-input"); step++)
+        {
+            await page.Keyboard.PressAsync("Tab");
+            seen.Add(await FocusedTestIdAsync() ?? string.Empty);
+        }
+
+        var firstResult = seen.IndexOf("document-find-result");
+        var lastResult = seen.LastIndexOf("document-find-result");
+        var toggle = seen.IndexOf("document-find-replace-toggle");
+        var replace = seen.IndexOf("document-replace-input");
+        Assert.IsTrue(firstResult >= 0 && lastResult > firstResult && toggle > lastResult && replace > toggle,
+            $"the Tab order is field, results, then the Replace footer ({string.Join(" > ", seen.Distinct())})");
+        await page.Context.CloseAsync();
+    }
+
+    private static async Task OpenInspectorIfClosedAsync(IPage page)
+    {
+        if (await page.GetByTestId("document-side-panel").CountAsync() == 0)
+        {
+            await page.GetByTestId("document-side-panel-edge-toggle").ClickAsync();
+        }
+
+        await Assertions.Expect(page.GetByTestId("document-side-panel")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+    }
+
+    private async Task<IPage> OpenContractBoundedAsync(int width, int height, bool touch)
+    {
+        var context = await CreateContextAsync(ContextOptions(width, height, touch));
+        var page = await context.NewPageAsync();
+        await GotoAppReadyAsync(page, BoundedDocumentEditorUrl(BaseUrl, $"documentId={ContractDocumentId}"), WaitUntilState.DOMContentLoaded);
+        await WaitForPredicateAsync(page, """
+            () => document.querySelector('[data-testid="document-canvas-engine-host"][data-canvas-engine-ready="true"]')
+                && document.querySelectorAll('[data-canvas-text-rect]').length >= 1
+                && document.querySelector('[data-testid="document-ribbon-tab-review"]')
+            """, 60_000);
+        await page.WaitForTimeoutAsync(400);
+        return page;
     }
 
     private async Task<IPage> OpenContractAsync(int width, int height, bool touch)

@@ -138,7 +138,8 @@ Shared panel building blocks (stylesheet `_document-editor-panels.css`, imported
   replace the inspector's tab bar with a header (title, back arrow, X): `TmDocumentSidePanel.ContextContent` /
   `ContextTitle` / `ContextKind` (`data-context="image|table|find"`) / `OnContextBack` / `OnContextClose` - no new
   `DocumentSidePanelTab`. The back arrow and the X dismiss an object's context while that object stays selected; for find
-  they close find. Tablet and phone keep the tabs (object inspector in the Properties tab, find as a floating panel).
+  they close find. A tablet puts the same context in its ONE side sheet (phase 8); only a phone keeps the tabs (object inspector in the
+  Properties tab) and shows find as its own sheet.
   A host panel that supplies its own header passes `ShowHeader="false"` to `TmDocumentImageInspector` /
   `TmDocumentFindPanel`.
 - **Revision previews.** `TmDocumentRevisionPanel.PreviewResolver` (`Func<DocumentRevision, DocumentRevisionPreview?>`,
@@ -315,6 +316,50 @@ next notification is `layout` again. Only `pointer` and `keyboard` forget a dism
 panel standing on another tab (comments, revisions ...) to Properties; a `layout` report, a caret move and an empty report change nothing, so a
 reader who closed the inspector while the image stays selected does not see it pop back after the next edit. Loading, importing or restoring a
 document forgets the selected image (`ResetInspectorSelectionMemory`), so an object id that repeats in the next document opens the inspector again.
+
+### Find and replace: the page of a result, the sticky Replace footer (phase 17)
+
+- **"Page N" on a result card.** `DocumentSearchResult.PageNumber` (`int?`, `null` = not known) is filled by `TmDocumentFindPanel.ResultPageResolver`
+  (`Func<IReadOnlyList<DocumentSearchResult>, CancellationToken, Task<IReadOnlyList<int?>>>`), which the editor wires to
+  `TmDocumentCanvasEngineHost.GetBlockPageMapAsync` - ONE interop call (`getBlockPageMapJson(handle, requestsJson)`, requests `{ blockId, offset, length }`,
+  answer `{ pages, layoutComplete }`) for the visible window of cards. The engine side is the pure `resolvePageForOffset(render, blockId, offset, length)`
+  (`search/page-for-offset.mjs`): it reads the same text rectangles `scrollActiveSearchIntoView` takes its target from and applies the SAME overlap predicate
+  (`rectOverlapsRange` in `render/text-rects.mjs`, used by `firstRectForMatch` too), so the card and "go to result" cannot disagree: the page is the FIRST run
+  that overlaps the match; a match in a gap between runs takes the line before it; a block repeated on every page (a header or a footer) is on the first page it
+  appears on, which is also where go-to-result lands; when only the layout's own offset-less rectangles exist, a block on one page answers and a block over
+  several pages is `null`. A block the layout has not reached - the progressive first layout of a long document, an unknown id, a comment - is `null` and the
+  card prints nothing: never a guess, never page 0.
+  **The panel does not poll and the search path does not wait.** The results (and the count) are published first; their pages are filled in behind them. ONE
+  question is in flight at a time (a generation counter and a `CancellationToken` drop an answer nobody wants any more: a newer search, the end of the panel);
+  questions asked meanwhile are coalesced into one follow-up, so a burst of layout changes is never a pile of interop calls, and answers are merged onto the
+  CURRENT results by `Index`. When the LAYOUT moves - the progressive layout reaches more pages or finishes, an edit re-paginates - the engine tells the
+  editor: `subscribeLayoutProgress(handle, dotNetRef)` feeds the engine's render listener (O(1) per render) into `search/layout-progress.mjs`, which compares a
+  signature (page count, laid pages, completion, model version) with the last one it reported and notifies once, 300 ms after the last change
+  (`OnCanvasLayoutProgress` -> `TmDocumentCanvasEngineHost.OnLayoutProgress` -> the editor -> `TmDocumentFindPanel.RefreshPageNumbersAsync`). The
+  subscription exists only while find is open. The interop read uses the live render, not `getSnapshot()` (that runs the O(document) command-state walk). Do not
+  hard-code page numbers in a spec: read `data-canvas-page-count` and compare a card with the page that holds the active highlight
+  (`[data-canvas-search-highlight="active"]` inside `[data-testid="document-canvas-page"][data-page-index]`).
+- **Replace is a footer.** `.tm-document-find-panel__footer` is the LAST child of `.tm-document-find-panel__body` and `position: sticky; inset-block-end: 0` inside the
+  nearest scroller (the docked inspector body, the tablet side sheet, the phone sheet), with the surface token and a top rule. Folded it is one toggle row
+  (about 40 px); expanded it is ONE row - the field (its label is read, not shown, the placeholder says it), Replace and Replace all - about 90 px, stacked
+  only in a panel narrower than 20rem (`@container tm-find`, the panel body is the size container). The frame padding it reaches over is the local
+  `--tm-document-find-frame-padding` (the dock's `space-4`, a sheet's `--tm-drawer-body-padding`): the body pads by it and the footer's margins cancel it. In a
+  sheet the floating-panel body that only wraps the panel loses its `overflow` (a sticky element binds to the NEAREST overflow ancestor, scrolling or not) and
+  the sticky offset gives the drawer padding back (a sticky offset is measured from the scroller's CONTENT edge). In a very short frame - a scroller under 16rem (the demo's bounded frame at a 1000 px screen leaves about 300 px and keeps the footer sticky),
+  measured by `find-panel-keys.mjs` as `data-short-frame` on the panel root - the footer scrolls with the content instead of covering the panel. It is last in
+  the DOM on purpose: the Tab order is find field, previous / next arrows, options, scope, results, Replace. The folded panel keeps room for results: the
+  options are compact wrapping rows and the scope is one row (`@container tm-find (width >= 20rem)`); a card shows its page as a trailing column from the same
+  width and under the sentence below it.
+- **Keyboard.** Enter / Shift+Enter in a field and F3 / Shift+F3 anywhere in the panel step through the results and keep the focus where it was (the find field;
+  a held F3 is cancelled for the browser but steps once); F3 is cancelled by `find-panel-keys.mjs` (Blazor cannot cancel the default of one key, and the browser
+  answers F3 with its own find bar) - the module also stops the key's propagation, so a host handler above the panel never sees an F3 pressed inside it. The count
+  (`aria-live="polite"`) changes only after the 200 ms debounce of the search, the editor's live region announces the position, and a result button's accessible name
+  is its index, its sentence and "Page N". Activating a result (click, Enter) moves the canvas highlight and scroll, NOT the focus: it stays on the card, so the
+  reader can arrow on through the list; the header Search button is a toggle (`aria-pressed` follows the panel, a second press closes it).
+- **Deferred, on purpose.** Find and the review summary banner are not offered in the print preview: it is the final, read-only mode (the ribbon is gone
+  too), and a find there would highlight a page that is no longer editable. F3 with the focus in the document (the canvas shortcut manager) is not bound -
+  the engine's `findNext` would move its own active index without telling the panel (carried forward: bind F3 in the canvas shortcut manager to the panel's
+  step while the panel is open).
 
 ## Document-region modes and the comparison
 

@@ -68026,6 +68026,12 @@
               "description": "Raised when the canvas engine requests a context menu at the pointer location."
             },
             {
+              "name": "OnLayoutProgress",
+              "type": "Func<Task>?",
+              "isRequired": false,
+              "description": "Raised (debounced, only when the layout really changed) after SubscribeLayoutProgressAsync: the progressive layout reached more pages or finished, or an edit re-paginated. The find panel uses it to refresh the pages of its results."
+            },
+            {
               "name": "OnMiniToolbarChanged",
               "type": "Func<WysiwygMiniToolbarRequest?, Task>?",
               "isRequired": false,
@@ -69749,6 +69755,12 @@
               "description": "Whether the editor is read-only; Save, Undo and Redo are disabled."
             },
             {
+              "name": "SearchPressed",
+              "type": "bool",
+              "isRequired": false,
+              "description": "Whether the find panel is open: the Search button is a toggle (aria-pressed and the pressed style) and OnSearch opens or closes the panel."
+            },
+            {
               "name": "ShowPrintPreview",
               "type": "bool",
               "isRequired": false,
@@ -71297,6 +71309,12 @@
               "type": "EventCallback<DocumentSearchQuery>",
               "isRequired": false,
               "description": "R.4.8 — raised when the query/options change, so a host (e.g. the core engine) can run its own search + highlight. Carries the current query."
+            },
+            {
+              "name": "ResultPageResolver",
+              "type": "Func<IReadOnlyList<DocumentSearchResult>, CancellationToken, Task<IReadOnlyList<int?>>>?",
+              "isRequired": false,
+              "description": "Resolves the page of each result in the visible window of the list: receives the results and a token (cancelled by a newer search, by the end of the panel, or when the answer is no longer wanted) and answers one 1-based page number (or null = not known) per result, in order. The editor passes one engine call; a standalone panel or a headless search leaves it unset and no card shows a page. The panel never polls - it asks after a search, when the window grows and on RefreshPageNumbersAsync; one question is in flight at a time."
             },
             {
               "name": "ShowHeader",
@@ -73664,6 +73682,10 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/interop-block-page-map.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/interop-page-image-export.test.mjs",
           "kind": "JavaScript"
         },
@@ -74120,11 +74142,27 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/search/layout-progress.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/search/page-for-offset.mjs",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/search/search-engine.mjs",
           "kind": "JavaScript"
         },
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/search/search-overlay.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/search/__tests__/layout-progress.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/search/__tests__/page-for-offset.test.mjs",
           "kind": "JavaScript"
         },
         {
@@ -74848,6 +74886,10 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/interop/find-panel-keys.mjs",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/interop/region-cycle.mjs",
           "kind": "JavaScript"
         },
@@ -74861,6 +74903,10 @@
         },
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/interop/__tests__/field-popover-guard.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/interop/__tests__/find-panel-keys.test.mjs",
           "kind": "JavaScript"
         },
         {

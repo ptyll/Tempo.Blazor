@@ -75,6 +75,9 @@
    A panel, no longer a drop-down pinned over the page: the inspector's context on a desktop layout, the body of a floating panel on a
    tablet or a phone. It flows (no absolute position), the host supplies the frame and the header. */
 .tm-document-find-panel {
+    /* The padding of the frame the panel sits in (the docked inspector pads the body by this much; a sheet by the core drawer's padding). The body pads by
+       it and the sticky footer reaches over it, so the two can never disagree. */
+    --tm-document-find-frame-padding: var(--tm-space-4);
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -82,12 +85,20 @@
     color: var(--tm-color-text);
 }
 
+.tm-overlay-panel-sheet__content .tm-document-find-panel {
+    --tm-document-find-frame-padding: var(--tm-drawer-body-padding, var(--tm-space-5));
+}
+
+/* The body is the container the layout of the panel answers to (the scope row, the options, the Replace footer, the page of a card): the panel is
+   hosted in a 24rem dock, a tablet sheet and a phone sheet, and none of them is the viewport. */
 .tm-document-find-panel__body {
+    container-type: inline-size;
+    container-name: tm-find;
     display: flex;
     flex-direction: column;
-    gap: var(--tm-space-3);
+    gap: var(--tm-space-2);
     min-width: 0;
-    padding: var(--tm-space-3) var(--tm-space-4) var(--tm-space-4);
+    padding: var(--tm-space-2) var(--tm-document-find-frame-padding) var(--tm-document-find-frame-padding);
 }
 
 /* Inside a floating panel the frame body already pads. */
@@ -193,11 +204,31 @@
     flex: 0 0 auto;
 }
 
-/* The options are a column of checkboxes. */
+/* The options are compact rows of checkboxes that wrap: three one-line rows would cost the results list a third of a short panel. A coarse pointer
+   gets the 44px target (sheets.css) with the label centred on it. */
 .tm-document-find-panel__options {
     display: flex;
-    flex-direction: column;
-    gap: var(--tm-space-2);
+    flex-wrap: wrap;
+    gap: var(--tm-space-1) var(--tm-space-4);
+}
+
+.tm-document-find-panel__options .tm-document-inspector-form__check {
+    align-items: center;
+    min-height: 1.75rem;
+}
+
+/* A coarse pointer keeps the finger-sized row (sheets.css gives it to every check; this rule is more specific than that one, so it repeats the token). */
+@media (pointer: coarse) {
+    .tm-document-find-panel__options .tm-document-inspector-form__check {
+        min-height: var(--tm-touch-target);
+    }
+}
+
+.tm-document-find-panel__options .tm-document-inspector-form__check > input {
+    margin-block-start: 0;
+    /* A checkbox draws in the browser's own palette: on a dark surface it keeps a white box unless the control is told which scheme it is on. */
+    accent-color: var(--tm-color-primary);
+    color-scheme: light dark;
 }
 
 .tm-document-find-panel__scope-field {
@@ -208,10 +239,48 @@
     width: 100%;
 }
 
-.tm-document-find-panel__divider {
-    margin: 0;
-    border: 0;
+/* The scope is one row (label, select) once the panel is wide enough; narrower, the label stacks over the select. */
+@container tm-find (width >= 20rem) {
+    .tm-document-find-panel__scope-field {
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        column-gap: var(--tm-space-3);
+    }
+}
+
+/* Replace is the panel's FOOTER (phase 17): it comes last in the DOM (Tab order: find, results, replace) and sticks to the bottom edge of whatever
+   scrolls - the docked inspector, the tablet side sheet, the phone sheet - so it stays in reach while a long list of results scrolls under it. The
+   margins reach over the frame padding, so the surface (and the rule above it) spans the whole width. */
+.tm-document-find-panel__footer {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    display: grid;
+    gap: var(--tm-space-1);
+    min-width: 0;
+    margin-inline: calc(var(--tm-document-find-frame-padding) * -1);
+    margin-block-end: calc(var(--tm-document-find-frame-padding) * -1);
+    padding: var(--tm-space-1) var(--tm-document-find-frame-padding) var(--tm-space-2);
+    background: var(--tm-color-surface);
     border-block-start: 1px solid var(--tm-color-border-subtle);
+}
+
+/* A very short frame (find-panel-keys.mjs measures the scroller: under 16rem): a sticky footer would cover most of what is visible, so it scrolls with the content. */
+.tm-document-find-panel[data-short-frame="true"] .tm-document-find-panel__footer {
+    position: static;
+}
+
+/* In a sheet the thing that scrolls is the core drawer body (padded by --tm-drawer-body-padding), not the floating panel's body: that one is only a
+   padded wrapper, and a sticky element sticks to its NEAREST overflow ancestor - so the wrapper stops being one and the footer reaches the drawer body. */
+.tm-overlay-panel-sheet__content .tm-document-floating-panel__body:has(> .tm-document-find-panel) {
+    overflow: visible;
+}
+
+.tm-overlay-panel-sheet__content .tm-document-find-panel__footer {
+    /* A sticky offset is measured from the CONTENT edge of its scroller (the drawer body's padding is left out), so the offset gives the padding back; the
+       wrapper's own block padding (space-4) is reached over as well. */
+    inset-block-end: calc(var(--tm-document-find-frame-padding) * -1);
+    margin-block-end: calc((var(--tm-document-find-frame-padding) + var(--tm-space-4)) * -1);
 }
 
 .tm-document-find-panel__replace-toggle {
@@ -250,9 +319,12 @@
     transform: rotate(0deg);
 }
 
+/* Expanded Replace is ONE row: the field, then Replace and Replace all. The footer is about 90px tall, not 165. */
 .tm-document-find-panel__replace {
     display: grid;
-    gap: var(--tm-space-3);
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--tm-space-2);
+    align-items: center;
     min-width: 0;
 }
 
@@ -261,9 +333,20 @@
 }
 
 .tm-document-find-panel__replace-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
     gap: var(--tm-space-2);
+}
+
+/* Narrower than 20rem (the 24rem dock leaves its panel about 21rem) the field and the buttons do not fit on one row: the buttons go under the field and share its width. */
+@container tm-find (width < 20rem) {
+    .tm-document-find-panel__replace {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .tm-document-find-panel__replace-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 .tm-document-find-panel__results-section {
@@ -293,7 +376,8 @@
 .tm-document-find-panel__result {
     display: grid;
     grid-template-columns: 1.5rem minmax(0, 1fr);
-    gap: var(--tm-space-2);
+    column-gap: var(--tm-space-2);
+    row-gap: 0;
     width: 100%;
     padding: var(--tm-space-2);
     color: var(--tm-color-text);
@@ -305,6 +389,29 @@
     font-size: var(--tm-font-size-sm);
     text-align: start;
     cursor: pointer;
+}
+
+/* The page of the match names the place "go to result" brings into view: under the sentence on a narrow panel, a trailing column once there is room. */
+.tm-document-find-panel__result-page {
+    grid-column: 2;
+    color: var(--tm-color-text-muted);
+    font-size: var(--tm-font-size-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+@container tm-find (width >= 20rem) {
+    .tm-document-find-panel__result {
+        grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+    }
+
+    .tm-document-find-panel__result-page {
+        grid-column: 3;
+        grid-row: 1;
+        align-self: start;
+        padding-block-start: var(--tm-space-0-5);
+        text-align: end;
+        white-space: nowrap;
+    }
 }
 
 .tm-document-find-panel__result-index {
@@ -323,10 +430,12 @@
     color: var(--tm-color-text-secondary);
 }
 
+/* No inline padding: it would pull a gap into the middle of a word that the match splits (d[e]liver); the same colour spreads past the glyph box as a shadow. */
 .tm-document-find-panel__match {
-    padding-inline: var(--tm-space-1);
+    padding-inline: 0;
     color: inherit;
     background: var(--tm-document-highlight-match);
+    box-shadow: 0 0 0 var(--tm-space-0-5) var(--tm-document-highlight-match);
     border-radius: var(--tm-radius-xs);
 }
 
@@ -335,9 +444,11 @@
     background: var(--tm-color-primary-subtle);
 }
 
+/* The keyboard ring is INSIDE the card (an inset ring is never clipped by the scroller, and it stays distinct from the active card's tint). */
 .tm-document-find-panel__result:focus-visible {
-    outline: none;
-    box-shadow: var(--tm-focus-ring);
+    outline: var(--tm-space-0-5) solid var(--tm-color-primary);
+    outline-offset: calc(var(--tm-space-0-5) * -1);
+    box-shadow: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

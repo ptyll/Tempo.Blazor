@@ -120,6 +120,12 @@
       "description": "Host actions after the built-in ones (Share)."
     },
     {
+      "name": "SearchPressed",
+      "type": "bool",
+      "isRequired": false,
+      "description": "Whether the find panel is open: the Search button is a toggle (aria-pressed and the pressed style) and OnSearch opens or closes the panel."
+    },
+    {
       "name": "OnSearch",
       "type": "EventCallback",
       "isRequired": false,

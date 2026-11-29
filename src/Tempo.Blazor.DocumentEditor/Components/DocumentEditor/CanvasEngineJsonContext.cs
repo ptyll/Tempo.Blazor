@@ -55,6 +55,7 @@ namespace Tempo.Blazor.Components.DocumentEditor;
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineUiState))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineUiStateEnvelope))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineAnnotations))]
+[JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineBlockPageMap))]
 internal sealed partial class CanvasEngineJsonContext : JsonSerializerContext
 {
 }

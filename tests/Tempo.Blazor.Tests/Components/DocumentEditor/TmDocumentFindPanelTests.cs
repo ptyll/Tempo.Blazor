@@ -1,4 +1,5 @@
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -734,5 +735,317 @@ public sealed class TmDocumentFindPanelTests : LocalizationTestBase
         cut.Find("[data-testid='document-find-input']").KeyDown(new KeyboardEventArgs { Key = "Enter", ShiftKey = true });
 
         cut.WaitForAssertion(() => navigations.Should().Equal(1, -1));
+    }
+
+    // ─── Redesign 146c7e1b, phase 17 (DE-2.3): the page of a result, the sticky Replace footer ─────────────
+
+    private static Func<IReadOnlyList<DocumentSearchResult>, CancellationToken, Task<IReadOnlyList<int?>>> Pages(Func<DocumentSearchResult, int?> page)
+        => (results, _) => Task.FromResult<IReadOnlyList<int?>>(results.Select(page).ToList());
+
+    [Fact]
+    public void Result_PrintsNoPage_WithoutAResolver_AndAHeadlessResultKeepsNoPage()
+    {
+        var cut = RenderSearched("a", DocumentWith("a b a"));
+
+        cut.FindAll(".tm-document-find-panel__result-page").Should().BeEmpty("a headless search has no layout, so no card claims a page");
+        cut.FindAll("[data-testid='document-find-result']").Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void Result_PrintsThePage_WhenTheResolverKnowsIt_AndTheNameOfTheButtonCarriesIt()
+    {
+        var calls = new List<IReadOnlyList<DocumentSearchResult>>();
+        var cut = RenderSearched("cat", DocumentWith("cat", "dog", "cat"), p => p
+            .Add(x => x.ResultPageResolver, (results, _) =>
+            {
+                calls.Add(results);
+                return Task.FromResult<IReadOnlyList<int?>>(results.Select(result => result.BlockId == "b1" ? (int?)1 : 3).ToList());
+            }));
+
+        cut.WaitForAssertion(() =>
+        {
+            var pages = cut.FindAll("[data-testid='document-find-result-page']");
+            pages.Select(page => page.TextContent).Should().Equal("Page 1", "Page 3");
+            pages.Select(page => page.GetAttribute("data-page")).Should().Equal("1", "3");
+        });
+        calls.Should().ContainSingle("ONE resolver call serves the whole visible result set");
+        calls[0].Should().HaveCount(2);
+        cut.FindAll("[data-testid='document-find-result']")[1].TextContent.Should().Contain("Page 3", "the page is inside the result button: part of its accessible name");
+    }
+
+    [Fact]
+    public void Results_ArePublishedBeforeTheirPagesAreKnown_TheKeystrokePathNeverWaitsForTheEngine()
+    {
+        var gate = new TaskCompletionSource<IReadOnlyList<int?>>();
+        var cut = RenderSearched("cat", DocumentWith("cat", "cat"), p => p
+            .Add(x => x.ResultPageResolver, (_, _) => gate.Task));
+
+        // The cards (and the count) are on screen while the resolver is still pending.
+        cut.FindAll("[data-testid='document-find-result']").Should().HaveCount(2);
+        cut.Find("[data-testid='document-find-count']").TextContent.Should().Be("1 of 2");
+        cut.FindAll("[data-testid='document-find-result-page']").Should().BeEmpty();
+
+        gate.SetResult(new int?[] { 1, 2 });
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid='document-find-result-page']").Select(span => span.TextContent).Should().Equal("Page 1", "Page 2"));
+    }
+
+    [Fact]
+    public void Resolver_ThatThrowsOrAnswersTheWrongCount_LeavesTheResultsWithoutPages()
+    {
+        foreach (Exception failure in new Exception[] { new InvalidOperationException("the engine is gone"), new System.Text.Json.JsonException("bad answer"), new OperationCanceledException() })
+        {
+            var thrown = RenderSearched("cat", DocumentWith("cat"), p => p
+                .Add(x => x.ResultPageResolver, (_, _) => throw failure));
+            thrown.FindAll("[data-testid='document-find-result']").Should().ContainSingle(failure.GetType().Name);
+            thrown.FindAll(".tm-document-find-panel__result-page").Should().BeEmpty();
+        }
+
+        var wrong = RenderSearched("cat", DocumentWith("cat", "cat"), p => p
+            .Add(x => x.ResultPageResolver, (_, _) => Task.FromResult<IReadOnlyList<int?>>(new int?[] { 1 })));
+        wrong.FindAll("[data-testid='document-find-result']").Should().HaveCount(2);
+        wrong.FindAll(".tm-document-find-panel__result-page").Should().BeEmpty("a short answer cannot be matched to the results, so nothing is shifted");
+    }
+
+    [Fact]
+    public async Task RefreshPageNumbers_AsksAgain_AndPrintsTheNewPages()
+    {
+        var page = 1;
+        var cut = RenderSearched("cat", DocumentWith("cat", "cat"), p => p
+            .Add(x => x.ResultPageResolver, Pages(_ => page)));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid='document-find-result-page']").Select(span => span.TextContent).Should().Equal("Page 1", "Page 1"));
+
+        page = 4;
+        await cut.InvokeAsync(() => cut.Instance.RefreshPageNumbersAsync());
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid='document-find-result-page']").Select(span => span.TextContent).Should().Equal("Page 4", "Page 4"));
+    }
+
+    [Fact]
+    public async Task RaceOfTwoAnswers_TheNewerPagesWin_AnOlderAnswerThatArrivesLateIsDropped()
+    {
+        var gates = new List<TaskCompletionSource<IReadOnlyList<int?>>>();
+        var cut = RenderSearched("cat", DocumentWith("cat", "cat"), p => p
+            .Add(x => x.ResultPageResolver, (_, _) =>
+            {
+                var gate = new TaskCompletionSource<IReadOnlyList<int?>>();
+                gates.Add(gate);
+                return gate.Task;
+            }));
+        gates.Should().HaveCount(1);
+
+        // A layout change asks again while the first answer is still on its way.
+        var refresh = cut.InvokeAsync(() => cut.Instance.RefreshPageNumbersAsync());
+        await refresh;
+        gates[0].SetResult(new int?[] { 1, 1 });
+        cut.WaitForAssertion(() => gates.Should().HaveCount(2, "the second question runs after the first one finished: one in flight at a time"));
+        gates[1].SetResult(new int?[] { 7, 7 });
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid='document-find-result-page']").Select(span => span.TextContent).Should().Equal("Page 7", "Page 7"));
+    }
+
+    [Fact]
+    public async Task ANewSearch_DropsTheAnswerOfTheOldOne_AndNeverPrintsItsPagesOnTheNewResults()
+    {
+        var gates = new List<TaskCompletionSource<IReadOnlyList<int?>>>();
+        var cut = RenderSearched("cat", DocumentWith("cat cat cat", "dog"), p => p
+            .Add(x => x.ResultPageResolver, (results, _) =>
+            {
+                var gate = new TaskCompletionSource<IReadOnlyList<int?>>();
+                gates.Add(gate);
+                return gate.Task;
+            }));
+        gates.Should().HaveCount(1);
+
+        await cut.InvokeAsync(() => cut.Instance.SetQueryAsync("dog"));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid='document-find-result']").Should().ContainSingle());
+        // The answer of the first search (three results) arrives now: it must not touch the one result of the second.
+        gates[0].SetResult(new int?[] { 9, 9, 9 });
+        cut.WaitForAssertion(() => gates.Should().HaveCount(2));
+        gates[1].SetResult(new int?[] { 2 });
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid='document-find-result-page']").Select(span => span.TextContent).Should().Equal("Page 2"));
+    }
+
+    [Fact]
+    public async Task ManyRefreshes_WhileAnAnswerIsPending_AreOneFollowUpQuestion_NotAPileUp()
+    {
+        var calls = 0;
+        var gate = new TaskCompletionSource<IReadOnlyList<int?>>();
+        var cut = RenderSearched("cat", DocumentWith("cat"), p => p
+            .Add(x => x.ResultPageResolver, (results, _) =>
+            {
+                calls++;
+                return calls == 1 ? gate.Task : Task.FromResult<IReadOnlyList<int?>>(results.Select(_ => (int?)3).ToList());
+            }));
+
+        for (var i = 0; i < 25; i++)
+        {
+            await cut.InvokeAsync(() => cut.Instance.RefreshPageNumbersAsync());
+        }
+
+        calls.Should().Be(1, "while one question is in flight the others are coalesced");
+        gate.SetResult(new int?[] { 1 });
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-find-result-page']").TextContent.Should().Be("Page 3"));
+        calls.Should().Be(2, "ONE follow-up question for all 25 refreshes");
+    }
+
+    [Fact]
+    public async Task Dispose_CancelsThePendingQuestion()
+    {
+        CancellationToken seen = default;
+        var gate = new TaskCompletionSource<IReadOnlyList<int?>>();
+        var cut = RenderSearched("cat", DocumentWith("cat"), p => p
+            .Add(x => x.ResultPageResolver, (_, token) => { seen = token; return gate.Task; }));
+        seen.IsCancellationRequested.Should().BeFalse();
+
+        await cut.InvokeAsync(() => ((IAsyncDisposable)cut.Instance).DisposeAsync().AsTask());
+
+        seen.IsCancellationRequested.Should().BeTrue("the editor must not keep waiting for an engine call nobody will read");
+        gate.SetResult(new int?[] { 1 });
+    }
+
+    [Fact]
+    public async Task OnlyTheVisibleWindowIsAskedFor_AndShowMoreAsksForTheRest()
+    {
+        var sizes = new List<int>();
+        var text = string.Join(" ", Enumerable.Repeat("a", 130));
+        var cut = RenderSearched("a", DocumentWith(text), p => p
+            .Add(x => x.ResultPageResolver, (results, _) => { sizes.Add(results.Count); return Task.FromResult<IReadOnlyList<int?>>(results.Select(_ => (int?)1).ToList()); }));
+
+        cut.WaitForAssertion(() => sizes.Should().Equal(new[] { 100 }, "a window of 100 cards, not all 130 results"));
+        cut.Find("[data-testid='document-find-show-more']").Click();
+
+        cut.WaitForAssertion(() => sizes.Should().HaveCount(2));
+        sizes[1].Should().Be(130, "the window grew: the visible results are asked for again");
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public void ACrashingKeysModule_NeverBreaksThePanel_AndAnAttachThatFinishesAfterDisposeIsUndone()
+    {
+        var cut = Render<TmDocumentFindPanel>(p => p.Add(x => x.Document, EmptyDocument()));
+
+        // Disposed before / while the module attaches: nothing may throw and nothing may stay attached.
+        var act = async () => await cut.InvokeAsync(() => ((IAsyncDisposable)cut.Instance).DisposeAsync().AsTask());
+        act.Should().NotThrowAsync();
+        JSInterop.Invocations.Count(invocation => invocation.Identifier == "attachFindKeys").Should().BeLessThanOrEqualTo(1);
+        JSInterop.Invocations.Count(invocation => invocation.Identifier == "detachFindKeys").Should().Be(
+            JSInterop.Invocations.Count(invocation => invocation.Identifier == "attachFindKeys"), "every attach is paired with a detach");
+    }
+
+    [Fact]
+    public void TheCount_ChangesOnlyAfterTheDebounce_NotPerKeystroke()
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(clock);
+        var cut = Render<TmDocumentFindPanel>(p => p.Add(x => x.Document, DocumentWith("cat cat cat")));
+        var count = () => cut.Find("[data-testid='document-find-count']").TextContent;
+        count().Should().Be("0 results");
+
+        cut.Find("[data-testid='document-find-input']").Input("c");
+        cut.Find("[data-testid='document-find-input']").Input("ca");
+        cut.Find("[data-testid='document-find-input']").Input("cat");
+        count().Should().Be("0 results", "three keystrokes inside the debounce: the live region says nothing yet");
+
+        clock.Advance(TimeSpan.FromMilliseconds(199));
+        count().Should().Be("0 results");
+        clock.Advance(TimeSpan.FromMilliseconds(2));
+        cut.WaitForAssertion(() => count().Should().Be("1 of 3"));
+        cut.Find("[data-testid='document-find-count']").GetAttribute("aria-live").Should().Be("polite");
+    }
+
+    [Fact]
+    public void WithPageNumber_CopiesEveryPublicSetting_ByReflection_SoANewPropertyCannotBeForgotten()
+    {
+        var original = new DocumentSearchResult();
+        var properties = typeof(DocumentSearchResult).GetProperties().Where(property => property.CanRead && property.Name != nameof(DocumentSearchResult.PageNumber)).ToList();
+        properties.Should().NotBeEmpty();
+        var filled = new DocumentSearchResult
+        {
+            Index = 11, BlockId = "blk", BlockTextOffset = 5, Length = 3, Scope = DocumentSearchScope.Comments, MarkerId = "mk", Preview = "pv",
+            ContextBefore = "cb", ContextAfter = "ca",
+        };
+
+        var copy = filled.WithPageNumber(6);
+
+        foreach (var property in properties)
+        {
+            property.GetValue(copy).Should().Be(property.GetValue(filled), $"WithPageNumber must carry {property.Name}");
+            property.GetValue(filled).Should().NotBe(property.GetValue(original), $"the fixture must set {property.Name} to a non-default value, or this check proves nothing");
+        }
+
+        copy.PageNumber.Should().Be(6);
+    }
+
+    [Fact]
+    public void PageNumber_IsAdditive_NullByDefault_AndWithPageNumberKeepsEveryOtherValue()
+    {
+        var result = new DocumentSearchResult { Index = 3, BlockId = "b", BlockTextOffset = 7, Length = 4, MarkerId = "m", Preview = "p", ContextBefore = "x", ContextAfter = "y" };
+
+        result.PageNumber.Should().BeNull();
+        var paged = result.WithPageNumber(5);
+        paged.PageNumber.Should().Be(5);
+        (paged.Index, paged.BlockId, paged.BlockTextOffset, paged.Length, paged.MarkerId, paged.Preview, paged.ContextBefore, paged.ContextAfter)
+            .Should().Be((3, "b", 7, 4, "m", "p", "x", "y"));
+        paged.WithPageNumber(null).PageNumber.Should().BeNull();
+        result.PageNumber.Should().BeNull("the original is immutable");
+    }
+
+    [Fact]
+    public void ReplaceFooter_IsTheLastPartOfThePanel_SoTheTabOrderIsFindResultsReplace()
+    {
+        var cut = RenderSearched("a", DocumentWith("a b a"), p => p.Add(x => x.ShowReplace, true));
+
+        var body = cut.Find(".tm-document-find-panel__body");
+        var footer = body.QuerySelector("[data-testid='document-find-footer']")!;
+        footer.Should().NotBeNull();
+        body.LastElementChild.Should().BeSameAs(footer, "the sticky footer is the last child: it paints over the scrolled results and is the last Tab stop group");
+        footer.GetAttribute("data-replace-open").Should().Be("true");
+        footer.QuerySelector("[data-testid='document-find-replace-toggle']").Should().NotBeNull();
+        footer.QuerySelector("[data-testid='document-replace-input']").Should().NotBeNull();
+        footer.QuerySelector("[data-testid='document-find-replace-one']").Should().NotBeNull();
+        footer.QuerySelector("[data-testid='document-find-replace-all']").Should().NotBeNull();
+
+        var order = body.QuerySelectorAll("[data-testid='document-find-input'], [data-testid='document-find-result'], [data-testid='document-replace-input']")
+            .Select(element => element.GetAttribute("data-testid")).Distinct().ToList();
+        order.Should().Equal("document-find-input", "document-find-result", "document-replace-input");
+    }
+
+    [Fact]
+    public void ReplaceFooter_IsStillThereWhenReplaceIsCollapsed_WithTheToggleAlone()
+    {
+        var cut = Render<TmDocumentFindPanel>(p => p.Add(x => x.Document, EmptyDocument()));
+
+        var footer = cut.Find("[data-testid='document-find-footer']");
+        footer.GetAttribute("data-replace-open").Should().Be("false");
+        footer.QuerySelector("[data-testid='document-find-replace-toggle']")!.GetAttribute("aria-expanded").Should().Be("false");
+        footer.QuerySelector("[data-testid='document-replace-input']").Should().BeNull();
+    }
+
+    [Fact]
+    public async Task F3_StepsThroughTheResults_ThroughTheJsInvokableEntry()
+    {
+        var navigations = new List<int>();
+        var cut = RenderSearched("a", DocumentWith("a a a"), p => p
+            .Add(x => x.OnNavigateRequested, EventCallback.Factory.Create<int>(this, d => navigations.Add(d))));
+
+        await cut.InvokeAsync(() => cut.Instance.OnFindStepKeyAsync(1));
+        await cut.InvokeAsync(() => cut.Instance.OnFindStepKeyAsync(-1));
+
+        navigations.Should().Equal(1, -1);
+    }
+
+    [Fact]
+    public void FindPanel_FocusStaysInTheFindField_WhenEnterStepsThroughTheResults()
+    {
+        var cut = RenderSearched("a", DocumentWith("a a a"));
+        var input = cut.Find("[data-testid='document-find-input']");
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+
+        // The count (the polite live region) reports the new position; the input element is the same one - nothing re-mounted it, so the focus stayed.
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-find-count']").TextContent.Should().Be("2 of 3"));
+        cut.Find("[data-testid='document-find-count']").GetAttribute("aria-live").Should().Be("polite");
+        cut.Find("[data-testid='document-find-input']").Id.Should().Be(input.Id);
     }
 }

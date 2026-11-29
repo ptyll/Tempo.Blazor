@@ -39,3 +39,20 @@ export function normalizeTextRect(item) {
         baseline: Number(item?.baseline || 0) || 0,
     };
 }
+
+/**
+ * Whether a text rectangle overlaps the model range `[start, end)` of a block - THE predicate "go to result" and the page of a find result share, so
+ * the page a card names is the page the reader lands on. A range is never empty (a zero-length range counts as one character).
+ */
+export function rectOverlapsRange(rect, blockId, start, end) {
+    const from = Number(start) || 0;
+    const to = Math.max(Number(end) || 0, from + 1);
+    return String(rect?.blockId || '') === String(blockId || '')
+        && Number(rect?.end || 0) > from
+        && Number(rect?.start || 0) < to;
+}
+
+/** The first rectangle (in display-list order) that overlaps the range, or `null`. */
+export function firstRectForRange(textRects, blockId, start, end) {
+    return (textRects || []).find(rect => rectOverlapsRange(rect, blockId, start, end)) || null;
+}

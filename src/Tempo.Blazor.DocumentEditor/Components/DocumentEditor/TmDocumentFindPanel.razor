@@ -3,12 +3,17 @@
 @using Tempo.Blazor.DocumentEditor.Models
 @using Tempo.Blazor.DocumentEditor.Services
 @using Microsoft.AspNetCore.Components.Web
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
+@inject IServiceProvider ServiceProvider
 
 @* Redesign 146c7e1b, phase 6 (DE-2.3, decision DE2): find and replace as a panel. On a desktop layout it is the contextual content of the
    inspector (the host's header names it, ShowHeader=false); on a tablet or phone it is the body of a floating panel. Standalone it carries
    its own header. A labelled field with the count inside it and the clear button, the previous / next arrows, the options as a column,
    the scope on the full width, a divider, a Replace toggle, and the results as cards with the match marked in its sentence. *@
 <div class="tm-document-find-panel"
+     @ref="_root"
      data-testid="@TestId("document-find-panel")"
      role="search"
      aria-label="@Loc["TmDocumentEditor_FindPanelLabel"]"
@@ -109,62 +114,6 @@
             </select>
         </label>
 
-        <hr class="tm-document-find-panel__divider" />
-
-        <button class="tm-document-find-panel__replace-toggle"
-                type="button"
-                aria-expanded="@(_replaceVisible ? "true" : "false")"
-                aria-controls="@_replaceRegionId"
-                data-testid="@TestId("document-find-replace-toggle")"
-                @onclick="ToggleReplace">
-            <span class="tm-document-find-panel__replace-chevron" aria-hidden="true"><TmIcon Name="chevron-down" Size="IconSize.Sm" /></span>
-            <span>@Loc["TmDocumentEditor_FindReplaceToggle"]</span>
-        </button>
-
-        <div id="@_replaceRegionId" class="tm-document-find-panel__replace" hidden="@(!_replaceVisible)">
-            @if (_replaceVisible)
-            {
-                <div class="tm-document-find-panel__group">
-                    <label class="tm-document-inspector-form__label" for="@_replaceInputId">@Loc["TmDocumentEditor_ReplaceLabel"]</label>
-                    <div class="tm-document-find-panel__field">
-                        <input class="tm-document-find-panel__input"
-                               id="@_replaceInputId"
-                               data-testid="@TestId("document-replace-input")"
-                               type="text"
-                               placeholder="@Loc["TmDocumentEditor_ReplacePlaceholder"]"
-                               @onkeydown="HandleKeyDownAsync"
-                               @onkeydown:stopPropagation="true"
-                               @bind="_replacement" />
-                        @if (_replacement.Length > 0)
-                        {
-                            <button class="tm-document-find-panel__clear"
-                                    type="button"
-                                    data-testid="@TestId("document-replace-clear")"
-                                    title="@Loc["TmDocumentEditor_ReplaceClear"]"
-                                    aria-label="@Loc["TmDocumentEditor_ReplaceClear"]"
-                                    @onclick="() => _replacement = string.Empty">
-                                <TmIcon Name="x" Size="IconSize.Xs" />
-                            </button>
-                        }
-                    </div>
-                </div>
-
-                <div class="tm-document-find-panel__replace-actions">
-                    <button class="tm-btn tm-btn-sm tm-btn-primary tm-document-find-panel__btn"
-                            type="button"
-                            data-testid="@TestId("document-find-replace-one")"
-                            disabled="@(_results.Count == 0)"
-                            @onclick="ReplaceOneAsync">@Loc["TmDocumentEditor_FindReplaceOne"]</button>
-
-                    <button class="tm-btn tm-btn-sm tm-btn-secondary tm-document-find-panel__btn"
-                            type="button"
-                            data-testid="@TestId("document-find-replace-all")"
-                            disabled="@(_results.Count == 0)"
-                            @onclick="ReplaceAllAsync">@Loc["TmDocumentEditor_FindReplaceAll"]</button>
-                </div>
-            }
-        </div>
-
         @if (_results.Count > 0)
         {
             <section class="tm-document-find-panel__results-section" aria-labelledby="@_resultsHeadingId">
@@ -185,6 +134,13 @@
                                 <span class="tm-document-find-panel__result-text">
                                     <span class="tm-document-find-panel__context-before">@ContextBefore(result)</span><mark class="tm-document-find-panel__match">@result.Preview</mark><span class="tm-document-find-panel__context-after">@ContextAfter(result)</span>
                                 </span>
+                                @if (result.PageNumber.HasValue)
+                                {
+                                    @* The page is part of the button's accessible name ("3 ... Page 2"): a reader hears where the match is before activating it. *@
+                                    <span class="tm-document-find-panel__result-page"
+                                          data-testid="@TestId("document-find-result-page")"
+                                          data-page="@result.PageNumber.Value">@string.Format(Loc["TmDocumentEditor_FindResultPage"], result.PageNumber.Value)</span>
+                                }
                             </button>
                         </li>
                     }
@@ -200,6 +156,63 @@
                 }
             </section>
         }
+
+        @* Phase 17: Replace is the panel's FOOTER - it sticks to the bottom edge of whatever scrolls (the inspector, the sheet) while the results
+           list is long, and it comes LAST in the DOM, so the Tab order is find -> results -> replace. *@
+        <div class="tm-document-find-panel__footer" data-testid="@TestId("document-find-footer")" data-replace-open="@(_replaceVisible ? "true" : "false")">
+            <button class="tm-document-find-panel__replace-toggle"
+                    type="button"
+                    aria-expanded="@(_replaceVisible ? "true" : "false")"
+                    aria-controls="@_replaceRegionId"
+                    data-testid="@TestId("document-find-replace-toggle")"
+                    @onclick="ToggleReplace">
+                <span class="tm-document-find-panel__replace-chevron" aria-hidden="true"><TmIcon Name="chevron-down" Size="IconSize.Sm" /></span>
+                <span>@Loc["TmDocumentEditor_FindReplaceToggle"]</span>
+            </button>
+
+            <div id="@_replaceRegionId" class="tm-document-find-panel__replace" hidden="@(!_replaceVisible)">
+                @if (_replaceVisible)
+                {
+                    @* The label is read, not shown: the placeholder says the same and the footer stays one row high. *@
+                    <label class="tm-sr-only" for="@_replaceInputId">@Loc["TmDocumentEditor_ReplaceLabel"]</label>
+                    <div class="tm-document-find-panel__field tm-document-find-panel__replace-field">
+                        <input class="tm-document-find-panel__input"
+                               id="@_replaceInputId"
+                               data-testid="@TestId("document-replace-input")"
+                               type="text"
+                               placeholder="@Loc["TmDocumentEditor_ReplacePlaceholder"]"
+                               @onkeydown="HandleKeyDownAsync"
+                               @onkeydown:stopPropagation="true"
+                               @bind="_replacement" />
+                        @if (_replacement.Length > 0)
+                        {
+                            <button class="tm-document-find-panel__clear"
+                                    type="button"
+                                    data-testid="@TestId("document-replace-clear")"
+                                    title="@Loc["TmDocumentEditor_ReplaceClear"]"
+                                    aria-label="@Loc["TmDocumentEditor_ReplaceClear"]"
+                                    @onclick="() => _replacement = string.Empty">
+                                <TmIcon Name="x" Size="IconSize.Xs" />
+                            </button>
+                        }
+                    </div>
+
+                    <div class="tm-document-find-panel__replace-actions">
+                        <button class="tm-btn tm-btn-sm tm-btn-primary tm-document-find-panel__btn"
+                                type="button"
+                                data-testid="@TestId("document-find-replace-one")"
+                                disabled="@(_results.Count == 0)"
+                                @onclick="ReplaceOneAsync">@Loc["TmDocumentEditor_FindReplaceOne"]</button>
+
+                        <button class="tm-btn tm-btn-sm tm-btn-secondary tm-document-find-panel__btn"
+                                type="button"
+                                data-testid="@TestId("document-find-replace-all")"
+                                disabled="@(_results.Count == 0)"
+                                @onclick="ReplaceAllAsync">@Loc["TmDocumentEditor_FindReplaceAll"]</button>
+                    </div>
+                }
+            </div>
+        </div>
     </div>
 </div>
 
@@ -215,6 +228,15 @@
     /// inspector or in a floating panel, whose header already names it and carries the X (<c>document-find-close</c>), and passes <c>false</c>.
     /// </summary>
     [Parameter] public bool ShowHeader { get; set; } = true;
+
+    /// <summary>
+    /// Resolves the page of each result in the editor's current layout: receives the results of the visible window and a token (cancelled by a newer search,
+    /// by the end of the panel, or when the answer is no longer wanted) and answers one 1-based page number (or <c>null</c> = not known) per result, in order.
+    /// The editor passes ONE engine call over the whole set. Without it (a standalone panel, a headless search) no card prints a page. The panel never polls:
+    /// it asks after a search, when the window of cards grows, and when the host calls <see cref="RefreshPageNumbersAsync"/> (the editor does, when the
+    /// engine reports that the layout moved). One question is in flight at a time; questions asked meanwhile are coalesced into one follow-up.
+    /// </summary>
+    [Parameter] public Func<IReadOnlyList<DocumentSearchResult>, CancellationToken, Task<IReadOnlyList<int?>>>? ResultPageResolver { get; set; }
 
     /// <summary>Raised when the panel should close (the X, Escape).</summary>
     [Parameter] public EventCallback OnClose { get; set; }
@@ -278,8 +300,17 @@
 
     private int HiddenResultCount => Math.Max(0, _results.Count - _resultWindows * ResultWindowSize);
 
-    private void ShowMoreResults() => _resultWindows++;
+    private void ShowMoreResults()
+    {
+        _resultWindows++;
+        // The cards that just came into view have no page yet.
+        _ = ResolvePagesAsync();
+    }
     private ElementReference _searchInput;
+    private ElementReference _root;
+    private IJSObjectReference? _keysModule;
+    private DotNetObjectReference<TmDocumentFindPanel>? _selfReference;
+    private const string KeysModulePath = "./_content/Tempo.Blazor.DocumentEditor/js/document-editor/interop/find-panel-keys.mjs";
 
     // The service cuts the context at a fixed length, which can land in the middle of a word: a context that is as long as the cut loses its
     // partial word and gains an ellipsis, so a result never starts or ends with a broken fragment.
@@ -328,13 +359,125 @@
         if (firstRender)
         {
             try { await _searchInput.FocusAsync(preventScroll: true); } catch { }
+            await AttachKeysAsync();
         }
+    }
+
+    // F3 / Shift+F3 step through the results: the browser answers F3 with its own find bar, so the key is cancelled in a small module (see find-panel-keys.mjs).
+    // The module also publishes data-short-frame (a very short scroller lets the Replace footer scroll with the content).
+    private async Task AttachKeysAsync()
+    {
+        IJSObjectReference? module = null;
+        DotNetObjectReference<TmDocumentFindPanel>? reference = null;
+        try
+        {
+            module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", KeysModulePath);
+            if (_disposed)
+            {
+                // The panel was closed while the module was loading: nothing is attached yet, only the module is to be released.
+                await DisposeModuleAsync(module, attached: false);
+                return;
+            }
+
+            reference = DotNetObjectReference.Create(this);
+            await module.InvokeVoidAsync("attachFindKeys", _root, reference);
+            if (_disposed)
+            {
+                // Disposed while attaching: undo it, DisposeAsync has already run and will not see this module.
+                await DisposeModuleAsync(module, attached: true);
+                reference.Dispose();
+                return;
+            }
+
+            _keysModule = module;
+            _selfReference = reference;
+        }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException or JSDisconnectedException
+                                                or TaskCanceledException or ObjectDisposedException)
+        {
+            // Best effort: Enter / Shift+Enter and the arrow buttons still step through the results.
+            reference?.Dispose();
+            _keysModule = null;
+            _selfReference = null;
+        }
+    }
+
+    private async Task DisposeModuleAsync(IJSObjectReference module, bool attached)
+    {
+        try
+        {
+            if (attached)
+            {
+                await module.InvokeVoidAsync("detachFindKeys", _root);
+            }
+
+            await module.DisposeAsync();
+        }
+        catch
+        {
+            // The JS runtime may already be disconnected during teardown.
+        }
+    }
+
+    /// <summary>F3 (<c>1</c>) / Shift+F3 (<c>-1</c>) pressed inside the panel (called by <c>find-panel-keys.mjs</c>).</summary>
+    [JSInvokable]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public async Task OnFindStepKeyAsync(int direction)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        await InvokeAsync(async () =>
+        {
+            if (direction < 0)
+            {
+                await GoToPreviousAsync();
+            }
+            else
+            {
+                await GoToNextAsync();
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    private bool _disposed;
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _searchSeq++;
+        _pageGeneration++;
+        try { _pagesCts?.Cancel(); } catch (ObjectDisposedException) { }
+        _pagesCts?.Dispose();
+        _pagesCts = null;
+
+        var module = _keysModule;
+        _keysModule = null;
+        if (module is not null)
+        {
+            await DisposeModuleAsync(module, attached: true);
+        }
+
+        _selfReference?.Dispose();
+        _selfReference = null;
     }
 
     // N3.4: the fulltext walks the whole document, so it must not run per keystroke. Debounced via
     // the seq + Task.Delay pattern (System.Threading.Timer does not cancel reliably on WASM — same
     // rationale as ScheduleCanvasToolbarSync in TmDocumentEditor). Enter/Next flushes immediately.
     private const int SearchDebounceMs = 200;
+    private TimeProvider Clock => _clock ??= ServiceProvider.GetService(typeof(TimeProvider)) as TimeProvider ?? TimeProvider.System;
+    private TimeProvider? _clock;
     private int _searchSeq;
     private bool _searchPending;
 
@@ -343,7 +486,7 @@
         _query = e.Value as string ?? string.Empty;
         var seq = ++_searchSeq;
         _searchPending = true;
-        await Task.Delay(SearchDebounceMs);
+        await Task.Delay(TimeSpan.FromMilliseconds(SearchDebounceMs), Clock);
         if (seq != _searchSeq)
             return;
 
@@ -358,8 +501,10 @@
 
     private async Task RunSearchAsync()
     {
-        _searchSeq++;
+        var seq = ++_searchSeq;
         _searchPending = false;
+        // Whatever page question is in flight belongs to the results that are about to be replaced.
+        CancelPageQuestion();
         var query = CurrentQuery();
         if (Document is null || string.IsNullOrEmpty(_query))
         {
@@ -378,7 +523,119 @@
         await OnSearchRequested.InvokeAsync(CurrentQuery()); // R.4.8 — host-driven highlight (core engine)
         if (_results.Count > 0)
             await OnActiveResultChanged.InvokeAsync(_results[_activeIndex]);
+
+        // The results are on screen first; their pages are filled in behind them (the search path never waits for the engine).
+        if (seq == _searchSeq)
+        {
+            _ = ResolvePagesAsync();
+        }
     }
+
+    // ── "Page N" on the result cards ──
+    // The pages come from the editor's CURRENT layout (ResultPageResolver) - the same rectangles "go to result" scrolls to. A block the layout has not
+    // reached yet (the progressive first layout of a long document) is unknown and its card prints no page; the editor calls RefreshPageNumbersAsync when the
+    // engine reports that the layout moved. ONE question is in flight at a time (a generation counter and a token drop an answer nobody wants any more);
+    // questions asked meanwhile are coalesced into one follow-up, so a burst of layout changes is never a pile of interop calls.
+    private CancellationTokenSource? _pagesCts;
+    private int _pageGeneration;
+    private bool _pageQuestionRunning;
+    private bool _pageQuestionAgain;
+
+    private void CancelPageQuestion()
+    {
+        _pageGeneration++;
+        try { _pagesCts?.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
+    private async Task ResolvePagesAsync()
+    {
+        if (ResultPageResolver is null || _disposed)
+        {
+            return;
+        }
+
+        if (_pageQuestionRunning)
+        {
+            _pageQuestionAgain = true;
+            return;
+        }
+
+        _pageQuestionRunning = true;
+        try
+        {
+            do
+            {
+                _pageQuestionAgain = false;
+                var window = VisibleResults.ToList();
+                if (window.Count == 0)
+                {
+                    break;
+                }
+
+                var generation = _pageGeneration;
+                _pagesCts?.Dispose();
+                var source = _pagesCts = new CancellationTokenSource();
+                IReadOnlyList<int?> pages;
+                try
+                {
+                    pages = await ResultPageResolver(window, source.Token);
+                }
+                catch (Exception exception) when (exception is JSException or InvalidOperationException or JSDisconnectedException
+                                                        or TaskCanceledException or OperationCanceledException or ObjectDisposedException
+                                                        or System.Text.Json.JsonException)
+                {
+                    // The editor is going away, has no engine, or the question was cancelled: the results stay valid, only without a page.
+                    continue;
+                }
+
+                if (_disposed || generation != _pageGeneration || source.IsCancellationRequested || pages.Count != window.Count)
+                {
+                    // Stale (a newer search / the end of the panel) or unmatched: a short answer is never shifted onto the results.
+                    continue;
+                }
+
+                // Merge onto the CURRENT results by Index - the list may have been rebuilt (windows, a replace) while the answer was on its way.
+                var answers = new Dictionary<int, int?>(window.Count);
+                for (var i = 0; i < window.Count; i++)
+                {
+                    answers[window[i].Index] = pages[i];
+                }
+
+                var changed = false;
+                var merged = new List<DocumentSearchResult>(_results.Count);
+                foreach (var result in _results)
+                {
+                    if (answers.TryGetValue(result.Index, out var page) && page != result.PageNumber)
+                    {
+                        merged.Add(result.WithPageNumber(page));
+                        changed = true;
+                    }
+                    else
+                    {
+                        merged.Add(result);
+                    }
+                }
+
+                if (changed)
+                {
+                    _results = merged;
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+            while (_pageQuestionAgain && !_disposed);
+        }
+        finally
+        {
+            _pageQuestionRunning = false;
+        }
+    }
+
+    /// <summary>
+    /// Asks the resolver for the pages of the visible results again and re-renders when any changed. The editor calls it when the engine reports that the
+    /// layout moved (the progressive layout reached more pages, an edit re-paginated) while the panel is open. Calls made while a question is in flight are
+    /// coalesced into one follow-up question.
+    /// </summary>
+    public Task RefreshPageNumbersAsync() => ResolvePagesAsync();
 
     private async Task GoToNextAsync()
     {
@@ -396,6 +653,11 @@
         _activeIndex = (_activeIndex - 1 + _results.Count) % _results.Count;
         await OnNavigateRequested.InvokeAsync(-1);
         await OnActiveResultChanged.InvokeAsync(_results[_activeIndex]);
+        if (_activeIndex >= _resultWindows * ResultWindowSize)
+        {
+            // Previous from the first hit lands far past the window: that card was just added to the list and has no page yet.
+            _ = ResolvePagesAsync();
+        }
     }
 
     private async Task GoToResultAsync(int index)

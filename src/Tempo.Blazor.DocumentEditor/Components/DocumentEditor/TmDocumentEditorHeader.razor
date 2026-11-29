@@ -71,6 +71,7 @@
                 class="tm-btn tm-btn-sm tm-btn-ghost tm-btn-icon tm-document-editor__header-button"
                 title="@Loc["TmDocumentEditor_HeaderSearch"]"
                 aria-label="@Loc["TmDocumentEditor_HeaderSearch"]"
+                aria-pressed="@(SearchPressed ? "true" : "false")"
                 @onclick="OnSearch"
                 data-testid="@TestId("document-header-search")">
             <TmIcon Name="search" Size="IconSize.Sm" />
@@ -301,6 +302,9 @@
 
     /// <summary>Raised by the Search button; the editor opens its find panel.</summary>
     [Parameter] public EventCallback OnSearch { get; set; }
+
+    /// <summary>Whether the find panel is open: the Search button is a toggle (<c>aria-pressed</c>, pressed style) and <see cref="OnSearch"/> opens or closes it.</summary>
+    [Parameter] public bool SearchPressed { get; set; }
 
     /// <summary>Raised by the Undo button.</summary>
     [Parameter] public EventCallback OnUndo { get; set; }

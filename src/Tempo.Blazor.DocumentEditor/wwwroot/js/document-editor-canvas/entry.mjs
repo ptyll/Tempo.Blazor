@@ -1,4 +1,4 @@
-import { extractTextRects } from './render/text-rects.mjs';
+import { extractTextRects, firstRectForRange } from './render/text-rects.mjs';
 import { createAccessibilityMirror } from './a11y/accessibility-mirror.mjs';
 import { createCanvasLiveRegion } from './a11y/live-region.mjs';
 import {
@@ -2490,13 +2490,8 @@ function operationsOf(batch) {
 }
 
 function firstRectForMatch(textRects, match) {
-    const blockId = String(match?.blockId || '');
-    const start = Number(match?.start || 0) || 0;
-    const end = Number(match?.end || 0) || 0;
-    return (textRects || []).find(rect =>
-        String(rect.blockId || '') === blockId
-        && Number(rect.end || 0) > start
-        && Number(rect.start || 0) < end) || null;
+    // The overlap rule lives in text-rects.mjs: the page of a find result (search/page-for-offset.mjs) uses the same one.
+    return firstRectForRange(textRects, match?.blockId, match?.start, match?.end);
 }
 
 // The rectangle the floating mini / object toolbar may live in: the marked doc-region scroller of a bounded frame (the toolbar is fixed to the

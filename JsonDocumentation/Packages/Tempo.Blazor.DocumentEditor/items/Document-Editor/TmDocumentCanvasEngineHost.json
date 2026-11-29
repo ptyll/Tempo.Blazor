@@ -102,6 +102,12 @@
       "description": "Raised when a canvas keyboard shortcut requests focus to move to the ribbon."
     },
     {
+      "name": "OnLayoutProgress",
+      "type": "Func<Task>?",
+      "isRequired": false,
+      "description": "Raised (debounced, only when the layout really changed) after SubscribeLayoutProgressAsync: the progressive layout reached more pages or finished, or an edit re-paginated. The find panel uses it to refresh the pages of its results."
+    },
+    {
       "name": "OnUiStateChanged",
       "type": "Func<CanvasEngineUiState?, Task>?",
       "isRequired": false,

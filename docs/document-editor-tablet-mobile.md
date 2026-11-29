@@ -9,7 +9,7 @@ source of truth: the markup, the CSS and the tests all key off it, never off a v
 | Regions | `nav` \| `doc` \| `inspector` | `doc` + the inspector as a side sheet in the SAME cell | `doc` only |
 | Editing | full | full (decision G2) | viewing + light edits (decision G2) |
 | Inspector | docked, open by default | ONE side sheet over the document, closed by default, opened by the edge toggle | sheets of the floating root (core bottom sheets), closed by default |
-| Find | the inspector's context | the same side sheet's context (replaces the tabs) | its own full-height sheet |
+| Find | the inspector's context (results with "Page N", Replace as a sticky footer) | the same side sheet's context (replaces the tabs; `document-find-panel` test id kept, nothing floats) | its own full-height sheet (same panel, same footer) |
 | Image / table | the inspector's context | the same sheet's context | a short bottom sheet on request ("Properties") |
 | Outline / Pages | the left column | tabs of the side sheet (text tabs, like the dock) | icon tabs of the inspector sheet / "More" |
 | Header | full | full, labels dropped | one row: title, state icon, Search, Undo, Redo, kebab |

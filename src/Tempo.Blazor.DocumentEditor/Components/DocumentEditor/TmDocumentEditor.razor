@@ -111,7 +111,8 @@
                                     IsExportingPdf="@_isExportingPdf"
                                     HeaderStart="@HeaderStart"
                                     HeaderActions="@HeaderActions"
-                                    OnSearch="OpenFindFromChromeAsync"
+                                    OnSearch="ToggleFindFromChromeAsync"
+                                    SearchPressed="@_findPanelOpen"
                                     OnUndo="UndoAsync"
                                     OnRedo="RedoAsync"
                                     OnSave="SaveAsync"
@@ -490,6 +491,7 @@
                                                     OnContextMenu="HandleCanvasContextMenuAsync"
                                                     OnMiniToolbarChanged="HandleCanvasMiniToolbarChangedAsync"
                                                     OnUiStateChanged="HandleCanvasUiStateChangedAsync"
+                                                    OnLayoutProgress="HandleCanvasLayoutProgressAsync"
                                                     OnAnnotationSelected="HandleCanvasAnnotationSelectedAsync"
                                                     OnCommandPaletteRequested="OpenCommandPaletteAsync"
                                                     OnRibbonFocusRequested="ActivateRibbonKeyboardModeAsync"
@@ -1603,7 +1605,7 @@
         }
     </text>;
 
-    // The find panel as the inspector's context (desktop). On a tablet / phone it is a floating panel instead (see the floating root).
+    // The find panel: the inspector's context on a desktop and on a tablet (the one side sheet); a phone shows the same fragment in its own sheet (see the floating root).
     private RenderFragment FindInspector => @<text>
         <TmDocumentFindPanel @ref="_findPanel"
                              Document="@_document"
@@ -1615,7 +1617,8 @@
                              OnReplaceOneRequested="HandleFindReplaceOneRequestedAsync"
                              OnReplaceAllRequested="HandleFindReplaceAllRequestedAsync"
                              OnSearchRequested="HandleFindSearchRequestedAsync"
-                             OnNavigateRequested="HandleFindNavigateAsync" />
+                             OnNavigateRequested="HandleFindNavigateAsync"
+                             ResultPageResolver="ResolveFindResultPagesAsync" />
     </text>;
 
     private RenderFragment RetryAction => @<button type="button"

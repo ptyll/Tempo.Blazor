@@ -769,6 +769,16 @@ public partial class TmDocumentCanvasEngineHost
         public long ModelVersion { get; set; }
     }
 
+    /// <summary>The answer of <c>getBlockPageMapJson</c>: one 1-based page number (or <c>null</c> = not laid out) per requested location.</summary>
+    internal sealed class CanvasEngineBlockPageMap
+    {
+        /// <summary>One entry per requested location, in order.</summary>
+        public int?[] Pages { get; set; } = [];
+
+        /// <summary>Whether the layout is complete: a <c>null</c> page is then final, otherwise the progressive layout may still reach it.</summary>
+        public bool LayoutComplete { get; set; }
+    }
+
     /// <summary>Wrapper used to pluck just the pushed <see cref="CanvasEngineUiState"/> out of the selection payload.</summary>
     public sealed class CanvasEngineUiStateEnvelope
     {

@@ -23,6 +23,8 @@ public abstract class LocalizationTestBase : BunitContext
     private JSRuntimeInvocationHandler<string?>? _documentCanvasGetSelectionStateJson;
     private JSRuntimeInvocationHandler<string?>? _documentCanvasGetAnnotationsJson;
     private JSRuntimeInvocationHandler<string>? _documentCanvasGetPageMetricsJson;
+    private JSRuntimeInvocationHandler<string?>? _documentCanvasGetBlockPageMapJson;
+    private JSRuntimeInvocationHandler<bool>? _documentCanvasSubscribeLayoutProgress;
     private JSRuntimeInvocationHandler<string?>? _documentCanvasApplyRemoteOperationBatch;
     private JSRuntimeInvocationHandler<string>? _documentCanvasGetRuntimeDebugSnapshotJson;
     private JSRuntimeInvocationHandler<string?>? _documentCanvasGetClipboardDebugSnapshotJson;
@@ -104,6 +106,22 @@ public abstract class LocalizationTestBase : BunitContext
         return _regionCycleModule;
     }
 
+    private BunitJSModuleInterop? _findPanelKeysModule;
+
+    /// <summary>Registers (once) the mock of the find panel's F3 key module (it cancels the browser's own find bar and hands the step to the panel).</summary>
+    protected BunitJSModuleInterop SetupFindPanelKeysModule()
+    {
+        if (_findPanelKeysModule is not null)
+        {
+            return _findPanelKeysModule;
+        }
+
+        _findPanelKeysModule = JSInterop.SetupModule("./_content/Tempo.Blazor.DocumentEditor/js/document-editor/interop/find-panel-keys.mjs");
+        _findPanelKeysModule.SetupVoid("attachFindKeys", _ => true).SetVoidResult();
+        _findPanelKeysModule.SetupVoid("detachFindKeys", _ => true).SetVoidResult();
+        return _findPanelKeysModule;
+    }
+
     private BunitJSModuleInterop? _sidePanelTabsModule;
 
     /// <summary>Registers (once) the mock of the inspector's text-tab scroller module (scrolls the active tab into view, publishes the overflow cue).</summary>
@@ -133,6 +151,7 @@ public abstract class LocalizationTestBase : BunitContext
         SetupLayoutObserverModule();
         SetupRegionCycleModule();
         SetupSidePanelTabsModule();
+        SetupFindPanelKeysModule();
         SetupToolbarModule();
         var module = JSInterop.SetupModule(DocumentCanvasInteropModulePath);
         module.Setup<string>("mount", _ => true).SetResult("document-canvas-test-handle");
@@ -177,6 +196,12 @@ public abstract class LocalizationTestBase : BunitContext
         _documentCanvasGetPageMetricsJson = module.Setup<string>("getPageMetricsJson", _ => true);
         _documentCanvasGetPageMetricsJson.SetResult("""{"totalPages":1,"renderedPages":1,"pages":[{"pageIndex":0,"pageNumber":1}]}""");
         module.Setup<string?>("getDiagnosticsJson", _ => true).SetResult("""{"architectureName":"CanvasDocumentEngine","pageSurfaceStrategy":"canvas-per-visible-page","pageCount":1}""");
+        // Phase 17: the page of each find result (one page per requested location; empty = none known).
+        _documentCanvasGetBlockPageMapJson = module.Setup<string?>("getBlockPageMapJson", _ => true);
+        _documentCanvasGetBlockPageMapJson.SetResult("""{"pages":[],"layoutComplete":true}""");
+        _documentCanvasSubscribeLayoutProgress = module.Setup<bool>("subscribeLayoutProgress", _ => true);
+        _documentCanvasSubscribeLayoutProgress.SetResult(true);
+        module.SetupVoid("unsubscribeLayoutProgress", _ => true).SetVoidResult();
         module.Setup<string?>("getSearchStateJson", _ => true).SetResult("{}");
         module.Setup<string?>("getNavigationStateJson", _ => true).SetResult("{}");
         module.Setup<string?>("getPrintPreviewStateJson", _ => true).SetResult("{}");
@@ -191,6 +216,20 @@ public abstract class LocalizationTestBase : BunitContext
 
         _documentCanvasModule = module;
         return module;
+    }
+
+    /// <summary>Sets what the mocked engine's <c>subscribeLayoutProgress</c> answers (<c>false</c> = the engine could not subscribe yet).</summary>
+    protected void SetDocumentCanvasLayoutProgressSubscribeResult(bool subscribed)
+    {
+        SetupDocumentCanvasModule();
+        _documentCanvasSubscribeLayoutProgress?.SetResult(subscribed);
+    }
+
+    /// <summary>Sets the answer of the mocked engine's <c>getBlockPageMapJson</c> (the page of each find result: <c>{"pages":[...],"layoutComplete":bool}</c>, one page per request in request order).</summary>
+    protected void SetDocumentCanvasBlockPageMapJson(string? answerJson)
+    {
+        SetupDocumentCanvasModule();
+        _documentCanvasGetBlockPageMapJson?.SetResult(answerJson);
     }
 
     /// <summary>Sets the canonical canvas model returned by the mocked canvas engine.</summary>
@@ -4450,6 +4489,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_ReplaceClear"] = "Clear replacement text",
         ["TmDocumentEditor_FindReplaceToggle"] = "Replace",
         ["TmDocumentEditor_FindResultsHeading"] = "Results ({0})",
+        ["TmDocumentEditor_FindResultPage"] = "Page {0}",
         ["TmDocumentEditor_FindOptionsLabel"] = "Search options",
         ["TmDocumentEditor_RevisionFormatOn"] = "{0}: on",
         ["TmDocumentEditor_RevisionFormatOff"] = "{0}: off",
@@ -10584,6 +10624,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_ReplaceClear"] = "Vymazat nahrazující text",
         ["TmDocumentEditor_FindReplaceToggle"] = "Nahradit",
         ["TmDocumentEditor_FindResultsHeading"] = "Výsledky ({0})",
+        ["TmDocumentEditor_FindResultPage"] = "Strana {0}",
         ["TmDocumentEditor_FindOptionsLabel"] = "Možnosti hledání",
         ["TmDocumentEditor_RevisionFormatOn"] = "{0}: zapnuto",
         ["TmDocumentEditor_RevisionFormatOff"] = "{0}: vypnuto",

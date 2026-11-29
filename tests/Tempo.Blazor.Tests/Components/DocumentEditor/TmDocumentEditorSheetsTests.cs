@@ -534,6 +534,121 @@ public sealed class TmDocumentEditorSheetsTests : LocalizationTestBase
         cut.FindAll("[data-testid='document-find-floating']").Should().BeEmpty();
     }
 
+    private static string PageMap(IEnumerable<int?> pages, bool complete = true)
+        => $$"""{"pages":[{{string.Join(",", pages.Select(page => page?.ToString() ?? "null"))}}],"layoutComplete":{{(complete ? "true" : "false")}}}""";
+
+    private static IReadOnlyList<DocumentSearchResult> SearchContract(string text)
+        => new DocumentSearchService().Search(new InMemoryDocumentEditorProvider().SeedContractDocument("probe"), new DocumentSearchQuery { Text = text });
+
+    [Fact]
+    public async Task Tablet_Find_IsTheContextOfTheOneSideSheet_KeepsItsTestId_AndPrintsThePageOfEachResult()
+    {
+        // The result count of the query is read from the same service the panel uses, so the mocked engine answers one page per result.
+        var expected = SearchContract("agreement");
+        expected.Count.Should().BeGreaterThanOrEqualTo(1);
+        var pages = expected.Select((_, index) => (int?)(index == 0 ? 1 : 3)).ToList();
+        SetDocumentCanvasBlockPageMapJson(PageMap(pages));
+        var cut = RenderEditor(TmLayoutMode.Tablet);
+
+        await cut.InvokeAsync(() => (Task)typeof(TmDocumentEditor).GetMethod("OpenFindFromChromeAsync", Instance)!.Invoke(cut.Instance, null)!);
+        cut.Render();
+        cut.Find("[data-testid='document-find-input']").Input("agreement");
+
+        // The sheet: the inspector's context (data-context), the find panel keeps its test id, nothing floats.
+        cut.Find("[data-testid='document-side-panel']").GetAttribute("data-context").Should().Be("find");
+        cut.FindAll("[data-region='inspector'] [data-testid='document-find-panel']").Should().ContainSingle();
+        cut.FindComponents<TmDocumentFloatingPanel>().Where(panel => panel.Instance.Kind == "find").Should().BeEmpty();
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid='document-find-result-page']").Select(span => span.TextContent)
+            .Should().Equal(pages.Select(page => $"Page {page}")), TimeSpan.FromSeconds(5));
+        // ONE engine call for the whole visible set.
+        JSInterop.Invocations.Count(invocation => invocation.Identifier == "getBlockPageMapJson").Should().Be(1);
+        var request = (string)JSInterop.Invocations.Single(invocation => invocation.Identifier == "getBlockPageMapJson").Arguments[1]!;
+        request.Should().Contain("\"length\":", "the request carries the match length: the page is the one of the run that overlaps the whole match");
+    }
+
+    [Fact]
+    public async Task Phone_Find_AlsoPrintsThePages_InItsOwnSheet()
+    {
+        var count = SearchContract("agreement").Count;
+        SetDocumentCanvasBlockPageMapJson(PageMap(Enumerable.Repeat<int?>(2, count)));
+        var cut = RenderEditor(TmLayoutMode.Mobile);
+
+        cut.Find("[data-testid='document-header-search']").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-find-input']").Should().NotBeNull());
+        cut.Find("[data-testid='document-find-input']").Input("agreement");
+
+        cut.WaitForAssertion(
+            () => cut.FindAll("[data-testid='document-find-result-page']").Select(span => span.TextContent).Should().HaveCount(count).And.OnlyContain(text => text == "Page 2"),
+            TimeSpan.FromSeconds(5));
+        cut.FindComponents<TmDocumentFloatingPanel>().Where(panel => panel.Instance.Kind == "find").Should().ContainSingle();
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Find_ListensToTheLayoutOnlyWhileItIsOpen_AndALayoutReportRefreshesThePages()
+    {
+        var count = SearchContract("agreement").Count;
+        SetDocumentCanvasBlockPageMapJson(PageMap(Enumerable.Repeat<int?>(null, count), complete: false));
+        var cut = RenderEditor(TmLayoutMode.Tablet);
+        JSInterop.Invocations.Count(invocation => invocation.Identifier == "subscribeLayoutProgress").Should().Be(0, "nobody searches: no subscription, no traffic");
+
+        await cut.InvokeAsync(() => (Task)typeof(TmDocumentEditor).GetMethod("OpenFindFromChromeAsync", Instance)!.Invoke(cut.Instance, null)!);
+        cut.Render();
+        cut.WaitForAssertion(() => JSInterop.Invocations.Count(invocation => invocation.Identifier == "subscribeLayoutProgress").Should().Be(1));
+        cut.Find("[data-testid='document-find-input']").Input("agreement");
+        cut.WaitForAssertion(() => JSInterop.Invocations.Count(invocation => invocation.Identifier == "getBlockPageMapJson").Should().Be(1));
+        cut.FindAll("[data-testid='document-find-result-page']").Should().BeEmpty("the progressive layout has not reached them");
+
+        // The engine reports that the layout moved: the pages are asked for again - once, not in a loop.
+        SetDocumentCanvasBlockPageMapJson(PageMap(Enumerable.Repeat<int?>(5, count)));
+        var host = cut.FindComponent<TmDocumentCanvasEngineHost>();
+        await cut.InvokeAsync(() => host.Instance.OnCanvasLayoutProgress("{}"));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid='document-find-result-page']").Select(span => span.TextContent).Should().HaveCount(count).And.OnlyContain(text => text == "Page 5"), TimeSpan.FromSeconds(5));
+        JSInterop.Invocations.Count(invocation => invocation.Identifier == "getBlockPageMapJson").Should().Be(2);
+
+        cut.Find("[data-testid='document-find-close']").Click();
+        cut.WaitForAssertion(() => JSInterop.Invocations.Count(invocation => invocation.Identifier == "unsubscribeLayoutProgress").Should().Be(1));
+    }
+
+    [Fact]
+    public async Task Find_OpenedBeforeTheEngineCanSubscribe_SubscribesOnALaterRender_AndOnlyThenCountsAsSubscribed()
+    {
+        // The engine answers "not subscribed" (it is not mounted yet): the editor must not believe it is.
+        SetDocumentCanvasLayoutProgressSubscribeResult(false);
+        var cut = RenderEditor(TmLayoutMode.Tablet);
+
+        await cut.InvokeAsync(() => (Task)typeof(TmDocumentEditor).GetMethod("OpenFindFromChromeAsync", Instance)!.Invoke(cut.Instance, null)!);
+        cut.Render();
+        cut.WaitForAssertion(() => JSInterop.Invocations.Count(invocation => invocation.Identifier == "subscribeLayoutProgress").Should().BeGreaterThanOrEqualTo(1));
+        var field = typeof(TmDocumentEditor).GetField("_layoutProgressSubscribed", Instance)!;
+        field.GetValue(cut.Instance).Should().Be(false, "a refused subscription is no subscription");
+
+        // The engine is ready now: the next render subscribes for real.
+        SetDocumentCanvasLayoutProgressSubscribeResult(true);
+        var before = JSInterop.Invocations.Count(invocation => invocation.Identifier == "subscribeLayoutProgress");
+        cut.Render();
+        cut.WaitForAssertion(() => JSInterop.Invocations.Count(invocation => invocation.Identifier == "subscribeLayoutProgress").Should().BeGreaterThan(before));
+        field.GetValue(cut.Instance).Should().Be(true);
+
+        var after = JSInterop.Invocations.Count(invocation => invocation.Identifier == "subscribeLayoutProgress");
+        cut.Render();
+        JSInterop.Invocations.Count(invocation => invocation.Identifier == "subscribeLayoutProgress").Should().Be(after, "subscribed once, no repeat on later renders");
+
+        cut.Find("[data-testid='document-find-close']").Click();
+        cut.WaitForAssertion(() => JSInterop.Invocations.Count(invocation => invocation.Identifier == "unsubscribeLayoutProgress").Should().Be(1));
+    }
+
+    [Fact]
+    public void PageMetricsSync_NoLongerAsksTheEngineForThePagesOfFind()
+    {
+        // The polling / "refresh on every metrics sync" path is gone: find never causes interop traffic on its own.
+        var source = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "Tempo.Blazor.DocumentEditor", "Components", "DocumentEditor", "TmDocumentEditor.razor.cs"));
+        var sync = source[source.IndexOf("private async Task SyncCanvasPageMetricsAsync()", StringComparison.Ordinal)..];
+        sync = sync[..sync.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        sync.Should().NotContain("RefreshPageNumbersAsync");
+    }
+
     [Fact]
     public async Task Find_KeepsItsQueryAcrossADesktopToTabletSwitch()
     {

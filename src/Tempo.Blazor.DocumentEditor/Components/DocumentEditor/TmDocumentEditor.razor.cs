@@ -634,6 +634,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         }
 
         await SyncVisualViewportTrackingAsync();
+        await SyncFindLayoutWatchAsync();
 
         if (_restoreReadingPositionOnRender)
         {
@@ -1008,6 +1009,9 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     }
 
     private Task OpenFindFromChromeAsync() => OpenFindPanelAsync(replaceMode: false);
+
+    // The header's Search button is a toggle (aria-pressed): a second press closes find.
+    private Task ToggleFindFromChromeAsync() => _findPanelOpen ? CloseFindPanelAsync() : OpenFindPanelAsync(replaceMode: false);
 
     // Phase 11 (decision `DE-ENGINE-AUTO-FIT`): the page is fitted to the document column by the ENGINE - zoom.autoFit with a resize observer on the
     // scroll viewport - for every layout (a desktop container of 1024 - 1400 px next to the docked inspector, a tablet, a phone). Blazor only forwards
@@ -5961,6 +5965,51 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             // Keep the status-bar page count (driven by _canvasPushedPageCount) consistent with the navigator —
             // the engine's lightweight uiState.pageCount can lag the real paginated total (B9).
             _canvasPushedPageCount = metrics.TotalPages;
+        }
+    }
+
+    // Phase 17 (DE-2.3): "Page N" on the find results. One interop call over the visible results; the engine answers from its current display list - the
+    // rectangles "go to result" scrolls to - so the number is the page the reader lands on. Unknown (null) for a block the layout has not reached yet.
+    private async Task<IReadOnlyList<int?>> ResolveFindResultPagesAsync(IReadOnlyList<DocumentSearchResult> results, CancellationToken cancellationToken)
+    {
+        if (_canvasHost is null || !UsingCanvasEngine)
+        {
+            return new int?[results.Count];
+        }
+
+        var map = await _canvasHost.GetBlockPageMapAsync(
+            results.Select(result => (result.BlockId, result.BlockTextOffset, result.Length)).ToList(), cancellationToken);
+        return map.Pages;
+    }
+
+    // The engine tells us when the layout moved (the progressive layout reached more pages or finished, an edit re-paginated; debounced there, reported only
+    // when it really changed). Only while find is open does anybody listen: no find, no subscription, no interop traffic.
+    private async Task HandleCanvasLayoutProgressAsync()
+    {
+        if (_findPanelOpen && _findPanel is not null)
+        {
+            await _findPanel.RefreshPageNumbersAsync();
+        }
+    }
+
+    private bool _layoutProgressSubscribed;
+
+    private async Task SyncFindLayoutWatchAsync()
+    {
+        if (_canvasHost is null || !UsingCanvasEngine)
+        {
+            return;
+        }
+
+        if (_findPanelOpen && !_layoutProgressSubscribed)
+        {
+            // Only a subscription that really exists counts: find opened before the engine is mounted subscribes on a later render (the engine's ready report renders).
+            _layoutProgressSubscribed = await _canvasHost.SubscribeLayoutProgressAsync();
+        }
+        else if (!_findPanelOpen && _layoutProgressSubscribed)
+        {
+            _layoutProgressSubscribed = false;
+            await _canvasHost.UnsubscribeLayoutProgressAsync();
         }
     }
 

@@ -78,4 +78,27 @@ public sealed class DocumentSearchResult
 
     /// <summary>The text just after the match inside the same block (up to 30 characters, empty at the end of the block).</summary>
     public string ContextAfter { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The 1-based number of the page the match sits on in the editor's current layout (the page "go to result" brings into view), or <c>null</c> when it
+    /// is not known: a headless search (no layout), a block the layout has not reached yet (the progressive first layout of a long document) or an editor
+    /// that does not report pages. A results list prints "Page N" only when this has a value.
+    /// </summary>
+    public int? PageNumber { get; init; }
+
+    /// <summary>A copy of this result that carries <paramref name="pageNumber"/> (every other value is kept); <c>null</c> = not known.</summary>
+    /// <param name="pageNumber">The 1-based page number, or <c>null</c>.</param>
+    public DocumentSearchResult WithPageNumber(int? pageNumber) => new()
+    {
+        Index = Index,
+        BlockId = BlockId,
+        BlockTextOffset = BlockTextOffset,
+        Length = Length,
+        Scope = Scope,
+        MarkerId = MarkerId,
+        Preview = Preview,
+        ContextBefore = ContextBefore,
+        ContextAfter = ContextAfter,
+        PageNumber = pageNumber,
+    };
 }

@@ -29,6 +29,7 @@
   "TmDocumentEditor_FindPanelTitle": "Rechercher et remplacer",
   "TmDocumentEditor_FindReplaceToggle": "Remplacer",
   "TmDocumentEditor_FindResultsHeading": "Résultats ({0})",
+  "TmDocumentEditor_FindResultPage": "Page {0}",
   "TmDocumentEditor_HeaderActionsLabel": "Actions du document",
   "TmDocumentEditor_HeaderLabel": "En-tête du document",
   "TmDocumentEditor_HeaderSearch": "Rechercher dans le document",

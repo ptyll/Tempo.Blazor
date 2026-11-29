@@ -199,6 +199,12 @@
     /// </summary>
     [Parameter] public Func<CanvasEngineUiState?, Task>? OnUiStateChanged { get; set; }
 
+    /// <summary>
+    /// Raised (debounced, only when the layout really changed) after <see cref="SubscribeLayoutProgressAsync"/>: the progressive layout reached more pages or
+    /// finished, or an edit re-paginated. A plain delegate, like <see cref="OnUiStateChanged"/>.
+    /// </summary>
+    [Parameter] public Func<Task>? OnLayoutProgress { get; set; }
+
     /// <summary>Raised when a canvas comment or revision marker is selected.</summary>
     [Parameter] public EventCallback<CanvasEngineAnnotationSelection> OnAnnotationSelected { get; set; }
 
@@ -760,6 +766,73 @@
     /// <summary>Reads page metrics (total pages, per-page list, active page) for the navigator + status bar (B9).</summary>
     public Task<WysiwygPageMetrics> GetPageMetricsAsync()
         => ReadStateAsync("getPageMetricsJson", new WysiwygPageMetrics { TotalPages = 1, RenderedPages = 1, Pages = [new WysiwygPageMetric { PageIndex = 0, PageNumber = 1 }] });
+
+    /// <summary>
+    /// Reads the page every <paramref name="locations"/> entry sits on in the engine's CURRENT layout: one interop call for the whole set (the engine indexes
+    /// its display list once). <see cref="CanvasEngineBlockPageMap.Pages"/> has one entry per location, in order: the 1-based page number "go to result" scrolls
+    /// to, or <c>null</c> when the block is not laid out (an unknown id, or a page the progressive first layout has not reached yet);
+    /// <see cref="CanvasEngineBlockPageMap.LayoutComplete"/> says whether a <c>null</c> can still change.
+    /// </summary>
+    /// <param name="locations">The block id, the block-text offset and the length of each match to resolve (a find result's <c>BlockId</c> / <c>BlockTextOffset</c> / <c>Length</c>).</param>
+    /// <param name="cancellationToken">Cancels the wait for the answer (a newer search or the end of the panel); the engine call itself is not interruptible.</param>
+    internal async Task<CanvasEngineBlockPageMap> GetBlockPageMapAsync(IReadOnlyList<(string BlockId, int Offset, int Length)> locations, CancellationToken cancellationToken = default)
+    {
+        if (locations.Count == 0)
+        {
+            return new CanvasEngineBlockPageMap { Pages = [], LayoutComplete = true };
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var requests = locations.Select(location => new { blockId = location.BlockId, offset = location.Offset, length = location.Length }).ToArray();
+        var answer = await ReadStateAsync<CanvasEngineBlockPageMap>("getBlockPageMapJson", new CanvasEngineBlockPageMap(), JsonSerializer.Serialize(requests, CanvasJsonOptions));
+        cancellationToken.ThrowIfCancellationRequested();
+        if (answer.Pages.Length == locations.Count)
+        {
+            return answer;
+        }
+
+        // A short or long answer cannot be matched to the locations: report "not known" for every one rather than shifting the page of a result.
+        return new CanvasEngineBlockPageMap { Pages = new int?[locations.Count], LayoutComplete = answer.LayoutComplete };
+    }
+
+    /// <summary>
+    /// Starts reporting layout progress (the progressive layout reached more pages or finished, an edit re-paginated) through <see cref="OnLayoutProgress"/>: the
+    /// engine debounces it (300 ms) and reports only when the layout really changed. The find panel uses it to refresh the pages of its results; call
+    /// <see cref="UnsubscribeLayoutProgressAsync"/> when nobody listens any more.
+    /// </summary>
+    /// <returns><c>true</c> when the subscription is in place; <c>false</c> when it could not be made (the engine is not mounted yet) - the caller asks again later.</returns>
+    public async Task<bool> SubscribeLayoutProgressAsync()
+    {
+        if (_module is null || _handle is null || _selfRef is null)
+        {
+            return false;
+        }
+
+        return await _module.InvokeAsync<bool>("subscribeLayoutProgress", _handle, _selfRef, null);
+    }
+
+    /// <summary>Ends <see cref="SubscribeLayoutProgressAsync"/> (a no-op when nothing is subscribed).</summary>
+    public async Task UnsubscribeLayoutProgressAsync()
+    {
+        if (_module is null || _handle is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _module.InvokeVoidAsync("unsubscribeLayoutProgress", _handle);
+        }
+        catch (Exception exception) when (exception is JSDisconnectedException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The circuit or the module is already gone.
+        }
+    }
+
+    /// <summary>JavaScript callback: the layout moved (see <see cref="SubscribeLayoutProgressAsync"/>).</summary>
+    [JSInvokable]
+    public Task OnCanvasLayoutProgress(string? stateJson)
+        => _disposed || OnLayoutProgress is null ? Task.CompletedTask : OnLayoutProgress();
 
     /// <summary>
     /// Exports each document page as a flat bitmap (plan S1) so the editor's output can be used as a

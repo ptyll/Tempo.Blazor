@@ -30,6 +30,7 @@
   "TmDocumentEditor_FindPanelTitle": "Nájsť a nahradiť",
   "TmDocumentEditor_FindReplaceToggle": "Nahradiť",
   "TmDocumentEditor_FindResultsHeading": "Výsledky ({0})",
+  "TmDocumentEditor_FindResultPage": "Strana {0}",
   "TmDocumentEditor_HeaderActionsLabel": "Akcie dokumentu",
   "TmDocumentEditor_HeaderLabel": "Hlavička dokumentu",
   "TmDocumentEditor_HeaderSearch": "Hľadať v dokumente",
