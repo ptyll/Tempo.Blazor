@@ -2,12 +2,16 @@
 @using System.Globalization
 @using Tempo.Blazor.Abstractions.Models
 @using Tempo.Blazor.DocumentEditor.Models
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
 
 @* Redesign 146c7e1b, phase 6 (DE-2.2, Q2-5): the table and the cell are ONE inspector ("Table") with two foldable sections; this is the
    table section. Labels sit above the fields, a number carries its unit as a suffix tied to the input through aria-describedby, the
    background is the core colour picker in its compact variant (a swatch and a hex, "No color" clears it - the native <input
    type=color> with its made-up #ffffff is gone) and the border is a preset (None / Default / Strong); a value that came from a DOCX
-   reads "Custom" and stays untouched until the reader picks a preset. *@
+   reads "Custom" and stays untouched until the reader picks a preset. The alignment is ONE choice out of three, so it is a WAI-ARIA radio group (phase 26, decision
+   DE-ALIGNMENT-RADIOGROUP): role="radiogroup" over role="radio" buttons with aria-checked, ONE roving tab stop on the checked radio, and an arrow moves the focus AND
+   checks the radio it lands on. A screen reader announces "Left, radio button, 1 of 3, checked" instead of three unrelated toggle buttons. *@
 <section class="tm-document-table-properties tm-document-inspector-form tm-document-inspector-form--embedded"
          role="region"
          aria-label="@Loc["TmDocumentEditor_TableProperties"]"
@@ -32,17 +36,26 @@
         }
 
         <div class="tm-document-inspector-form__field tm-document-inspector-form__field--stacked">
-            <span class="tm-document-inspector-form__label">@Loc["TmDocumentEditor_TableAlignment"]</span>
-            <div class="tm-document-inspector-form__segmented tm-document-table-properties__segmented" role="group" aria-label="@Loc["TmDocumentEditor_TableAlignment"]">
-                @foreach (var alignment in Alignments)
+            <span class="tm-document-inspector-form__label" id="@_alignmentLabelId">@Loc["TmDocumentEditor_TableAlignment"]</span>
+            <div class="tm-document-inspector-form__segmented tm-document-table-properties__segmented"
+                 role="radiogroup"
+                 aria-labelledby="@_alignmentLabelId"
+                 @ref="_radio.Group">
+                @for (var index = 0; index < Alignments.Length; index++)
                 {
+                    var alignment = Alignments[index];
+                    var position = index;
                     <button type="button"
+                            role="radio"
                             class="@SegmentClass(alignment)"
-                            aria-pressed="@AriaPressed(CurrentAlignment == alignment)"
+                            aria-checked="@Checked(CurrentAlignment == alignment)"
+                            tabindex="@(CurrentAlignment == alignment ? "0" : "-1")"
                             aria-label="@Loc[$"TmDocumentEditor_TableAlign{alignment}"]"
                             title="@Loc[$"TmDocumentEditor_TableAlign{alignment}"]"
                             data-testid="@($"{TestIdRoot}-align-{alignment.ToString().ToLowerInvariant()}")"
-                            @onclick="() => HandleAlignmentChangedAsync(alignment)">
+                            @ref="_radio.Radios[position]"
+                            @onclick="() => ChooseAsync(alignment)"
+                            @onkeydown="args => _radio.HandleKeyDownAsync(args, position, ChooseAtAsync)">
                         <TmIcon Name="@AlignmentIcon(alignment)" Size="IconSize.Sm" />
                         @if (ShortSet)
                         {
@@ -110,6 +123,8 @@
         TableHorizontalAlignment.Right
     ];
 
+    private DocumentRadioGroupController _radio = default!;
+    private readonly string _alignmentLabelId = $"tm-document-table-alignment-label-{Guid.NewGuid():N}";
     private readonly string _widthUnitId = $"tm-document-table-width-unit-{Guid.NewGuid():N}";
     private readonly string _paddingUnitId = $"tm-document-table-padding-unit-{Guid.NewGuid():N}";
 
@@ -156,7 +171,7 @@
         "tm-document-inspector-form__segmented-option tm-document-table-properties__segment"
         + (CurrentAlignment == alignment ? " tm-document-inspector-form__segmented-option--active tm-document-table-properties__segment--active" : string.Empty);
 
-    private static string AriaPressed(bool value) => value ? "true" : "false";
+    private static string Checked(bool value) => value ? "true" : "false";
 
     private static string AlignmentIcon(TableHorizontalAlignment alignment) => alignment switch
     {
@@ -171,6 +186,28 @@
         next.Width = ParseNonNegative(args.Value);
         return LayoutChanged.InvokeAsync(next);
     }
+
+    /// <summary>Whether an arrow-key choice of the alignment radio group is being reported right now (read by the editor through the panel's <c>@ref</c>: the focus then stays on the radio).</summary>
+    internal bool IsKeyboardEdit => _radio.IsKeyboardEdit;
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+        => _radio = new DocumentRadioGroupController(JSRuntime, Alignments.Length);
+
+    private Task ChooseAsync(TableHorizontalAlignment alignment)
+    {
+        _radio.CancelPendingFocus();
+        return HandleAlignmentChangedAsync(alignment);
+    }
+
+    private Task ChooseAtAsync(int index) => HandleAlignmentChangedAsync(Alignments[index]);
+
+    /// <inheritdoc />
+    protected override Task OnAfterRenderAsync(bool firstRender)
+        => _radio.AfterRenderAsync(firstRender, Array.IndexOf(Alignments, CurrentAlignment));
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync() => _radio.DisposeAsync();
 
     private Task HandleAlignmentChangedAsync(TableHorizontalAlignment alignment)
     {

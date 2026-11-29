@@ -281,25 +281,25 @@ public sealed class AriaBooleanStateE2ETests : WasmTestBase
         await page.GetByTestId("document-table-table-properties").ClickAsync();
         await Assertions.Expect(page.GetByTestId("document-table-properties-panel")).ToBeVisibleAsync(new() { Timeout = 10_000 });
 
-        // The phase-12 seed table is center-aligned; the pressed segment carries "true", the rest
+        // The phase-12 seed table is center-aligned; the checked radio (phase 26: the segments are a radio group) carries "true", the rest
         // "false" — never the invalid empty value, never a missing attribute.
-        Assert.AreEqual("false", await page.GetByTestId("document-table-properties-align-left").GetAttributeAsync("aria-pressed"));
-        Assert.AreEqual("true", await page.GetByTestId("document-table-properties-align-center").GetAttributeAsync("aria-pressed"));
-        Assert.AreEqual("false", await page.GetByTestId("document-table-properties-align-right").GetAttributeAsync("aria-pressed"));
+        Assert.AreEqual("false", await page.GetByTestId("document-table-properties-align-left").GetAttributeAsync("aria-checked"));
+        Assert.AreEqual("true", await page.GetByTestId("document-table-properties-align-center").GetAttributeAsync("aria-checked"));
+        Assert.AreEqual("false", await page.GetByTestId("document-table-properties-align-right").GetAttributeAsync("aria-checked"));
 
         // The cell vertical alignment defaults to Top.
-        Assert.AreEqual("true", await page.GetByTestId("document-cell-properties-valign-top").GetAttributeAsync("aria-pressed"));
-        Assert.AreEqual("false", await page.GetByTestId("document-cell-properties-valign-middle").GetAttributeAsync("aria-pressed"));
-        Assert.AreEqual("false", await page.GetByTestId("document-cell-properties-valign-bottom").GetAttributeAsync("aria-pressed"));
+        Assert.AreEqual("true", await page.GetByTestId("document-cell-properties-valign-top").GetAttributeAsync("aria-checked"));
+        Assert.AreEqual("false", await page.GetByTestId("document-cell-properties-valign-middle").GetAttributeAsync("aria-checked"));
+        Assert.AreEqual("false", await page.GetByTestId("document-cell-properties-valign-bottom").GetAttributeAsync("aria-checked"));
 
         // Flip both groups and assert the states move with the click.
         await page.GetByTestId("document-table-properties-align-left").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("document-table-properties-align-left")).ToHaveAttributeAsync("aria-pressed", "true");
-        await Assertions.Expect(page.GetByTestId("document-table-properties-align-center")).ToHaveAttributeAsync("aria-pressed", "false");
+        await Assertions.Expect(page.GetByTestId("document-table-properties-align-left")).ToHaveAttributeAsync("aria-checked", "true");
+        await Assertions.Expect(page.GetByTestId("document-table-properties-align-center")).ToHaveAttributeAsync("aria-checked", "false");
 
         await page.GetByTestId("document-cell-properties-valign-middle").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("document-cell-properties-valign-middle")).ToHaveAttributeAsync("aria-pressed", "true");
-        await Assertions.Expect(page.GetByTestId("document-cell-properties-valign-top")).ToHaveAttributeAsync("aria-pressed", "false");
+        await Assertions.Expect(page.GetByTestId("document-cell-properties-valign-middle")).ToHaveAttributeAsync("aria-checked", "true");
+        await Assertions.Expect(page.GetByTestId("document-cell-properties-valign-top")).ToHaveAttributeAsync("aria-checked", "false");
 
         await AssertNoAxeViolationsAsync(page, TableSelectionPanel, "table and cell properties panels");
         await CaptureScreenAsync(page, TableSelectionPanel, "fze-4h-document-editor-properties-light-1440.png");

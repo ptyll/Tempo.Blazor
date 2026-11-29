@@ -54,3 +54,15 @@ test('attach is idempotent per root and detach removes the listener', () => {
     detachMenuKeys(root);
     attachMenuKeys(null);
 });
+
+test('the arrows, Home and End are cancelled on a radio of a radio group (the alignment segments, phase 26)', () => {
+    const root = makeRoot();
+    attachMenuKeys(root);
+    for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']) {
+        assert.equal(press(root, key, { target: item('radio') }).prevented, true, key);
+    }
+
+    for (const key of ['Tab', 'Enter', ' ']) {
+        assert.equal(press(root, key, { target: item('radio') }).prevented, false, key);
+    }
+});

@@ -24,9 +24,12 @@ namespace Tempo.Blazor.Tests.Theme;
 /// components were exercised.
 /// </para>
 /// <para>
-/// One consumer is deliberately out of reach and has been disconnected instead: the collaborative cursor
-/// label paints its ink on <c>--tm-wysiwyg-remote-cursor-color</c>, a per-user RUNTIME colour, so no
-/// token-graph guard can cover it. It now takes its own paired knob (see <c>_document-editor.css</c>).
+/// One consumer WAS deliberately out of reach and had been disconnected instead: the collaborative cursor
+/// label of the legacy DOM surface painted its ink on <c>--tm-wysiwyg-remote-cursor-color</c>, a per-user
+/// RUNTIME colour, so no token-graph guard could cover it. That surface, its label and both knobs are
+/// deleted (phase 26, decision <c>DE-LEGACY-WYSIWYG-CSS-REMOVED</c>); the canvas editor paints remote
+/// presence in <c>presence-overlay.mjs</c>, resolving each collaborator colour through the canvas palette
+/// resolver, so the token graph has no runtime-coloured "ink on primary" site left to exempt.
 /// </para>
 /// <para>
 /// SECOND LIMIT, the same one <c>SelectionControlContrastTests</c> states: these ratios are Tempo's own

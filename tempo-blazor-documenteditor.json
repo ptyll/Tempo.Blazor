@@ -10848,6 +10848,10 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/__tests__/no-legacy-surface-imports.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/accessibility/.gitkeep",
       "kind": "Asset"
     },
@@ -10969,6 +10973,10 @@
     },
     {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/undo-stack.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/core-engine/word-list-checker.mjs",
       "kind": "JavaScript"
     },
     {

@@ -1,4 +1,5 @@
 using Bunit;
+using Microsoft.AspNetCore.Components.Web;
 using FluentAssertions;
 using Tempo.Blazor.Components.DocumentEditor;
 using Tempo.Blazor.DocumentEditor.Models;
@@ -157,18 +158,156 @@ public sealed class TmDocumentTablePropertiesPanelTests : LocalizationTestBase
     }
 
     [Fact]
-    public void Alignment_IsAnIconSegmentedGroup_WithPressedState()
+    public void Alignment_IsAnIconRadioGroup_WithCheckedState()
     {
         TableLayoutContent? received = null;
         var cut = RenderPanel(new TableLayoutContent { Alignment = TableHorizontalAlignment.Center }, layout => received = layout);
 
-        cut.Find("[data-testid='document-table-properties-align-center']").GetAttribute("aria-pressed").Should().Be("true");
-        cut.Find("[data-testid='document-table-properties-align-left']").GetAttribute("aria-pressed").Should().Be("false");
+        var group = cut.Find("[data-testid='document-table-properties-align-center']").ParentElement!;
+        group.GetAttribute("role").Should().Be("radiogroup");
+        group.GetAttribute("aria-labelledby").Should().NotBeNullOrWhiteSpace();
+        cut.Find("[data-testid='document-table-properties-align-center']").GetAttribute("aria-checked").Should().Be("true");
+        cut.Find("[data-testid='document-table-properties-align-left']").GetAttribute("aria-checked").Should().Be("false");
         cut.Find("[data-testid='document-table-properties-align-left']").GetAttribute("aria-label").Should().Be("Left");
         cut.Find("[data-testid='document-table-properties-align-left']").QuerySelector(".tm-icon").Should().NotBeNull();
+        cut.FindAll("[data-testid^='document-table-properties-align-']").Should().OnlyContain(radio => radio.GetAttribute("role") == "radio" && radio.GetAttribute("aria-pressed") == null,
+            "a single choice is announced as a radio of a group, not as three independent toggle buttons");
 
         cut.Find("[data-testid='document-table-properties-align-right']").Click();
         received!.Alignment.Should().Be(TableHorizontalAlignment.Right);
+    }
+
+    [Fact]
+    public void Alignment_HasOneRovingTabStop_OnTheCheckedRadio()
+    {
+        var cut = RenderPanel(new TableLayoutContent { Alignment = TableHorizontalAlignment.Center });
+
+        cut.FindAll("[data-testid^='document-table-properties-align-']").Select(radio => radio.GetAttribute("tabindex"))
+            .Should().Equal("-1", "0", "-1");
+    }
+
+    [Theory]
+    [InlineData("left", "ArrowRight", TableHorizontalAlignment.Center)]
+    [InlineData("left", "ArrowDown", TableHorizontalAlignment.Center)]
+    [InlineData("left", "ArrowLeft", TableHorizontalAlignment.Right)]
+    [InlineData("right", "ArrowRight", TableHorizontalAlignment.Left)]
+    [InlineData("center", "ArrowUp", TableHorizontalAlignment.Left)]
+    [InlineData("center", "Home", TableHorizontalAlignment.Left)]
+    [InlineData("center", "End", TableHorizontalAlignment.Right)]
+    public void Alignment_ArrowsAndHomeEnd_CheckTheRadioTheyMoveTo(string from, string key, TableHorizontalAlignment expected)
+    {
+        TableLayoutContent? received = null;
+        var start = Enum.Parse<TableHorizontalAlignment>(from, ignoreCase: true);
+        var cut = RenderPanel(new TableLayoutContent { Alignment = start }, layout => received = layout);
+
+        cut.Find($"[data-testid='document-table-properties-align-{from}']").KeyDown(new KeyboardEventArgs { Key = key });
+
+        received.Should().NotBeNull();
+        received!.Alignment.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("Tab")]
+    [InlineData("Enter")]
+    [InlineData(" ")]
+    [InlineData("a")]
+    public void Alignment_OtherKeys_ChangeNothing(string key)
+    {
+        var raised = 0;
+        var cut = RenderPanel(new TableLayoutContent { Alignment = TableHorizontalAlignment.Center }, _ => raised++);
+
+        cut.Find("[data-testid='document-table-properties-align-center']").KeyDown(new KeyboardEventArgs { Key = key });
+
+        raised.Should().Be(0, "Tab leaves the group; Enter and Space reach the native click of the button");
+    }
+
+    [Fact]
+    public void Alignment_IsAKeyboardEdit_OnlyWhileAnArrowChoiceIsBeingReported()
+    {
+        bool? duringArrow = null;
+        bool? duringClick = null;
+        IRenderedComponent<TmDocumentTablePropertiesPanel> cut = null!;
+        cut = Render<TmDocumentTablePropertiesPanel>(parameters => parameters
+            .Add(p => p.Layout, new TableLayoutContent { Alignment = TableHorizontalAlignment.Left })
+            .Add(p => p.LayoutChanged, _ =>
+            {
+                if (duringArrow is null && duringClick is not null) duringArrow = cut.Instance.IsKeyboardEdit;
+                else duringClick ??= cut.Instance.IsKeyboardEdit;
+            }));
+
+        cut.Find("[data-testid='document-table-properties-align-right']").Click();
+        duringClick.Should().BeFalse("a click is not a keyboard edit: the editor returns the focus to the document");
+
+        cut.Find("[data-testid='document-table-properties-align-left']").KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
+        duringArrow.Should().BeTrue("the editor reads the flag while the choice is reported and leaves the focus on the radio");
+        cut.Instance.IsKeyboardEdit.Should().BeFalse("the flag is cleared when the report is done");
+    }
+
+    [Fact]
+    public void Alignment_TheFocusMoves_OnlyOnceTheTargetIsTheCheckedRadio()
+    {
+        var cut = Render<TmDocumentTablePropertiesPanel>(parameters => parameters
+            .Add(p => p.Layout, new TableLayoutContent { Alignment = TableHorizontalAlignment.Left })
+            .Add(p => p.LayoutChanged, _ => { }));
+        var before = JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus");
+
+        cut.Find("[data-testid='document-table-properties-align-left']").KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
+        JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus").Should().Be(before, "the host has not taken the value yet: nothing to focus");
+
+        cut.Render(parameters => parameters.Add(p => p.Layout, new TableLayoutContent { Alignment = TableHorizontalAlignment.Center }));
+        cut.WaitForAssertion(() => JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus").Should().Be(before + 1, "the target became the checked radio"));
+    }
+
+    [Fact]
+    public void Alignment_AClickCancelsAFocusMoveTheArrowsStillHadPending()
+    {
+        var cut = Render<TmDocumentTablePropertiesPanel>(parameters => parameters
+            .Add(p => p.Layout, new TableLayoutContent { Alignment = TableHorizontalAlignment.Left })
+            .Add(p => p.LayoutChanged, _ => { }));
+        var before = JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus");
+
+        cut.Find("[data-testid='document-table-properties-align-left']").KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
+        cut.Find("[data-testid='document-table-properties-align-right']").Click();
+        cut.Render(parameters => parameters.Add(p => p.Layout, new TableLayoutContent { Alignment = TableHorizontalAlignment.Center }));
+
+        JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus").Should().Be(before);
+    }
+
+    [Fact]
+    public void Alignment_RadioGroup_IsNamedByItsVisibleLabel_AndHasNoPublicKeyboardCallback()
+    {
+        var cut = RenderPanel();
+
+        var group = cut.Find("[role='radiogroup']");
+        var labelId = group.GetAttribute("aria-labelledby");
+        labelId.Should().NotBeNullOrWhiteSpace();
+        group.HasAttribute("aria-label").Should().BeFalse("the visible label names the group; a second aria-label would be a duplicate");
+        cut.Find("#" + labelId).TextContent.Should().Be("Table alignment");
+        typeof(TmDocumentTablePropertiesPanel).GetProperty("KeyboardEditing").Should().BeNull();
+    }
+
+    [Fact]
+    public void Alignment_ModifiedArrow_IsLeftToTheBrowser()
+    {
+        var raised = 0;
+        var cut = RenderPanel(new TableLayoutContent { Alignment = TableHorizontalAlignment.Center }, _ => raised++);
+
+        cut.Find("[data-testid='document-table-properties-align-center']").KeyDown(new KeyboardEventArgs { Key = "ArrowRight", AltKey = true });
+
+        raised.Should().Be(0, "Alt+Arrow is the browser's history navigation");
+    }
+
+    [Fact]
+    public async Task Alignment_AttachesTheKeyGuard_ThatCancelsTheBrowserDefaultOfTheArrows()
+    {
+        var module = JSInterop.SetupModule("./_content/Tempo.Blazor.DocumentEditor/js/document-editor/interop/menu-keys.mjs");
+        module.SetupVoid("attachMenuKeys", _ => true).SetVoidResult();
+        module.SetupVoid("detachMenuKeys", _ => true).SetVoidResult();
+        var cut = RenderPanel();
+
+        cut.WaitForAssertion(() => module.Invocations["attachMenuKeys"].Should().ContainSingle());
+        await ((IAsyncDisposable)cut.Instance).DisposeAsync();
+        module.Invocations["detachMenuKeys"].Should().ContainSingle();
     }
 
     [Fact]

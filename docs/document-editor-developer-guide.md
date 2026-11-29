@@ -618,9 +618,20 @@ measured by the core `tm-toolbar.js` (lowest rank leaves first, the later of equ
   `forced-color-adjust: none`, so `color-mix()`, `oklch()` and system colours become real colours), coalesces any burst of theme signals into one refresh per animation
   frame and calls back only when a palette colour really changed (`onChange`: the squiggle repaints from its last analysis, no layout) and on every signal
   (`onThemeSignal`: the collaborator presence re-measures its ink, which follows the text colours, not the palette). The probe leaves the document with its owner.
-- **Knobs of the legacy WYSIWYG surface** (`--tm-document-page-width`, `-zoom`, `-page-fit-zoom`, `-body-font-*`, `--tm-wysiwyg-remote-cursor-color` ...) are declared
-  with their defaults on `:where(:root)` (specificity 0: a host value on the editor, on an ancestor or in its own `:root` rule wins). The strict audit baseline of the
-  package is zero; the baseline of the repository only shrinks.
+- **The legacy WYSIWYG surface is gone from the stylesheets (phase 26, decision `DE-LEGACY-WYSIWYG-CSS-REMOVED`).** The `.tm-wysiwyg-*` / `.tm-document-wysiwyg-host*` rules
+  (page, block, image, marker, search match, remote cursor, inline drawing, guides, handles) and the knobs that were declared for them on `:where(:root)`
+  (`--tm-document-page-width`, `-page-margin-left/right`, `-page-fit-zoom`, `-zoom`, `-header-distance-from-top`, `-footer-distance-from-bottom`,
+  `-paragraph-spacing-after`, `-body-font-*`, `--tm-wysiwyg-inline-drawing-*`, `--tm-wysiwyg-remote-cursor-*`, and the seven z-order knobs nothing reads any more:
+  `--tm-document-z-behind-text`, `-z-text`, `-z-search`, `-z-object`, `-z-in-front`, `-z-selection`, `-z-object-overlay`) are deleted: the canvas editor mounts no DOM page, so nothing
+  emitted those classes and nothing set those knobs. A host that styled one has nothing left to style - page geometry is the document's `PageSettings`, the zoom is the
+  editor's own, remote presence is the overlay of `presence-overlay.mjs`. (The `DocumentMarkerPresentation.CssClass` / `For()` members in Abstractions are `[Obsolete]`: opaque identifiers since 2.14.) The strict audit baseline of the package is zero; the baseline of the repository only shrinks.
+- **Alignment radio groups (phase 26, decision `DE-ALIGNMENT-RADIOGROUP`).** The table alignment and the cell vertical alignment are single-choice sets, so they are WAI-ARIA radio
+  groups, not rows of toggle buttons: `role="radiogroup"` named by its visible label (`aria-labelledby`), `role="radio"` buttons with `aria-checked` (never `aria-pressed`), ONE
+  roving tab stop on the checked radio, arrows (and Home / End) move the focus AND check the radio they land on, wrapping; Tab, Enter and Space are native. `data-testid`s did not
+  change. The key logic is `DocumentRadioGroupController` / `DocumentRadioGroupKeys`; the browser default of the arrows is cancelled by `menu-keys.mjs` through the one
+  `DocumentMenuKeysBinding` (the zoom pill's menu uses the same binding). After an arrow choice the editor leaves the focus on the radio (an internal flag read on the panel's
+  `@ref`, not a parameter); a click still returns it to the document. The checked segment is a tint + primary ink + a 2px primary bar (not a hue alone), its focus ring a
+  text-color outline inside the segment, and in forced colors a `Highlight` fill with a `HighlightText` ring.
 - **Ruler tracking.** `render/ruler-tracking.mjs` batches the sideways scroll into one animation frame, reads every rect before it writes and writes only what
   changed; `--tm-document-ruler-block-size` is published only from the ResizeObserver (and only when the number changed).
 

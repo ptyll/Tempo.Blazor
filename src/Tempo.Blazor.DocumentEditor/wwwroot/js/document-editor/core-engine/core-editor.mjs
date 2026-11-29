@@ -14,32 +14,13 @@
 
 import { createRenderHost } from './render-host.mjs';
 import { createRelayCollabClient } from './collab-client.mjs';
+import { buildWordListChecker } from './word-list-checker.mjs';
+
+// Kept exported from here for the callers that imported it from the facade; the canvas engine imports the module directly (this file reaches the legacy render host).
+export { buildWordListChecker };
 
 function normalizeId(id) {
     return String(id == null ? '' : id).toLowerCase().replace(/[^a-z0-9]/g, '');
-}
-
-// R.5.23c — build a spell checker from a marshalable word list (C#/JSON friendly):
-//   { flagged: [...] }       → those words are misspelled
-//   { known: [...] }         → anything NOT in the list is misspelled
-//   { suggestions: { word: [...] } } → replacement candidates surfaced in the context menu
-export function buildWordListChecker(options) {
-    const o = options || {};
-    const flagged = new Set((o.flagged || []).map(function (w) { return String(w).toLowerCase(); }));
-    const known = o.known ? new Set((o.known || []).map(function (w) { return String(w).toLowerCase(); })) : null;
-    const suggestions = o.suggestions || {};
-    return {
-        isMisspelled: function (word) {
-            const w = String(word == null ? '' : word).toLowerCase();
-            if (!w) return false;
-            if (known) return !known.has(w);
-            return flagged.has(w);
-        },
-        suggest: function (word) {
-            const w = String(word == null ? '' : word);
-            return suggestions[w] || suggestions[w.toLowerCase()] || [];
-        },
-    };
 }
 
 export function createCoreEditor(options) {

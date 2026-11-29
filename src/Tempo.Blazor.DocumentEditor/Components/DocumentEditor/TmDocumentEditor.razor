@@ -1649,12 +1649,14 @@
                      data-active-cell-id="@activeCell.Id">
                 <TmDocumentTablePropertiesPanel Layout="activeTable.Layout"
                                                 ShortSet="@IsMobileLayout"
-                                                LayoutChanged="SetActiveTablePropertiesFromPanelAsync" />
+                                                LayoutChanged="SetActiveTablePropertiesFromPanelAsync"
+                                                @ref="_tablePropertiesPanel" />
                 @if (!IsMobileLayout)
                 {
                     @* Decision G2: the cell properties are a tablet-and-up surface. *@
                     <TmDocumentCellPropertiesPanel Cell="activeCell"
-                                                   CellChanged="SetActiveCellPropertiesFromPanelAsync" />
+                                                   CellChanged="SetActiveCellPropertiesFromPanelAsync"
+                                                   @ref="_cellPropertiesPanel" />
                 }
                 else
                 {

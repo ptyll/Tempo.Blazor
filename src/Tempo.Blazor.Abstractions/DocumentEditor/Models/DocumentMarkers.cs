@@ -147,10 +147,12 @@ public sealed record DocumentMarker
 /// <summary>Presentation mapping for a document marker.</summary>
 public sealed record DocumentMarkerPresentation
 {
-    /// <summary>CSS class used for the marker decoration.</summary>
+    /// <summary>CSS class used for the marker decoration. An opaque identifier: no stylesheet styles it since 2.14.</summary>
+    [Obsolete("The class names are opaque identifiers: no stylesheet styles them since 2.14 (the legacy WYSIWYG surface was removed); the canvas editor paints its own overlays. Use Type, IsInteractive and TestId.")]
     public string CssClass { get; init; } = string.Empty;
 
-    /// <summary>Optional active CSS class.</summary>
+    /// <summary>Optional active CSS class. An opaque identifier: no stylesheet styles it since 2.14.</summary>
+    [Obsolete("The class names are opaque identifiers: no stylesheet styles them since 2.14 (the legacy WYSIWYG surface was removed); the canvas editor paints its own overlays. Use Type, IsInteractive and TestId.")]
     public string? ActiveCssClass { get; init; }
 
     /// <summary>Optional data-testid for rendered marker decorations.</summary>
@@ -159,8 +161,10 @@ public sealed record DocumentMarkerPresentation
     /// <summary>Whether this marker should be rendered above overlapping markers with the same priority.</summary>
     public bool IsInteractive { get; init; }
 
-    /// <summary>Creates a presentation mapping for a marker type.</summary>
+    /// <summary>Creates a presentation mapping for a marker type. The CSS class names it returns are opaque identifiers since 2.14 (nothing styles them).</summary>
+    [Obsolete("The class names are opaque identifiers: no stylesheet styles them since 2.14 (the legacy WYSIWYG surface was removed); the canvas editor paints its own overlays. Use Type, IsInteractive and TestId.")]
     public static DocumentMarkerPresentation For(DocumentMarkerType type) =>
+#pragma warning disable CS0618 // the mapping itself sets the obsolete members
         type switch
         {
             DocumentMarkerType.Search => new() { CssClass = "tm-wysiwyg-marker--search", ActiveCssClass = "tm-wysiwyg-marker--search-active", TestId = "document-search-marker" },
@@ -175,6 +179,7 @@ public sealed record DocumentMarkerPresentation
             DocumentMarkerType.TokenQuery => new() { CssClass = "tm-wysiwyg-marker--token-query", TestId = "document-token-query-marker" },
             _ => new() { CssClass = "tm-wysiwyg-marker" }
         };
+#pragma warning restore CS0618
 }
 
 /// <summary>In-memory first-class marker store independent of DOM rendering.</summary>

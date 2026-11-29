@@ -69,8 +69,7 @@
 @code {
     private ElementReference _button;
     private ElementReference _menu;
-    private IJSObjectReference? _keysModule;
-    private const string KeysModulePath = "./_content/Tempo.Blazor.DocumentEditor/js/document-editor/interop/menu-keys.mjs";
+    private DocumentMenuKeysBinding? _keys;
     private bool _refocus;
     private ElementReference _fitPageRadio;
     private ElementReference _fitTextRadio;
@@ -229,36 +228,11 @@
 
     private async Task AttachKeysAsync()
     {
-        try
-        {
-            _keysModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", KeysModulePath);
-            if (_keysModule is not null)
-            {
-                await _keysModule.InvokeVoidAsync("attachMenuKeys", _menu);
-            }
-        }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
-        {
-            // Best effort: without the module the arrows still move the focus, they may also scroll the page behind.
-        }
+        _keys ??= new DocumentMenuKeysBinding(JSRuntime);
+        await _keys.AttachAsync(_menu);
     }
 
-    private async Task DetachKeysAsync()
-    {
-        if (_keysModule is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await _keysModule.InvokeVoidAsync("detachMenuKeys", _menu);
-        }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
-        {
-            // The menu is gone with its listener.
-        }
-    }
+    private Task DetachKeysAsync() => _keys?.DetachAsync() ?? Task.CompletedTask;
 
     private async Task ToggleAsync()
     {
@@ -289,16 +263,9 @@
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        if (_keysModule is not null)
+        if (_keys is not null)
         {
-            try
-            {
-                await _keysModule.DisposeAsync();
-            }
-            catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
-            {
-                // The runtime is already gone.
-            }
+            await _keys.DisposeAsync();
         }
     }
 }

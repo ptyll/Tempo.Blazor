@@ -18,6 +18,33 @@
 - The docked inspector's text tabs keep a `--tm-space-1` gap in a narrow dock (the room comes from the header padding) and stay whole at the 22 rem dock (no scroll, no fade). Also: the MCP `document_editor_diff_versions` / `document_editor_export_redline` tools resolve the comparison service from the SDK's `IServiceProvider` (a `DocumentComparisonService?` parameter leaked into the JSON input schema when a host skipped `AddTempoDocumentEditorMcpTools`); the dead resource key `TmDocumentEditor_BlockPreviewLabel` is removed.
 - Verified, no change needed: the View tab's controls do not overlap, the 2 px primary line beside a range selection in a bounded frame is not reproducible any more (guarded by a DOM and a pixel scan), and the version dialog copy and the mini toolbar's colour glyphs are covered by their specs.
 
+### Changed — document editor: alignment radio groups, the legacy WYSIWYG stylesheet is gone (`Tempo.Blazor.DocumentEditor`)
+
+- **The table alignment and the cell vertical alignment are WAI-ARIA radio groups** (plan 146c7e1b phase 26, decision `DE-ALIGNMENT-RADIOGROUP`): `role="radiogroup"` (named by its visible label through `aria-labelledby`) over `role="radio"` buttons with `aria-checked`, ONE roving tab stop on the checked radio, an arrow moves the focus AND checks the radio it lands on (wrapping), Home / End jump to the ends; Tab, Enter and Space keep their native behaviour. The editor leaves the focus on the radio after an arrow choice (a click still returns it to the document) through an internal flag - no public parameter. The arrows are kept from scrolling the panel by the `menu-keys.mjs` guard (now also matching `role="radio"`), shared with the zoom pill through one `DocumentMenuKeysBinding`. The checked segment is drawn by `[aria-checked="true"]`: tint, primary ink and, new, a 2px primary bar (a cue that is not a hue); the keyboard focus is a text-color outline inside the segment (the old inset ring was clipped by the tray); in forced colors the checked segment is a `Highlight` fill under `HighlightText` and its focus ring is `HighlightText`. `data-testid`s are unchanged.
+- The header / footer preset thumbnails draw their marks in the secondary text color (they read as empty boxes before), and the selection mini toolbar steps aside while the Insert field or Presets region menu is open.
+- Demo data: the comments-and-revisions document is reviewed by three authors (Demo Reviewer, Alex Novak, Jana Dvorakova) in both demo hosts, so the review cards show three avatar colours.
+- Tests: the Compare to `DocumentRedlineBuilder` path is pinned end to end for "Hello world." to "Hello there.", and the unchanged-run spacing rule of `DocumentTextDiffHelper` is pinned after a deletion.
+
+### Breaking / Migration — document editor: removed legacy WYSIWYG styles and knobs, alignment markup, obsolete marker class names
+
+**(a) Removed CSS custom properties.** The knobs of the legacy DOM WYSIWYG surface were declared on `:where(:root)` and are deleted together with every rule that read them: `--tm-document-page-width`, `--tm-document-page-margin-left`, `--tm-document-page-margin-right`, `--tm-document-page-fit-zoom`, `--tm-document-zoom`, `--tm-document-header-distance-from-top`, `--tm-document-footer-distance-from-bottom`, `--tm-document-paragraph-spacing-after`, `--tm-document-body-font-family`, `--tm-document-body-font-size`, `--tm-document-body-line-height`, `--tm-wysiwyg-inline-drawing-width`, `--tm-wysiwyg-inline-drawing-height`, `--tm-wysiwyg-remote-cursor-color`, `--tm-wysiwyg-remote-cursor-ink`, and the editor's seven z-order knobs that no rule reads any more: `--tm-document-z-behind-text`, `-z-text`, `-z-search`, `-z-object`, `-z-in-front`, `-z-selection`, `-z-object-overlay` (`--tm-document-z-revision`, `-z-comment` and `-z-floating-ui` stay).
+
+| Before | After |
+|---|---|
+| `.my-page { width: var(--tm-document-page-width); }` or setting `--tm-document-zoom` / `--tm-document-body-font-size` on the editor | No replacement. The canvas editor paints the page itself: page size, margins and body typography come from the document (`PageSettings`, `Theme`), the zoom from the editor's own zoom controls. A host rule that read or set these properties does nothing. |
+| `--tm-wysiwyg-remote-cursor-color` for a collaborator color | No replacement. Remote presence is drawn by the canvas presence overlay; the color comes from the collaborator's own color. |
+
+**(b) Table / cell alignment markup.** The alignment segments are a radio group now.
+
+| Before | After |
+|---|---|
+| `role="group"` of `<button aria-pressed="true\|false">`; each segment its own tab stop (Tab walks all three) | `role="radiogroup"` of `<button role="radio" aria-checked="true\|false">`; ONE tab stop (the checked radio); arrows / Home / End move and check |
+| CSS / E2E selector `[aria-pressed="true"]` on `document-table-properties-align-*` and `document-cell-properties-valign-*` | `[aria-checked="true"]`; the test ids are unchanged |
+
+**(c) Removed classes.** Every `.tm-wysiwyg-*` and `.tm-document-wysiwyg-host*` rule (page, block, image, marker, search match, remote cursor, inline drawing, guides, handles, show-blocks) is gone from the editor stylesheets - about 1 700 lines in `_document-editor.css`, `_document-editor-find.css` and `_document-editor-sheets.css`. The canvas editor never rendered those elements; nothing emitted the classes. A host stylesheet that targeted them has nothing left to style. Before / after captures of the editor in both themes are pixel-identical.
+
+**(d) `DocumentMarkerPresentation` is obsolete.** `CssClass`, `ActiveCssClass` and `For(DocumentMarkerType)` are marked `[Obsolete]`: the class names are opaque identifiers that no stylesheet styles since 2.14. Use `Type`, `IsInteractive` and `TestId`; the members are removed in the next major.
+
 ### Performance — document editor: the display list is assembled and cached per page (`Tempo.Blazor.DocumentEditor`)
 
 - Typing in a long document no longer does O(document) display-list work on every keystroke (plan 146c7e1b phase 24; decision `DE-DISPLAY-LIST-INCREMENTAL`). `render/display-list.mjs` caches the command array PER PAGE (`createDisplayListPageCache()` / `options.pageCache`, owned by the canvas stack): a page is keyed by its frame, its layout fragments, list labels, line numbers, header/footer and notes, and only a page whose key changed is re-assembled. One character typed on page 1 of a 500-paragraph, 19-page document rebuilds 1 page (it used to copy, sort and count all 8076 commands); the display-list step of a keystroke went from about 2.5 ms to 1.5 ms, the rest being the (already incremental) layout.

@@ -436,24 +436,32 @@ public partial class TmDocumentEditorCssTests
     }
 
     [Fact]
-    public void LegacyWysiwygKnobs_AreDeclaredWithZeroSpecificity_SoAHostOverrideStillWins()
+    public void LegacyWysiwygSurface_AndItsKnobs_AreGoneFromEveryEditorStylesheet()
     {
-        var rules = CssRules.Parse(ReadComponentCss("_document-editor.css"));
+        // Phase 26 (decision DE-LEGACY-WYSIWYG-CSS-REMOVED): the DOM WYSIWYG renderer is not mounted by the canvas editor (the demo hosts, the editor razor and the canvas bundle
+        // emit none of its classes and nothing sets its knobs), so its rules and the knobs declared for them on :where(:root) are deleted - the strict token audit no longer
+        // has to count them either. A host that styled them has nothing left to style.
+        var cssRoot = Path.Combine(FindRepositoryRoot(), "src", "Tempo.Blazor.DocumentEditor", "wwwroot", "css", "components");
         var knobs = new[]
         {
             "--tm-document-page-width", "--tm-document-page-margin-left", "--tm-document-page-margin-right", "--tm-document-page-fit-zoom", "--tm-document-zoom",
             "--tm-document-header-distance-from-top", "--tm-document-footer-distance-from-bottom", "--tm-document-paragraph-spacing-after",
             "--tm-document-body-font-family", "--tm-document-body-font-size", "--tm-document-body-line-height",
             "--tm-wysiwyg-inline-drawing-width", "--tm-wysiwyg-inline-drawing-height", "--tm-wysiwyg-remote-cursor-color", "--tm-wysiwyg-remote-cursor-ink",
+            "--tm-wysiwyg-drawing-anchor-width", "--tm-wysiwyg-drawing-anchor-height",
         };
-        var defaults = CssRules.Body(rules, ":where(:root)");
-        var editor = CssRules.Body(rules, ".tm-document-editor");
-        foreach (var knob in knobs)
-        {
-            defaults.Should().Contain($"{knob}:", $"{knob} has its default (the strict token audit counts a var() whose token is declared nowhere)");
-            editor.Should().NotContain($"{knob}:", $"{knob} is NOT declared on the editor element: that would shadow a value a host sets on an ancestor");
-        }
 
-        editor.Should().Contain("--tm-document-ruler-block-size:", "the ruler height is published on the editor by the engine, so its default lives there");
+        foreach (var file in Directory.GetFiles(cssRoot, "_document-editor*.css"))
+        {
+            var css = File.ReadAllText(file);
+            var name = Path.GetFileName(file);
+            css.Should().NotContain("wysiwyg", $"{name}: no legacy WYSIWYG class or knob (`.tm-wysiwyg-*`, `.tm-document-wysiwyg-host`)");
+            foreach (var knob in knobs)
+            {
+                css.Should().NotContain(knob, $"{name}: {knob} was a knob of the removed surface");
+            }
+
+            CssRules.Parse(css).Should().NotContain(rule => rule.Selectors.Contains(":where(:root)"), $"{name}: the knob defaults on :where(:root) are gone with the knobs");
+        }
     }
 }

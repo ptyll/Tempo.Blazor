@@ -2,9 +2,12 @@
 @using System.Globalization
 @using Tempo.Blazor.Abstractions.Models
 @using Tempo.Blazor.DocumentEditor.Models
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
 
-@* Redesign 146c7e1b, phase 6 (DE-2.2, Q2-5): the cell section of the one "Table" inspector. The vertical alignment is a row of icon + text
-   tiles (aria-pressed), the background the compact core colour picker ("No color" clears it), the border a preset, and the spans are
+@* Redesign 146c7e1b, phase 6 (DE-2.2, Q2-5): the cell section of the one "Table" inspector. The vertical alignment is ONE choice out of three: a WAI-ARIA radio
+   group (phase 26, decision DE-ALIGNMENT-RADIOGROUP) of icon + text tiles - role="radiogroup" over role="radio" buttons with aria-checked, ONE roving tab stop on the
+   checked radio, an arrow moves the focus AND checks the radio it lands on - the background the compact core colour picker ("No color" clears it), the border a preset, and the spans are
    read-only rows - merging cells is a table action, not a number to type here. *@
 <section class="tm-document-cell-properties tm-document-inspector-form tm-document-inspector-form--embedded"
          role="region"
@@ -14,15 +17,21 @@
                                 Icon="square"
                                 SectionTestId="@($"{TestIdRoot}-section")">
         <div class="tm-document-inspector-form__field tm-document-inspector-form__field--stacked">
-            <span class="tm-document-inspector-form__label">@Loc["TmDocumentEditor_CellVerticalAlign"]</span>
-            <div class="tm-document-cell-properties__tiles" role="group" aria-label="@Loc["TmDocumentEditor_CellVerticalAlign"]">
-                @foreach (var alignment in VerticalAlignments)
+            <span class="tm-document-inspector-form__label" id="@_alignmentLabelId">@Loc["TmDocumentEditor_CellVerticalAlign"]</span>
+            <div class="tm-document-cell-properties__tiles" role="radiogroup" aria-labelledby="@_alignmentLabelId" @ref="_radio.Group">
+                @for (var index = 0; index < VerticalAlignments.Length; index++)
                 {
+                    var alignment = VerticalAlignments[index];
+                    var position = index;
                     <button type="button"
+                            role="radio"
                             class="@TileClass(alignment)"
-                            aria-pressed="@AriaPressed(CurrentVerticalAlignment == alignment)"
+                            aria-checked="@Checked(CurrentVerticalAlignment == alignment)"
+                            tabindex="@(CurrentVerticalAlignment == alignment ? "0" : "-1")"
                             data-testid="@($"{TestIdRoot}-valign-{alignment.ToString().ToLowerInvariant()}")"
-                            @onclick="() => HandleVerticalAlignmentChangedAsync(alignment)">
+                            @ref="_radio.Radios[position]"
+                            @onclick="() => ChooseAsync(alignment)"
+                            @onkeydown="args => _radio.HandleKeyDownAsync(args, position, ChooseAtAsync)">
                         <TmIcon Name="@VerticalIcon(alignment)" Size="IconSize.Sm" />
                         <span class="tm-document-cell-properties__tile-label">@Loc[$"TmDocumentEditor_CellAlign{alignment}"]</span>
                     </button>
@@ -94,6 +103,8 @@
         TableCellVerticalAlignment.Bottom
     ];
 
+    private DocumentRadioGroupController _radio = default!;
+    private readonly string _alignmentLabelId = $"tm-document-cell-alignment-label-{Guid.NewGuid():N}";
     private readonly string _paddingUnitId = $"tm-document-cell-padding-unit-{Guid.NewGuid():N}";
 
     /// <summary>Current cell content.</summary>
@@ -130,7 +141,7 @@
     private string TileClass(TableCellVerticalAlignment alignment) =>
         "tm-document-cell-properties__tile" + (CurrentVerticalAlignment == alignment ? " tm-document-cell-properties__tile--active" : string.Empty);
 
-    private static string AriaPressed(bool value) => value ? "true" : "false";
+    private static string Checked(bool value) => value ? "true" : "false";
 
     private static string VerticalIcon(TableCellVerticalAlignment alignment) => alignment switch
     {
@@ -138,6 +149,28 @@
         TableCellVerticalAlignment.Bottom => "align-vertical-justify-end",
         _ => "align-vertical-justify-start"
     };
+
+    /// <summary>Whether an arrow-key choice of the vertical alignment radio group is being reported right now (read by the editor through the panel's <c>@ref</c>: the focus then stays on the radio).</summary>
+    internal bool IsKeyboardEdit => _radio.IsKeyboardEdit;
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+        => _radio = new DocumentRadioGroupController(JSRuntime, VerticalAlignments.Length);
+
+    private Task ChooseAsync(TableCellVerticalAlignment alignment)
+    {
+        _radio.CancelPendingFocus();
+        return HandleVerticalAlignmentChangedAsync(alignment);
+    }
+
+    private Task ChooseAtAsync(int index) => HandleVerticalAlignmentChangedAsync(VerticalAlignments[index]);
+
+    /// <inheritdoc />
+    protected override Task OnAfterRenderAsync(bool firstRender)
+        => _radio.AfterRenderAsync(firstRender, Array.IndexOf(VerticalAlignments, CurrentVerticalAlignment));
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync() => _radio.DisposeAsync();
 
     private Task HandleVerticalAlignmentChangedAsync(TableCellVerticalAlignment alignment)
     {

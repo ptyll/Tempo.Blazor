@@ -297,16 +297,49 @@
     background: var(--tm-color-surface-hover);
 }
 
+/* The checked segment is told apart by more than a hue: the tint, the primary ink AND a 2px primary bar along its bottom edge (WCAG 1.4.1 / 1.4.11 - the tint alone is
+   about 1.1:1 against the tray in the light theme). */
 .tm-document-inspector-form__segmented-option[aria-checked="true"],
 .tm-document-inspector-form__segmented-option[aria-pressed="true"],
 .tm-document-inspector-form__segmented-option--active {
     color: var(--tm-color-primary);
     background: var(--tm-color-primary-subtle);
+    box-shadow: inset 0 -2px 0 var(--tm-color-primary);
 }
 
+/* The keyboard focus is an outline INSIDE the segment: the joined tray clips (overflow: hidden) anything outside it, and an inset box-shadow would paint the ring's two
+   layers in one place (`inset` applies to the first shadow only), so the ring was cut off at the tray edge. The ring is the text color: it clears 3:1 both on the tray and on the checked tint in both themes (the primary ring did not on the dark tint). */
 .tm-document-inspector-form__segmented-option:focus-visible {
-    outline: none;
-    box-shadow: inset var(--tm-focus-ring);
+    outline: 2px solid var(--tm-color-text);
+    outline-offset: -3px;
+}
+
+/* Forced colors drop the background and the text color of the checked segment (the user agent paints system colors), so the choice would be told apart by the state
+   attribute alone (WCAG 1.4.1 / 1.4.11): the checked segment is filled with Highlight under HighlightText (its glyph follows currentColor), and the keyboard focus is an
+   outline inside the segment (the joined row clips an outer one). A radio of the table alignment carries aria-checked. */
+@media (forced-colors: active) {
+    .tm-document-inspector-form__segmented-option[aria-checked="true"],
+    .tm-document-inspector-form__segmented-option[aria-pressed="true"],
+    .tm-document-inspector-form__segmented-option--active {
+        forced-color-adjust: none;
+        color: HighlightText;
+        background: Highlight;
+        border-color: Highlight;
+    }
+
+    .tm-document-inspector-form__segmented-option:focus-visible {
+        outline: 2px solid CanvasText;
+        outline-offset: -3px;
+    }
+
+    /* on the Highlight fill of the checked segment a CanvasText outline can vanish into it: HighlightText is the color that always reads on Highlight */
+    .tm-document-inspector-form__segmented-option[aria-checked="true"]:focus-visible {
+        outline-color: HighlightText;
+    }
+
+    .tm-document-inspector-form__segmented-option[aria-checked="true"] {
+        box-shadow: none;
+    }
 }
 
 .tm-document-inspector-form__segmented-option:disabled {
@@ -570,7 +603,7 @@
 }
 
 .tm-document-image-inspector__tile[aria-pressed="true"],
-.tm-document-cell-properties__tile[aria-pressed="true"],
+.tm-document-cell-properties__tile[aria-checked="true"],
 .tm-document-image-inspector__tile--active,
 .tm-document-cell-properties__tile--active {
     color: var(--tm-color-primary);
@@ -582,6 +615,31 @@
 .tm-document-cell-properties__tile:focus-visible {
     outline: none;
     box-shadow: var(--tm-focus-ring);
+}
+
+/* The same in forced colors for the tile rows (the cell vertical alignment is a radio group, the image inspector's tiles still toggle buttons): the checked tile is
+   filled with Highlight, the focus ring is an outline inside the tile. Declared after the tile rules above so it wins over their (equal specificity) paint. */
+@media (forced-colors: active) {
+    .tm-document-image-inspector__tile[aria-pressed="true"],
+    .tm-document-cell-properties__tile[aria-checked="true"],
+    .tm-document-image-inspector__tile--active,
+    .tm-document-cell-properties__tile--active {
+        forced-color-adjust: none;
+        color: HighlightText;
+        background: Highlight;
+        border-color: Highlight;
+    }
+
+    .tm-document-image-inspector__tile:focus-visible,
+    .tm-document-cell-properties__tile:focus-visible {
+        outline: 2px solid CanvasText;
+        outline-offset: -3px;
+    }
+
+    .tm-document-cell-properties__tile[aria-checked="true"]:focus-visible,
+    .tm-document-image-inspector__tile[aria-pressed="true"]:focus-visible {
+        outline-color: HighlightText;
+    }
 }
 
 @media (pointer: coarse) {

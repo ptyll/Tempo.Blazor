@@ -1,24 +1,3 @@
-/* ── Show-blocks overlay ── */
-.tm-wysiwyg--show-blocks [data-block-id] {
-    outline: 1px dashed var(--tm-color-info);
-    position: relative;
-}
-
-.tm-wysiwyg--show-blocks [data-block-id]::before {
-    content: attr(data-block-type);
-    position: absolute;
-    top: -1px;
-    left: -1px;
-    font-size: 9px;
-    line-height: 1;
-    background: var(--tm-color-info-subtle);
-    color: var(--tm-color-info-text);
-    padding: 1px 3px;
-    border-radius: 2px 0 2px 0;
-    pointer-events: none;
-    z-index: 1;
-}
-
 /* ── Fullscreen mode ──
    The same bounded frame at 100dvh (data-frame="bounded" with --tm-document-editor-height: 100dvh, set by the editor): the only thing fullscreen adds is
    lifting the root over the host layout. The body class stays as the page's scroll lock and for hosts; this rule keys on the editor's own state. */
@@ -26,26 +5,6 @@
     position: fixed;
     inset: 0;
     z-index: 9999;
-}
-
-/* ── Search result highlights (the ONLY declaration of the search marker look) ──
-   Warning tokens, not literals or the primary glow: a plain match is a translucent warning wash so the text
-   keeps its own ink in light and dark; the active match is the filled-badge pair (--tm-color-warning-strong
-   with --tm-text-inverse), which tokens-dark.css re-points together, so no dark-mode override is needed.
-   Both the legacy .tm-wysiwyg-search-match classes and the marker classes the renderer emits
-   (.tm-wysiwyg-marker--search*) share it. */
-.tm-wysiwyg-marker--search,
-.tm-wysiwyg-search-match {
-    position: relative;
-    z-index: var(--tm-document-z-search, 16);
-    background-color: color-mix(in srgb, var(--tm-color-warning) 35%, transparent);
-    border-radius: var(--tm-radius-card);
-}
-
-.tm-wysiwyg-marker--search-active,
-.tm-wysiwyg-search-match--active {
-    background-color: var(--tm-color-warning-strong);
-    color: var(--tm-text-inverse);
 }
 
 /* ── Canvas search overlay (DOM elements created by search-overlay.mjs, which sets the geometry only) ──
@@ -62,13 +21,6 @@
     background: var(--tm-document-highlight-match-active);
     outline: 2px solid var(--tm-color-warning-strong);
     outline-offset: 0;
-}
-
-.tm-wysiwyg-marker--search.tm-wysiwyg-marker--comment,
-.tm-wysiwyg-search-match.tm-wysiwyg-marker--comment,
-.tm-wysiwyg-search-match .tm-wysiwyg-marker--comment {
-    background-color: color-mix(in srgb, var(--tm-color-warning) 35%, var(--tm-color-warning-subtle));
-    box-shadow: inset 0 -2px 0 var(--tm-color-warning);
 }
 
 /* ── Find / Replace panel (phase 6, DE-2.3) ──

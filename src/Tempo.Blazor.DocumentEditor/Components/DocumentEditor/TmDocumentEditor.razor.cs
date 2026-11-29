@@ -3555,8 +3555,16 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         });
     }
 
+    // A change made with the arrow keys of an alignment radio group keeps the focus on the radio (a radio group moves its own focus with the choice): returning it to
+    // the document after every arrow would drop a keyboard reader out of the group. A click keeps the old behaviour - the focus goes back to the document.
+    // The panels report an arrow-key choice through an internal flag read on their @ref (set before the change callback and cleared in a finally there): no parameter, no
+    // EventCallback and so no extra render of the host.
+    private TmDocumentTablePropertiesPanel? _tablePropertiesPanel;
+    private TmDocumentCellPropertiesPanel? _cellPropertiesPanel;
+
     private async Task SetActiveTablePropertiesFromPanelAsync(TableLayoutContent layout)
     {
+        var keepFocus = _tablePropertiesPanel?.IsKeyboardEdit == true;
         await RouteToCanvasEngineAsync("setTableProperties", new
         {
             CellId = EffectiveActiveTableCellId,
@@ -3565,7 +3573,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             layout.CellPadding,
             layout.BackgroundColor,
             layout.Borders
-        }, focus: true);
+        }, focus: !keepFocus);
 
         // The panel binds the C# mirror's layout — without a refresh the NEXT panel edit would
         // send the stale pre-edit values and silently revert this one (change alignment, then
@@ -3587,6 +3595,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private async Task SetActiveCellPropertiesFromPanelAsync(TableCellContent cell)
     {
+        var keepFocus = _cellPropertiesPanel?.IsKeyboardEdit == true;
         await RouteToCanvasEngineAsync("setCellProperties", new
         {
             CellId = EffectiveActiveTableCellId,
@@ -3595,7 +3604,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             VerticalAlignment = cell.VerticalAlignment.ToString(),
             cell.Padding,
             cell.Borders
-        }, focus: true);
+        }, focus: !keepFocus);
 
         // Same stale-mirror hazard as the table panel above.
         await RefreshMirrorAfterPanelEditAsync();

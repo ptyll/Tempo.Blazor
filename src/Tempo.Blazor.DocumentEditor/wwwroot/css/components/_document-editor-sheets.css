@@ -219,11 +219,6 @@
     padding: var(--tm-space-1);
 }
 
-/* The page of a phone fills its column: the host's own padding is the thin gutter the fit leaves (see getFitPaddingInline in entry.mjs). */
-.tm-document-editor[data-layout="mobile"] .tm-document-wysiwyg-host.tm-wysiwyg-host--paginated {
-    padding: var(--tm-space-1);
-}
-
 /* ── Phone: the action bar ──────────────────────────────────────────────────────────────────────── */
 .tm-document-editor__action-bar {
     position: sticky;

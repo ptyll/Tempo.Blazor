@@ -111,7 +111,7 @@ public sealed class DocumentEditorPhase21AccessibilityTests : LocalizationTestBa
 
         table.Find("[data-testid='document-table-properties-panel']").GetAttribute("role").Should().Be("region");
         table.Find("[data-testid='document-table-properties-panel']").GetAttribute("aria-label").Should().NotBeNullOrWhiteSpace();
-        table.Find("[role='group']").GetAttribute("aria-label").Should().NotBeNullOrWhiteSpace();
+        table.Find("[role='radiogroup']").GetAttribute("aria-labelledby").Should().NotBeNullOrWhiteSpace();
         table.Find("[data-testid='document-table-properties-width']").ParentElement!.TextContent.Should().Contain("width");
         table.Find("[data-testid='document-table-properties-border']").ParentElement!.TextContent.Should().Contain("border");
 
@@ -119,30 +119,29 @@ public sealed class DocumentEditorPhase21AccessibilityTests : LocalizationTestBa
             .Add(p => p.Cell, new TableCellContent()));
 
         cell.Find("[data-testid='document-cell-properties-panel']").GetAttribute("role").Should().Be("region");
-        cell.Find("[role='group']").GetAttribute("aria-label").Should().NotBeNullOrWhiteSpace();
+        cell.Find("[role='radiogroup']").GetAttribute("aria-labelledby").Should().NotBeNullOrWhiteSpace();
         cell.Find("[data-testid='document-cell-properties-background']").ParentElement!.TextContent.Should().Contain("background");
         cell.Find("[data-testid='document-cell-properties-padding']").ParentElement!.TextContent.Should().Contain("padding");
     }
 
     [Fact]
-    public void TableAndCellProperties_Segments_RenderAriaPressedAsStateStrings()
+    public void TableAndCellProperties_Segments_RenderAriaCheckedAsStateStrings()
     {
-        // Fáze 4h (plan b75365fb): aria-pressed is an ARIA STATE attribute — the segmented buttons
-        // must carry the strings "true"/"false"; a bool comparison renders the invalid empty value
-        // on the pressed segment and drops the attribute on the rest.
+        // Fáze 4h (plan b75365fb): an ARIA state attribute carries the strings "true"/"false"; a bool comparison renders the invalid empty value on the checked segment and
+        // drops the attribute on the rest. Phase 26: the single-choice segments are radios of a radio group, so the state is aria-checked.
         var table = Render<TmDocumentTablePropertiesPanel>(parameters => parameters
             .Add(p => p.Layout, new TableLayoutContent { Alignment = TableHorizontalAlignment.Center }));
 
         table.FindAll(".tm-document-table-properties__segment")
-            .Select(b => b.GetAttribute("aria-pressed"))
-            .Should().Equal(new[] { "false", "true", "false" }, "the Center segment is pressed");
+            .Select(b => b.GetAttribute("aria-checked"))
+            .Should().Equal(new[] { "false", "true", "false" }, "the Center segment is checked");
 
         var cell = Render<TmDocumentCellPropertiesPanel>(parameters => parameters
             .Add(p => p.Cell, new TableCellContent { VerticalAlignment = TableCellVerticalAlignment.Bottom }));
 
         cell.FindAll("[data-testid^='document-cell-properties-valign-']")
-            .Select(b => b.GetAttribute("aria-pressed"))
-            .Should().Equal(new[] { "false", "false", "true" }, "the Bottom segment is pressed");
+            .Select(b => b.GetAttribute("aria-checked"))
+            .Should().Equal(new[] { "false", "false", "true" }, "the Bottom segment is checked");
     }
 
     [Fact]

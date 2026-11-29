@@ -87,6 +87,21 @@ public sealed class DocumentTextDiffHelperTests
         DocumentTextDiffHelper.Diff(".", "!").Segments.First().AttachedToPrevious.Should().BeFalse();
     }
 
+    // The unchanged run after a change is ONE segment shared by the old and the new reading, so it carries one flag. When the two sides disagree about the gap before it
+    // (one side ended on whitespace, the other did not) the helper keeps the gap: a missing space fuses two words of the NEW text ("a" + "b" -> "ab"), a surplus one only
+    // loosens the old reading next to a struck-through bracket. The alternative "side of the last displayed segment" only trades one side's error for the other's:
+    // after a deletion it would attach "b" to the struck "(" and the new reading of "a (b" -> "a b" would fuse to "ab". The rule is pinned here instead of changed.
+    [Theory]
+    [InlineData("a (b", "a b")]
+    [InlineData("Say (yes) now", "Say now")]
+    [InlineData("(c", "x c")]
+    public void Diff_AfterADeletion_KeepsTheGapOfTheNewReading(string oldText, string newText)
+    {
+        var diff = DocumentTextDiffHelper.Diff(oldText, newText);
+
+        Layout(diff, DocumentTextDiffSegmentKind.Added).Should().Be(newText, "the new reading never fuses two words that the new text keeps apart");
+    }
+
         // How TmDocumentDiffViewer lays one side out: the segments of that side, a space between two of them unless the second is attached.
     private static string Layout(DocumentTextDiffResult diff, DocumentTextDiffSegmentKind side)
     {

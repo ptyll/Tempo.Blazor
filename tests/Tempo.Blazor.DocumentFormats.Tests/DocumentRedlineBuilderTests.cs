@@ -218,6 +218,35 @@ public class DocumentRedlineBuilderTests
         DocumentEditorJson.Serialize(first).Should().Be(DocumentEditorJson.Serialize(second));
     }
 
+    // ── Compare → redline, end to end (the real comparison service, not hand-written segments) ──────
+
+    [Fact]
+    public void Build_FromTheRealComparison_OfHelloWorldAndHelloThere_ReadsBothViewsWithTheirOwnSpacesAndNoGapBeforeTheFullStop()
+    {
+        var baseDocument = DocumentEditorDocument.Empty();
+        baseDocument.DocumentId = "compare-doc";
+        baseDocument.Blocks = [Paragraph("b1", "Hello world.")];
+        NormalizeOrders(baseDocument.Blocks);
+        var compareDocument = DocumentEditorDocument.Empty();
+        compareDocument.DocumentId = "compare-doc";
+        compareDocument.Blocks = [Paragraph("b1", "Hello there.")];
+        NormalizeOrders(compareDocument.Blocks);
+
+        var comparison = new DocumentComparisonService().Compare(baseDocument, compareDocument);
+        comparison.Success.Should().BeTrue();
+        var redline = new DocumentRedlineBuilder().Build(comparison, Options());
+
+        var runs = ((ParagraphBlockContent)redline.Blocks.Single(block => block.Id == "b1").Content).Inlines.OfType<TextRun>().ToList();
+        string View(DocumentRevisionType hidden)
+            => string.Concat(runs.Where(run => RevisionIdOf(run) is not { } id || redline.Revisions.Single(revision => revision.Id == id).Type != hidden).Select(run => run.Text));
+
+        // the old view hides the insertions, the new view hides the deletions: each reads its own sentence
+        View(DocumentRevisionType.Insertion).Should().Be("Hello world.");
+        View(DocumentRevisionType.Deletion).Should().Be("Hello there.");
+        redline.Revisions.Should().HaveCount(2);
+        redline.Revisions.Select(revision => revision.Type).Should().BeEquivalentTo([DocumentRevisionType.Deletion, DocumentRevisionType.Insertion]);
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────────────────────────────
 
     private static DocumentRedlineOptions Options()

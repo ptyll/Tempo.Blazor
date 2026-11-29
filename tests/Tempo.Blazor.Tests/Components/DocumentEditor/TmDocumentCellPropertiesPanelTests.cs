@@ -1,4 +1,5 @@
 using Bunit;
+using Microsoft.AspNetCore.Components.Web;
 using FluentAssertions;
 using Tempo.Blazor.Components.DocumentEditor;
 using Tempo.Blazor.DocumentEditor.Models;
@@ -17,24 +18,76 @@ public sealed class TmDocumentCellPropertiesPanelTests : LocalizationTestBase
             .Add(p => p.CellChanged, value => changed?.Invoke(value)));
 
     [Fact]
-    public void VerticalAlignment_IsATileRow_WithIconAndVisibleText_AndPressedState()
+    public void VerticalAlignment_IsARadioGroupOfTiles_WithIconAndVisibleText_AndCheckedState()
     {
         TableCellContent? received = null;
         var cut = RenderPanel(new TableCellContent { Id = "cell-1", VerticalAlignment = TableCellVerticalAlignment.Middle }, cell => received = cell);
 
         var middle = cut.Find("[data-testid='document-cell-properties-valign-middle']");
-        middle.GetAttribute("aria-pressed").Should().Be("true");
+        middle.ParentElement!.GetAttribute("role").Should().Be("radiogroup");
+        middle.ParentElement!.GetAttribute("aria-labelledby").Should().NotBeNullOrWhiteSpace();
+        middle.GetAttribute("role").Should().Be("radio");
+        middle.GetAttribute("aria-checked").Should().Be("true");
+        middle.HasAttribute("aria-pressed").Should().BeFalse("a radio is checked, not pressed");
         middle.QuerySelector(".tm-icon").Should().NotBeNull();
         middle.QuerySelector(".tm-document-cell-properties__tile-label")!.TextContent.Should().Be("Middle");
         middle.QuerySelector(".tm-document-editor__sr-only").Should().BeNull("the text is visible");
 
         var top = cut.Find("[data-testid='document-cell-properties-valign-top']");
-        top.GetAttribute("aria-pressed").Should().Be("false");
+        top.GetAttribute("aria-checked").Should().Be("false");
         top.QuerySelector(".tm-document-cell-properties__tile-label")!.TextContent.Should().Be("Top");
-        cut.FindAll("[data-testid^='document-cell-properties-valign-'][aria-pressed='true']").Should().ContainSingle();
+        cut.FindAll("[data-testid^='document-cell-properties-valign-'][aria-checked='true']").Should().ContainSingle();
 
         cut.Find("[data-testid='document-cell-properties-valign-bottom']").Click();
         received!.VerticalAlignment.Should().Be(TableCellVerticalAlignment.Bottom);
+    }
+
+    [Fact]
+    public void VerticalAlignment_HasOneRovingTabStop_OnTheCheckedRadio()
+    {
+        var cut = RenderPanel(new TableCellContent { Id = "cell-1", VerticalAlignment = TableCellVerticalAlignment.Middle });
+
+        cut.FindAll("[data-testid^='document-cell-properties-valign-']").Select(radio => radio.GetAttribute("tabindex"))
+            .Should().Equal("-1", "0", "-1");
+    }
+
+    [Fact]
+    public void VerticalAlignment_RadioGroup_IsNamedByItsVisibleLabel_AndKeyboardEditIsOnlyAnArrowChoice()
+    {
+        bool? duringArrow = null;
+        IRenderedComponent<TmDocumentCellPropertiesPanel> cut = null!;
+        cut = Render<TmDocumentCellPropertiesPanel>(parameters => parameters
+            .Add(p => p.Cell, new TableCellContent { Id = "cell-1" })
+            .Add(p => p.CellChanged, _ => duringArrow = cut.Instance.IsKeyboardEdit));
+
+        var group = cut.Find("[role='radiogroup']");
+        group.HasAttribute("aria-label").Should().BeFalse();
+        cut.Find("#" + group.GetAttribute("aria-labelledby")).TextContent.Should().Be("Cell vertical alignment");
+
+        cut.Find("[data-testid='document-cell-properties-valign-bottom']").Click();
+        duringArrow.Should().BeFalse();
+        cut.Find("[data-testid='document-cell-properties-valign-top']").KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        duringArrow.Should().BeTrue();
+        cut.Instance.IsKeyboardEdit.Should().BeFalse();
+        typeof(TmDocumentCellPropertiesPanel).GetProperty("KeyboardEditing").Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("top", "ArrowDown", TableCellVerticalAlignment.Middle)]
+    [InlineData("top", "ArrowLeft", TableCellVerticalAlignment.Bottom)]
+    [InlineData("bottom", "ArrowRight", TableCellVerticalAlignment.Top)]
+    [InlineData("middle", "Home", TableCellVerticalAlignment.Top)]
+    [InlineData("middle", "End", TableCellVerticalAlignment.Bottom)]
+    public void VerticalAlignment_ArrowsAndHomeEnd_CheckTheRadioTheyMoveTo(string from, string key, TableCellVerticalAlignment expected)
+    {
+        TableCellContent? received = null;
+        var start = Enum.Parse<TableCellVerticalAlignment>(from, ignoreCase: true);
+        var cut = RenderPanel(new TableCellContent { Id = "cell-1", VerticalAlignment = start }, cell => received = cell);
+
+        cut.Find($"[data-testid='document-cell-properties-valign-{from}']").KeyDown(new KeyboardEventArgs { Key = key });
+
+        received.Should().NotBeNull();
+        received!.VerticalAlignment.Should().Be(expected);
     }
 
     [Fact]

@@ -155,8 +155,7 @@ public partial class TmDocumentEditorCssTests
         // The find / replace panel and the search highlights carry no colour literal and no pixel geometry.
         var scoped = rules
             .Where(rule => rule.Selectors.Any(selector =>
-                selector.StartsWith(".tm-document-find-panel", StringComparison.Ordinal)
-                || selector.StartsWith(".tm-wysiwyg-search-match", StringComparison.Ordinal)))
+                selector.StartsWith(".tm-document-find-panel", StringComparison.Ordinal)))
             .ToList();
         scoped.Should().NotBeEmpty();
         foreach (var rule in scoped)
@@ -171,21 +170,19 @@ public partial class TmDocumentEditorCssTests
         // values live in tokens-dark.css, so the component stylesheet needs (and has) no dark-mode override.
         findCss.Should().NotContain("[data-theme=\"dark\"]", "component stylesheets carry no dark-mode override (strict token audit)");
 
-        // The search marker look is declared in exactly ONE stylesheet and carries no primary glow.
+        // The search highlight look is declared in exactly ONE stylesheet (the legacy .tm-wysiwyg-* marker classes are gone, phase 26) and carries no primary glow.
         var cssRoot = Path.Combine(root, "src", "Tempo.Blazor.DocumentEditor", "wwwroot", "css", "components");
         var declaringFiles = Directory.GetFiles(cssRoot, "*.css")
             .Concat(Directory.GetFiles(Path.Combine(root, "src", "Tempo.Blazor.DocumentEditor", "Components", "DocumentEditor"), "*.css"))
             .Where(file => CssRules.Parse(File.ReadAllText(file)).Any(rule => rule.Selectors.Any(selector =>
-                selector is ".tm-wysiwyg-search-match" or ".tm-wysiwyg-marker--search" or ".tm-wysiwyg-search-match--active" or ".tm-wysiwyg-marker--search-active")))
+                selector is ".tm-document-canvas-search-highlight" or ".tm-document-canvas-search-highlight--active")))
             .Select(Path.GetFileName)
             .ToList();
         declaringFiles.Should().ContainSingle().Which.Should().Be("_document-editor-find.css");
-        var markerRule = rules.Single(rule => rule.Selectors.Contains(".tm-wysiwyg-marker--search"));
-        markerRule.Selectors.Should().Contain(".tm-wysiwyg-search-match");
-        markerRule.Body.Should().Contain("--tm-color-warning").And.NotContain("--tm-color-primary").And.NotContain("box-shadow");
-        var activeMarker = rules.Single(rule => rule.Selectors.Contains(".tm-wysiwyg-marker--search-active"));
-        activeMarker.Selectors.Should().Contain(".tm-wysiwyg-search-match--active");
-        activeMarker.Body.Should().Contain("var(--tm-color-warning-strong)").And.Contain("var(--tm-text-inverse)").And.NotContain("box-shadow");
+        var highlight = rules.Single(rule => rule.Selectors.Contains(".tm-document-canvas-search-highlight"));
+        highlight.Body.Should().Contain("--tm-document-highlight-match").And.NotContain("--tm-color-primary").And.NotContain("box-shadow");
+        var activeHighlight = rules.Single(rule => rule.Selectors.Contains(".tm-document-canvas-search-highlight--active"));
+        activeHighlight.Body.Should().Contain("var(--tm-document-highlight-match-active)").And.Contain("var(--tm-color-warning-strong)").And.NotContain("box-shadow");
 
         // Narrow viewports: the panel clamps to the viewport and wraps its rows.
         CssRules.Body(rules, ".tm-document-find-panel").Should().Contain("max-width").And.Contain("100vw");

@@ -319,29 +319,60 @@
     box-shadow: inset var(--tm-focus-ring);
 }
 
+/* The thumbnail of a header / footer preset: a miniature page edge with the preset's marks (where the page number or the title sits) in the secondary text color on the
+   surface, drawn inside a hairline frame. Decorative (aria-hidden); the visible label names the preset. One declaration, here: the marks used to be a pale primary tint on
+   the surface (about 1.1:1) and read as an empty box. The marks are pseudo-elements (a solid token fill - no gradient). */
 .tm-document-header-footer-menu__preview {
+    position: relative;
     display: block;
-    inline-size: 1.25rem;
-    block-size: 1.5rem;
+    flex: none;
+    inline-size: 1.5rem;
+    block-size: 1.75rem;
     background: var(--tm-color-surface);
     border: 1px solid var(--tm-color-border);
     border-radius: var(--tm-radius-xs);
 }
 
-.tm-document-header-footer-menu__preview--center {
-    box-shadow: inset 0 -0.25rem 0 var(--tm-color-primary-subtle);
+.tm-document-header-footer-menu__preview::before,
+.tm-document-header-footer-menu__preview::after {
+    content: "";
+    position: absolute;
+    block-size: 0.1875rem;
+    background: var(--tm-color-text-secondary);
+    border-radius: var(--tm-radius-xs);
 }
 
-.tm-document-header-footer-menu__preview--right {
-    box-shadow: inset -0.5rem -0.25rem 0 var(--tm-color-primary-subtle);
+/* a footer page number (centred, at the right, "Page x of y" wider at the right): one short bar near the bottom edge */
+.tm-document-header-footer-menu__preview--center::before {
+    inset-block-end: 0.25rem;
+    inset-inline: 0.5rem;
 }
 
-.tm-document-header-footer-menu__preview--right-wide {
-    box-shadow: inset -0.75rem -0.25rem 0 var(--tm-color-primary-subtle);
+.tm-document-header-footer-menu__preview--right::before {
+    inset-block-end: 0.25rem;
+    inset-inline: 0.625rem 0.1875rem;
 }
 
-.tm-document-header-footer-menu__preview--split {
-    box-shadow: inset 0.5rem 0.25rem 0 var(--tm-color-primary-subtle), inset -0.5rem 0.25rem 0 var(--tm-color-primary-subtle);
+.tm-document-header-footer-menu__preview--right-wide::before {
+    inset-block-end: 0.25rem;
+    inset-inline: 0.3125rem 0.1875rem;
+}
+
+/* a header with a title at the left and the page number at the right: two bars near the top edge */
+.tm-document-header-footer-menu__preview--split::before {
+    inset-block-start: 0.25rem;
+    inset-inline: 0.1875rem 0.75rem;
+}
+
+.tm-document-header-footer-menu__preview--split::after {
+    inset-block-start: 0.25rem;
+    inset-inline: 1rem 0.1875rem;
+}
+
+/* While a header / footer region menu (Insert field, Presets) is open the selection mini toolbar steps aside: both are anchored over the same header region, and the
+   selection toolbar would cover the menu's first entries. It comes back with the selection when the menu closes. */
+.tm-document-editor:has([data-floating-kind="header-footer-fields"], [data-floating-kind="header-footer-presets"]) .tm-document-editor__mini-toolbar {
+    visibility: hidden;
 }
 
 /* ── Page layout: preview | form ───────────────────────────────────────────── */
