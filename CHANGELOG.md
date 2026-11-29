@@ -9,6 +9,34 @@
 > The other two reported defects (completion announcements piling up, disabled follow-up chips looking enabled)
 > never had a workaround on their side — after the upgrade they are simply fixed.
 
+### Added — toolbar: a disabled command that states why (`Tempo.Blazor`)
+
+- **`TmToolbarButton.DisabledReason`, `TmToolbarItem.DisabledReason`, `TmActionItem.DisabledReason`** (plan 146c7e1b phase 29, decision `DE-RIBBON-DISABLED-REASON-ACCESSIBLE`; additive - `null` keeps today's native `disabled`
+  exactly): a disabled button with a reason renders `aria-disabled="true"` instead of `disabled`, so it stays in the Tab order and the roving order; a click and Enter / Space run nothing. The reason is the
+  button's accessible description (`aria-describedby`), shown as a tooltip on keyboard focus, hover and a tap, dismissed by Escape (WCAG 1.4.13), drawn as a Canvas card in forced colors; the native `title` is dropped.
+  The "More" entry carries the same reason (aria-disabled, a visible second line, activation keeps the menu open, the More trigger stays enabled while an entry states a reason).
+  `tm-toolbar.js` keeps an `aria-disabled` control that carries `data-tm-reason` in the roving order (every other `aria-disabled` control is still skipped). New CSS: `.tm-toolbar-btn-reason`,
+  `.tm-toolbar-more__reason`; no new token.
+
+### Changed — document editor: disabled ribbon commands are reachable, image tiles are radio groups (`Tempo.Blazor.DocumentEditor`)
+
+- **Every disabled ribbon command states its reason to a keyboard, a touch and a screen reader** (decision `DE-RIBBON-DISABLED-REASON-ACCESSIBLE`): ribbon buttons are `aria-disabled` stops described by the reason (the registry reason the command palette shows,
+  else read-only, else "unavailable"), and the disabled select / colour pickers / alignment dropdown are covered by one focusable reason proxy; no ribbon control carries its reason in a native `title` any more.
+  **Migration:** a test or host that asked a disabled ribbon button for the `disabled` attribute asks `aria-disabled="true"` (Playwright's `ToBeDisabled` already reads it); the reason is in the accessible
+  description, not in `title`. New localized reasons: `TmDocumentEditor_CommandDisabledNothingToUndo`, `..NothingToRedo`, `..Protected` (en / cs / sk / fr); the registry's reason for a command in protected text is now the protected one.
+- **The image tiles are WAI-ARIA radio groups** (decision `DE-IMAGE-TILES-RADIOGROUP`): the wrap modes and the alignment of the image inspector and the wrap modes and position of the wrap panel are
+  `role="radiogroup"` over `role="radio"` + `aria-checked` (no `aria-pressed`), one roving tab stop, arrows / Home / End move the focus and the choice (the focus stays on the radio). A host or test that read
+  `aria-pressed` on those tiles reads `aria-checked`.
+- **The header's Save / Undo / Redo state their reason the same way** (decision `DE-RIBBON-DISABLED-REASON-ACCESSIBLE`, widened from the ribbon to the editor header): a disabled quick action is `aria-disabled="true"`
+  (no native `disabled`, no `title`), its `aria-label` is the plain label and the reason (the very text the ribbon states) is its `aria-describedby` description and a tooltip on focus / hover / tap.
+  **Migration:** a test or host that asked `[data-testid='document-save' | 'document-undo' | 'document-redo']` for `disabled` or for the reason in `title` reads `aria-disabled="true"` and the accessible description.
+- **A focused disabled command never swallows a key:** the reason card does not stop keydown propagation (Ctrl+F / H / K / Z / Y / S, F10 reach the editor as before). The Escape that dismisses a showing card is reported (`TmToolbarButton.OnReasonDismissed`, additive) and marks a per-editor coordinator, so the toolbar's and the editor's own Escape handling skip that one keydown. Only one tapped card is open at a time across the ribbon and the header (`TmToolbarButton.OnReasonRevealed` / `CloseReason()`, additive; a `TmToolbar` does it for its own buttons).
+- **A read-only ribbon is walkable:** a `TmToolbarGroup` whose controls are all disabled for the same reason is ONE roving stop (the first control); the others stay `aria-disabled` with the reason but are no Tab
+  stops. The reason tooltip is hoverable (WCAG 1.4.13), positioned inside the window (clamped, flipped above when needed, never clipped by the phone ribbon's scrolling row), a disabled toggle keeps no
+  Highlight fill in forced colors, and a hover no longer lights up a disabled Primary / Danger button. Hosts that assert on the inner text of a reason-mode `TmToolbarButton`: its `textContent` includes the
+  (visually hidden) reason - assert on `aria-label`.
+- **Fixed:** the radio controller no longer hands `menu-keys.mjs` an undefined root when its group is rendered conditionally (it attaches at the first render in which the group exists, and again for a re-created element).
+
 ### Changed — AI composer: one keyboard tracker (`Tempo.Blazor.AI`, `Tempo.Blazor`)
 
 - **`TmAiComposer.TrackVirtualKeyboard` now runs on the core `tm-visual-viewport.js`** (plan 146c7e1b phase 27, decision `VISUAL-VIEWPORT-ONE-TRACKER`): the composer's own `visualViewport` listener is gone, so `TmModal`, the DocumentEditor's phone frame and the composer share ONE tracker. The public CSS contract and the measured value are unchanged: `--tm-ai-composer-keyboard-inset` and `data-tm-keyboard-open` are written exactly as before, still with the composer's own 120 px browser-chrome threshold (`minInset: 120`; the core default stays 80) and the raw keyboard height. The core module gains two additive `attach` options whose defaults are today's behaviour: `openAttribute` (rename the marker; `false` or `''` drops it) and `relativeTo` (`'element'` default, or `'viewport'` = the raw keyboard height independent of the element's position - the composer passes `'viewport'` because it is the sticky element its own knob moves, so an element-relative gap would feed back into itself); `minInset` was already honoured and is now covered by tests. `attachViewportTracker` is now async.
@@ -52,7 +80,7 @@
 
 ### Breaking / Migration — document editor: the legacy DOM WYSIWYG JavaScript is deleted, `DocumentMarkerPresentation` loses its CSS class members (`Tempo.Blazor.DocumentEditor`, `Tempo.Blazor.Abstractions`)
 
-Plan 146c7e1b phase 28, decision `DE-LEGACY-WYSIWYG-JS-REMOVED`: the canvas editor is the only renderer, and the dead JavaScript chain of the old DOM surface is gone. No behavior of the canvas editor changes: the headless layout bundle (`tempo-document-headless-layout.bundle.mjs`) is byte-identical (same SHA-256 before and after), and nothing a Razor / `.cs` file loads imported any deleted module.
+Plan (146c7e1b), phase 28, decision `DE-LEGACY-WYSIWYG-JS-REMOVED`: the canvas editor is the only renderer, and the dead JavaScript chain of the old DOM surface is gone. No behavior of the canvas editor changes: the headless layout bundle (`tempo-document-headless-layout.bundle.mjs`) is byte-identical (same SHA-256 before and after), and nothing a Razor / `.cs` file loads imported any deleted module.
 
 **(a) Removed static assets.** 223 modules under `_content/Tempo.Blazor.DocumentEditor/js/document-editor/` are no longer shipped: all of `render/` and `runtime/` (including `runtime/entry.mjs`), `core-engine/render-host.mjs`, `core/marker-store.mjs`, `objects/image-move-track.mjs`, and every module that was reachable only through them (the `history/`, `input/`, `accessibility/` and `clipboard/` chains, most of `core/`, `core-engine/` and `objects/`, and the unused `layout/` helpers). The kept modules are listed in that folder's `README.md`.
 

@@ -65,7 +65,9 @@ public sealed class DocumentEditorRedesignPhase7E2ETests : WasmTestBase
         // Phase 18: the page-surface commands of the View tab have nothing to act on while the comparison replaces the page: disabled, with the reason.
         await ClickRibbonAsync(page, "document-ribbon-tab-view");
         await Assertions.Expect(page.GetByTestId("document-toggle-ruler")).ToBeDisabledAsync(new() { Timeout = 10_000 });
-        await Assertions.Expect(page.GetByTestId("document-toggle-ruler")).ToHaveAttributeAsync("title", new System.Text.RegularExpressions.Regex("Not available while comparing versions"));
+        // Phase 29 (DE-RIBBON-DISABLED-REASON-ACCESSIBLE): the reason is the accessible DESCRIPTION of an aria-disabled stop, never a native title.
+        await Assertions.Expect(page.GetByTestId("document-toggle-ruler")).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("Not available while comparing versions"));
+        Assert.IsNull(await page.GetByTestId("document-toggle-ruler").GetAttributeAsync("title"), "the native title is not the carrier of the reason");
         await Assertions.Expect(page.GetByTestId("document-show-blocks")).ToBeDisabledAsync();
         await Assertions.Expect(page.GetByTestId("document-toggle-nonprinting")).ToBeDisabledAsync();
 

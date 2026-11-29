@@ -32,7 +32,7 @@ else
 
 @code {
     private TmToolbar? _registeredWith;
-    private (ToolbarButtonPriority, string?, string?, bool, bool, string?, string?)? _snapshot;
+    private (ToolbarButtonPriority, string?, string?, bool, bool, string?, string?, string?)? _snapshot;
 
     /// <summary>The control rendered on the bar (a <c>TmSelect</c>, <c>TmColorPicker</c>, <c>TmToggle</c>, <c>TmDropdown</c>, …).</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
@@ -84,6 +84,14 @@ else
     /// <summary>Disables the "More" entry (or every <see cref="MenuItems"/> entry). The bar control's own
     /// disabled state stays the host's: set both.</summary>
     [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>
+    /// Why the item is <see cref="Disabled"/>. Additive: <see langword="null"/> or blank (default) keeps today's disabled "More" entries.
+    /// With a reason, the disabled "More" entry (or every <see cref="MenuItems"/> entry that is disabled by the item) renders
+    /// <c>aria-disabled="true"</c> with the reason as its visible description (<see cref="TmActionItem.DisabledReason"/>). The bar
+    /// control's own disabled state and its reason stay the host's.
+    /// </summary>
+    [Parameter] public string? DisabledReason { get; set; }
 
     /// <summary>Additional CSS class for the wrapper element.</summary>
     [Parameter] public string? Class { get; set; }
@@ -147,8 +155,8 @@ else
         }
     }
 
-    private (ToolbarButtonPriority, string?, string?, bool, bool, string?, string?) Snapshot()
-        => (Priority, MenuLabel, MenuIcon, Disabled, MenuKeepOpen, Group?.EffectiveLabel, MenuItemsKey(MenuItems));
+    private (ToolbarButtonPriority, string?, string?, bool, bool, string?, string?, string?) Snapshot()
+        => (Priority, MenuLabel, MenuIcon, Disabled, MenuKeepOpen, Group?.EffectiveLabel, MenuItemsKey(MenuItems), Disabled ? DisabledReason : null);
 
     /// <summary>
     /// Structural key of <see cref="MenuItems"/>: the sequence of (Id, Label, Icon, Disabled, Danger,
@@ -157,7 +165,7 @@ else
     /// </summary>
     private static string? MenuItemsKey(IReadOnlyList<TmActionItem>? items)
         => items is null ? null : string.Join('\u001f', items.Select(static item => string.Join('\u001e',
-            item.Id, item.Label, item.Icon, item.Disabled, item.Danger, item.Checked, item.CheckedMixed, item.KeepMenuOpen)));
+            item.Id, item.Label, item.Icon, item.Disabled, item.DisabledReason, item.Danger, item.Checked, item.CheckedMixed, item.KeepMenuOpen)));
 
     /// <summary>Appends the item's More entries: a labelled group (MenuItems) or the single entry.</summary>
     void IToolbarOverflowItem.AppendMenuEntries(List<TmActionItem> target)
@@ -175,6 +183,7 @@ else
                     Label = source.Label,
                     Icon = source.Icon,
                     Disabled = Disabled || source.Disabled,
+                    DisabledReason = Disabled && !string.IsNullOrWhiteSpace(DisabledReason) ? DisabledReason : source.DisabledReason,
                     Danger = source.Danger,
                     Checked = source.Checked,
                     CheckedMixed = source.CheckedMixed,
@@ -194,6 +203,7 @@ else
             Label = MenuLabel ?? string.Empty,
             Icon = MenuIcon,
             Disabled = Disabled,
+            DisabledReason = Disabled ? DisabledReason : null,
             KeepMenuOpen = MenuKeepOpen,
             OnClick = OnMenuInvoke,
             Group = Group?.GroupKey,

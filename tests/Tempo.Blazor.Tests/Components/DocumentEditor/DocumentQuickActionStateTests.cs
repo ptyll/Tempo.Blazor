@@ -67,9 +67,12 @@ public class DocumentQuickActionStateTests : LocalizationTestBase
 
         header.Find("[data-testid='document-undo']").GetAttribute("title")
             .Should().Be(ribbon.Find("[data-testid='document-undo']").GetAttribute("title"));
-        header.Find("[data-testid='document-redo']").HasAttribute("disabled")
-            .Should().Be(ribbon.Find("[data-testid='document-redo']").HasAttribute("disabled"));
+        header.Find("[data-testid='document-redo']").IsUnavailable()
+            .Should().Be(ribbon.Find("[data-testid='document-redo']").IsUnavailable());
         header.Find("[data-testid='document-save']").GetAttribute("title")
             .Should().Be(ribbon.Find("[data-testid='document-save']").GetAttribute("title"));
+        // ONE source of the words: the header and the ribbon state the same reason for the same command.
+        header.Find("[data-testid='document-redo']").AccessibleDescription()
+            .Should().Be(ribbon.Find("[data-testid='document-redo']").AccessibleDescription()).And.Be("Nothing to redo");
     }
 }

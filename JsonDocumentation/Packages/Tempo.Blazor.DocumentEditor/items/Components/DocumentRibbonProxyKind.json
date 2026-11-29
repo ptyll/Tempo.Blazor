@@ -1,0 +1,10 @@
+{
+  "kind": "Enum",
+  "category": "Components",
+  "namespace": "Tempo.Blazor.Components.DocumentEditor",
+  "description": "DocumentEditor infrastructure (not part of the public surface). What a disabled ribbon control is, so its reason proxy can mirror its role: Select (a combobox with aria-expanded=false) or Picker (a button that opens a popup, with the real trigger's aria-haspopup).",
+  "packageId": "Tempo.Blazor.DocumentEditor",
+  "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentRibbonProxyKind.cs",
+  "documentationStatus": "generated",
+  "itemName": "DocumentRibbonProxyKind"
+}

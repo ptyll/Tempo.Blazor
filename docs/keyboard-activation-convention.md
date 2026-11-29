@@ -132,6 +132,13 @@ emulation path — which is the defect shape, not the contract. On a barriered p
 `MissingEventHandlerException` ("The element does not have an event handler for the event
 'onkeydown'") is the observable proof that the keydown never reached the container's handler.
 
+## An `aria-disabled` native button activates nothing
+
+A disabled command that must stay focusable (so its reason is reachable, `TmToolbarButton.DisabledReason`, the DocumentEditor ribbon) is a native `<button aria-disabled="true">`, not `disabled`.
+The browser still turns Enter / Space into a `click` on it, so **the click handler is the one gate**: it runs nothing while the command is disabled (`ClickAsync` checks `Disabled`), and there is
+no `onkeydown` emulation next to it. The only key handled on such a button is Escape, which dismisses the reason tooltip and activates nothing. Test it as above: press Enter and Space on the
+`aria-disabled` button and assert the action ran **zero** times.
+
 ## Motivating change
 
 This convention was established by the 2.8.25 release (see the `## 2.8.25` entry of

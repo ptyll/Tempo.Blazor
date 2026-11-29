@@ -39,6 +39,21 @@ internal readonly record struct DocumentQuickActionState(bool CanSave, bool CanU
         return isSaving && !canSave ? DisabledTitle(loc, label, loc["TmDocumentEditor_CommandDisabledBusy"]) : label;
     }
 
+    /// <summary>
+    /// The words behind a disabled Save (<see langword="null"/> while it is available, and when no more specific reason than "unavailable" is known): read-only,
+    /// or a save already in flight. The ribbon states them as the description of the aria-disabled button (decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE).
+    /// </summary>
+    public static string? SaveDisabledReason(ITmLocalizer loc, bool readOnly, bool isSaving, bool canSave)
+        => canSave ? null : readOnly ? loc["TmDocumentEditor_CommandDisabledReadOnly"] : isSaving ? loc["TmDocumentEditor_CommandDisabledBusy"] : null;
+
+    /// <summary>The words behind a disabled Undo (<see langword="null"/> while it is available): read-only, or nothing to undo.</summary>
+    public static string? UndoDisabledReason(ITmLocalizer loc, bool readOnly, bool canUndo)
+        => canUndo ? null : loc[readOnly ? "TmDocumentEditor_CommandDisabledReadOnly" : "TmDocumentEditor_CommandDisabledNothingToUndo"];
+
+    /// <summary>The words behind a disabled Redo (<see langword="null"/> while it is available): read-only, or nothing to redo.</summary>
+    public static string? RedoDisabledReason(ITmLocalizer loc, bool readOnly, bool canRedo)
+        => canRedo ? null : loc[readOnly ? "TmDocumentEditor_CommandDisabledReadOnly" : "TmDocumentEditor_CommandDisabledNothingToRedo"];
+
     /// <summary>The Undo tooltip: the label plus the description of the step it would undo.</summary>
     public static string UndoTitle(ITmLocalizer loc, bool readOnly, bool canUndo, string? description)
         => UndoRedoTitle(loc, loc["TmDocumentEditor_Undo"], readOnly, canUndo, description);

@@ -691,14 +691,14 @@ public sealed class DocumentEditorPanelsResponsiveE2ETests : WasmTestBase
             }
 
             var modes = await panel.Locator("[data-wrap-mode]").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-wrap-mode'))");
-            var current = await panel.Locator("[data-wrap-mode][aria-pressed='true']").GetAttributeAsync("data-wrap-mode");
+            var current = await panel.Locator("[data-wrap-mode][aria-checked='true']").GetAttributeAsync("data-wrap-mode");
             CollectionAssert.IsSubsetOf(modes.Where(mode => mode != current).ToArray(), new[] { "Inline", "Square", "TopBottom" }, $"{name}: only Inline / Square / TopBottom (and the current mode) are offered");
             Assert.IsTrue(modes.Length >= 3, $"{name}: at least the three short-set modes");
             await AssertNoHorizontalScrollAsync(page, $"{name} image mini toolbar");
             await AssertTouchTargetAsync(panel.GetByTestId("document-image-wrap-square"), $"{name} the Square wrapping button");
             await AssertEveryMiniToolbarControlIsFingerSizedAsync(page, $"{name} image");
             Assert.AreEqual("true", await page.GetByTestId("document-mini-toolbar").GetAttributeAsync("data-docked"), $"{name}: the toolbar is docked on a phone");
-            Assert.IsTrue(await panel.Locator("[data-wrap-mode][aria-pressed='true'] .tm-document-image-wrap-panel__btn-label").CountAsync() == 1, $"{name}: the chosen wrapping is named");
+            Assert.IsTrue(await panel.Locator("[data-wrap-mode][aria-checked='true'] .tm-document-image-wrap-panel__btn-label").CountAsync() == 1, $"{name}: the chosen wrapping is named");
 
             // The sheet: the same short set (wrapping, alignment, alt text) - no size, no exact position, no anchor, no order.
             await page.GetByTestId("document-mobile-action-bar").Locator(".tm-mobile-action-bar__more").ClickAsync();
@@ -717,7 +717,7 @@ public sealed class DocumentEditorPanelsResponsiveE2ETests : WasmTestBase
             await WaitForObjectWrapModeAsync(page, objectId!, "topbottom");
             await sheet.GetByTestId("document-image-inspector-wrap-inline").ClickAsync();
             await WaitForObjectWrapModeAsync(page, objectId!, "inline");
-            Assert.AreEqual(0, await page.Locator("[data-testid='document-image-inspector-wrap-top-bottom'][aria-pressed='true']").CountAsync(), $"{name}: the pressed state follows the model");
+            Assert.AreEqual(0, await page.Locator("[data-testid='document-image-inspector-wrap-top-bottom'][aria-checked='true']").CountAsync(), $"{name}: the pressed state follows the model");
             await CloseSheetAsync(page);
             await Assertions.Expect(page.GetByTestId("document-mini-toolbar")).ToBeVisibleAsync(new() { Timeout = 10_000 });
             CollectionAssert.AreEqual(Array.Empty<string>(), errors);

@@ -481,7 +481,7 @@ public sealed class TmDocumentEditorSheetsTests : LocalizationTestBase
         sheet.QuerySelector("[data-testid='document-image-inspector']").Should().NotBeNull();
         sheet.QuerySelector("[data-testid='document-image-inspector-section-wrap']").Should().NotBeNull("wrapping is part of the short set");
         sheet.QuerySelector("[data-testid='document-image-inspector-section-accessibility']").Should().NotBeNull("the alternative text is part of the short set");
-        sheet.QuerySelector("[data-testid='document-image-inspector-section-position'] [role='group']").Should().NotBeNull("the alignment is part of the short set");
+        sheet.QuerySelector("[data-testid='document-image-inspector-section-position'] [role='radiogroup']").Should().NotBeNull("the alignment is part of the short set");
         sheet.QuerySelector("[data-testid='document-image-inspector-position-x']").Should().BeNull("the exact position is tablet-and-up");
         sheet.QuerySelector("[data-testid='document-image-inspector-lock-anchor']").Should().BeNull("the anchor is tablet-and-up");
         sheet.QuerySelector("[data-testid='document-image-inspector-section-order']").Should().BeNull("the stacking order is tablet-and-up");

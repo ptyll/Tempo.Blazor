@@ -576,6 +576,188 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
     private static void AssertNoClientErrors(List<string> errors, string context)
         => Assert.AreEqual(0, errors.Count, $"{context}: no console or page error expected, got: {string.Join(" | ", errors.Take(5))}");
 
+    [TestMethod]
+    [Description("Phase 29 (DE-RIBBON-DISABLED-REASON-ACCESSIBLE): the View tab while comparing versions - a disabled command is a Tab/arrow-reachable aria-disabled stop, its reason is the accessible description, the tooltip opens on focus and Escape dismisses it, Enter / Space run nothing")]
+    public async Task ViewTab_WhileComparing_ADisabledCommandIsKeyboardReachable_WithItsReasonAsDescription_AndATooltipOnFocus()
+    {
+        var (page, errors) = await OpenAsync(1600, 900, touch: false);
+        await DocumentEditorRedesignPhase7E2ETests.CreateTwoVersionsAsync(page);
+        await DocumentEditorRedesignPhase7E2ETests.VersionEntry(page, "Draft").GetByTestId("document-version-diff-base").ClickAsync();
+        await DocumentEditorRedesignPhase7E2ETests.VersionEntry(page, "Final").GetByTestId("document-version-diff-compare").ClickAsync();
+        await page.GetByTestId("document-version-show-diff").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("document-diff-viewer")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await ClickRibbonAsync(page, "document-ribbon-tab-view");
+
+        var ruler = page.GetByTestId("document-toggle-ruler");
+        await Assertions.Expect(ruler).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        // The idiom: aria-disabled (not the native disabled), no native title, the reason as the description.
+        await Assertions.Expect(ruler).ToHaveAttributeAsync("aria-disabled", "true");
+        Assert.IsNull(await ruler.GetAttributeAsync("disabled"), "a native disabled button is not in the Tab order, so its reason could not be reached");
+        Assert.IsNull(await ruler.GetAttributeAsync("title"), "the native title is not the carrier of the reason");
+        await Assertions.Expect(ruler).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("Not available while comparing versions"));
+        await Assertions.Expect(ruler).ToHaveAccessibleNameAsync("Ruler");
+
+        // Reachable with the KEYBOARD: Tab into the command row, then the roving arrows walk the stops - the disabled command is one of them.
+        await page.GetByTestId("document-ribbon-tab-view").FocusAsync();
+        await page.Keyboard.PressAsync("Tab");
+        var reached = false;
+        for (var step = 0; step < 80 && !reached; step++)
+        {
+            reached = await page.EvaluateAsync<bool>("() => document.activeElement?.getAttribute('data-testid') === 'document-toggle-ruler'");
+            if (!reached)
+            {
+                await page.Keyboard.PressAsync("ArrowRight");
+            }
+        }
+
+        Assert.IsTrue(reached, "the disabled Ruler command is reachable with Tab and the arrow keys");
+        await Assertions.Expect(ruler).ToBeFocusedAsync();
+
+        // The tooltip of the reason opens on keyboard focus: a visible card below the button with the label and the reason.
+        var tooltip = ruler.Locator(".tm-toolbar-btn-reason");
+        await Assertions.Expect(tooltip).ToContainTextAsync("Not available while comparing versions");
+        var box = await tooltip.BoundingBoxAsync();
+        Assert.IsTrue(box is { Width: > 60, Height: > 14 }, $"the reason tooltip is a visible card on focus ({box?.Width}x{box?.Height})");
+        var buttonBox = await ruler.BoundingBoxAsync();
+        Assert.IsTrue(box!.Y >= buttonBox!.Y + buttonBox.Height - 1 || box.Y + box.Height <= buttonBox.Y + 1, "the tooltip sits below the button (above it only when there is no room below) and never covers the button itself");
+
+        // Enter and Space run nothing: the comparison stays, the ruler state does not change.
+        await page.Keyboard.PressAsync("Enter");
+        await page.Keyboard.PressAsync("Space");
+        await page.WaitForTimeoutAsync(300);
+        await Assertions.Expect(page.GetByTestId("document-diff-viewer")).ToBeVisibleAsync();
+        await Assertions.Expect(ruler).ToHaveAttributeAsync("aria-disabled", "true");
+        await Assertions.Expect(ruler).ToBeFocusedAsync();
+
+        // Escape dismisses the tooltip without moving the focus (WCAG 1.4.13); the comparison is NOT closed by that Escape.
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(ruler).ToHaveAttributeAsync("data-tm-reason-dismissed", "true");
+        var dismissed = await tooltip.BoundingBoxAsync();
+        Assert.IsTrue(dismissed is { Width: <= 2 }, $"the dismissed tooltip is visually hidden again ({dismissed?.Width})");
+        await Assertions.Expect(ruler).ToBeFocusedAsync();
+
+        // The other disabled commands of the tab are stops with their own description.
+        foreach (var id in new[] { "document-show-blocks", "document-toggle-nonprinting" })
+        {
+            await Assertions.Expect(page.GetByTestId(id)).ToHaveAttributeAsync("aria-disabled", "true");
+            await Assertions.Expect(page.GetByTestId(id)).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("Not available while comparing versions"));
+        }
+
+        AssertNoClientErrors(errors, "ribbon disabled reason");
+        await page.Context.CloseAsync();
+    }
+
+    [TestMethod]
+    [Description("Phase 29: a disabled select (font family) of a read-only editor is covered by ONE focusable proxy that names the control and carries the reason; a tap on a disabled command reveals its reason")]
+    public async Task ReadOnlyEditor_DisabledSelectAndTap_RevealTheReason()
+    {
+        var context = await CreateContextAsync(ContextOptions(1440, 900, touch: false));
+        var page = await context.NewPageAsync();
+        await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?bounded=false&documentId=contract-demo", WaitUntilState.DOMContentLoaded);
+        await WaitForPredicateAsync(page, """() => document.querySelector('[data-testid="document-canvas-engine-host"][data-canvas-engine-ready="true"]') && document.querySelector('[data-testid="document-ribbon-toolbar"]')""", 60_000);
+
+        await page.GetByTestId("document-editor-readonly").ClickAsync();
+        var proxy = page.GetByTestId("document-font-family-reason");
+        await Assertions.Expect(proxy).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        // a stop of the toolbar's roving order: the tab stop moves with the arrows (tabindex 0 / -1), the proxy is focusable either way
+        Assert.IsTrue(await proxy.GetAttributeAsync("tabindex") is "0" or "-1", "the proxy is a roving stop of the toolbar");
+        await Assertions.Expect(proxy).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("Read-only"));
+        await proxy.FocusAsync();
+        await Assertions.Expect(proxy).ToBeFocusedAsync();
+        await Assertions.Expect(proxy.Locator(".tm-toolbar-btn-reason")).ToContainTextAsync("Read-only");
+
+        var bold = page.GetByTestId("document-bold");
+        await bold.ClickAsync(new() { Force = true });
+        await Assertions.Expect(bold).ToHaveAttributeAsync("data-tm-reason-open", "true");
+        await page.Context.CloseAsync();
+    }
+
+    [TestMethod]
+    [Description("Phase 29 review: in a read-only editor the first and the last reason stop show their tooltip INSIDE the window, a read-only group is walkable with fewer stops than controls, the header Save states its reason, and on a 390 px phone a tap reveals a reason that is not clipped by the scrolling row")]
+    public async Task ReadOnlyEditor_ReasonTooltips_StayInsideTheWindow_GroupsAreOneStop_AndAPhoneTapReveals()
+    {
+        foreach (var (width, height, touch) in new[] { (1440, 900, false), (390, 844, true) })
+        {
+            var (page, errors) = await OpenAsync(width, height, touch);
+            await page.GetByTestId("document-editor-readonly").ClickAsync();
+            var stops = page.Locator("[data-testid='document-ribbon-toolbar'] .tm-toolbar-btn[data-tm-reason]:visible");
+            await WaitForPredicateAsync(page, "() => document.querySelectorAll('[data-testid=\"document-ribbon-toolbar\"] .tm-toolbar-btn[data-tm-reason]').length >= 4", 15_000);
+            var count = await stops.CountAsync();
+            Assert.IsTrue(count >= 2, $"{width}: a read-only ribbon has reason stops ({count})");
+
+            foreach (var index in new[] { 0, count - 1 })
+            {
+                var stop = stops.Nth(index);
+                if (touch)
+                {
+                    await stop.ScrollIntoViewIfNeededAsync();
+                    await stop.TapAsync(new() { Force = true });
+                    await Assertions.Expect(stop).ToHaveAttributeAsync("data-tm-reason-open", "true", new() { Timeout = 10_000 });
+                }
+                else
+                {
+                    // a keyboard focus: a key press first, so :focus-visible applies to the scripted focus after the mouse click on the read-only switch
+                    await page.Keyboard.PressAsync("Shift");
+                    await stop.FocusAsync();
+                }
+
+                var card = stop.Locator(".tm-toolbar-btn-reason");
+                await Assertions.Expect(card).ToContainTextAsync("Read-only");
+                var box = await card.BoundingBoxAsync();
+                Assert.IsTrue(box is { Width: > 60 }, $"{width}/{index}: the card is a visible card ({box?.Width})");
+                Assert.IsTrue(box!.X >= -0.5 && box.X + box.Width <= width + 0.5, $"{width}/{index}: the card stays inside the window ({box.X}..{box.X + box.Width} of {width})");
+                var top = await page.EvaluateAsync<bool>("""
+                    el => { const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && (el === hit || el.contains(hit)); }
+                    """, await card.ElementHandleAsync());
+                Assert.IsTrue(top, $"{width}/{index}: the card is on top (not clipped by the row's overflow)");
+            }
+
+            if (!touch)
+            {
+                // Hoverable (WCAG 1.4.13): the pointer can move from the control onto its card without the card closing.
+                var firstId = await stops.First.GetAttributeAsync("data-testid");
+                var first = page.GetByTestId(firstId!);
+                await first.ScrollIntoViewIfNeededAsync();
+                await page.WaitForTimeoutAsync(300);
+                await first.HoverAsync();
+                await page.WaitForTimeoutAsync(300);
+                var cardBox = await first.Locator(".tm-toolbar-btn-reason").BoundingBoxAsync();
+                Assert.IsTrue(cardBox is { Width: > 60 }, $"hover shows the card ({cardBox?.Width})");
+                // straight down from the control through the gap into the card (the card's hover bridge covers the gap), then across the card
+                var buttonBox = await first.BoundingBoxAsync();
+                await page.Mouse.MoveAsync((float)(buttonBox!.X + buttonBox.Width / 2), (float)(cardBox!.Y + 6), new() { Steps = 8 });
+                await page.Mouse.MoveAsync((float)(cardBox.X + cardBox.Width / 2), (float)(cardBox.Y + cardBox.Height / 2), new() { Steps = 4 });
+                await page.WaitForTimeoutAsync(200);
+                var after = await first.Locator(".tm-toolbar-btn-reason").BoundingBoxAsync();
+                Assert.IsTrue(after?.Width > 60, "the card stays open while the pointer is on it");
+                await page.Mouse.MoveAsync(5, 5);
+
+                // A read-only group is ONE stop: walking the row with the arrows visits fewer stops than there are reason controls.
+                await page.Keyboard.PressAsync("Shift");
+                await stops.First.FocusAsync();
+                var visited = new HashSet<string>();
+                for (var step = 0; step < count + 5; step++)
+                {
+                    visited.Add(await page.EvaluateAsync<string>("() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.className ?? ''"));
+                    await page.Keyboard.PressAsync("ArrowRight");
+                }
+
+                Assert.IsTrue(visited.Count < count, $"a read-only group is one stop: {visited.Count} stops for {count} reason controls");
+                var tabStops = await page.EvaluateAsync<string>("() => [...document.querySelectorAll('[data-testid=\"document-ribbon-toolbar\"] [data-tm-reason], [data-testid=\"document-ribbon-toolbar\"] [tabindex=\"0\"]')].map(e => (e.getAttribute('data-testid') || e.className) + ':' + e.getAttribute('tabindex') + (e.closest('[data-tm-toolbar-group]') ? '/' + [...document.querySelectorAll('[data-tm-toolbar-group]')].indexOf(e.closest('[data-tm-toolbar-group]')) : '')).join(', ') + ' | active=' + (document.activeElement?.getAttribute('data-testid') ?? '')");
+                Assert.AreEqual(1, await page.Locator("[data-testid='document-ribbon-toolbar'] [tabindex='0']").CountAsync(), $"exactly one Tab stop for the whole row ({tabStops})");
+
+                // The header Save (the editor's quick action) states its reason the same way.
+                var save = page.GetByTestId("document-save").First;
+                await Assertions.Expect(save).ToHaveAttributeAsync("aria-disabled", "true");
+                Assert.IsNull(await save.GetAttributeAsync("title"), "no native title carries the reason");
+                await Assertions.Expect(save).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("Read-only"));
+            }
+
+            AssertNoClientErrors(errors, $"read-only reason tooltips {width}");
+            await page.Context.CloseAsync();
+        }
+    }
+
     private async Task<(IPage Page, List<string> Errors)> OpenAsync(int width, int height, bool touch)
     {
         var context = await CreateContextAsync(ContextOptions(width, height, touch));
@@ -646,7 +828,10 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
                     buttonHeight: buttons.length ? buttons[0].getBoundingClientRect().height : 0,
                     largeActionsWithText: large.length,
                     labelledIconButtons: labelled.length,
-                    iconButtonsWithName: iconButtons.every(b => (b.getAttribute('aria-label') || '').length > 0 && (b.getAttribute('title') || '').length > 0),
+                    iconButtonsWithName: iconButtons.every(b => (b.getAttribute('aria-label') || '').length > 0
+                        && ((b.getAttribute('title') || '').length > 0
+                            // a disabled command that states its reason (phase 29) has no native title: its tooltip is the described reason
+                            || (b.getAttribute('aria-disabled') === 'true' && !!b.querySelector('.tm-toolbar-btn-reason')))),
                     hasMore: !!bar.querySelector('.tm-toolbar-more'),
                     collapsedCount: bar.querySelectorAll('.tm-toolbar-item--collapsed').length,
                 });

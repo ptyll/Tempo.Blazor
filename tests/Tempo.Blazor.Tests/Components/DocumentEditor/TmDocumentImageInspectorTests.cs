@@ -143,9 +143,11 @@ public sealed class TmDocumentImageInspectorTests : LocalizationTestBase
         square.QuerySelector(".tm-document-editor__sr-only").Should().BeNull("the label is visible text");
         var label = square.QuerySelector(".tm-document-image-inspector__tile-label")!;
         label.TextContent.Should().Be("Square");
-        square.GetAttribute("aria-pressed").Should().Be("false");
+        square.GetAttribute("role").Should().Be("radio");
+        square.GetAttribute("aria-checked").Should().Be("false");
+        square.HasAttribute("aria-pressed").Should().BeFalse("a single choice is a radio of a group, not a toggle button");
         cut.FindAll("[data-wrap-mode]").Should().HaveCount(7, "seven wrap modes, one tile each");
-        cut.Find("[data-testid='document-image-inspector-wrap-inline']").GetAttribute("aria-pressed").Should().Be("true");
+        cut.Find("[data-testid='document-image-inspector-wrap-inline']").GetAttribute("aria-checked").Should().Be("true");
     }
 
     [Fact]
@@ -157,7 +159,7 @@ public sealed class TmDocumentImageInspectorTests : LocalizationTestBase
 
         var group = cut.Find("[data-testid='document-image-inspector-align-center']").ParentElement!;
         group.ClassList.Should().Contain("tm-document-inspector-form__segmented");
-        group.GetAttribute("role").Should().Be("group");
+        group.GetAttribute("role").Should().Be("radiogroup");
         group.Children.Select(child => child.TextContent.Trim()).Should().Equal("Start", "Center", "End");
         group.QuerySelectorAll(".tm-document-editor__sr-only").Should().BeEmpty();
     }
@@ -377,9 +379,9 @@ public sealed class TmDocumentImageInspectorTests : LocalizationTestBase
             }))
             .Add(p => p.AlignmentChanged, _ => { }));
 
-        cut.Find($"[data-testid='{activeTestId}']").GetAttribute("aria-pressed")
+        cut.Find($"[data-testid='{activeTestId}']").GetAttribute("aria-checked")
             .Should().Be("true");
-        cut.FindAll("[data-testid^='document-image-inspector-align-'][aria-pressed='true']").Should().ContainSingle();
+        cut.FindAll("[data-testid^='document-image-inspector-align-'][aria-checked='true']").Should().ContainSingle();
     }
 
     [Fact]

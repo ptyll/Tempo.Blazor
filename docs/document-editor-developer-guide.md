@@ -44,6 +44,35 @@ The ribbon is ONE icon row on the core `TmToolbar` (`Overflow=Menu`, `OverflowPr
 - **Phone:** `TmDocumentEditorToolbar.PhoneLayout` renders Home, Insert, Review and View as ONE tools row (the core overflow, "More" is a sheet);
   On a phone B I U, alignment and the bulleted list stay `Primary` and every other command is `Secondary` (a 320 px row is B I U + alignment, a 390 px row adds the list; the row's gutter is 2 px); the published `data-priority` stays the registry rank.
 
+### Disabled commands state why (decision `DE-RIBBON-DISABLED-REASON-ACCESSIBLE`)
+
+Every disabled ribbon command - and the header's Save / Undo / Redo (`DocumentReasonButton`, the same idiom over the same `DocumentQuickActionState` reasons) - is an **`aria-disabled="true"` stop**, never a native `disabled` button, and its reason is reachable by keyboard, touch and screen reader: the reason is the accessible
+**description** (`aria-describedby`), a tooltip opens on focus / hover / tap (Escape dismisses it), the control stays in the toolbar's roving order, and the "More" entry carries the same reason.
+No ribbon control carries its reason in a native `title` any more (an enabled control keeps its `title` hint). Mechanism: the core `TmToolbarButton.DisabledReason` / `TmToolbarItem.DisabledReason`
+([toolbar.md](toolbar.md#a-disabled-command-that-states-why-disabledreason)); `DocumentRibbonButton` is a thin wrapper over it.
+
+- **One source of reasons.** The ribbon cascades `DocumentRibbonDisabledReasons` (read live, so a fixed cascading value never goes stale): the registry's `DisabledReasonKey` - the SAME text the
+  command palette shows (`TmDocumentCommandPalette.GetDisabledReason`) - else the read-only text, else the generic "unavailable". Specific cases state their own: Save busy / read-only,
+  Undo / Redo "Nothing to undo / redo", an export or import in flight "Command is already running", a protected document "Not available in protected text".
+- **Selects, pickers and dropdowns** (block style, font family / size, text / highlight colour, alignment, line spacing, the review display mode) cannot be `aria-disabled` (the control would still
+  change). While one is disabled it stays natively disabled and `aria-hidden`, and `DocumentRibbonReasonProxy` covers it with ONE focusable stop (`tabindex="0"`, `role="group"`, the control's name,
+  `aria-disabled`, the reason as description and tooltip) that joins the roving order (`data-tm-toolbar-control`). The proxy renders only while the control is disabled.
+- **Tests key off** `aria-disabled` / `aria-describedby`, never `disabled` (the bUnit helper `IsUnavailable()` accepts both idioms; Playwright's `ToBeDisabled` reads `aria-disabled` on a button).
+  `DocumentEditorRibbonDisabledReasonTests` is the guard over every ribbon tab: every `aria-disabled` stop is Tab-reachable, named and described; no native `title` carries a reason; every natively
+  disabled control is `aria-hidden` behind its proxy.
+- **The proxy mirrors the hidden control's role** (`DocumentRibbonProxyKind`): a `combobox` with `aria-expanded="false"` for a select, a `button` with the real trigger's `aria-haspopup` (`dialog` for the
+  colour pickers, `true` for the alignment dropdown) for a picker / dropdown. It is ribbon infrastructure (`[EditorBrowsable(Never)]`); promoting it to a core toolbar component is a follow-up.
+- **A read-only ribbon is walkable.** A toolbar group whose controls are all disabled for the same reason is ONE roving stop (see toolbar.md); the comparison mode, where enabled and disabled commands share a
+  group, is unchanged.
+
+### Image tiles are radio groups (decision `DE-IMAGE-TILES-RADIOGROUP`)
+
+The single choices of the image UI - the wrap modes and the alignment of `TmDocumentImageInspector`, the wrap modes and the position of `TmDocumentImageWrapPanel` - are WAI-ARIA radio groups
+(the pattern of `DE-ALIGNMENT-RADIOGROUP`): `role="radiogroup"` named by the visible label, `role="radio"` + `aria-checked` (no `aria-pressed`), ONE roving tab stop on the checked radio (the first one
+while none is checked), arrows / Home / End move the focus AND the choice and wrap at the radios that are rendered (the phone's short set hides some). The editor leaves the focus on the radio after an
+arrow choice (a click returns it to the document) through the internal `IsKeyboardEdit` flag read on the panels' `@ref`. All four groups share the internal `DocumentRadioGroupController`, which
+attaches its `menu-keys.mjs` guard at the first render in which the group element EXISTS (a conditionally rendered group has a default `ElementReference`) and again for a re-created element.
+
 ### Floating UI (DE-1.4 .. DE-1.7)
 
 Every floating editing surface is a `TmDocumentFloatingPanel` - a thin wrapper over the core `TmOverlayPanel` (no sheet and no focus trap of

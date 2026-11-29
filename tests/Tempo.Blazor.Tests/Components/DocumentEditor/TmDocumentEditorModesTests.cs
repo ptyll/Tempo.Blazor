@@ -433,8 +433,10 @@ public class TmDocumentEditorModesTests : LocalizationTestBase
         cut.Find("[data-testid='document-ribbon-tab-view']").Click();
 
         var button = cut.WaitForElement($"[data-testid='{testId}']");
-        button.HasAttribute("disabled").Should().BeTrue($"{testId} has no page to act on while the comparison is shown");
-        button.GetAttribute("title").Should().Contain("Not available while comparing versions", "the reason rides the tooltip");
+        button.IsUnavailable().Should().BeTrue($"{testId} has no page to act on while the comparison is shown");
+        button.GetAttribute("aria-disabled").Should().Be("true", "the command stays in the Tab order so its reason can be reached");
+        button.HasAttribute("title").Should().BeFalse("the native title is not the carrier of the reason");
+        cut.Find("#" + button.GetAttribute("aria-describedby")).TextContent.Should().Contain("Not available while comparing versions", "the reason is the description of the command");
         cut.FindAll("[data-testid='document-diff-mode']").Should().HaveCount(1, "the disabled button does not close the comparison");
     }
 
@@ -443,12 +445,12 @@ public class TmDocumentEditorModesTests : LocalizationTestBase
     {
         var cut = await OpenComparisonModeAsync();
         cut.Find("[data-testid='document-ribbon-tab-view']").Click();
-        cut.WaitForElement("[data-testid='document-toggle-ruler']").HasAttribute("disabled").Should().BeTrue();
+        cut.WaitForElement("[data-testid='document-toggle-ruler']").IsUnavailable().Should().BeTrue();
 
         cut.Find("[data-testid='document-diff-back']").Click();
 
         cut.WaitForAssertion(() => cut.FindAll("[data-testid='document-diff-mode']").Should().BeEmpty());
-        cut.WaitForAssertion(() => cut.Find("[data-testid='document-toggle-ruler']").HasAttribute("disabled").Should().BeFalse());
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-toggle-ruler']").IsUnavailable().Should().BeFalse());
     }
 
     [Theory]

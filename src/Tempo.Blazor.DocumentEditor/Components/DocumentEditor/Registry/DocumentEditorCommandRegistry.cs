@@ -228,7 +228,7 @@ public sealed class DocumentEditorCommandRegistry
                 AffectsData = command.AffectsData,
                 Value = value,
                 DisabledReason = "protected",
-                DisabledReasonKey = command.DisabledReasonKey ?? "TmDocumentEditor_CommandDisabledUnavailable",
+                DisabledReasonKey = command.DisabledReasonKey ?? "TmDocumentEditor_CommandDisabledProtected",
                 DescriptionKey = command.DescriptionKey,
                 TooltipKey = command.TooltipKey,
                 Category = command.Category,

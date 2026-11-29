@@ -522,6 +522,24 @@
     gap: var(--tm-space-2);
 }
 
+/* A disabled quick action states its reason (decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE): aria-disabled, not :disabled, so it stays in the Tab order. The look is the one
+   disabled look of the buttons: the content dims (the reason card is a child and stays opaque), a filled button drops to the muted surface, and hover changes nothing. */
+.tm-document-editor__header-button[data-tm-reason][aria-disabled="true"],
+.tm-document-editor__header-button[data-tm-reason][aria-disabled="true"]:hover {
+    cursor: not-allowed;
+    background: none;
+}
+
+.tm-document-editor__header-button[data-tm-reason][aria-disabled="true"] > :not(.tm-toolbar-btn-reason) {
+    opacity: var(--tm-opacity-disabled);
+}
+
+.tm-document-editor__header-button.tm-btn-primary[data-tm-reason][aria-disabled="true"],
+.tm-document-editor__header-button.tm-btn-primary[data-tm-reason][aria-disabled="true"]:hover {
+    background: var(--tm-bg-muted);
+    color: var(--tm-text-secondary);
+}
+
 /* A header outside the desktop layout keeps the icons and drops the text of the labelled actions (their accessible name stays
    on the button): the subtitle goes first, then the labels. */
 .tm-document-editor:not([data-layout="desktop"]) .tm-document-editor__header-subtitle,
@@ -2165,13 +2183,48 @@
     border-radius: var(--tm-radius-xs);
 }
 
-.tm-document-image-wrap-panel__btn:hover,
+/* Hover is only the neutral surface (the inspector tiles' rule): a hovered radio must not read as the CHECKED one. The checked radio keeps the primary tint. */
+.tm-document-image-wrap-panel__btn:hover {
+    background: var(--tm-color-surface-hover);
+}
+
 .tm-document-image-wrap-panel__btn:focus-visible,
 .tm-document-image-wrap-panel__btn--active {
     color: var(--tm-color-primary);
     background: var(--tm-color-primary-subtle);
     border-color: var(--tm-color-primary);
     outline: none;
+}
+
+.tm-document-image-wrap-panel__btn--active:hover {
+    background: var(--tm-color-primary-subtle);
+}
+
+/* A roving radio keeps ONE tab stop that moves with the arrows: the keyboard focus is an outline inside the button, distinct from the tint of the checked radio. */
+.tm-document-image-wrap-panel__btn:focus-visible {
+    outline: 2px solid var(--tm-color-text);
+    outline-offset: -2px;
+}
+
+/* The wrap modes and the position are radio groups (decision DE-IMAGE-TILES-RADIOGROUP): the checked radio is told apart in forced colors too - filled with Highlight under
+   HighlightText (its glyph follows currentColor) - and the keyboard focus is an outline inside the button (the card clips an outer one). */
+@media (forced-colors: active) {
+    .tm-document-image-wrap-panel__btn--active,
+    .tm-document-image-wrap-panel__btn[aria-checked="true"] {
+        forced-color-adjust: none;
+        color: HighlightText;
+        background: Highlight;
+        border-color: Highlight;
+    }
+
+    .tm-document-image-wrap-panel__btn:focus-visible {
+        outline: 2px solid CanvasText;
+        outline-offset: -3px;
+    }
+
+    .tm-document-image-wrap-panel__btn[aria-checked="true"]:focus-visible {
+        outline-color: HighlightText;
+    }
 }
 
 .tm-document-image-wrap-panel__btn--danger:hover,

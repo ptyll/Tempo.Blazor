@@ -59,6 +59,12 @@
       "description": "Disables the \"More\" entry (or every MenuItems entry). The bar control's own disabled state stays the host's: set both."
     },
     {
+      "name": "DisabledReason",
+      "type": "string?",
+      "isRequired": false,
+      "description": "Why the item is Disabled. Additive: null or blank (default) keeps today's disabled \"More\" entries. With a reason, the disabled \"More\" entry (or every MenuItems entry that is disabled by the item) renders aria-disabled=\"true\" with the reason as its visible description (TmActionItem.DisabledReason). The bar control's own disabled state and its reason stay the host's."
+    },
+    {
       "name": "Class",
       "type": "string?",
       "isRequired": false,

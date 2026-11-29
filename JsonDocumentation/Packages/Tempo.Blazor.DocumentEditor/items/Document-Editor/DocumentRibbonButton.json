@@ -36,6 +36,12 @@
       "description": "Disables the button and its \"More\" entry."
     },
     {
+      "name": "DisabledReason",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The words behind a disabled command. A disabled ribbon command ALWAYS states why (decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE): when this is not set, the ribbon resolves it from Command (the registry reason the command palette shows), and when the ribbon knows no specific one the generic \"unavailable\" text stands. The disabled button is aria-disabled (it stays in the Tab order), described by the reason and shows it as a tooltip on focus, hover and tap; its \"More\" entry carries the same reason. Ignored while the command is enabled."
+    },
+    {
       "name": "Icon",
       "type": "string?",
       "isRequired": false,

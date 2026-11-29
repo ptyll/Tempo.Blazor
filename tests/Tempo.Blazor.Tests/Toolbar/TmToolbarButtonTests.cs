@@ -164,9 +164,9 @@ public class TmToolbarButtonTests : LocalizationTestBase
             .And.Contain("background: transparent")
             .And.Contain("color: inherit")
             .And.Contain("box-shadow: inset 0 0 0 2px var(--tm-color-primary-500)");
-        RuleBody(toolbar, ".tm-toolbar-btn[aria-pressed=\"true\"]:hover:not(:disabled)").Should()
+        RuleBody(toolbar, ".tm-toolbar-btn[aria-pressed=\"true\"]:hover:not(:disabled):not([aria-disabled=\"true\"])").Should()
             .NotBeNull("hover must not override the pressed paint").And.Contain("background: var(--tm-color-primary-subtle)");
-        RuleBody(toolbar, ".tm-toolbar-btn[aria-pressed=\"mixed\"]:hover:not(:disabled)").Should()
+        RuleBody(toolbar, ".tm-toolbar-btn[aria-pressed=\"mixed\"]:hover:not(:disabled):not([aria-disabled=\"true\"])").Should()
             .NotBeNull("mixed keeps ring-only on hover").And.Contain("background: transparent");
 
         RuleBody(bar, ".tm-mobile-action-bar__bar .tm-mobile-action-bar__action[aria-pressed=\"true\"]").Should().NotBeNull()

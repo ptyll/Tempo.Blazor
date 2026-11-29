@@ -101,6 +101,15 @@ public sealed class TmActionItem
     public bool Disabled { get; set; }
 
     /// <summary>
+    /// The words behind a disabled action ("Not available while comparing versions"). Honoured by the "More" menu
+    /// (<c>ActionOverflowMenu</c>) only, and only while <see cref="Disabled"/> is <see langword="true"/>: the entry then renders
+    /// <c>aria-disabled="true"</c> INSTEAD of the native <c>disabled</c> (it stays in the roving order, so a keyboard and a screen
+    /// reader reach it), activating it does nothing and keeps the menu open, and the reason is a visible line under the label that
+    /// <c>aria-describedby</c> points at. <see langword="null"/> or blank (default) keeps the native disabled entry.
+    /// </summary>
+    public string? DisabledReason { get; set; }
+
+    /// <summary>
     /// Stable key of the group the action belongs to in the "More" menu. Consecutive items (in
     /// <c>Items</c> order — grouping never reorders) with the same non-empty key render as one
     /// <c>role="group"</c> section named by <see cref="GroupLabel"/>, and adjacent runs are divided by

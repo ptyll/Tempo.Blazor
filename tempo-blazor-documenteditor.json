@@ -1803,6 +1803,16 @@
       "documentationStatus": "merged"
     },
     {
+      "itemName": "DocumentRibbonProxyKind",
+      "kind": "Enum",
+      "category": "Components",
+      "namespace": "Tempo.Blazor.Components.DocumentEditor",
+      "description": "DocumentEditor infrastructure (not part of the public surface). What a disabled ribbon control is, so its reason proxy can mirror its role: Select (a combobox with aria-expanded=false) or Picker (a button that opens a popup, with the real trigger's aria-haspopup).",
+      "packageId": "Tempo.Blazor.DocumentEditor",
+      "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentRibbonProxyKind.cs",
+      "documentationStatus": "merged"
+    },
+    {
       "itemName": "DocumentSelection",
       "kind": "Class",
       "category": "Components",
@@ -4036,6 +4046,92 @@
       ]
     },
     {
+      "itemName": "DocumentReasonButton",
+      "kind": "Component",
+      "category": "Document Editor",
+      "namespace": "Tempo.Blazor.Components.DocumentEditor",
+      "description": "DocumentEditor infrastructure (hidden from the editor, not part of the public surface). A plain editor button - the header's Save / Undo / Redo - whose disabled state states its reason (decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE, widened to the header). Disabled it is aria-disabled instead of the native disabled (it stays in the Tab order; a click, Enter and Space run nothing), has no native title, a plain aria-label and the reason as its description and as a tooltip on focus, hover and a tap that Escape dismisses. Enabled it is an ordinary button with its title hint.",
+      "packageId": "Tempo.Blazor.DocumentEditor",
+      "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentReasonButton.razor",
+      "documentationStatus": "merged",
+      "requiredImports": [
+        "@using Tempo.Blazor.Components.DocumentEditor"
+      ],
+      "parameters": [
+        {
+          "name": "ChildContent",
+          "type": "RenderFragment?",
+          "isRequired": false,
+          "description": "The button's content (the icon and label)."
+        },
+        {
+          "name": "Class",
+          "type": "string?",
+          "isRequired": false,
+          "description": "CSS classes of the button."
+        },
+        {
+          "name": "Command",
+          "type": "string?",
+          "isRequired": false,
+          "description": "The command name (data-command)."
+        },
+        {
+          "name": "Disabled",
+          "type": "bool",
+          "isRequired": false,
+          "description": "Whether the command is unavailable. The button is then aria-disabled and states Reason."
+        },
+        {
+          "name": "EnabledTitle",
+          "type": "string?",
+          "isRequired": false,
+          "description": "The title and accessible name while the button is enabled (the label, plus for Undo / Redo the step it would run). Defaults to Label."
+        },
+        {
+          "name": "KeyShortcuts",
+          "type": "string?",
+          "isRequired": false,
+          "description": "The aria-keyshortcuts."
+        },
+        {
+          "name": "Label",
+          "type": "string",
+          "isRequired": true,
+          "default": "\"\"",
+          "description": "The plain label: the accessible name while the button is disabled, and the visible prefix of the reason tooltip.",
+          "editorRequired": true
+        },
+        {
+          "name": "OnClick",
+          "type": "EventCallback",
+          "isRequired": false,
+          "description": "Raised when the enabled button is activated. Never raised while it is disabled."
+        },
+        {
+          "name": "Reason",
+          "type": "string?",
+          "isRequired": false,
+          "description": "The words behind a disabled command; never blank for a disabled button (a blank one falls back to \"unavailable\")."
+        },
+        {
+          "name": "TestId",
+          "type": "string?",
+          "isRequired": false,
+          "description": "The data-testid."
+        },
+        {
+          "name": "TooltipAlign",
+          "type": "string?",
+          "isRequired": false,
+          "description": "end grows the tooltip inward from the trailing edge (a button at the right end of the header); default start."
+        }
+      ],
+      "cssClasses": [
+        "tm-toolbar-btn-reason"
+      ]
+    },
+    {
       "itemName": "DocumentRibbonButton",
       "kind": "Component",
       "category": "Document Editor",
@@ -4071,6 +4167,12 @@
           "type": "bool",
           "isRequired": false,
           "description": "Disables the button and its \"More\" entry."
+        },
+        {
+          "name": "DisabledReason",
+          "type": "string?",
+          "isRequired": false,
+          "description": "The words behind a disabled command. A disabled ribbon command ALWAYS states why (decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE): when this is not set, the ribbon resolves it from Command (the registry reason the command palette shows), and when the ribbon knows no specific one the generic \"unavailable\" text stands. The disabled button is aria-disabled (it stays in the Tab order), described by the reason and shows it as a tooltip on focus, hover and tap; its \"More\" entry carries the same reason. Ignored while the command is enabled."
         },
         {
           "name": "Icon",
@@ -4139,6 +4241,70 @@
           "isRequired": false,
           "description": "The tooltip; defaults to Text. A disabled command carries the reason here."
         }
+      ]
+    },
+    {
+      "itemName": "DocumentRibbonReasonProxy",
+      "kind": "Component",
+      "category": "Document Editor",
+      "namespace": "Tempo.Blazor.Components.DocumentEditor",
+      "description": "DocumentEditor infrastructure (hidden from the editor, not part of the public surface; promoting it to a core component is a follow-up). The keyboard / touch / screen-reader handle of a DISABLED ribbon control that is not a button (a select, a colour picker, a dropdown; decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE). A natively disabled control is out of the Tab order, so the reason it is unavailable could not be reached. While the control is disabled the proxy covers it with ONE focusable stop that mirrors the hidden control's role (combobox with aria-expanded=false for a select, a button with the real trigger's aria-haspopup for a picker / dropdown) with the control's name, aria-disabled whose description and tooltip are the reason; the tooltip opens on focus, hover and a tap and Escape dismisses it. It joins the toolbar's roving order (data-tm-toolbar-control, data-tm-reason). Renders nothing while the control is enabled.",
+      "packageId": "Tempo.Blazor.DocumentEditor",
+      "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentRibbonReasonProxy.razor",
+      "documentationStatus": "merged",
+      "requiredImports": [
+        "@using Tempo.Blazor.Components.DocumentEditor"
+      ],
+      "parameters": [
+        {
+          "name": "Command",
+          "type": "string?",
+          "isRequired": false,
+          "description": "The ribbon command name; resolves the reason through the ribbon when Reason is not given."
+        },
+        {
+          "name": "Disabled",
+          "type": "bool",
+          "isRequired": false,
+          "description": "Whether the control underneath is disabled. The proxy renders only then."
+        },
+        {
+          "name": "Kind",
+          "type": "DocumentRibbonProxyKind",
+          "isRequired": false,
+          "default": "DocumentRibbonProxyKind.Select",
+          "description": "What the hidden control is: a select (a combobox) or a picker / dropdown (a button that opens a popup). The proxy mirrors its role."
+        },
+        {
+          "name": "Label",
+          "type": "string",
+          "isRequired": true,
+          "default": "\"\"",
+          "description": "The control's accessible name (the proxy is the one stop a reader meets, so it carries it).",
+          "editorRequired": true
+        },
+        {
+          "name": "PopupKind",
+          "type": "string?",
+          "isRequired": false,
+          "description": "The aria-haspopup of the real trigger a picker / dropdown proxy mirrors (dialog for a colour picker, true for a dropdown). Ignored for a select."
+        },
+        {
+          "name": "Reason",
+          "type": "string?",
+          "isRequired": false,
+          "description": "The reason, when the host knows a more specific one than the ribbon's."
+        },
+        {
+          "name": "TestId",
+          "type": "string?",
+          "isRequired": false,
+          "description": "The proxy's data-testid."
+        }
+      ],
+      "cssClasses": [
+        "tm-document-editor__ribbon-reason-proxy",
+        "tm-toolbar-btn-reason"
       ]
     },
     {
@@ -11173,11 +11339,11 @@
     }
   ],
   "summary": {
-    "itemCount": 245,
-    "manualItemCount": 245,
-    "generatedItemCount": 242,
+    "itemCount": 248,
+    "manualItemCount": 248,
+    "generatedItemCount": 245,
     "generatedOnlyItemCount": 0,
-    "componentCount": 49,
-    "publicApiTypeCount": 193
+    "componentCount": 51,
+    "publicApiTypeCount": 194
   }
 }

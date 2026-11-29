@@ -1,0 +1,62 @@
+{
+  "itemName": "DocumentRibbonReasonProxy",
+  "kind": "Component",
+  "category": "Document Editor",
+  "description": "DocumentEditor infrastructure (hidden from the editor, not part of the public surface; promoting it to a core component is a follow-up). The keyboard / touch / screen-reader handle of a DISABLED ribbon control that is not a button (a select, a colour picker, a dropdown; decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE). A natively disabled control is out of the Tab order, so the reason it is unavailable could not be reached. While the control is disabled the proxy covers it with ONE focusable stop that mirrors the hidden control's role (combobox with aria-expanded=false for a select, a button with the real trigger's aria-haspopup for a picker / dropdown) with the control's name, aria-disabled whose description and tooltip are the reason; the tooltip opens on focus, hover and a tap and Escape dismisses it. It joins the toolbar's roving order (data-tm-toolbar-control, data-tm-reason). Renders nothing while the control is enabled.",
+  "packageId": "Tempo.Blazor.DocumentEditor",
+  "namespace": "Tempo.Blazor.Components.DocumentEditor",
+  "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentRibbonReasonProxy.razor",
+  "documentationStatus": "generated",
+  "requiredImports": [
+    "@using Tempo.Blazor.Components.DocumentEditor"
+  ],
+  "parameters": [
+    {
+      "name": "Command",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The ribbon command name; resolves the reason through the ribbon when Reason is not given."
+    },
+    {
+      "name": "Disabled",
+      "type": "bool",
+      "isRequired": false,
+      "description": "Whether the control underneath is disabled. The proxy renders only then."
+    },
+    {
+      "name": "Kind",
+      "type": "DocumentRibbonProxyKind",
+      "isRequired": false,
+      "default": "Select",
+      "description": "What the hidden control is: a select (a combobox) or a picker / dropdown (a button that opens a popup). The proxy mirrors its role."
+    },
+    {
+      "name": "Label",
+      "type": "string",
+      "isRequired": true,
+      "description": "The control's accessible name (the proxy is the one stop a reader meets, so it carries it)."
+    },
+    {
+      "name": "PopupKind",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The aria-haspopup of the real trigger a picker / dropdown proxy mirrors (dialog for a colour picker, true for a dropdown). Ignored for a select."
+    },
+    {
+      "name": "Reason",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The reason, when the host knows a more specific one than the ribbon's."
+    },
+    {
+      "name": "TestId",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The proxy's data-testid."
+    }
+  ],
+  "cssClasses": [
+    "tm-document-editor__ribbon-reason-proxy",
+    "tm-toolbar-btn-reason"
+  ]
+}

@@ -112,6 +112,62 @@ public class TmDocumentEditorTests : LocalizationTestBase
             cut.Find("[data-testid='document-editor-live-region']").TextContent.Should().Contain("1 of"));
     }
 
+    // Phase 29 re-review (blocker): a disabled reason control that HAS the focus shows its card, but its keydown must still reach the editor - Ctrl+F opens find.
+    [Fact]
+    public async Task CtrlF_OnAFocusedDisabledReasonButton_StillOpensFind_AndEscapeOnlyDismissesTheCard()
+    {
+        var provider = new InMemoryDocumentEditorProvider();
+        provider.SeedContractDocument("doc-1");
+        var cut = RenderDocumentEditor(parameters =>
+            parameters.Add(p => p.DocumentId, "doc-1").Add(p => p.Provider, provider).Add(p => p.ReadOnly, true));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-bold']").GetAttribute("aria-disabled").Should().Be("true"));
+
+        cut.Find("[data-testid='document-bold']").Focus();
+        cut.Find("[data-testid='document-bold']").Attributes.Select(a => a.Name).Should().NotContain("blazor:onkeydown:stoppropagation", "no key is ever swallowed");
+        await cut.Find("[data-testid='document-bold']").KeyDownAsync(new KeyboardEventArgs { Key = "f", CtrlKey = true });
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-find-input']").Should().NotBeNull());
+    }
+
+    [Fact]
+    public void OneTappedReasonCard_AtATime_AcrossTheHeaderAndTheRibbon()
+    {
+        var provider = new InMemoryDocumentEditorProvider();
+        provider.SeedContractDocument("doc-1");
+        var cut = RenderDocumentEditor(parameters =>
+            parameters.Add(p => p.DocumentId, "doc-1").Add(p => p.Provider, provider).Add(p => p.ReadOnly, true));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-bold']").GetAttribute("aria-disabled").Should().Be("true"));
+        const string headerUndo = "header.tm-document-editor__header [data-testid='document-undo']";
+        cut.Find(headerUndo).Click();
+        cut.Find(headerUndo).GetAttribute("data-tm-reason-open").Should().Be("true");
+
+        cut.Find("[data-testid='document-bold']").Click();
+
+        cut.WaitForAssertion(() => cut.Find(headerUndo).HasAttribute("data-tm-reason-open").Should().BeFalse("the ribbon's card replaced the header's"));
+        cut.Find("[data-testid='document-bold']").GetAttribute("data-tm-reason-open").Should().Be("true");
+    }
+
+    [Fact]
+    public async Task Escape_OnAFocusedDisabledReasonButton_DismissesTheCard_AndDoesNotCloseTheOpenPanel_ButTheNextEscapeDoes()
+    {
+        var provider = new InMemoryDocumentEditorProvider();
+        provider.SeedContractDocument("doc-1");
+        var cut = RenderDocumentEditor(parameters =>
+            parameters.Add(p => p.DocumentId, "doc-1").Add(p => p.Provider, provider).Add(p => p.ReadOnly, true));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-bold']").GetAttribute("aria-disabled").Should().Be("true"));
+        await cut.Find(".tm-document-editor").KeyDownAsync(new KeyboardEventArgs { Key = "f", CtrlKey = true });
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-find-input']").Should().NotBeNull());
+
+        cut.Find("[data-testid='document-bold']").Focus();
+        await cut.Find("[data-testid='document-bold']").KeyDownAsync(new KeyboardEventArgs { Key = "Escape" });
+
+        cut.Find("[data-testid='document-bold']").GetAttribute("data-tm-reason-dismissed").Should().Be("true", "the card was showing: this Escape dismissed it");
+        cut.FindAll("[data-testid='document-find-input']").Should().HaveCount(1, "and the find panel stayed open");
+
+        await cut.Find("[data-testid='document-bold']").KeyDownAsync(new KeyboardEventArgs { Key = "Escape" });
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid='document-find-input']").Should().BeEmpty("the card is gone: the next Escape reaches the editor"));
+    }
+
     // Phase 18: F3 / Shift+F3 with the focus in the DOCUMENT steps the open find panel (the canvas shortcut manager reports it through the host callback).
     [Fact]
     public async Task F3InTheDocument_WhileTheFindPanelIsOpen_StepsThePanel_AndTheEngineFollows()
@@ -604,9 +660,9 @@ public class TmDocumentEditorTests : LocalizationTestBase
 
         cut.Find("[data-testid='document-ribbon-tab-references']").Click();
 
-        cut.Find("[data-testid='document-export-pdf']").HasAttribute("disabled").Should().BeTrue();
-        cut.Find("[data-testid='document-export-docx']").HasAttribute("disabled").Should().BeTrue();
-        cut.Find("[data-testid='document-import-docx-label']").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid='document-export-pdf']").IsUnavailable().Should().BeTrue();
+        cut.Find("[data-testid='document-export-docx']").IsUnavailable().Should().BeTrue();
+        cut.Find("[data-testid='document-import-docx-label']").IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -899,19 +955,19 @@ public class TmDocumentEditorTests : LocalizationTestBase
             .Add(p => p.CanTrackChanges, true)
             .Add(p => p.CanPreviewTemplate, true));
 
-        cut.Find("[data-testid='document-save']").HasAttribute("disabled").Should().BeTrue();
-        cut.Find("[data-testid='document-bold']").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid='document-save']").IsUnavailable().Should().BeTrue();
+        cut.Find("[data-testid='document-bold']").IsUnavailable().Should().BeTrue();
         cut.Find("[data-testid='document-bold']")
-            .GetAttribute("title")
+            .AccessibleDescription()
             .Should()
             .Contain("Read-only");
 
         cut.Find("[data-testid='document-ribbon-tab-review']").HasAttribute("disabled").Should().BeFalse();
         cut.Find("[data-testid='document-ribbon-tab-review']").Click();
-        cut.Find("[data-testid='document-review-display-mode']").HasAttribute("disabled").Should().BeFalse();
-        cut.Find("[data-testid='document-track-changes']").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid='document-review-display-mode']").IsUnavailable().Should().BeFalse();
+        cut.Find("[data-testid='document-track-changes']").IsUnavailable().Should().BeTrue();
         cut.Find("[data-testid='document-track-changes']")
-            .GetAttribute("title")
+            .AccessibleDescription()
             .Should()
             .Contain("Read-only");
 
@@ -944,7 +1000,7 @@ public class TmDocumentEditorTests : LocalizationTestBase
 
         foreach (var testId in disabledHomeCommands)
         {
-            cut.Find($"[data-testid='{testId}']").HasAttribute("disabled").Should().BeTrue(testId);
+            cut.Find($"[data-testid='{testId}']").IsUnavailable().Should().BeTrue(testId);
         }
 
         cut.Find("[data-testid='document-ribbon-tab-view']").Click();
@@ -2772,7 +2828,7 @@ public class TmDocumentEditorTests : LocalizationTestBase
         var toggle = cut.Find("[data-testid='document-track-changes']");
         toggle.GetAttribute("aria-pressed").Should().Be("true",
             "suggestion mode is backed by the engine's track-changes — the toggle must read on");
-        toggle.HasAttribute("disabled").Should().BeTrue(
+        toggle.IsUnavailable().Should().BeTrue(
             "the toggle is locked in suggestion mode — turning tracking off would silently stop recording suggestions");
 
         // Even a dispatched click (toolbar guard, command registry) must not flip the engine flag.

@@ -125,7 +125,8 @@ internal sealed class ActionOverflowMenu : ComponentBase
         }
 
         _triggerRendered = true;
-        var allDisabled = Items.All(static item => item.Disabled);
+        // An entry that states its reason is focusable (aria-disabled), so opening the menu to read it is worth doing: only natively disabled entries have nothing to offer.
+        var allDisabled = Items.All(static item => item.Disabled && !IsReasonMode(item));
 
         // The trigger is a raw button: the panel gets its element as an explicit Anchor, so the
         // popover positions against it and the sheet's focus restore resolves the trigger by
@@ -191,6 +192,13 @@ internal sealed class ActionOverflowMenu : ComponentBase
         // C3: items sharing a group key render as labelled role=group sections, adjacent runs divided
         // by role=separator. Groups and ungrouped items are SIBLINGS of the menu element (keys compare
         // — the Y9 rule), and the order is the Items order (grouping never reorders — the F5 rule).
+        // The reason ids follow the item's position in Items (computed once per render; Items is never searched per entry).
+        _reasonIndexes = new Dictionary<TmActionItem, int>(ReferenceEqualityComparer.Instance as IEqualityComparer<TmActionItem>);
+        for (var position = 0; position < Items.Count; position++)
+        {
+            _reasonIndexes[Items[position]] = position;
+        }
+
         var runs = ActionMenuRuns.Split(Items);
         for (var runIndex = 0; runIndex < runs.Count; runIndex++)
         {
@@ -225,6 +233,15 @@ internal sealed class ActionOverflowMenu : ComponentBase
             builder.AddAttribute(group + 1, "role", "group");
             builder.AddAttribute(group + 2, "aria-label", run.Label);
             builder.AddAttribute(group + 3, "class", GroupClass);
+            // A group whose entries are ALL disabled for the SAME reason (a non-button item that is disabled as a whole) states it ONCE, under the group header: the
+            // group and its entries are described by that single line instead of repeating it under every entry.
+            var sharedReason = SharedReason(run.Items);
+            var sharedReasonId = sharedReason is null ? null : $"{_panelId}-greason-{runIndex}";
+            if (sharedReasonId is not null)
+            {
+                builder.AddAttribute(70, "aria-describedby", sharedReasonId);
+            }
+
             // The visible header is decoration: the group's name is its aria-label (a heading inside
             // role=menu would be an invalid child and a stray target of the arrow navigation).
             builder.OpenElement(group + 4, "div");
@@ -232,9 +249,18 @@ internal sealed class ActionOverflowMenu : ComponentBase
             builder.AddAttribute(group + 6, "aria-hidden", "true");
             builder.AddContent(group + 7, run.Label);
             builder.CloseElement();
+            if (sharedReasonId is not null)
+            {
+                builder.OpenElement(71, "span");
+                builder.AddAttribute(72, "id", sharedReasonId);
+                builder.AddAttribute(73, "class", "tm-toolbar-more__reason tm-toolbar-more__reason--group");
+                builder.AddContent(74, sharedReason);
+                builder.CloseElement();
+            }
+
             foreach (var item in run.Items)
             {
-                RenderItem(builder, item);
+                RenderItem(builder, item, sharedReasonId);
             }
 
             builder.CloseElement();
@@ -244,7 +270,7 @@ internal sealed class ActionOverflowMenu : ComponentBase
     }
 
     /// <summary>One menu entry — the frame layout (loop-invariant offsets, capture last) of the flat menu.</summary>
-    private void RenderItem(RenderTreeBuilder builder, TmActionItem item)
+    private void RenderItem(RenderTreeBuilder builder, TmActionItem item, string? sharedReasonId = null)
     {
         // Sequence numbers are loop-invariant: a keyed item that moves to another index (or into and
         // out of a group section) keeps its frame sequences, so the diff matches its children one to
@@ -263,7 +289,16 @@ internal sealed class ActionOverflowMenu : ComponentBase
         }
 
         builder.AddAttribute(seq + 4, "class", item.Danger ? $"{ItemClass} {ItemClass}--danger" : ItemClass);
-        builder.AddAttribute(seq + 5, "disabled", item.Disabled);
+        // A disabled entry that states WHY stays focusable: aria-disabled instead of the native disabled (the roving order keeps it, so a
+        // keyboard and a screen reader reach the reason). Activating it does nothing (InvokeAsync) and does not close the menu.
+        var reasonMode = IsReasonMode(item);
+        builder.AddAttribute(seq + 5, "disabled", item.Disabled && !reasonMode);
+        if (reasonMode)
+        {
+            builder.AddAttribute(seq + 23, "aria-disabled", "true");
+            builder.AddAttribute(seq + 24, "aria-describedby", sharedReasonId ?? ReasonId(item));
+        }
+
         builder.AddAttribute(seq + 6, "data-action-id", ActionId(item));
         // seq + 21 stays before the capture and is absent when the host wrote no test id, so a
         // reorder or a state flip never moves the capture frame at seq + 20.
@@ -309,6 +344,16 @@ internal sealed class ActionOverflowMenu : ComponentBase
         builder.AddAttribute(seq + 18, "class", LabelClass);
         builder.AddContent(seq + 19, item.Label);
         builder.CloseElement();
+        if (reasonMode && sharedReasonId is null)
+        {
+            // The reason is both the description of the entry and a visible second line (a touch reader has no hover or focus ring to find it by).
+            builder.OpenElement(seq + 25, "span");
+            builder.AddAttribute(seq + 26, "id", ReasonId(item));
+            builder.AddAttribute(seq + 27, "class", "tm-toolbar-more__reason");
+            builder.AddContent(seq + 28, item.DisabledReason);
+            builder.CloseElement();
+        }
+
         var captureId = ActionId(item);
         builder.AddElementReferenceCapture(seq + 20, reference => _itemRefs[captureId] = reference);
         builder.CloseElement();
@@ -345,6 +390,19 @@ internal sealed class ActionOverflowMenu : ComponentBase
         return null;
     }
 
+    private static bool IsReasonMode(TmActionItem item) => item.Disabled && !string.IsNullOrWhiteSpace(item.DisabledReason);
+
+    // Unique per panel and item position; never the action id (it may hold spaces, and aria-describedby is a space-separated id list).
+    private string ReasonId(TmActionItem item) => $"{_panelId}-reason-{(_reasonIndexes.TryGetValue(item, out var position) ? position : 0)}";
+
+    private Dictionary<TmActionItem, int> _reasonIndexes = new();
+
+    /// <summary>The one reason every entry of a run states, or null when an entry states none or they differ.</summary>
+    private static string? SharedReason(IReadOnlyList<TmActionItem> items)
+        => items.Count > 1 && items.All(IsReasonMode) && items.Select(static item => item.DisabledReason).Distinct(StringComparer.Ordinal).Count() == 1
+            ? items[0].DisabledReason
+            : null;
+
     internal static string ActionId(TmActionItem item) => string.IsNullOrEmpty(item.Id) ? item.Label : item.Id;
 
     private void OpenAsync() => _open = true;
@@ -356,6 +414,13 @@ internal sealed class ActionOverflowMenu : ComponentBase
         // KeepMenuOpen=true is for actions that open another surface: the menu stays, the surface
         // promotes AFTER it and always paints above it (top-layer order = open order,
         // docs/overlays.md rule 8), and closing the surface returns focus to this item.
+        // An aria-disabled entry (a disabled action with a reason) is focusable and activatable by the keyboard: it does nothing and the
+        // menu stays open, so the reader can read why. A natively disabled entry never gets here.
+        if (item.Disabled)
+        {
+            return;
+        }
+
         if (!item.KeepMenuOpen && _panel is not null)
         {
             // The light popover close does not restore focus (overlay.js close() leaves it wherever

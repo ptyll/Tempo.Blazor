@@ -98,9 +98,11 @@ public sealed class DocumentEditorPhase21AccessibilityTests : LocalizationTestBa
         cut.Find("[data-testid='document-image-inspector-alt']").ParentElement!.TextContent.Should().Contain("Alt");
         cut.Find("[data-testid='document-image-inspector-link']").ParentElement!.TextContent.ToLowerInvariant().Should().Contain("url");
         cut.Find("[data-testid='document-image-inspector-alt-warning']").GetAttribute("role").Should().Be("status");
-        cut.FindAll("[role='group']").Should().HaveCountGreaterThanOrEqualTo(
-            2,
-            "skupiny wrap/align slibovaly toolbar bez rovingu; group nese přístupné jméno");
+        // Phase 29 (DE-IMAGE-TILES-RADIOGROUP): a single choice is a radiogroup named by its visible label, not a group of toggle buttons.
+        var groups = cut.FindAll("[role='radiogroup']");
+        groups.Should().HaveCountGreaterThanOrEqualTo(2, "the wrap modes and the alignment are radio groups; each carries an accessible name");
+        groups.Should().OnlyContain(group => !string.IsNullOrWhiteSpace(group.GetAttribute("aria-labelledby")));
+        cut.FindAll("[data-wrap-mode], [data-testid^='document-image-inspector-align-']").Should().OnlyContain(radio => radio.GetAttribute("aria-pressed") == null);
     }
 
     [Fact]

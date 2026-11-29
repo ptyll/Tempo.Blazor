@@ -311,7 +311,7 @@ public sealed class DocumentEditorCanvasImageE2ETests : WasmTestBase
                     const panel = document.querySelector('[data-testid="document-image-properties-panel"]');
                     const button = document.querySelector(`[data-testid="document-image-inspector-wrap-${args.wrapMode.toLowerCase().replace(/([a-z])([A-Z])/g, '$1-$2')}"]`);
                     return panel?.getAttribute('data-active-object-id') === args.objectId
-                        && button?.getAttribute('aria-pressed') === 'true';
+                        && button?.getAttribute('aria-checked') === 'true';
                 }
                 """,
                 new { objectId, wrapMode },
@@ -334,7 +334,7 @@ public sealed class DocumentEditorCanvasImageE2ETests : WasmTestBase
                     .map(button => ({
                         testId: button.getAttribute('data-testid') || '',
                         wrapMode: button.getAttribute('data-wrap-mode') || '',
-                        pressed: button.getAttribute('aria-pressed') || ''
+                        pressed: button.getAttribute('aria-checked') || ''
                     }));
                 let formatting = null;
                 let selection = null;

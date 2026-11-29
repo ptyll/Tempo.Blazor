@@ -30,6 +30,7 @@ buttons can show their text next to or under the icon.
 | `TmToolbarButton` | `Pressed` | `bool?` — `null` = plain button, `true`/`false` = toggle | `null` |
 | `TmToolbarButton` | `PressedMixed` | renders a `false` toggle as `aria-pressed="mixed"` | `false` |
 | `TmToolbarButton` | `PreserveFocus` | a pointer press does not move focus to the button (an editor selection survives) | `false` |
+| `TmToolbarButton` | `DisabledReason` | the words behind a disabled button: it renders `aria-disabled="true"` instead of `disabled` (still a roving stop), with the reason as its description and a tooltip — see "A disabled command that states why" | `null` (today's native `disabled`) |
 | `TmToolbarFileButton` | `Text` / `Icon` / `Tooltip` / `Class` | the visible button (a `TmToolbarButton` underneath) | — |
 | `TmToolbarFileButton` | `Variant` / `LabelPosition` / `PreserveFocus` | passed through to the inner `TmToolbarButton` (same values as above) | `Ghost` / `Inline` / `false` |
 | `TmToolbarFileButton` | `Accept` / `Multiple` | the `accept` / `multiple` of the hidden file input | `null` / `false` |
@@ -40,6 +41,7 @@ buttons can show their text next to or under the icon.
 | `TmToolbarItem` | `MenuLabel` / `MenuIcon` / `OnMenuInvoke` / `MenuKeepOpen` | the single "More" entry | — |
 | `TmToolbarItem` | `MenuItems` | a labelled group of checkable/plain entries instead of one entry | `null` |
 | `TmToolbarItem` | `Disabled` | disables the "More" entry/entries (the bar control stays the host's) | `false` |
+| `TmToolbarItem` | `DisabledReason` | the reason of a disabled item: its disabled "More" entries become `aria-disabled` with the reason as a visible line (`TmActionItem.DisabledReason`) | `null` |
 | `TmToolbarGroup` | `Label` | accessible name on the bar and header of the group's section in More | unlabeled (no role) |
 
 ## Overflow = Menu
@@ -163,6 +165,32 @@ symbol palettes, style gallery, page layout, header/footer menus and link popove
 the More menu because the trigger had collapsed - and the ribbon `TmToolbar` is the default size container again. An item that opens such a
 panel declares `MenuLabel` + `OnMenuInvoke` (it can collapse into More); the panel never lives inside the collapsible item, because a
 collapsed item is invisible and inert.
+
+## A disabled command that states why (`DisabledReason`)
+
+A natively `disabled` button leaves the Tab order, so the reason it is unavailable (usually a native `title`) cannot be reached by a keyboard, a touch or a screen reader.
+`DisabledReason` (additive; `null` keeps today's behaviour exactly) fixes that for one button:
+
+- a disabled button with a reason renders **`aria-disabled="true"` instead of `disabled`**: it stays focusable, a click and Enter / Space run **nothing** (`ClickAsync` is the one gate),
+  and `aria-pressed` is kept; the dimmed look is the same (`.tm-toolbar-btn[aria-disabled="true"]`);
+- the reason is the **accessible description** (`aria-describedby` → a `role="tooltip"` span inside the button, `.tm-toolbar-btn-reason`); the native `title` is dropped, the name stays the
+  label (`aria-label`), and the visible label in front of the reason is `aria-hidden` so it is not read twice;
+- the span is **visually hidden by default** and becomes a tooltip below the button on **keyboard focus** (`:focus-visible`), **hover** and **a tap** (`data-tm-reason-open`, ~4 s); **Escape dismisses it**
+  without moving the focus (`data-tm-reason-dismissed`, WCAG 1.4.13) and is reported through `OnReasonDismissed` so a host can skip its OWN Escape handling for that one keydown (the button never swallows a key - Ctrl+F, F10 ... always reach the host). Only one tapped card is open at a time: a toolbar closes the previous one (`CloseReason()`), and `OnReasonRevealed` lets a host do the same across surfaces. The card is
+  **hoverable** (it takes the pointer, and a hover bridge covers the gap) and **positioned by `tm-toolbar.js`** with viewport coordinates (`data-tm-reason-placed`, clamped into the window - the first
+  and last button of a row, a 390 px phone - and flipped above the control when there is no room below), so a row that scrolls or clips its overflow cannot cut it off; a host without the module (the
+  editor header) marks a trailing control `data-tm-reason-align="end"`. Forced colors paint a Canvas card with a CanvasText border, a `GrayText` ink and no Highlight fill on a disabled toggle;
+- **`textContent` / `innerText` of a reason-mode button includes the reason** (the span is inside the button, visually hidden): a host that asserts on the button's inner text must use the accessible
+  name (`aria-label`) or exclude `.tm-toolbar-btn-reason`;
+- the button keeps its place in the **roving order**: `tm-toolbar.js` skips an `aria-disabled` control EXCEPT one carrying `data-tm-reason` (the reason TEXT), so arrows and Home / End reach it. **A
+  group (`TmToolbarGroup`) whose controls are ALL disabled for the SAME reason contributes ONE roving stop** - its first control (a read-only ribbon: a dozen identical dead ends become one); the others
+  stay `aria-disabled` with the reason but are no stops (`tabindex="-1"`). One enabled control, or a different reason, keeps every stop. A focused control that is replaced by another of the same item (a
+  select that became disabled and its proxy) hands the focus to the replacement;
+- its **"More" entry** carries the same reason (`TmActionItem.DisabledReason`): `aria-disabled` instead of `disabled`, kept in the menu's roving order, a visible second line under the label that
+  `aria-describedby` points at, activation does nothing and keeps the menu open, and the More trigger stays enabled while an entry states a reason (only natively disabled entries have nothing to offer).
+  A group of entries that are ALL disabled for the SAME reason (a disabled `TmToolbarItem` with `MenuItems`) states it ONCE under the group header; the group and its entries are described by that line;
+- `TmToolbarItem.DisabledReason` gives the same to the disabled "More" entries of a non-button item. The bar control inside the item stays the host's: a host that wants a focusable disabled
+  control (a select, a picker) covers it with its own proxy marked `data-tm-reason` + `data-tm-toolbar-control` (the DocumentEditor's `DocumentRibbonReasonProxy`).
 
 ## Non-button items (`TmToolbarItem`)
 
@@ -367,7 +395,7 @@ frozen and may only grow.
 
 The toolbar carries the `toolbar` role and a **roving tabindex**: one tab stop, ArrowLeft/ArrowRight
 (swapped in a right-to-left toolbar), Home and End move between the enabled controls that are on the
-bar — collapsed copies, disabled buttons and the open More menu are skipped. Tab leaves the toolbar.
+bar — collapsed copies, disabled buttons and the open More menu are skipped (a disabled button that states its `DisabledReason` is the exception: it stays a stop). Tab leaves the toolbar.
 Inside the menu ArrowUp/ArrowDown/Home/End and typeahead come from `tm-menu-nav.js` (see
 overlays.md). Because the toolbar ships the mechanism, `ToolbarRoleGuardTests` allow-lists exactly
 this component (and asserts that `TmToolbar.razor` uses `ToolbarInterop`, whose source carries the module

@@ -116,19 +116,19 @@ public sealed class DocumentEditorRedesignPhase26CaptureE2ETests : BaselineGener
             await SetDemoDarkAsync(page, dark);
             var ruler = page.GetByTestId("document-toggle-ruler");
             await ruler.ScrollIntoViewIfNeededAsync();
-            // A native title tooltip is drawn by the browser shell and never reaches a page screenshot, so the reason is read back from the attribute and shown beside the button.
-            var title = await ruler.GetAttributeAsync("title") ?? string.Empty;
+            // Phase 29: the reason is the described tooltip of an aria-disabled stop (no native title any more); it is shown beside the button as before so the scene keeps its shape.
+            var reason = (await ruler.Locator(".tm-toolbar-btn-reason").TextContentAsync() ?? string.Empty).Trim();
             await page.EvaluateAsync("""
                 title => {
                     const button = document.querySelector('[data-testid="document-toggle-ruler"]');
                     const rect = button.getBoundingClientRect();
                     const note = document.createElement('div');
                     note.setAttribute('data-p26-title-note', 'true');
-                    note.textContent = 'title="' + title + '" (disabled: ' + button.disabled + ')';
+                    note.textContent = 'reason="' + title + '" (aria-disabled: ' + button.getAttribute('aria-disabled') + ')';
                     note.style.cssText = 'position:fixed;z-index:99999;padding:4px 8px;border:1px solid CanvasText;background:Canvas;color:CanvasText;font:12px sans-serif;left:' + rect.left + 'px;top:' + (rect.bottom + 6) + 'px';
                     document.body.appendChild(note);
                 }
-                """, title);
+                """, reason);
             await ShotAsync(page, $"header-below-top-bar-disabled-reason-{theme}.png");
             await page.EvaluateAsync("() => document.querySelector('[data-p26-title-note]')?.remove()");
         }

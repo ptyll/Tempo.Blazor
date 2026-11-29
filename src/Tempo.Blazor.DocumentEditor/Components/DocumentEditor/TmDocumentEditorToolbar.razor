@@ -178,6 +178,8 @@
         @* The ribbon runs on the core TmToolbar (redesign 146c7e1b, DE-1.2): tm-toolbar.js measures how many commands fit,
            the shared partition (by priority) decides which leave, and the core "More" menu - a role=menu with grouped
            sections, arrow keys and typeahead - offers the rest. The ribbon keeps no overflow logic of its own. *@
+        <CascadingValue Value="RibbonReasons" IsFixed="true">
+        <CascadingValue Value="ReasonCoordinator" IsFixed="true">
         <TmToolbar Class="tm-document-editor__ribbon-toolbar"
                    Overflow="ToolbarOverflow.Menu"
                    OverflowPresentation="@(PhoneLayout ? PanelPresentation.Auto : PanelPresentation.Popover)"
@@ -194,6 +196,7 @@
                         <DocumentRibbonButton Icon="save"
                                               Text="@Loc["TmDocumentEditor_Save"]"
                                               Disabled="@(!CanExecuteSave)"
+                                              DisabledReason="@DocumentQuickActionState.SaveDisabledReason(Loc, ReadOnly, IsSaving, CanExecuteSave)"
                                               Tooltip="@SaveTitle"
                                               AriaLabel="@SaveTitle"
                                               OnClick='() => ExecuteToolbarCommandAsync("save", OnSave, !ReadOnly && !IsSaving)'
@@ -203,6 +206,7 @@
                     <DocumentRibbonButton Icon="undo-2"
                                           Text="@Loc["TmDocumentEditor_Undo"]"
                                           Disabled="@(!CanExecuteUndo)"
+                                          DisabledReason="@DocumentQuickActionState.UndoDisabledReason(Loc, ReadOnly, CanExecuteUndo)"
                                           Tooltip="@UndoTitle"
                                           AriaLabel="@UndoTitle"
                                           OnClick='() => ExecuteToolbarCommandAsync("undo", OnUndo, !ReadOnly && CanUndo)'
@@ -211,6 +215,7 @@
                     <DocumentRibbonButton Icon="redo-2"
                                           Text="@Loc["TmDocumentEditor_Redo"]"
                                           Disabled="@(!CanExecuteRedo)"
+                                          DisabledReason="@DocumentQuickActionState.RedoDisabledReason(Loc, ReadOnly, CanExecuteRedo)"
                                           Tooltip="@RedoTitle"
                                           AriaLabel="@RedoTitle"
                                           OnClick='() => ExecuteToolbarCommandAsync("redo", OnRedo, !ReadOnly && CanRedo)'
@@ -227,11 +232,15 @@
                     <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--style"
                                    Priority="@CorePriority("blockStyle")"
                                    Disabled="@ReadOnly"
+                                   DisabledReason="@ReadOnlyReason"
                                    MenuLabel="@Loc["TmDocumentEditor_BlockStyle"]"
                                    MenuItems="@BlockStyleMenuItems()">
-                        <label class="tm-document-editor__ribbon-select tm-document-editor__ribbon-select--style" title="@Loc["TmDocumentEditor_BlockStyle"]">
+                        <label class="tm-document-editor__ribbon-select tm-document-editor__ribbon-select--style"
+                               title="@(ReadOnly ? null : Loc["TmDocumentEditor_BlockStyle"])"
+                               aria-hidden="@(ReadOnly ? "true" : null)">
                             <span class="tm-sr-only">@Loc["TmDocumentEditor_BlockStyle"]</span>
                             <select value="@SelectedBlockStyleValue"
+                                    disabled="@ReadOnly"
                                     @onchange="HandleBlockStyleChangedAsync"
                                     aria-label="@Loc["TmDocumentEditor_BlockStyle"]"
                                     data-command="blockStyle"
@@ -252,6 +261,8 @@
                                 <option value="Quote">@Loc["TmDocumentEditor_StyleQuote"]</option>
                             </select>
                         </label>
+                        <DocumentRibbonReasonProxy Disabled="@ReadOnly" Command="blockStyle" Reason="@ReadOnlyReason"
+                                                   Label="@Loc["TmDocumentEditor_BlockStyle"]" TestId="@TestId("document-block-style-reason")" />
                     </TmToolbarItem>
                     @if (ShowStyleManagement)
                     {
@@ -272,13 +283,16 @@
                 <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--font"
                                Priority="@CorePriority("fontFamily")"
                                Disabled="@(!IsCommandEnabled("fontFamily"))"
+                               DisabledReason="@ReasonFor("fontFamily")"
                                MenuLabel="@Loc["TmDocumentEditor_FontFamily"]"
                                MenuItems="@FontFamilyMenuItems()">
-                    <label class="tm-document-editor__ribbon-select tm-document-editor__ribbon-select--font" title="@(GetEditingCommandTitle(Loc["TmDocumentEditor_FontFamily"]))">
+                    <label class="tm-document-editor__ribbon-select tm-document-editor__ribbon-select--font"
+                           title="@(IsCommandEnabled("fontFamily") ? Loc["TmDocumentEditor_FontFamily"] : null)"
+                           aria-hidden="@(IsCommandEnabled("fontFamily") ? null : "true")">
                         <span class="tm-sr-only">@Loc["TmDocumentEditor_FontFamily"]</span>
                         <select disabled="@(!IsCommandEnabled("fontFamily"))"
                                 value="@(FontFamilyMixed ? "__mixed" : CurrentFontFamily)"
-                                title="@(GetEditingCommandTitle(Loc["TmDocumentEditor_FontFamily"]))"
+                                title="@(IsCommandEnabled("fontFamily") ? Loc["TmDocumentEditor_FontFamily"] : null)"
                                 aria-label="@Loc["TmDocumentEditor_FontFamily"]"
                                 @onchange="HandleFontFamilyChangedAsync"
                                 data-priority="@PriorityData("fontFamily")"
@@ -298,17 +312,22 @@
                             }
                         </select>
                     </label>
+                    <DocumentRibbonReasonProxy Disabled="@(!IsCommandEnabled("fontFamily"))" Command="fontFamily"
+                                               Label="@Loc["TmDocumentEditor_FontFamily"]" TestId="@TestId("document-font-family-reason")" />
                 </TmToolbarItem>
                 <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--size"
                                Priority="@CorePriority("fontSize")"
                                Disabled="@(!IsCommandEnabled("fontSize"))"
+                               DisabledReason="@ReasonFor("fontSize")"
                                MenuLabel="@Loc["TmDocumentEditor_FontSize"]"
                                MenuItems="@FontSizeMenuItems()">
-                    <label class="tm-document-editor__ribbon-select tm-document-editor__ribbon-select--size" title="@(GetEditingCommandTitle(Loc["TmDocumentEditor_FontSize"]))">
+                    <label class="tm-document-editor__ribbon-select tm-document-editor__ribbon-select--size"
+                           title="@(IsCommandEnabled("fontSize") ? Loc["TmDocumentEditor_FontSize"] : null)"
+                           aria-hidden="@(IsCommandEnabled("fontSize") ? null : "true")">
                         <span class="tm-sr-only">@Loc["TmDocumentEditor_FontSize"]</span>
                         <select disabled="@(!IsCommandEnabled("fontSize"))"
                                 value="@(FontSizeMixed ? string.Empty : NormalizeFontSizeValue(CurrentFontSize))"
-                                title="@(GetEditingCommandTitle(Loc["TmDocumentEditor_FontSize"]))"
+                                title="@(IsCommandEnabled("fontSize") ? Loc["TmDocumentEditor_FontSize"] : null)"
                                 aria-label="@Loc["TmDocumentEditor_FontSize"]"
                                 @onchange="HandleFontSizeChangedAsync"
                                 data-priority="@PriorityData("fontSize")"
@@ -323,6 +342,8 @@
                             }
                         </select>
                     </label>
+                    <DocumentRibbonReasonProxy Disabled="@(!IsCommandEnabled("fontSize"))" Command="fontSize"
+                                               Label="@Loc["TmDocumentEditor_FontSize"]" TestId="@TestId("document-font-size-reason")" />
                 </TmToolbarItem>
             </TmToolbarGroup>
             <TmToolbarDivider />
@@ -363,10 +384,12 @@
                 <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--color"
                                Priority="@CorePriority("textColor")"
                                Disabled="@(!IsCommandEnabled("textColor"))"
+                               DisabledReason="@ReasonFor("textColor")"
                                MenuLabel="@Loc["TmDocumentEditor_FontColor"]"
                                MenuItems="@TextColorMenuItems()">
                     <div class="tm-document-editor__ribbon-color-picker"
-                         title="@(GetEditingCommandTitle(Loc["TmDocumentEditor_FontColor"]))"
+                         title="@(IsCommandEnabled("textColor") ? Loc["TmDocumentEditor_FontColor"] : null)"
+                         aria-hidden="@(IsCommandEnabled("textColor") ? null : "true")"
                          data-command="textColor"
                          data-priority="@PriorityData("textColor")">
                         <TmColorPicker Value="@NormalizeColorValue(CurrentTextColor, string.Empty)"
@@ -391,14 +414,19 @@
                                        Class="@GetTempoColorPickerClass(TextColorMixed)"
                                        data-testid="@TestId("document-font-color-trigger")" />
                     </div>
+                    <DocumentRibbonReasonProxy Disabled="@(!IsCommandEnabled("textColor"))" Command="textColor"
+                                               Kind="DocumentRibbonProxyKind.Picker" PopupKind="dialog"
+                                               Label="@Loc["TmDocumentEditor_FontColor"]" TestId="@TestId("document-font-color-reason")" />
                 </TmToolbarItem>
                 <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--color"
                                Priority="@CorePriority("highlightColor")"
                                Disabled="@(!IsCommandEnabled("highlightColor"))"
+                               DisabledReason="@ReasonFor("highlightColor")"
                                MenuLabel="@Loc["TmDocumentEditor_HighlightColor"]"
                                MenuItems="@HighlightColorMenuItems()">
                     <div class="tm-document-editor__ribbon-color-picker"
-                         title="@(GetEditingCommandTitle(Loc["TmDocumentEditor_HighlightColor"]))"
+                         title="@(IsCommandEnabled("highlightColor") ? Loc["TmDocumentEditor_HighlightColor"] : null)"
+                         aria-hidden="@(IsCommandEnabled("highlightColor") ? null : "true")"
                          data-command="highlightColor"
                          data-priority="@PriorityData("highlightColor")">
                         <TmColorPicker Value="@NormalizeColorValue(CurrentHighlightColor, string.Empty)"
@@ -423,6 +451,9 @@
                                        Class="@GetTempoColorPickerClass(HighlightColorMixed)"
                                        data-testid="@TestId("document-highlight-color-trigger")" />
                     </div>
+                    <DocumentRibbonReasonProxy Disabled="@(!IsCommandEnabled("highlightColor"))" Command="highlightColor"
+                                               Kind="DocumentRibbonProxyKind.Picker" PopupKind="dialog"
+                                               Label="@Loc["TmDocumentEditor_HighlightColor"]" TestId="@TestId("document-highlight-color-reason")" />
                 </TmToolbarItem>
             </TmToolbarGroup>
             <TmToolbarDivider />
@@ -430,6 +461,7 @@
                 <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--alignment"
                                Priority="@CorePriority("alignment")"
                                Disabled="@(!IsCommandEnabled("paragraphAlignment"))"
+                               DisabledReason="@ReasonFor("paragraphAlignment")"
                                MenuLabel="@Loc["TmDocumentEditor_GroupAlignment"]"
                                MenuItems="@AlignmentMenuItems()">
                     <TmDropdown Icon="@AlignmentIcon(EffectiveAlignmentForDisplay)"
@@ -437,6 +469,7 @@
                                 AriaLabel="@($"{Loc["TmDocumentEditor_GroupAlignment"]}: {AlignmentLabel(EffectiveAlignmentForDisplay)}")"
                                 Disabled="@(!IsCommandEnabled("paragraphAlignment"))"
                                 Class="tm-document-editor__ribbon-alignment"
+                                aria-hidden="@(IsCommandEnabled("paragraphAlignment") ? null : "true")"
                                 OnSelect="HandleAlignmentSelectedAsync"
                                 data-command="alignment"
                                 data-priority="@PriorityData("alignment")"
@@ -449,6 +482,9 @@
                                             data-testid="@TestId($"document-align-{alignment.ToString().ToLowerInvariant()}")">@AlignmentLabel(alignment)</TmDropdownItem>
                         }
                     </TmDropdown>
+                    <DocumentRibbonReasonProxy Disabled="@(!IsCommandEnabled("paragraphAlignment"))" Command="paragraphAlignment"
+                                               Kind="DocumentRibbonProxyKind.Picker" PopupKind="true"
+                                               Label="@Loc["TmDocumentEditor_GroupAlignment"]" TestId="@TestId("document-align-reason")" />
                 </TmToolbarItem>
                 <DocumentRibbonButton Icon="list"
                                       Text="@Loc["TmDocumentEditor_BulletedList"]"
@@ -472,14 +508,17 @@
                 <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--spacing"
                                Priority="@CorePriority("lineSpacing")"
                                Disabled="@(!IsCommandEnabled("lineSpacing"))"
+                               DisabledReason="@ReasonFor("lineSpacing")"
                                MenuLabel="@Loc["TmDocumentEditor_LineSpacing"]"
                                MenuItems="@LineSpacingMenuItems()">
-                    <label class="tm-document-editor__ribbon-select tm-document-editor__ribbon-select--spacing" title="@(GetEditingCommandTitle(Loc["TmDocumentEditor_LineSpacing"]))">
+                    <label class="tm-document-editor__ribbon-select tm-document-editor__ribbon-select--spacing"
+                           title="@(IsCommandEnabled("lineSpacing") ? Loc["TmDocumentEditor_LineSpacing"] : null)"
+                           aria-hidden="@(IsCommandEnabled("lineSpacing") ? null : "true")">
                         <TmIcon Name="pilcrow" Size="IconSize.Sm" />
                         <span class="tm-sr-only">@Loc["TmDocumentEditor_LineSpacing"]</span>
                         <select disabled="@(!IsCommandEnabled("lineSpacing"))"
                                 value="@NormalizeLineSpacingValue(GetEffectiveLineSpacing())"
-                                title="@(GetEditingCommandTitle(Loc["TmDocumentEditor_LineSpacing"]))"
+                                title="@(IsCommandEnabled("lineSpacing") ? Loc["TmDocumentEditor_LineSpacing"] : null)"
                                 aria-label="@Loc["TmDocumentEditor_LineSpacing"]"
                                 @onchange="HandleLineSpacingChangedAsync"
                                 data-priority="@PriorityData("lineSpacing")"
@@ -490,6 +529,8 @@
                             }
                         </select>
                     </label>
+                    <DocumentRibbonReasonProxy Disabled="@(!IsCommandEnabled("lineSpacing"))" Command="lineSpacing"
+                                               Label="@Loc["TmDocumentEditor_LineSpacing"]" TestId="@TestId("document-line-spacing-reason")" />
                 </TmToolbarItem>
                 <DocumentRibbonButton Icon="indent-decrease"
                                       Text="@Loc["TmDocumentEditor_DecreaseIndent"]"
@@ -518,6 +559,7 @@
                 <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--popup"
                                Priority="@CorePriority("link")"
                                Disabled="@(!IsCommandEnabled("link"))"
+                               DisabledReason="@ReasonFor("link")"
                                MenuLabel="@Loc["TmDocumentEditor_Link"]"
                                MenuIcon="link"
                                OnMenuInvoke="OpenLinkFromMenuAsync">
@@ -622,17 +664,20 @@
                         <TmToolbarItem Class="tm-document-editor__ribbon-item"
                                        Priority="ToolbarButtonPriority.OverflowOnly"
                                        Disabled="@(!IsCommandEnabled("changeCase"))"
+                                       DisabledReason="@ReasonFor("changeCase")"
                                        MenuLabel="@Loc["TmDocumentEditor_ChangeCase"]"
                                        MenuItems="@ChangeCaseMenuItems()" />
                     }
                     <TmToolbarItem Class="tm-document-editor__ribbon-item"
                                    Priority="ToolbarButtonPriority.OverflowOnly"
                                    Disabled="@(!IsCommandEnabled("lineSpacing"))"
+                                   DisabledReason="@ReasonFor("lineSpacing")"
                                    MenuLabel="@Loc["TmDocumentEditor_SpacingBeforeCommand"]"
                                    MenuItems="@SpacingMenuItems(CurrentSpacingBefore, SpacingBeforeMixed, "spacingBefore", HandleSpacingBeforeChangedAsync)" />
                     <TmToolbarItem Class="tm-document-editor__ribbon-item"
                                    Priority="ToolbarButtonPriority.OverflowOnly"
                                    Disabled="@(!IsCommandEnabled("lineSpacing"))"
+                                   DisabledReason="@ReasonFor("lineSpacing")"
                                    MenuLabel="@Loc["TmDocumentEditor_SpacingAfterCommand"]"
                                    MenuItems="@SpacingMenuItems(CurrentSpacingAfter, SpacingAfterMixed, "spacingAfter", HandleSpacingAfterChangedAsync)" />
             </TmToolbarGroup>
@@ -645,6 +690,7 @@
                     <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--popup"
                                    Priority="@CorePriority("insertMenu")"
                                    Disabled="@(!IsCommandEnabled("insertMenu"))"
+                                   DisabledReason="@ReasonFor("insertMenu")"
                                    MenuLabel="@Loc["TmDocumentEditor_Insert"]"
                                    MenuIcon="plus"
                                    OnMenuInvoke="InsertMenuFromMenuAsync">
@@ -672,6 +718,7 @@
                     <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--popup"
                                    Priority="@CorePriority("insertEquation")"
                                    Disabled="@(!IsCommandEnabled("insertEquation"))"
+                                   DisabledReason="@ReasonFor("insertEquation")"
                                    MenuLabel="@Loc["TmDocumentEditor_InsertEquation"]"
                                    MenuIcon="sigma"
                                    OnMenuInvoke="OpenEquationFromMenu">
@@ -694,6 +741,7 @@
                     <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--popup"
                                    Priority="@CorePriority("insertSymbol")"
                                    Disabled="@(!IsCommandEnabled("insertSymbol"))"
+                                   DisabledReason="@ReasonFor("insertSymbol")"
                                    MenuLabel="@Loc["TmDocumentEditor_InsertSymbol"]"
                                    MenuIcon="omega"
                                    OnMenuInvoke="OpenSymbolFromMenu">
@@ -741,6 +789,7 @@
                 <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--popup"
                                Priority="@CorePriority("pageLayout")"
                                Disabled="@ReadOnly"
+                               DisabledReason="@ReadOnlyReason"
                                MenuLabel="@Loc["TmDocumentEditor_PageLayout"]"
                                MenuIcon="panel-top"
                                OnMenuInvoke="OpenPageLayoutFromMenu">
@@ -850,6 +899,7 @@
                 <DocumentRibbonButton Icon="file-down"
                                       Text="@Loc["TmDocumentEditor_ExportPdf"]"
                                       Disabled="@(!CanExportPdf || IsExportingPdf)"
+                                      DisabledReason="@(IsExportingPdf ? Loc["TmDocumentEditor_CommandDisabledBusy"] : null)"
                                       Tooltip="@Loc["TmDocumentEditor_ExportPdf"]"
                                       AriaLabel="@Loc["TmDocumentEditor_ExportPdfAria"]"
                                       OnClick='() => ExecuteToolbarCommandAsync("exportPdf", OnExportPdf, CanExportPdf && !IsExportingPdf)'
@@ -858,6 +908,7 @@
                 <DocumentRibbonButton Icon="upload"
                                       Text="@Loc["TmDocumentEditor_ImportDocx"]"
                                       Disabled="@(!CanImportDocx || IsImportingDocx)"
+                                      DisabledReason="@(IsImportingDocx ? Loc["TmDocumentEditor_CommandDisabledBusy"] : null)"
                                       Tooltip="@Loc["TmDocumentEditor_ImportDocx"]"
                                       AriaLabel="@Loc["TmDocumentEditor_ImportDocxAria"]"
                                       OnClick="ToggleDocxImportPanel"
@@ -866,6 +917,7 @@
                 <DocumentRibbonButton Icon="file-down"
                                       Text="@Loc["TmDocumentEditor_ExportDocx"]"
                                       Disabled="@(!CanExportDocx || IsExportingDocx)"
+                                      DisabledReason="@(IsExportingDocx ? Loc["TmDocumentEditor_CommandDisabledBusy"] : null)"
                                       Tooltip="@Loc["TmDocumentEditor_ExportDocx"]"
                                       AriaLabel="@Loc["TmDocumentEditor_ExportDocxAria"]"
                                       OnClick='() => ExecuteToolbarCommandAsync("exportDocx", OnExportDocx, CanExportDocx && !IsExportingDocx)'
@@ -890,13 +942,16 @@
                                       data-state="@TrackChangesState" />
                 <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--review"
                                Priority="@CorePriority("reviewDisplayMode")"
-                               Disabled="@(!IsFeatureEnabled(DocumentEditorFeatureNames.TrackChanges) || !IsCommandEnabled("reviewDisplayMode", fallback: true))"
+                               Disabled="@ReviewDisplayModeUnavailable"
+                               DisabledReason="@ReviewDisplayModeReason"
                                MenuLabel="@Loc["TmDocumentEditor_ShowMarkup"]"
                                MenuItems="@ReviewDisplayMenuItems()">
-                    <label class="tm-document-editor__ribbon-select tm-document-editor__ribbon-select--review" title="@Loc["TmDocumentEditor_ShowMarkup"]">
+                    <label class="tm-document-editor__ribbon-select tm-document-editor__ribbon-select--review"
+                           title="@(ReviewDisplayModeUnavailable ? null : Loc["TmDocumentEditor_ShowMarkup"])"
+                           aria-hidden="@(ReviewDisplayModeUnavailable ? "true" : null)">
                         <TmIcon Name="eye" Size="IconSize.Sm" />
                         <span class="tm-sr-only">@Loc["TmDocumentEditor_ShowMarkup"]</span>
-                        <select disabled="@(!IsFeatureEnabled(DocumentEditorFeatureNames.TrackChanges) || !IsCommandEnabled("reviewDisplayMode", fallback: true))"
+                        <select disabled="@ReviewDisplayModeUnavailable"
                                 value="@ReviewDisplayMode"
                                 aria-label="@Loc["TmDocumentEditor_ShowMarkup"]"
                                 @onchange="HandleReviewDisplayModeChanged"
@@ -908,6 +963,8 @@
                             <option value="@DocumentReviewDisplayMode.Original">@Loc["TmDocumentEditor_ReviewModeOriginal"]</option>
                         </select>
                     </label>
+                    <DocumentRibbonReasonProxy Disabled="@ReviewDisplayModeUnavailable" Command="reviewDisplayMode" Reason="@ReviewDisplayModeReason"
+                                               Label="@Loc["TmDocumentEditor_ShowMarkup"]" TestId="@TestId("document-review-display-mode-reason")" />
                 </TmToolbarItem>
                 <DocumentRibbonButton Icon="message-square"
                                       Text="@Loc["TmDocumentEditor_AddComment"]"
@@ -1139,6 +1196,7 @@
                 <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--popup"
                                Priority="@CorePriority("insertField")"
                                Disabled="@ReadOnly"
+                               DisabledReason="@ReadOnlyReason"
                                MenuLabel="@Loc["TmDocumentEditor_InsertField"]"
                                MenuIcon="braces"
                                OnMenuInvoke="OpenHeaderFooterFieldsFromMenu">
@@ -1157,6 +1215,7 @@
                 <TmToolbarItem Class="tm-document-editor__ribbon-item tm-document-editor__ribbon-item--popup"
                                Priority="@CorePriority("headerFooterPresets")"
                                Disabled="@ReadOnly"
+                               DisabledReason="@ReadOnlyReason"
                                MenuLabel="@Loc["TmDocumentEditor_HeaderFooterPresets"]"
                                MenuIcon="layout-template"
                                OnMenuInvoke="OpenHeaderFooterPresetsFromMenu">
@@ -1218,6 +1277,8 @@
             </TmToolbarGroup>
         }
         </TmToolbar>
+        </CascadingValue>
+        </CascadingValue>
     </div>
     </div>
 
@@ -1823,7 +1884,8 @@
 
     private void HandleToolbarKeyDown(KeyboardEventArgs args)
     {
-        if (args.Key != "Escape")
+        // The Escape that just dismissed a reason card is that card's: it does not also close the ribbon's floating panels (the card marked the coordinator; no other key is ever consumed).
+        if (args.Key != "Escape" || ReasonCoordinator.IsEscapeConsumed)
         {
             return;
         }
@@ -3481,6 +3543,45 @@
         => IsActiveRibbonTab(tab)
             ? "tm-document-editor__ribbon-tab tm-document-editor__ribbon-tab--active"
             : "tm-document-editor__ribbon-tab";
+
+    // Decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE: the ONE source of the words behind a disabled ribbon command. The registry reason is the same one the command
+    // palette shows (TmDocumentCommandPalette.GetDisabledReason); a standalone ribbon (no registry) knows only the read-only state. DocumentRibbonButton, the
+    // reason proxies of the selects / pickers and the TmToolbarItem "More" entries all read it, so no ribbon control carries its reason in a native title.
+    // The reason cards of the ribbon: one tapped card at a time and the dismissing Escape marked for the Escape handlers. The editor's coordinator when there is one (so the header
+    // shares it); a standalone ribbon owns its own.
+    [CascadingParameter] private DocumentReasonTooltipCoordinator? OuterReasonCoordinator { get; set; }
+
+    private DocumentReasonTooltipCoordinator? _ownReasonCoordinator;
+
+    private DocumentReasonTooltipCoordinator ReasonCoordinator => OuterReasonCoordinator ?? (_ownReasonCoordinator ??= new DocumentReasonTooltipCoordinator());
+
+    private DocumentRibbonDisabledReasons? _ribbonReasons;
+
+    private DocumentRibbonDisabledReasons RibbonReasons => _ribbonReasons ??= new DocumentRibbonDisabledReasons(ResolveDisabledReason);
+
+    private string? ResolveDisabledReason(string? commandName)
+    {
+        if (!string.IsNullOrWhiteSpace(commandName)
+            && CommandRegistry?.GetState(commandName) is { IsEnabled: false, DisabledReasonKey: { Length: > 0 } key })
+        {
+            return Loc[key];
+        }
+
+        return ReadOnly ? Loc["TmDocumentEditor_CommandDisabledReadOnly"] : null;
+    }
+
+    /// <summary>The reason command <paramref name="commandName"/> is disabled, or null while it is enabled; never blank for a disabled one.</summary>
+    private string? ReasonFor(string commandName)
+        => IsCommandEnabled(commandName) ? null : ResolveDisabledReason(commandName) ?? Loc["TmDocumentEditor_CommandDisabledUnavailable"];
+
+    private string? ReadOnlyReason => ReadOnly ? Loc["TmDocumentEditor_CommandDisabledReadOnly"] : null;
+
+    // The review display mode needs the track-changes feature; without it the reason is "unavailable", otherwise the registry's.
+    private bool ReviewDisplayModeUnavailable
+        => !IsFeatureEnabled(DocumentEditorFeatureNames.TrackChanges) || !IsCommandEnabled("reviewDisplayMode", fallback: true);
+
+    private string? ReviewDisplayModeReason
+        => !ReviewDisplayModeUnavailable ? null : ResolveDisabledReason("reviewDisplayMode") ?? Loc["TmDocumentEditor_CommandDisabledUnavailable"];
 
     private string GetCommandTitle(string label, bool canExecute, string? reason)
     {

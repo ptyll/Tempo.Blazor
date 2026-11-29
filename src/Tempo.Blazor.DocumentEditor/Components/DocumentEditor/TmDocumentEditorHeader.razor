@@ -81,28 +81,29 @@
         @if (!(Compact && Dense))
         {
         <span class="tm-document-editor__header-divider" aria-hidden="true"></span>
-        <button type="button"
-                class="tm-btn tm-btn-sm tm-btn-ghost tm-btn-icon tm-document-editor__header-button"
-                disabled="@(!CanExecuteUndo)"
-                title="@UndoTitle"
-                aria-label="@UndoTitle"
-                aria-keyshortcuts="Control+Z"
-                @onclick='() => ExecuteAsync("undo", OnUndo, !ReadOnly && CanUndo)'
-                data-command="undo"
-                data-testid="@TestId("document-undo")">
+        @* Decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE (widened to the header): a disabled quick action is an aria-disabled stop described by its reason, never a native title. *@
+        <DocumentReasonButton Class="tm-btn tm-btn-sm tm-btn-ghost tm-btn-icon tm-document-editor__header-button"
+                              Command="undo"
+                              TestId="@TestId("document-undo")"
+                              Label="@Loc["TmDocumentEditor_Undo"]"
+                              EnabledTitle="@UndoTitle"
+                              KeyShortcuts="Control+Z"
+                              Disabled="@(!CanExecuteUndo)"
+                              Reason="@UndoReason"
+                              OnClick='() => ExecuteAsync("undo", OnUndo, !ReadOnly && CanUndo)'>
             <TmIcon Name="undo-2" Size="IconSize.Sm" />
-        </button>
-        <button type="button"
-                class="tm-btn tm-btn-sm tm-btn-ghost tm-btn-icon tm-document-editor__header-button"
-                disabled="@(!CanExecuteRedo)"
-                title="@RedoTitle"
-                aria-label="@RedoTitle"
-                aria-keyshortcuts="Control+Y Control+Shift+Z"
-                @onclick='() => ExecuteAsync("redo", OnRedo, !ReadOnly && CanRedo)'
-                data-command="redo"
-                data-testid="@TestId("document-redo")">
+        </DocumentReasonButton>
+        <DocumentReasonButton Class="tm-btn tm-btn-sm tm-btn-ghost tm-btn-icon tm-document-editor__header-button"
+                              Command="redo"
+                              TestId="@TestId("document-redo")"
+                              Label="@Loc["TmDocumentEditor_Redo"]"
+                              EnabledTitle="@RedoTitle"
+                              KeyShortcuts="Control+Y Control+Shift+Z"
+                              Disabled="@(!CanExecuteRedo)"
+                              Reason="@RedoReason"
+                              OnClick='() => ExecuteAsync("redo", OnRedo, !ReadOnly && CanRedo)'>
             <TmIcon Name="redo-2" Size="IconSize.Sm" />
-        </button>
+        </DocumentReasonButton>
         }
         @if (!Compact)
         {
@@ -136,18 +137,19 @@
                     <span class="tm-document-editor__header-button-label">@Loc["TmDocumentEditor_PrintToPdf"]</span>
                 </button>
             }
-            <button type="button"
-                    class="tm-btn tm-btn-sm tm-btn-primary tm-document-editor__header-button tm-document-editor__header-button--labelled"
-                    disabled="@(!CanExecuteSave)"
-                    title="@SaveTitle"
-                    aria-label="@SaveTitle"
-                    aria-keyshortcuts="Control+S"
-                    @onclick='() => ExecuteAsync("save", OnSave, !ReadOnly && !IsSaving)'
-                    data-command="save"
-                    data-testid="@TestId("document-save")">
+            <DocumentReasonButton Class="tm-btn tm-btn-sm tm-btn-primary tm-document-editor__header-button tm-document-editor__header-button--labelled"
+                                  Command="save"
+                                  TestId="@TestId("document-save")"
+                                  Label="@Loc["TmDocumentEditor_Save"]"
+                                  EnabledTitle="@SaveTitle"
+                                  KeyShortcuts="Control+S"
+                                  Disabled="@(!CanExecuteSave)"
+                                  Reason="@SaveReason"
+                                  TooltipAlign="end"
+                                  OnClick='() => ExecuteAsync("save", OnSave, !ReadOnly && !IsSaving)'>
                 <TmIcon Name="save" Size="IconSize.Sm" />
                 <span class="tm-document-editor__header-button-label">@Loc["TmDocumentEditor_Save"]</span>
-            </button>
+            </DocumentReasonButton>
             @if (HeaderActions is not null)
             {
                 <div class="tm-document-editor__header-host-actions" data-testid="@TestId("document-header-host-actions")">@HeaderActions</div>
@@ -374,6 +376,13 @@
 
     private Task ExecuteAsync(string commandName, EventCallback callback, bool fallback)
         => IsCommandEnabled(commandName, fallback) ? callback.InvokeAsync() : Task.CompletedTask;
+
+    // The words behind a disabled quick action: the same helpers the ribbon states them with (one source), never blank while the action is disabled.
+    private string? SaveReason => CanExecuteSave ? null : DocumentQuickActionState.SaveDisabledReason(Loc, ReadOnly, IsSaving, CanExecuteSave) ?? Loc["TmDocumentEditor_CommandDisabledUnavailable"];
+
+    private string? UndoReason => DocumentQuickActionState.UndoDisabledReason(Loc, ReadOnly, CanExecuteUndo);
+
+    private string? RedoReason => DocumentQuickActionState.RedoDisabledReason(Loc, ReadOnly, CanExecuteRedo);
 
     private string SaveTitle => DocumentQuickActionState.SaveTitle(Loc, ReadOnly, IsSaving, CanExecuteSave);
 

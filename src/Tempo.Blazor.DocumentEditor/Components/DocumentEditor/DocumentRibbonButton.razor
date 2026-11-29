@@ -7,11 +7,16 @@
    the enclosing TmToolbar (Overflow=Menu), which measures it and offers it in "More" when it does not fit; a toggle
    (Pressed) is a menuitemcheckbox there. The label is always supplied: it is the accessible name, the tooltip and the
    "More" entry, and is visible only on a Large (primary call to action) button. *@
+@implements IDisposable
+@implements IDocumentReasonCard
 <TmToolbarButton @ref="_button"
                  Icon="@Icon"
                  Text="@Text"
-                 Tooltip="@(Tooltip ?? Text)"
+                 Tooltip="@(ReasonMode ? Text : Tooltip ?? Text)"
                  Disabled="@Disabled"
+                 DisabledReason="@EffectiveReason"
+                 OnReasonRevealed="@(() => Coordinator?.Activate(this))"
+                 OnReasonDismissed="@(() => Coordinator?.MarkEscapeConsumed())"
                  Pressed="@EffectivePressed"
                  PressedMixed="@EffectiveMixed"
                  Priority="@EffectivePriority"
@@ -20,7 +25,7 @@
                  KeepMenuOpen="@KeepMenuOpen"
                  OnClick="@OnClick"
                  Class="@ButtonClass"
-                 aria-label="@(AriaLabel ?? Text)"
+                 aria-label="@(ReasonMode ? Text : AriaLabel ?? Text)"
                  data-command="@Command"
                  data-testid="@TestId"
                  data-priority="@PriorityDataValue"
@@ -29,6 +34,18 @@
 
 @code {
     private TmToolbarButton? _button;
+
+    /// <summary>The editor's reason coordinator (one tapped card at a time across the ribbon and the header; the dismissing Escape marks it). Null outside an editor / ribbon.</summary>
+    [CascadingParameter] private DocumentReasonTooltipCoordinator? Coordinator { get; set; }
+
+    /// <inheritdoc />
+    void IDocumentReasonCard.CloseReason() => _button?.CloseReason();
+
+    /// <inheritdoc />
+    public void Dispose() => Coordinator?.Release(this);
+
+    /// <summary>The ribbon's reasons (the ONE source shared with the selects, the pickers and the command palette); null outside a ribbon.</summary>
+    [CascadingParameter] private DocumentRibbonDisabledReasons? Reasons { get; set; }
 
     /// <summary>
     /// The rendered button element, or a default reference while the button is not on the bar (an OverflowOnly command, which exists
@@ -60,6 +77,14 @@
     /// <summary>Disables the button and its "More" entry.</summary>
     [Parameter] public bool Disabled { get; set; }
 
+    /// <summary>
+    /// The words behind a disabled command. A disabled ribbon command ALWAYS states why (decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE): when this is not set, the
+    /// ribbon resolves it from <see cref="Command"/> (the registry reason the command palette shows), and when the ribbon knows no specific one the generic
+    /// "unavailable" text stands. The disabled button is aria-disabled (it stays in the Tab order), described by the reason and shows it as a tooltip on focus,
+    /// hover and tap; its "More" entry carries the same reason. Ignored while the command is enabled.
+    /// </summary>
+    [Parameter] public string? DisabledReason { get; set; }
+
     /// <summary>A toggle's state; <see langword="null"/> is a plain button.</summary>
     [Parameter] public bool? Pressed { get; set; }
 
@@ -83,6 +108,14 @@
 
     /// <summary>Additional attributes (<c>aria-haspopup</c>, <c>aria-expanded</c>, <c>data-state</c>, ...).</summary>
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private bool ReasonMode => Disabled;
+
+    private string? EffectiveReason => !Disabled
+        ? null
+        : !string.IsNullOrWhiteSpace(DisabledReason)
+            ? DisabledReason
+            : Reasons?.For(Command) is { Length: > 0 } resolved ? resolved : Loc["TmDocumentEditor_CommandDisabledUnavailable"];
 
     // The registry's declared rank: the published data-priority contract. An override (a phone raises the alignment and the list) changes the rank the
     // core toolbar overflows by, never the attribute hosts and tests read.

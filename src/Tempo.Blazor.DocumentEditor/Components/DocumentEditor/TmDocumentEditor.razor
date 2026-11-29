@@ -25,6 +25,7 @@
    panels, the dialogs) follow it too: they read the viewport scope, which a forced mode fills. With Auto nothing is cascaded and
    they resolve the real viewport themselves. *@
 <CascadingValue TValue="TmLayoutContext" Name="@TmLayoutScopes.Viewport" Value="ForcedViewport" IsFixed="false">
+<CascadingValue Value="_reasonCoordinator" IsFixed="true">
 <div @ref="_rootElement"
      class="@RootClass"
      role="application"
@@ -871,7 +872,8 @@
                      @onclick:stopPropagation="true">
                     @* Decision G2: a phone gets the short set (Inline / Square / Top and bottom, caption, alt text); the distances, the horizontal
                        position and the anchor lock are tablet-and-up, like in the image sheet. *@
-                    <TmDocumentImageWrapPanel ShortSet="@IsMobileLayout"
+                    <TmDocumentImageWrapPanel @ref="_imageWrapPanel"
+                                              ShortSet="@IsMobileLayout"
                                               ActionsOnly="@ObjectCardActionsOnly"
                                               CurrentWrapMode="@objectImage.Layout.Wrap.Mode"
                                               DistanceLeft="@objectImage.Layout.Wrap.DistanceLeft"
@@ -1387,6 +1389,7 @@
     }
 </div>
 </CascadingValue>
+</CascadingValue>
 </LayoutContent>
 </TmLayoutObserver>
 
@@ -1545,7 +1548,8 @@
                      data-testid="@TestId("document-image-properties-panel")"
                      data-active-object-id="@ActiveImageCommandObjectId"
                      data-active-anchor-block-id="@ActiveImageCommandBlockId">
-                <TmDocumentImageInspector Image="coreImage"
+                <TmDocumentImageInspector @ref="_imageInspector"
+                                          Image="coreImage"
                                           ShowHeader="showHeader"
                                           ShortSet="@IsMobileLayout"
                                           AnchorText="@ActiveImageAnchorText"
@@ -1569,7 +1573,8 @@
                      data-testid="@TestId("document-image-properties-panel")"
                      data-active-object-id="@ActiveImageInspectorObjectId"
                      data-active-anchor-block-id="@ActiveImageInspectorBlockId">
-                <TmDocumentImageInspector Image="activeImage"
+                <TmDocumentImageInspector @ref="_imageInspector"
+                                          Image="activeImage"
                                           ShowHeader="showHeader"
                                           ShortSet="@IsMobileLayout"
                                           AnchorText="@ActiveImageAnchorText"

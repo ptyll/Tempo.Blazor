@@ -165,18 +165,46 @@
     height: 1.125rem;
 }
 
-.tm-document-editor__ribbon-toolbar .tm-toolbar-btn:hover:not(:disabled) {
+.tm-document-editor__ribbon-toolbar .tm-toolbar-btn:hover:not(:disabled):not([aria-disabled="true"]) {
     color: var(--tm-color-primary);
     background: var(--tm-color-primary-subtle);
 }
 
-.tm-document-editor__ribbon-toolbar .tm-toolbar-btn[aria-pressed="true"]:hover:not(:disabled) {
+.tm-document-editor__ribbon-toolbar .tm-toolbar-btn[aria-pressed="true"]:hover:not(:disabled):not([aria-disabled="true"]) {
     color: var(--tm-color-primary);
     background: var(--tm-color-primary-subtle);
 }
 
 .tm-document-editor__ribbon-toolbar .tm-toolbar-btn:disabled {
     color: var(--tm-color-text-disabled);
+}
+
+/* A disabled command that states its reason (decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE) is aria-disabled, not :disabled: it stays in the Tab order. The enabled-hover rules
+   exclude it, and the DISABLED INK carries the look: the core's content dimming (opacity) is reset here, so an icon is dimmed once, not twice. */
+.tm-document-editor__ribbon-toolbar .tm-toolbar-btn[data-tm-reason][aria-disabled="true"] {
+    color: var(--tm-color-text-disabled);
+}
+
+.tm-document-editor__ribbon-toolbar .tm-toolbar-btn[data-tm-reason][aria-disabled="true"] > :not(.tm-toolbar-btn-reason) {
+    opacity: 1;
+}
+
+/* The reason proxy: ONE focusable stop over a disabled select / colour picker / dropdown (DocumentRibbonReasonProxy). It covers the control; its tooltip is the
+   core .tm-toolbar-btn-reason. The ribbon item is its positioning box (zero specificity: a collapsed item keeps position: fixed). */
+:where(.tm-toolbar-item:has(> .tm-document-editor__ribbon-reason-proxy)) {
+    position: relative;
+}
+
+.tm-document-editor__ribbon-reason-proxy {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--tm-radius-control);
+    cursor: not-allowed;
+}
+
+.tm-document-editor__ribbon-reason-proxy:focus-visible {
+    outline: 2px solid var(--tm-color-primary);
+    outline-offset: -2px;
 }
 
 /* The primary calls to action (Link, Comment, Image, Table, the zoom readout) carry their label next to the icon. */
@@ -219,7 +247,7 @@
 /* Pressed: the quiet fill and the primary ink, no inset ring (the ring read as a heavy frame next to the flat icon row). Forced colors
    keep the core SelectedItem rule. */
 .tm-document-editor__ribbon-toolbar .tm-toolbar-btn[aria-pressed="true"],
-.tm-document-editor__ribbon-toolbar .tm-toolbar-btn[aria-pressed="true"]:hover:not(:disabled) {
+.tm-document-editor__ribbon-toolbar .tm-toolbar-btn[aria-pressed="true"]:hover:not(:disabled):not([aria-disabled="true"]) {
     box-shadow: none;
     background: var(--tm-color-primary-subtle);
     color: var(--tm-color-primary);

@@ -3105,7 +3105,14 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         };
     }
 
-    private async Task ExecuteImageRuntimeCommandAsync(string command, object? payload = null)
+    // A change made with the arrow keys of an image radio group (the wrap modes, the position) keeps the focus on the radio, like the table and cell panels above: the
+    // panels report it through an internal flag read on their @ref (no parameter, no callback, no extra host render). A click returns the focus to the document.
+    private TmDocumentImageInspector? _imageInspector;
+    private TmDocumentImageWrapPanel? _imageWrapPanel;
+
+    private bool ImageRadioKeyboardEdit => _imageInspector?.IsKeyboardEdit == true || _imageWrapPanel?.IsKeyboardEdit == true;
+
+    private async Task ExecuteImageRuntimeCommandAsync(string command, object? payload = null, bool focus = true)
     {
         if (!IsFeatureEnabled(DocumentEditorFeatureNames.Image))
         {
@@ -3114,7 +3121,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
         if (UsingCanvasEngine && _canvasHost is not null)
         {
-            await RouteToCanvasEngineAsync(command, payload, focus: true);
+            await RouteToCanvasEngineAsync(command, payload, focus);
             return;
         }
 
@@ -3179,7 +3186,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             ObjectId = ActiveImageCommandObjectId,
             BlockId = ActiveImageCommandBlockId,
             RunId = ActiveImageCommandRunId
-        });
+        }, focus: !ImageRadioKeyboardEdit);
     }
 
     private async Task ApplyBlockStyleAsync(string styleName)
@@ -3352,7 +3359,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             ObjectId = ActiveImageCommandObjectId,
             BlockId = ActiveImageCommandBlockId,
             RunId = ActiveImageCommandRunId
-        });
+        }, focus: !ImageRadioKeyboardEdit);
     }
 
     private async Task SetActiveImageSizeFromPanelAsync(DocumentImageSize size)
@@ -9591,8 +9598,18 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         return Task.FromResult<WysiwygLinkInfo?>(null);
     }
 
+    // Decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE: ONE per editor (never static). The reason cards of the ribbon and the header report through it: one tapped card at a time, and the
+    // Escape that dismissed a showing card does not also run the editor's own Escape handling. No other key is ever consumed.
+    private readonly DocumentReasonTooltipCoordinator _reasonCoordinator = new();
+
     private async Task HandleEditorKeyDownAsync(KeyboardEventArgs args)
     {
+        if (args.Key == "Escape" && _reasonCoordinator.TryConsumeEscape())
+        {
+            _suppressNextChromeRender = true;
+            return;
+        }
+
         // B7.1d: a plain typing key (or caret/edit key handled entirely by the canvas input surface — Arrows,
         // Backspace, Enter, …) is NOT an editor shortcut, so this handler does nothing for it. Blazor still
         // implicitly re-renders the whole editor after the @onkeydown handler completes, which on the typing

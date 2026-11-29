@@ -125,6 +125,27 @@
     /// <summary>The "More" trigger, when the menu is rendered. Empty otherwise.</summary>
     public ElementReference MoreButton => _moreMenu?.Trigger ?? default;
 
+    private TmToolbarButton? _activeReason;
+
+    /// <summary>A button revealed its reason (a tap): the one revealed before it closes, so one tapped card is open at a time.</summary>
+    internal void ActivateReason(TmToolbarButton button)
+    {
+        if (!ReferenceEquals(_activeReason, button))
+        {
+            _activeReason?.CloseReason();
+        }
+
+        _activeReason = button;
+    }
+
+    internal void ReleaseReason(TmToolbarButton button)
+    {
+        if (ReferenceEquals(_activeReason, button))
+        {
+            _activeReason = null;
+        }
+    }
+
     internal void Register(IToolbarOverflowItem button)
     {
         if (_disposed || _buttons.Contains(button)) return;

@@ -1,0 +1,114 @@
+@namespace Tempo.Blazor.Components.DocumentEditor
+@using System.ComponentModel
+@using Microsoft.AspNetCore.Components.Web
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@implements IDisposable
+@implements IDocumentReasonCard
+
+@* Redesign 146c7e1b, phase 29 (DE-RIBBON-DISABLED-REASON-ACCESSIBLE): the keyboard / touch / screen-reader handle of a DISABLED ribbon control that is not a button - a select, a colour
+   picker, a dropdown. A natively disabled control is out of the Tab order, so the reason it is unavailable (which used to live in its native title) could not be reached. While the
+   control is disabled this proxy covers it with ONE focusable stop that MIRRORS the hidden control's role - a combobox (aria-expanded=false) for a select, a button with the real
+   trigger's aria-haspopup for a picker / dropdown - with the control's name, aria-disabled and the reason as its description and as a tooltip that opens on focus, hover and a tap and
+   that Escape dismisses (the core toolbar's reason tooltip look, .tm-toolbar-btn-reason). The control underneath stays natively disabled (nothing can change it) and is aria-hidden by
+   the host markup, so a reader meets one element, not two. data-tm-toolbar-control makes it the roving control of its toolbar item (the toolbar keeps a data-tm-reason stop in its
+   roving order). Renders nothing while the control is enabled. Infrastructure of the ribbon: not part of the public surface. *@
+@if (Disabled)
+{
+    <span class="tm-document-editor__ribbon-reason-proxy"
+          tabindex="0"
+          role="@(Kind == DocumentRibbonProxyKind.Select ? "combobox" : "button")"
+          aria-label="@Label"
+          aria-disabled="true"
+          aria-expanded="@(Kind == DocumentRibbonProxyKind.Select ? "false" : null)"
+          aria-haspopup="@HasPopup"
+          aria-describedby="@_reasonId"
+          data-tm-reason="@EffectiveReason"
+          data-tm-reason-open="@(_state.Open && !_state.Dismissed ? "true" : null)"
+          data-tm-reason-dismissed="@(_state.Dismissed ? "true" : null)"
+          data-tm-toolbar-control
+          data-command="@Command"
+          data-testid="@TestId"
+          @attributes="StateAttributes"
+          @onclick="Reveal">
+        <span id="@_reasonId" class="tm-toolbar-btn-reason" role="tooltip">
+            <span aria-hidden="true">@Label: </span>@EffectiveReason
+        </span>
+    </span>
+}
+
+@code {
+    private readonly string _reasonId = $"tm-document-ribbon-reason-{Guid.NewGuid():N}";
+    private DocumentReasonTooltipState _state = default!;
+    private bool _wasDisabled;
+
+    [CascadingParameter] private DocumentRibbonDisabledReasons? Reasons { get; set; }
+
+    [CascadingParameter] private DocumentReasonTooltipCoordinator? Coordinator { get; set; }
+
+    /// <summary>Whether the control underneath is disabled. The proxy renders only then.</summary>
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>The ribbon command name; resolves the reason through the ribbon when <see cref="Reason"/> is not given.</summary>
+    [Parameter] public string? Command { get; set; }
+
+    /// <summary>The control's accessible name (the proxy is the one stop a reader meets, so it carries it).</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+
+    /// <summary>The reason, when the host knows a more specific one than the ribbon's.</summary>
+    [Parameter] public string? Reason { get; set; }
+
+    /// <summary>What the hidden control is: a select (a combobox) or a picker / dropdown (a button that opens a popup). The proxy mirrors its role.</summary>
+    [Parameter] public DocumentRibbonProxyKind Kind { get; set; } = DocumentRibbonProxyKind.Select;
+
+    /// <summary>The <c>aria-haspopup</c> of the real trigger a picker / dropdown proxy mirrors (<c>dialog</c> for a colour picker, <c>true</c> for a dropdown). Ignored for a select.</summary>
+    [Parameter] public string? PopupKind { get; set; }
+
+    /// <summary>The proxy's <c>data-testid</c>.</summary>
+    [Parameter] public string? TestId { get; set; }
+
+    private string? HasPopup => Kind == DocumentRibbonProxyKind.Picker ? PopupKind ?? "true" : null;
+
+    private string EffectiveReason => !string.IsNullOrWhiteSpace(Reason)
+        ? Reason
+        : Reasons?.For(Command) is { Length: > 0 } resolved ? resolved : Loc["TmDocumentEditor_CommandDisabledUnavailable"];
+
+    protected override void OnInitialized() => _state = new DocumentReasonTooltipState(() => _ = InvokeAsync(StateHasChanged));
+
+    // The focus / hover handlers exist only while the proxy renders. No key is ever swallowed: the Escape that dismisses the card only MARKS the editor's coordinator, so the
+    // editor's own Escape handling skips that one keydown (every other key - Ctrl+F, F10, ... - reaches the editor as usual).
+    private Dictionary<string, object> StateAttributes => new()
+    {
+        ["onkeydown"] = EventCallback.Factory.Create<KeyboardEventArgs>(this, args =>
+        {
+            if (_state.OnKeyDown(args))
+            {
+                Coordinator?.MarkEscapeConsumed();
+            }
+        }),
+        ["onfocus"] = EventCallback.Factory.Create(this, _state.OnFocus),
+        ["onblur"] = EventCallback.Factory.Create(this, _state.OnBlur),
+        ["onmouseenter"] = EventCallback.Factory.Create(this, _state.OnEnter),
+        ["onmouseleave"] = EventCallback.Factory.Create(this, _state.OnLeave),
+    };
+
+    private void Reveal()
+    {
+        // One tapped card at a time: the previous one closes.
+        Coordinator?.Activate(this);
+        _state.Reveal();
+    }
+
+    /// <inheritdoc />
+    void IDocumentReasonCard.CloseReason()
+    {
+        _state.Close();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Coordinator?.Release(this);
+        _state.Dispose();
+    }
+}

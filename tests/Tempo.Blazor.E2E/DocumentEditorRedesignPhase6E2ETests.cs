@@ -48,7 +48,7 @@ public sealed class DocumentEditorRedesignPhase6E2ETests : WasmTestBase
 
         // Editing through the inspector keeps the context.
         await page.GetByTestId("document-image-inspector-wrap-tight").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("document-image-inspector-wrap-tight")).ToHaveAttributeAsync("aria-pressed", "true", new() { Timeout = 10_000 });
+        await Assertions.Expect(page.GetByTestId("document-image-inspector-wrap-tight")).ToHaveAttributeAsync("aria-checked", "true", new() { Timeout = 10_000 });
         await Assertions.Expect(panel).ToHaveAttributeAsync("data-context", "image");
 
         await page.GetByTestId("document-side-panel-context-back").ClickAsync();

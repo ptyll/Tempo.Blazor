@@ -195,9 +195,12 @@ public class TmDocumentEditorHeaderTests : LocalizationTestBase
         foreach (var id in new[] { "document-save", "document-undo", "document-redo" })
         {
             var button = cut.Find($"[data-testid='{id}']");
-            button.HasAttribute("disabled").Should().BeTrue($"{id} is disabled in a read-only editor");
-            button.HasAttribute("aria-disabled").Should().BeFalse("the native disabled attribute is the one idiom (docs/buttons.md)");
-            button.GetAttribute("title").Should().Contain(":", "the tooltip names the reason");
+            // Decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE (widened to the header): aria-disabled stop, the reason as its description, no native title.
+            button.GetAttribute("aria-disabled").Should().Be("true", $"{id} is unavailable in a read-only editor");
+            button.HasAttribute("disabled").Should().BeFalse($"{id}: a native disabled button would leave the Tab order and hide its reason");
+            button.HasAttribute("title").Should().BeFalse($"{id}: the native title is not the carrier of the reason");
+            button.AccessibleDescription().Should().Be("Read-only document", $"{id} states why");
+            button.GetAttribute("data-tm-reason").Should().Be("Read-only document");
         }
     }
 
@@ -231,7 +234,9 @@ public class TmDocumentEditorHeaderTests : LocalizationTestBase
     {
         var cut = Render<TmDocumentEditorHeader>(p => p.Add(c => c.Title, "Aurora").Add(c => c.IsSaving, true));
 
-        cut.Find("[data-testid='document-save']").HasAttribute("disabled").Should().BeTrue();
+        var save = cut.Find("[data-testid='document-save']");
+        save.IsUnavailable().Should().BeTrue();
+        save.AccessibleDescription().Should().Be("Command is already running");
     }
 
     [Fact]
@@ -267,7 +272,7 @@ public class TmDocumentEditorHeaderTests : LocalizationTestBase
     [Fact]
     public void Commands_AdvertiseTheirShortcuts()
     {
-        var cut = Render<TmDocumentEditorHeader>(p => p.Add(c => c.Title, "Aurora"));
+        var cut = Render<TmDocumentEditorHeader>(p => p.Add(c => c.Title, "Aurora").Add(c => c.CanUndo, true).Add(c => c.CanRedo, true));
 
         cut.Find("[data-testid='document-undo']").GetAttribute("aria-keyshortcuts").Should().Be("Control+Z");
         cut.Find("[data-testid='document-redo']").GetAttribute("aria-keyshortcuts").Should().Be("Control+Y Control+Shift+Z");

@@ -306,15 +306,19 @@ public class DocumentEditorRibbonReviewFixesTests : LocalizationTestBase
         loc["TmDocumentEditor_CommandTitleFormat", "A", "B"].Should().Be("A: B");
     }
 
-    // ─── no aria-disabled next to the native disabled ─────────────────────────
+    // ─── one disabled idiom per ribbon button (phase 29, DE-RIBBON-DISABLED-REASON-ACCESSIBLE) ─────────────────────────
 
     [Fact]
-    public void RibbonButtons_UseOnlyTheNativeDisabledIdiom()
+    public void RibbonButtons_UseExactlyOneDisabledIdiom_TheFocusableAriaDisabledOneThatStatesItsReason()
     {
         var cut = Render(p => p.Add(x => x.ReadOnly, true));
 
-        cut.Find("[data-testid='document-bold']").HasAttribute("disabled").Should().BeTrue();
-        cut.FindAll("[data-testid='document-ribbon-toolbar'] button[aria-disabled]").Should().BeEmpty();
+        var bold = cut.Find("[data-testid='document-bold']");
+        bold.GetAttribute("aria-disabled").Should().Be("true");
+        bold.HasAttribute("disabled").Should().BeFalse("the native disabled would take the command out of the Tab order and hide its reason");
+        cut.FindAll("[data-testid='document-ribbon-toolbar'] button")
+            .Where(button => button.HasAttribute("disabled") && button.HasAttribute("aria-disabled"))
+            .Should().BeEmpty("a ribbon command never carries both idioms");
     }
 
     // ─── an outside press closes an open popup (core overlay, no click-away backdrop) ────────────────────

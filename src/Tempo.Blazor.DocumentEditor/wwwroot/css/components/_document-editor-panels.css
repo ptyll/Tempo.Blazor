@@ -602,7 +602,7 @@
     background: var(--tm-color-surface-hover);
 }
 
-.tm-document-image-inspector__tile[aria-pressed="true"],
+.tm-document-image-inspector__tile[aria-checked="true"],
 .tm-document-cell-properties__tile[aria-checked="true"],
 .tm-document-image-inspector__tile--active,
 .tm-document-cell-properties__tile--active {
@@ -617,10 +617,10 @@
     box-shadow: var(--tm-focus-ring);
 }
 
-/* The same in forced colors for the tile rows (the cell vertical alignment is a radio group, the image inspector's tiles still toggle buttons): the checked tile is
+/* The same in forced colors for the tile rows (the cell vertical alignment and the image inspector's wrap modes are radio groups): the checked tile is
    filled with Highlight, the focus ring is an outline inside the tile. Declared after the tile rules above so it wins over their (equal specificity) paint. */
 @media (forced-colors: active) {
-    .tm-document-image-inspector__tile[aria-pressed="true"],
+    .tm-document-image-inspector__tile[aria-checked="true"],
     .tm-document-cell-properties__tile[aria-checked="true"],
     .tm-document-image-inspector__tile--active,
     .tm-document-cell-properties__tile--active {
@@ -637,7 +637,7 @@
     }
 
     .tm-document-cell-properties__tile[aria-checked="true"]:focus-visible,
-    .tm-document-image-inspector__tile[aria-pressed="true"]:focus-visible {
+    .tm-document-image-inspector__tile[aria-checked="true"]:focus-visible {
         outline-color: HighlightText;
     }
 }

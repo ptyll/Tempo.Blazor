@@ -121,7 +121,7 @@ public sealed class TmDocumentImageWrapPanelTests : LocalizationTestBase
 
         cut.FindAll("[data-wrap-mode]").Select(button => button.GetAttribute("data-wrap-mode"))
             .Should().Equal("Inline", "Square", "Tight", "TopBottom");
-        cut.Find("[data-wrap-mode='Tight']").GetAttribute("aria-pressed").Should().Be("true", "the pressed state of the real mode is never hidden");
+        cut.Find("[data-wrap-mode='Tight']").GetAttribute("aria-checked").Should().Be("true", "the checked state of the real mode is never hidden");
     }
 
     [Fact]

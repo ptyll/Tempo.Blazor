@@ -3,6 +3,8 @@
 @using System.Globalization
 @using Tempo.Blazor.DocumentEditor.Models
 @implements IDisposable
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
 
 @* Redesign 146c7e1b, phase 6 (DE-2.2): the image inspector is the shared inspector form - chevron sections without frames, the
    label beside its control, a unit suffix on every number, wrap modes as icon + text tiles and the alignment as a segmented
@@ -150,16 +152,24 @@
                                     TestIdPrefix="@TestIdPrefix">
             <div class="tm-document-inspector-form__field tm-document-inspector-form__field--stacked">
                 <span class="tm-document-inspector-form__label" id="@_wrapLabelId">@Loc["TmDocumentEditor_ImageWrapMode"]</span>
-                <div class="tm-document-image-inspector__tiles" role="group" aria-labelledby="@_wrapLabelId">
-                    @foreach (var tile in WrapTiles)
+                @* A single choice out of the wrap modes is a radio group (decision DE-IMAGE-TILES-RADIOGROUP, the pattern of DE-ALIGNMENT-RADIOGROUP): one roving tab stop on
+                   the checked tile, the arrows / Home / End move AND check. *@
+                <div class="tm-document-image-inspector__tiles" role="radiogroup" aria-labelledby="@_wrapLabelId" @ref="_wrapRadio.Group">
+                    @for (var index = 0; index < WrapTiles.Length; index++)
                     {
+                        var tile = WrapTiles[index];
+                        var position = index;
                         <button type="button"
+                                role="radio"
                                 class="@WrapButtonClass(tile.Mode)"
-                                aria-pressed="@AriaPressed(CurrentWrapMode == tile.Mode)"
+                                aria-checked="@Checked(CurrentWrapMode == tile.Mode)"
+                                tabindex="@(WrapTabStop == position ? "0" : "-1")"
                                 data-testid="@TestId(tile.TestId)"
                                 data-human-testid="document-image-wrap-button"
                                 data-wrap-mode="@tile.Mode"
-                                @onclick="() => WrapModeChanged.InvokeAsync(tile.Mode)">
+                                @ref="_wrapRadio.Radios[position]"
+                                @onclick="() => ChooseWrapAsync(tile.Mode)"
+                                @onkeydown="args => _wrapRadio.HandleKeyDownAsync(args, position, ChooseWrapAtAsync)">
                             <TmIcon Name="@WrapIcon(tile.Mode)" Size="IconSize.Sm" />
                             <span class="tm-document-image-inspector__tile-label">@Loc[tile.LabelKey]</span>
                         </button>
@@ -178,14 +188,20 @@
             {
                 <div class="tm-document-inspector-form__field">
                     <span class="tm-document-inspector-form__label" id="@_alignLabelId">@Loc["TmDocumentEditor_ImageAlignment"]</span>
-                    <div class="tm-document-inspector-form__segmented" role="group" aria-labelledby="@_alignLabelId">
-                        @foreach (var option in AlignmentOptions)
+                    <div class="tm-document-inspector-form__segmented" role="radiogroup" aria-labelledby="@_alignLabelId" @ref="_alignRadio.Group">
+                        @for (var index = 0; index < AlignmentOptions.Length; index++)
                         {
+                            var option = AlignmentOptions[index];
+                            var position = index;
                             <button type="button"
+                                    role="radio"
                                     class="@AlignmentButtonClass(option.Alignment)"
-                                    aria-pressed="@AriaPressed(CurrentAlignment == option.Alignment)"
+                                    aria-checked="@Checked(CurrentAlignment == option.Alignment)"
+                                    tabindex="@(AlignTabStop == position ? "0" : "-1")"
                                     data-testid="@TestId(option.TestId)"
-                                    @onclick="() => AlignmentChanged.InvokeAsync(option.Alignment)">
+                                    @ref="_alignRadio.Radios[position]"
+                                    @onclick="() => ChooseAlignmentAsync(option.Alignment)"
+                                    @onkeydown="args => _alignRadio.HandleKeyDownAsync(args, position, ChooseAlignmentAtAsync)">
                                 @Loc[option.LabelKey]
                             </button>
                         }
@@ -388,6 +404,11 @@
     private readonly string _wrapLabelId = $"tm-document-image-wrap-{Guid.NewGuid():N}";
     private readonly string _alignLabelId = $"tm-document-image-align-{Guid.NewGuid():N}";
 
+    // The wrap tiles and the alignment are single choices: two radio groups over the shared controller (decision DE-IMAGE-TILES-RADIOGROUP). Each group renders only while its
+    // callback is bound, so the controller attaches its key guard at the first render in which the group exists.
+    private DocumentRadioGroupController _wrapRadio = default!;
+    private DocumentRadioGroupController _alignRadio = default!;
+
     private static readonly (DocumentWrapMode Mode, string TestId, string LabelKey)[] WrapTiles =
     [
         (DocumentWrapMode.Inline, "document-image-inspector-wrap-inline", "TmDocumentEditor_ImageWrapInline"),
@@ -488,6 +509,53 @@
             _ when ImageUrl.StartsWith("data:", StringComparison.OrdinalIgnoreCase) => Loc["TmDocumentEditor_ImageSourceDataUrl"],
             _ => NormalizeOptionalValue(Image?.Url) ?? Loc["TmDocumentEditor_ImageSourceUrl"]
         };
+
+    /// <summary>Whether an arrow-key choice of a radio group is being reported right now (read by the editor through the panel's <c>@ref</c>: the focus then stays on the radio).</summary>
+    internal bool IsKeyboardEdit => _wrapRadio.IsKeyboardEdit || _alignRadio.IsKeyboardEdit;
+
+    // ONE roving tab stop per group: the checked radio (the first one while none is checked).
+    private int WrapTabStop => Math.Max(0, Array.FindIndex(WrapTiles, tile => tile.Mode == CurrentWrapMode));
+
+    private int AlignTabStop => Math.Max(0, Array.FindIndex(AlignmentOptions, option => option.Alignment == CurrentAlignment));
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        _wrapRadio = new DocumentRadioGroupController(JSRuntime, WrapTiles.Length);
+        _alignRadio = new DocumentRadioGroupController(JSRuntime, AlignmentOptions.Length);
+    }
+
+    private Task ChooseWrapAsync(DocumentWrapMode mode)
+    {
+        _wrapRadio.CancelPendingFocus();
+        return WrapModeChanged.InvokeAsync(mode);
+    }
+
+    private Task ChooseWrapAtAsync(int index) => WrapModeChanged.InvokeAsync(WrapTiles[index].Mode);
+
+    private Task ChooseAlignmentAsync(DocumentImageAlignment alignment)
+    {
+        _alignRadio.CancelPendingFocus();
+        return AlignmentChanged.InvokeAsync(alignment);
+    }
+
+    private Task ChooseAlignmentAtAsync(int index) => AlignmentChanged.InvokeAsync(AlignmentOptions[index].Alignment);
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await _wrapRadio.AfterRenderAsync(firstRender, Array.FindIndex(WrapTiles, tile => tile.Mode == CurrentWrapMode));
+        await _alignRadio.AfterRenderAsync(firstRender, Array.FindIndex(AlignmentOptions, option => option.Alignment == CurrentAlignment));
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        // The renderer calls DisposeAsync INSTEAD of Dispose when a component has both: the debounces are released here too.
+        Dispose();
+        await _wrapRadio.DisposeAsync();
+        await _alignRadio.DisposeAsync();
+    }
 
     protected override void OnParametersSet()
     {
@@ -787,7 +855,7 @@
     private static string FormatNumber(double value) =>
         value.ToString("0.##", CultureInfo.InvariantCulture);
 
-    private static string AriaPressed(bool value) => value ? "true" : "false";
+    private static string Checked(bool value) => value ? "true" : "false";
 
     private static string? NormalizeOptionalValue(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
