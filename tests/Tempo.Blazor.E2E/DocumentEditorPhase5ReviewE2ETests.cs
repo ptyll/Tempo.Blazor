@@ -144,7 +144,7 @@ public sealed class DocumentEditorPhase5ReviewE2ETests : WasmTestBase
         var page = await context.NewPageAsync();
         await GotoAppReadyAsync(page, $"{BaseUrl}/canvas-engine-host?documentId=phase-e9-canvas-content-controls&showToolbar=true", WaitUntilState.DOMContentLoaded);
         await WaitForPredicateAsync(page, "() => document.querySelector('[data-testid=\"document-canvas-engine-host\"][data-canvas-engine-ready=\"true\"]')", 60_000);
-        await page.WaitForTimeoutAsync(800);
+        await WaitForPredicateAsync(page, """() => document.querySelector('[data-testid="document-canvas-engine-root"]')?.getAttribute('data-canvas-layout-complete') === 'true'""", 60_000);
         await page.EvaluateAsync(
             """
             async () => {
@@ -156,7 +156,7 @@ public sealed class DocumentEditorPhase5ReviewE2ETests : WasmTestBase
             """);
         var popover = page.GetByTestId("document-canvas-content-control-popover");
         await Assertions.Expect(popover).ToBeVisibleAsync(new() { Timeout = 10_000 });
-        await page.WaitForTimeoutAsync(600);
+        await WaitForLayoutToSettleAsync(page, "[data-testid='document-canvas-content-control-popover']");
 
         await page.Mouse.MoveAsync(300, 500);
         await page.Mouse.WheelAsync(0, 400);
@@ -281,7 +281,10 @@ public sealed class DocumentEditorPhase5ReviewE2ETests : WasmTestBase
                 && document.querySelectorAll('[data-canvas-text-rect]').length >= 1
                 && document.querySelector('[data-testid="document-ribbon-toolbar"]')
             """, 60_000);
-        await page.WaitForTimeoutAsync(600);
+        // The layout is final before a spec opens a popup (a fixed 600 ms let the page shift under the next step on a loaded machine): the progressive
+        // layout is done, the fit zoom applied and the ribbon has measured which commands fit.
+        await WaitForPredicateAsync(page, """() => document.querySelector('[data-testid="document-canvas-engine-root"]')?.getAttribute('data-canvas-layout-complete') === 'true'""", 60_000);
+        await WaitForRibbonToSettleAsync(page);
         return (page, errors);
     }
 }

@@ -277,6 +277,46 @@ editor) keeps focus.
       That covers the modal popups which never reach TopLayerInterop: a date, date-time or
       date-range picker sets TrapFocus, so its calendar is a dialog promoted from here. A toast
       already on screen therefore stays above a popup opened after it, modal or not.
+    - **A promoted subtree can come out WITHOUT layout boxes (decision `CORE-OVERLAY-OPEN-FIRST-RENDER`, builds on `TOP-LAYER-PIN`).**
+      The content of a `popover="manual"` root is rendered in the same pass as the root, before
+      `showPopover()`. Under CPU load Chromium (observed on 134.0.6998.35, the Playwright build of the E2E
+      lane) keeps the stale "not rendered" state of parts of that subtree - computed `display: flex`,
+      `getClientRects()` empty, `offsetParent` null - until the style is invalidated again: the command
+      palette opened with a 0x0 search header and the editor's token panel (popover and bottom sheet)
+      with hidden items, for as long as the surface stayed open. `tm-top-layer.js` therefore exports
+      `flushStaleBoxes(root)`.
+      - **Trigger.** A breadth-first sample of the first 120 elements of the subtree plus at most 200
+        controls (`input, button, select, textarea, a[href], summary, [role=option], [role=menuitem],
+        [tabindex]`), deduplicated. An element is stale when `offsetParent` is null although nothing
+        explains it. At most 64 `getComputedStyle` reads are spent per flush, ancestor verdicts are
+        memoised for the flush, and a subtree the stylesheet hides is never entered - an exhausted
+        budget means "cannot judge" and nothing is flushed.
+      - **What explains a missing box** (so is NOT stale): `display:none`, `[hidden]`,
+        `content-visibility:hidden` on the element or an ancestor up to the root; a closed `<details>`
+        (everything but its `summary`); the fallback content of `canvas`, `video`, `audio`, `object`,
+        `iframe`, `embed`; the unslotted children of a shadow host; `position:fixed` and `display:contents`
+        elements (no `offsetParent` by definition); `option`, `optgroup`, `area`, `datalist`, `template`,
+        `slot`. The walk up follows the flat tree (`assignedSlot`, shadow host). Which ancestor is
+        "stale" is NOT judged by its own missing box - in the real failure the whole wrapper is stale, so
+        a parent without a box is an excuse only when the style hides it.
+      - **What is toggled.** The HIGHEST stale element of each stale branch (an inline `display:none`,
+        a synchronous layout read, the previous inline value restored - no frame is painted in
+        between), never the whole root: the root keeps its scroll offsets and its siblings their
+        animations. Focus that was inside the toggled element and was dropped is given back with
+        `focus({ preventScroll: true })`. `globalThis.__tmTopLayerFlushCount` counts the flushes (a
+        diagnostic for stress runs, never read by the product).
+      - **Scope - when it looks.** Once, at the moment a surface is promoted (`promote()`) and, for an
+        anchored `TmOverlayPanel`, once more when `overlay.js` `showPanel` has put the open class on
+        the panel (until then the stylesheet keeps the panel `display:none`, so every child has no box
+        for a legitimate reason and the look in `promote()` finds nothing). Content rendered LATER than
+        that is not covered, and the contract that follows: **a surface starts its open transitions and
+        animations after the promote / the open class, never before.**
+      - **Removal criterion.** Run `DocumentEditorOverlayBoxesE2ETests` with
+        `TM_OVERLAY_BOX_ROUNDS=50` under CPU load (20 busy loops on the cores the test is pinned
+        to) with `flushStaleBoxes` disabled; when it stays green on the Chromium of the day, the flush
+        and this paragraph go. The default 12 rounds is a smoke of the opens, not proof of the fix: the
+        original defect needed an open right after a selection sync and did not reproduce on the old
+        code with the bare loop.
 9. **Known non-promoted surfaces (recorded exceptions).** Dialogs living in the extension
    packages still paint in their z-index band and were NOT promoted in this pass: the
    Notion editor package surfaces, the document-editor

@@ -2,7 +2,7 @@
 // promote() re-raises every pinned toast container afterwards, so a toast already on screen stays
 // above a popup opened later. A modal date/date-time/date-range popup (TrapFocus) reaches the top
 // layer through this module, never through TopLayerInterop, so this is the only place that can.
-import { promote as promoteToTopLayer } from './tm-top-layer.js';
+import { promote as promoteToTopLayer, flushStaleBoxes } from './tm-top-layer.js';
 
 // Shared floating-layer engine for TmOverlayPanel.
 //
@@ -680,6 +680,11 @@ function showPanel(entry) {
         promoteOpenPanel(panel);
     }
     panel.classList.add(OPEN_CLASS);
+    // promote() has already looked for a stale subtree, but at that point the panel was still display:none (the stylesheet shows it only with the
+    // open class), so every child of it had no box for a legitimate reason and the look found nothing. Now the panel is displayed: look again.
+    if (entry.usesPopover) {
+        flushStaleBoxes(panel);
+    }
     // Marker for tests/diagnostics: fallback mode = position:fixed + containing-block math instead
     // of the browser top layer.
     if (entry.usesPopover) {

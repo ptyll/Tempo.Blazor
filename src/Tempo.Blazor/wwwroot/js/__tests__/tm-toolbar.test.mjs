@@ -267,6 +267,9 @@ function installToolbar(controls, { width = 400, overflow = true, rtl = false, i
         querySelector: selector => (selector === '[data-tm-toolbar-row]' ? bar : (/tm-toolbar-more/.test(selector) ? (root.moreTrigger ?? null) : null)),
         querySelectorAll: () => controls,
         contains: el => controls.includes(el),
+        attrs: {},
+        setAttribute(name, value) { root.attrs[name] = value; },
+        removeAttribute(name) { delete root.attrs[name]; },
         addEventListener(type, fn) { listeners.set(type, fn); },
         removeEventListener(type) { listeners.delete(type); },
         fire(type, event) { listeners.get(type)?.(event); },
@@ -295,6 +298,64 @@ test('attach measures once per frame and reports the fit to .NET', () => {
     const e = installToolbar([tbControl('a'), tbControl('b')], { width: 400 });
     e.flush();
     assert.deepEqual(e.calls, [['OnFitChanged', 2, ['', '']]], 'the count AND the DOM order of the items cross the boundary');
+});
+
+test('data-tm-toolbar-measured is false from the scheduled pass until .NET has taken the answer, then true', async () => {
+    const e = installToolbar([tbControl('a'), tbControl('b')], { width: 400 });
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'false', 'attach schedules the first pass: not measured yet');
+    e.flush();
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'false', 'the answer crossed the boundary but .NET has not returned');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'true', 'the call returned: the fit is applied');
+});
+
+test('data-tm-toolbar-measured goes back to false when a pass is scheduled and to true when the answer did not change (no interop)', () => {
+    const e = installToolbar([tbControl('a'), tbControl('b')], { width: 400 });
+    e.flush();
+    e.calls.length = 0;
+    e.root.attrs['data-tm-toolbar-measured'] = 'true';
+
+    e.observers[0].cb();
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'false', 'a resize / mutation schedules a pass');
+    e.flush();
+    assert.deepEqual(e.calls, [], 'same signature -> no interop');
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'true', 'nothing to apply: measured at once');
+});
+
+test('data-tm-toolbar-measured is true for an overflow:false toolbar (nothing is measured) and a lost circuit does not leave it false', async () => {
+    const plain = installToolbar([tbControl('a')], { overflow: false });
+    plain.flush();
+    assert.equal(plain.root.attrs['data-tm-toolbar-measured'], 'true');
+
+    const lost = installToolbar([tbControl('a')], { width: 400 });
+    lost.dotNet.invokeMethodAsync = () => Promise.reject(new Error('circuit gone'));
+    lost.bar.clientWidth = 20;
+    lost.observers[0].cb();
+    lost.flush();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(lost.root.attrs['data-tm-toolbar-measured'], 'true');
+});
+
+test('data-tm-toolbar-measured stays false while a NEWER pass is queued, even when the older answer resolves', async () => {
+    const e = installToolbar([tbControl('a'), tbControl('b')], { width: 400 });
+    let resolveA;
+    e.dotNet.invokeMethodAsync = (name, ...args) => { e.calls.push([name, ...args]); return new Promise(resolve => { resolveA = resolve; }); };
+    e.flush();
+    assert.equal(e.calls.length, 1, 'pass A is in flight');
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'false');
+
+    e.bar.clientWidth = 60; // a mutation / resize schedules pass B while A is still in flight
+    e.observers[0].cb();
+    assert.equal(e.frames.length, 1, 'pass B is queued');
+
+    resolveA();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'false', 'A resolved but B is newer and not measured yet');
+
+    e.dotNet.invokeMethodAsync = (name, ...args) => { e.calls.push([name, ...args]); return Promise.resolve(); };
+    e.flush();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'true', 'B measured and applied');
 });
 
 test('attach coalesces a burst of resize/mutation callbacks into one measurement', () => {

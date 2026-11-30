@@ -9,6 +9,22 @@
 > The other two reported defects (completion announcements piling up, disabled follow-up chips looking enabled)
 > never had a workaround on their side — after the upgrade they are simply fixed.
 
+### Fixed — core overlays: a promoted overlay always lays out its first render (`Tempo.Blazor`)
+
+- **A `popover="manual"` overlay (the command palette, every `TmOverlayPanel`, the `TmModal` / `TmDrawer` roots) could open with part of its content WITHOUT layout boxes** (Chromium under CPU load: computed `display: flex`, rect 0x0) -
+  the palette's search header and the token panel's list stayed invisible for as long as the surface was open. `tm-top-layer.js` `flushStaleBoxes` (new export) now re-creates the boxes of the highest stale element after `promote()`,
+  and `overlay.js` runs it again once an anchored panel carries its open class (until then the panel is `display:none`, which hid the defect from the first look). It is cost-bounded (120-element breadth-first sample, 200 controls,
+  64 style reads), never treats a style-hidden subtree, a closed `<details>`, fallback content or a shadow host's unslotted children as stale, restores lost focus with `preventScroll`, and keeps a `__tmTopLayerFlushCount` diagnostic.
+  A surface must start its open transitions after the promote / open class. No parameter, markup or CSS change. Plan 146c7e1b phase 32, decision `CORE-OVERLAY-OPEN-FIRST-RENDER` ([docs/overlays.md](docs/overlays.md)).
+- **`TmToolbar` publishes `data-tm-toolbar-measured`** (`"false"` from a scheduled fit pass until .NET has taken its answer, `"true"` otherwise; written by `tm-toolbar.js`, never schedules a pass), so a host or a test waits for the measured
+  split of the bar instead of a delay.
+
+### Tests — E2E: the Firefox legs skip when the browser is not installed, the full lane requires it (`Tempo.Blazor.E2E`)
+
+- The seven Firefox specs go through `FirefoxAvailability.LaunchOrSkipAsync`: a missing Playwright Firefox is **Inconclusive with the install command** instead of a failure; `TM_E2E_REQUIRE_FIREFOX=true` makes it a failure, and
+  `scripts/run-e2e-full.ps1` sets it unless `-AllowMissingFirefox` is passed ([docs/e2e-test-lanes.md](docs/e2e-test-lanes.md)). The ribbon click helpers wait for the toolbar's measured state and settled boxes, and the Phase 5 capture generators
+  follow the current DOM and layouts.
+
 ### Added — document editor: a reading reflow for phones (`Tempo.Blazor.DocumentEditor`)
 
 - **New `TmDocumentEditor.PhoneReadingMode`** (`DocumentPhoneReadingMode.Reflow` | `FitPage`; additive) and **a fourth zoom pill entry, "Fit text to screen"** (`TmDocumentZoomPill.ShowReflow` / `IsReflow` / `OnReflow` / `ButtonLabel`;

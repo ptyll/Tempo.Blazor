@@ -139,6 +139,15 @@ public sealed class DocumentEditorCanvasCommandRegistryE2ETests : WasmTestBase
             """,
             null,
             new PageWaitForFunctionOptions { Timeout = 10_000 });
+        // The in-table flag reaches the root through the editor's debounced selection sync: once it is there that sync (and the command state it
+        // rebuilds) has rendered, so a palette opened now is not re-created by a late editor render under the fill.
+        await page.WaitForFunctionAsync(
+            """
+            () => document.querySelector('[data-testid="document-canvas-engine-root"]')
+                ?.getAttribute('data-canvas-selection-in-table') === 'true'
+            """,
+            null,
+            new PageWaitForFunctionOptions { Timeout = 15_000 });
 
         // Command palette → "Table properties" opens the Properties side panel (no engine no-op).
         await OpenCommandPaletteAndSearchAsync(page, "tableProperties");

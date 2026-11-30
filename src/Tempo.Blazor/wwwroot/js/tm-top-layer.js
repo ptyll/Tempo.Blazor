@@ -196,35 +196,193 @@ function notifyShown(root) {
 
 /**
  * A subtree that was rendered while its root was not yet in the top layer can come out of the promote
- * with children that have NO layout box (computed display says flex/block, but offsetParent is null and
- * the rect is 0x0): Chromium keeps the stale "not rendered" state until the style of the element is
- * invalidated again. The command palette lost its search header that way - open, focus-trapped, and
- * unusable (E2E failure Phase10_PropertiesCommands under CPU load). A synchronous display toggle
- * (no frame is painted in between) re-creates the boxes. It only runs when a descendant really lacks
- * its box; a healthy promote pays one querySelectorAll plus an offsetParent read per control.
+ * with elements that have NO layout box (computed display says flex/block, but offsetParent is null and
+ * the rect is 0x0): Chromium (observed on 134.0.6998.35, the Playwright build of the E2E lane) keeps the
+ * stale "not rendered" state until the style of the element is invalidated again. The command palette
+ * lost its search header that way - open, focus-trapped, and unusable - and the same family hid the
+ * content of the editor's token panel, in the popover AND in the bottom sheet (E2E failures
+ * Phase10_PropertiesCommands, PropertiesPanels_FitTheInspector and TokenList_StaysInsideItsPanel under CPU
+ * load). A synchronous display toggle (no frame is painted in between) re-creates the boxes.
+ *
+ * WHAT is toggled: the HIGHEST stale element of each stale branch, never the whole root - the root keeps
+ * its scroll offsets, its siblings keep their animations. The element that held focus gets it back
+ * (preventScroll) when the toggle dropped it.
+ *
+ * WHEN it looks: only at the moment a surface is promoted or opened (promote(), overlay.js showPanel once the
+ * panel carries its open class). A subtree that is rendered LATER than the open is not covered - a surface
+ * must start its open transitions after the promote / open class, never before.
+ *
+ * HOW it decides (cost-bounded): a breadth-first sample of the first 120 elements (every top-level wrapper
+ * comes before any deep list) plus the controls a focus trap or a reader has to reach (at most 200 of them),
+ * deduplicated; a subtree the stylesheet hides is never entered; the ancestor verdicts are memoised for the
+ * flush and at most 64 getComputedStyle reads are spent (an exhausted budget means "cannot judge" = no flush).
+ * An element whose PARENT has no box either is the normal shape of the bug, so a missing box is explained
+ * only by style (display:none, [hidden], content-visibility:hidden), a closed <details> (everything but its
+ * summary), the fallback content of canvas/video/audio/object/iframe/embed and the unslotted children of a
+ * shadow host. The walk up follows the flat tree (assignedSlot, shadow host). A healthy promote pays one
+ * bounded walk of offsetParent reads.
  * @param {HTMLElement} root the promoted root
+ * @returns {number} how many stale branches were re-created
  */
-function flushStaleBoxes(root) {
+export function flushStaleBoxes(root) {
     try {
-        if (!root || typeof root.querySelectorAll !== 'function' || !root.style) return;
-        const stale = [...root.querySelectorAll('input, button, [role="option"], [tabindex]')]
-            .some(el => {
-                // Inside a hidden ancestor (inactive tab, [hidden], collapsed submenu) the parent has
-                // no box either - that is not a stale box, so it must not force a re-layout.
-                if (el.offsetParent !== null) return false;
-                const parent = el.parentElement;
-                if (!parent || (parent !== root && parent.offsetParent === null)) return false;
-                const style = getComputedStyle(el);
-                return style.display !== 'none' && style.position !== 'fixed';
-            });
-        if (!stale) return;
-        const previous = root.style.display;
-        root.style.display = 'none';
-        void root.offsetWidth;
-        root.style.display = previous;
+        if (!root || typeof root.querySelectorAll !== 'function' || !root.style) return 0;
+        const scan = createStaleScan(root);
+        const handled = new Set();
+        let flushed = 0;
+        const visit = (el) => {
+            if (handled.has(el) || !scan.isStale(el)) return;
+            const target = scan.highestStale(el);
+            for (let node = el; node; node = scan.parentStep(node)) {
+                handled.add(node);
+                if (node === target) break;
+            }
+            toggleDisplay(target);
+            flushed++;
+        };
+        for (const el of scan.sample()) {
+            if (scan.exhausted) break;
+            visit(el);
+        }
+        let candidates = 0;
+        for (const el of root.querySelectorAll(STALE_BOX_CANDIDATES)) {
+            if (scan.exhausted || candidates++ >= STALE_BOX_CANDIDATE_CAP) break;
+            visit(el);
+        }
+        if (flushed > 0) {
+            // A test-only counter for stress diagnostics (never read by the product).
+            globalThis.__tmTopLayerFlushCount = (globalThis.__tmTopLayerFlushCount ?? 0) + flushed;
+        }
+        return flushed;
     }
     catch {
         // A detached root or a stub without layout: nothing to flush.
+        return 0;
+    }
+}
+
+// The controls a stale subtree is recognised by: what a focus trap or a reader has to reach.
+const STALE_BOX_CANDIDATES = 'input, button, select, textarea, a[href], summary, [role="option"], [role="menuitem"], [tabindex]';
+
+const STALE_BOX_CANDIDATE_CAP = 200;
+// How many elements of the tree the breadth-first sample inspects: enough for every wrapper of an overlay's chrome and the first rows of its list.
+const STALE_BOX_SAMPLE = 120;
+// getComputedStyle reads one flush may spend.
+const STALE_BOX_STYLE_BUDGET = 64;
+
+const NEVER_BOXED = new Set(['option', 'optgroup', 'area', 'datalist', 'template', 'slot']);
+// Elements whose children are fallback content (or another document): never laid out as part of this tree.
+const FALLBACK_CONTENT_HOSTS = new Set(['canvas', 'video', 'audio', 'object', 'iframe', 'embed']);
+
+/** The parent in the FLAT tree: the slot an element is assigned to, its parent, or the host of the shadow root it sits in. */
+function flatParent(node) {
+    if (node.assignedSlot) return node.assignedSlot;
+    if (node.parentElement) return node.parentElement;
+    const rootNode = typeof node.getRootNode === 'function' ? node.getRootNode() : null;
+    return rootNode && rootNode.host ? rootNode.host : null;
+}
+
+function createStaleScan(root) {
+    const verdicts = new Map();
+    // One style read per element per flush: the breadth-first sample and the verdicts ask for the same element more than once.
+    const styles = new Map();
+    let styleReads = 0;
+    const scan = {
+        exhausted: false,
+        parentStep: flatParent,
+        styleOf(node) {
+            if (styles.has(node)) return styles.get(node);
+            if (styleReads >= STALE_BOX_STYLE_BUDGET) {
+                scan.exhausted = true;
+                return null;
+            }
+            styleReads++;
+            const style = getComputedStyle(node) ?? null;
+            styles.set(node, style);
+            return style;
+        },
+        /** True when the stylesheet or the element's nature explains why `node` itself has no box. */
+        explainsOwn(node) {
+            if (node.hidden) return true;
+            const parent = flatParent(node);
+            if (parent) {
+                if (FALLBACK_CONTENT_HOSTS.has(parent.localName)) return true;
+                if (parent.localName === 'details' && parent.open === false && node.localName !== 'summary') return true;
+                // The unslotted children of a shadow host are not rendered.
+                if (parent.shadowRoot && !node.assignedSlot) return true;
+            }
+            const style = scan.styleOf(node);
+            return !style || style.display === 'none' || style.contentVisibility === 'hidden';
+        },
+        /** Whether `node` or an ancestor up to the root is hidden by what explains a missing box. Memoised for the flush. */
+        hiddenChain(node) {
+            if (!node) return false;
+            if (verdicts.has(node)) return verdicts.get(node);
+            const hidden = scan.explainsOwn(node) || (node !== root && scan.hiddenChain(flatParent(node)));
+            if (!scan.exhausted) verdicts.set(node, hidden);
+            return hidden;
+        },
+        /** Whether the element has no layout box although nothing explains that. */
+        isStale(el) {
+            if (el.offsetParent !== null) return false;
+            if (NEVER_BOXED.has(el.localName)) return false;
+            if (el === root) return false;
+            // The ancestors first: they are memoised, and a hidden one settles it without reading the element's own style.
+            if (scan.hiddenChain(flatParent(el))) return false;
+            if (scan.exhausted) return false;
+            const own = scan.styleOf(el);
+            if (!own || own.display === 'none' || own.display === 'contents' || own.position === 'fixed') return false;
+            if (el.hidden || own.contentVisibility === 'hidden') return false;
+            const parent = flatParent(el);
+            if (parent && (FALLBACK_CONTENT_HOSTS.has(parent.localName)
+                || (parent.localName === 'details' && parent.open === false && el.localName !== 'summary')
+                || (parent.shadowRoot && !el.assignedSlot))) return false;
+            return true;
+        },
+        /** Climbs while the parent is stale too (and is not the root): the one element whose toggle re-creates the whole branch. */
+        highestStale(el) {
+            let target = el;
+            for (;;) {
+                const parent = flatParent(target);
+                if (!parent || parent === root || !scan.isStale(parent)) return target;
+                target = parent;
+            }
+        },
+        /** The breadth-first sample; a subtree whose element has no box and is hidden by style is not entered. */
+        sample() {
+            const sample = [];
+            const queue = [root];
+            for (let at = 0; at < queue.length && sample.length < STALE_BOX_SAMPLE && !scan.exhausted; at++) {
+                for (const child of queue[at].children ?? []) {
+                    if (sample.length >= STALE_BOX_SAMPLE) break;
+                    sample.push(child);
+                    if (child.offsetParent === null && !NEVER_BOXED.has(child.localName)) {
+                        // Hidden by style: not entered. A stale HIT: not entered either - its toggle re-creates everything under it, so a big stale
+                        // branch (a menu of 100 rows) must not spend the style budget on its rows before the hit is even visited.
+                        if (scan.hiddenChain(child) || scan.isStale(child)) continue;
+                    }
+                    queue.push(child);
+                }
+            }
+            return sample;
+        },
+    };
+    return scan;
+}
+
+/**
+ * Re-creates the boxes of one element: a synchronous display toggle with a layout read in between (no frame is painted in between), restoring
+ * the previous inline value. Focus that was inside the element and got lost with the toggle goes back (without scrolling).
+ */
+function toggleDisplay(target) {
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    const hadFocus = !!active && (active === target || (typeof target.contains === 'function' && target.contains(active)));
+    const previous = target.style.display;
+    target.style.display = 'none';
+    void target.offsetWidth;
+    target.style.display = previous;
+    if (hadFocus && document.activeElement !== active && active.isConnected && typeof active.focus === 'function') {
+        active.focus({ preventScroll: true });
     }
 }
 

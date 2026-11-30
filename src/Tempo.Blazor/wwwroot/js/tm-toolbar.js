@@ -409,21 +409,43 @@ function isTextEntry(target) {
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable === true;
 }
 
+/**
+ * Publishes the MEASURED state on the toolbar root: data-tm-toolbar-measured is "false" from the moment a pass is scheduled until its result has been
+ * delivered to .NET (the call returned, i.e. the collapsed set the fit decided is rendered) and "true" otherwise. A host or a test that must act on which
+ * commands are on the bar waits for "true" instead of a delay: the split is computed AFTER the render, so right after a tab switch or a resize the DOM
+ * still shows the previous answer. The attribute is not in the MutationObserver's filter, so writing it never schedules a pass.
+ */
+function markMeasured(state, measured) {
+    if (state.disposed) return;
+    state.root.setAttribute?.('data-tm-toolbar-measured', measured ? 'true' : 'false');
+}
+
 function measure(state) {
     state.frame = 0;
-    if (state.disposed || !state.options.overflow) return;
+    if (state.disposed || !state.options.overflow) { markMeasured(state, true); return; }
     // The root IS the measured row; the selector exists so a host can point at an inner row.
     const bar = state.root.querySelector('[data-tm-toolbar-row]') ?? state.root;
     const fit = state.options.labelsFirst ? computeFitLabelsFirst(bar) : computeFit(bar);
+    // A bar that is not rendered (clientWidth 0) has nothing to measure: it stays "not measured" until it is laid out and a pass runs again.
     if (fit.unmeasured) return;
     markRedundantDividers(bar);
-    if (fit.signature === state.lastSignature) return;
+    if (fit.signature === state.lastSignature) { if (!state.frame) markMeasured(state, true); return; }
     state.lastSignature = fit.signature;
     // The count and the DOM order of the items cross the interop boundary; C# decides which buttons leave
     // (ToolbarOverflowLayout, the shared partition) from that order, so the ordering rule exists once.
+    // "Measured" is only true when THIS answer is the newest: a pass scheduled while the call is in flight (or already queued) keeps the bar "measuring".
+    const seq = state.measureSeq ?? 0;
+    const settle = () => { if (seq === (state.measureSeq ?? 0) && !state.frame && !state.disposed) markMeasured(state, true); };
+    markMeasured(state, false);
     try {
-        state.dotNetRef?.invokeMethodAsync('OnFitChanged', fit.maxVisible, fit.ids)?.catch(() => {});
-    } catch { /* the circuit is gone */ }
+        const call = state.dotNetRef?.invokeMethodAsync('OnFitChanged', fit.maxVisible, fit.ids);
+        if (call && typeof call.then === 'function') {
+            // Measured once .NET has taken the answer (settled either way - a lost circuit must not leave the bar "measuring" for ever).
+            call.then(settle, settle);
+        } else {
+            settle();
+        }
+    } catch { settle(); /* the circuit is gone */ }
 }
 
 /**
@@ -466,6 +488,9 @@ function restoreLostFocus(state) {
 
 function schedule(state) {
     if (state.disposed || state.frame) return;
+    // A newer pass invalidates the answer of one that is still in flight (see measure()).
+    state.measureSeq = (state.measureSeq ?? 0) + 1;
+    markMeasured(state, false);
     state.frame = globalThis.requestAnimationFrame(() => {
         state.frame = 0;
         if (state.disposed) return;
@@ -601,6 +626,7 @@ export function detach(root) {
     for (const observer of state.observers) observer.disconnect();
     if (state.frame) globalThis.cancelAnimationFrame?.(state.frame);
     state.frame = 0;
+    root.removeAttribute?.('data-tm-toolbar-measured');
     root.removeEventListener('keydown', state.onKeyDown);
     root.removeEventListener('focusin', state.onFocusIn);
     root.removeEventListener('focusout', state.onFocusOut);

@@ -265,6 +265,19 @@ pass `behavior: 'instant'` to their `scrollTo`/`scrollIntoView` calls (see the
 commit) so this is not a required environment step, just recorded here for
 context on why those three were part of the same investigation.
 
+### Firefox legs (phase 32 of the document-editor redesign plan)
+
+Seven specs launch their OWN Playwright + Firefox pair (`Overlay_Firefox_OpensAsPopover_AndDismisses`, `TmFilterableDropdown_Firefox_*`, the two Notion
+`*_Firefox_InsideTmModal_IsTopmost` legs and the three `TmDataTableSortButton*_Firefox` specs), because `PlaywrightTestBase` runs Chromium only. Firefox is an
+optional Playwright download, so a machine without it used to FAIL them for an environment reason. They now go through
+`FirefoxAvailability.LaunchOrSkipAsync`:
+
+- Firefox missing, default: the leg is **Inconclusive (skipped) with the install command** (`pwsh <E2E bin folder>/playwright.ps1 install firefox`, the
+  path built from the test's own output folder) - the PR/smoke lanes stay usable on a machine without it. A Firefox that is installed but fails to start is
+  still a failure.
+- `TM_E2E_REQUIRE_FIREFOX=true` (also `1`/`yes`): a missing Firefox **fails** the leg. `scripts/run-e2e-full.ps1` sets it unless `-AllowMissingFirefox` is
+  passed, so a green full lane really ran the Firefox legs; with the switch, the skipped count of `summary.md` carries them.
+
 ### Timing-masked races (recorded 2026-09-27)
 
 Four more tests (`Phase15_CanvasImages_RenderSelectResizeMoveAndPersist`,

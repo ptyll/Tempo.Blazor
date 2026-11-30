@@ -39,9 +39,9 @@ public sealed class DocumentEditorCanvasParagraphE2ETests : WasmTestBase
         await WaitForCommandValueAsync(page, "align", "center");
         await DocumentEditorRedesignE2EHelpers.SelectRibbonOptionAsync(page, "document-line-spacing", "1.5", "Line spacing", "1.5");
         await WaitForCommandValueAsync(page, "lineSpacing", "1.5");
-        await DocumentEditorRedesignE2EHelpers.ChooseMoreOptionAsync(page, "Before", "12");
+        await DocumentEditorRedesignE2EHelpers.ChooseMoreOptionAsync(page, "Spacing before", "12");
         await WaitForCommandValueAsync(page, "spacingBefore", "12");
-        await DocumentEditorRedesignE2EHelpers.ChooseMoreOptionAsync(page, "After", "18");
+        await DocumentEditorRedesignE2EHelpers.ChooseMoreOptionAsync(page, "Spacing after", "18");
         await WaitForCommandValueAsync(page, "spacingAfter", "18");
         await DocumentEditorRedesignE2EHelpers.ClickRibbonAsync(page, "document-increase-indent");
         await WaitForCommandValueGreaterThanAsync(page, "decreaseIndent", 0);
@@ -71,9 +71,9 @@ public sealed class DocumentEditorCanvasParagraphE2ETests : WasmTestBase
         });
 
         await ClickCanvasBlockAsync(page, "canvas-paragraph-heading-candidate", 4);
-        await page.GetByTestId("document-block-style").SelectOptionAsync("Heading1");
+        await DocumentEditorRedesignE2EHelpers.SelectRibbonOptionAsync(page, "document-block-style", "Heading1", "Style", "Heading 1");
         await WaitForCommandValueAsync(page, "blockStyle", "Heading 1");
-        await page.GetByTestId("document-block-style").SelectOptionAsync("Heading2");
+        await DocumentEditorRedesignE2EHelpers.SelectRibbonOptionAsync(page, "document-block-style", "Heading2", "Style", "Heading 2");
         await WaitForCommandValueAsync(page, "blockStyle", "Heading 2");
         await page.GetByTestId("document-editor-demo").ScreenshotAsync(new LocatorScreenshotOptions
         {

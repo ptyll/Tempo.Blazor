@@ -577,7 +577,7 @@ public sealed class DocumentEditorRedesignPhase2E2ETests : WasmTestBase
                 && document.querySelectorAll('[data-canvas-text-rect]').length >= 1
                 && document.querySelector('[data-testid="document-ribbon-tab-review"]')
             """, 45_000);
-        await WaitForLayoutToSettleAsync(page, ".tm-document-editor, [data-testid='document-ribbon-toolbar']");
+        await WaitForRibbonToSettleAsync(page);
         return page;
     }
 }
@@ -833,7 +833,7 @@ public sealed class DocumentEditorRedesignPhase2CaptureE2ETests : BaselineGenera
                 && document.querySelectorAll('[data-canvas-text-rect]').length >= 1
                 && document.querySelector('[data-testid="document-ribbon-tab-review"]')
             """, 60_000);
-        await WaitForLayoutToSettleAsync(page, ".tm-document-editor, [data-testid='document-ribbon-toolbar']");
+        await WaitForRibbonToSettleAsync(page);
         return page;
     }
 

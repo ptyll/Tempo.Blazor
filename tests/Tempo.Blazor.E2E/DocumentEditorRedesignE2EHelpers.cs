@@ -49,22 +49,25 @@ internal static class DocumentEditorRedesignE2EHelpers
     /// A REAL click on a ribbon command (redesign 146c7e1b, phase 4: the old pointer-intercepting siblings are gone, so the
     /// DispatchEvent workaround is retired). A command on the bar is clicked in place; a command that lives only in the core
     /// "More" menu (the OverflowOnly debug tools and the less frequent character formatting, or anything that did not fit
-    /// the width) is chosen from that menu, which is opened first.
+    /// the width) is chosen from that menu, which is opened first. <paramref name="clickTimeoutMs"/> raises the click budget for a command whose
+    /// result is heavy to render (the debug dumps of the whole document): Playwright's click returns only when the page has taken the event, and a
+    /// page that is busy building a large dialog on a loaded machine takes it later than the 30 s default.
     /// </summary>
-    public static async Task ClickRibbonAsync(IPage page, string testId)
+    public static async Task ClickRibbonAsync(IPage page, string testId, float? clickTimeoutMs = null)
     {
+        await WaitForRibbonToSettleAsync(page);
         var onBar = page.Locator($"button[data-testid='{testId}']:visible");
+        var click = new LocatorClickOptions { Timeout = clickTimeoutMs };
         if (await onBar.CountAsync() > 0)
         {
-            await onBar.First.ClickAsync();
+            await onBar.First.ClickAsync(click);
         }
         else
         {
             await OpenMoreAsync(page);
-            await page.Locator($"[role='menu'] [data-testid='{testId}'], [role='menu'] [data-menu-testid='{testId}']").First.ClickAsync();
+            await page.Locator($"[role='menu'] [data-testid='{testId}'], [role='menu'] [data-menu-testid='{testId}']").First.ClickAsync(click);
         }
 
-        await page.WaitForTimeoutAsync(200);
     }
 
     /// <summary>
@@ -99,6 +102,7 @@ internal static class DocumentEditorRedesignE2EHelpers
     /// </summary>
     public static async Task ClickPopupItemAsync(IPage page, string testId, string menuLabel)
     {
+        await WaitForRibbonToSettleAsync(page);
         var onBar = page.Locator($"button[data-testid='{testId}']:visible");
         if (await onBar.CountAsync() > 0)
         {
@@ -115,8 +119,22 @@ internal static class DocumentEditorRedesignE2EHelpers
                 .Filter(new() { HasTextRegex = new System.Text.RegularExpressions.Regex($"^\\s*{System.Text.RegularExpressions.Regex.Escape(menuLabel)}\\s*$") })
                 .First.ClickAsync();
         }
+    }
 
-        await page.WaitForTimeoutAsync(200);
+    /// <summary>
+    /// Waits until the ribbon has FINISHED laying its commands out. The bar-or-More decision of the click helpers reads which commands are on the bar
+    /// RIGHT NOW, but the split is computed after the render (the toolbar's script measures how many commands fit and hands the answer to .NET): right after a
+    /// tab switch, a width change or a resize the DOM still shows the previous one - the command is "not on the bar" for one frame, the helper opens a More menu
+    /// that is not there yet and waits for it until the timeout. Two states are waited for, no delay: the toolbar's own measured marker
+    /// (<c>data-tm-toolbar-measured="true"</c>: no pass is pending and the last answer has been taken by .NET), then the settled boxes of the toolbar, its items
+    /// and its More trigger (the same signal the layout specs use).
+    /// </summary>
+    public static async Task WaitForRibbonToSettleAsync(IPage page)
+    {
+        await page.Locator("[data-testid='document-ribbon-toolbar'][data-tm-toolbar-measured='true']")
+            .WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Attached, Timeout = 30_000 });
+        await PlaywrightTestBase.WaitForLayoutToSettleAsync(page,
+            "[data-testid='document-ribbon-toolbar'], [data-testid='document-ribbon-toolbar'] .tm-toolbar-item, [data-testid='document-ribbon-toolbar'] .tm-toolbar-more");
     }
 
     /// <summary>Opens the ribbon's core "More" menu (a no-op when it is already open).</summary>

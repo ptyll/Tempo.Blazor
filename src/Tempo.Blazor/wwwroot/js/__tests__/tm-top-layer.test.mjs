@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    pinRoot, unpinRoot, promote, demote, raise, isNativeModalOpen, syncPinnedRoots, __resetForTests,
+    pinRoot, unpinRoot, promote, demote, raise, isNativeModalOpen, syncPinnedRoots, flushStaleBoxes, __resetForTests,
 } from '../tm-top-layer.js';
 
 // One shared paint log: the ORDER of show calls across roots is the top-layer order (the last
@@ -296,67 +296,279 @@ test('a second copy of the module shares the one registry', async () => {
     finally { cleanup(); }
 });
 
-// A subtree rendered while its root was outside the top layer can come out of the promote with children that have no layout box
-// (offsetParent null although the computed display is not none): the command palette lost its search header that way.
-function boxedRoot({ staleChildren, hiddenAncestor = false }) {
-    const styleWrites = [];
-    let display = '';
-    const child = (stale) => ({ offsetParent: stale ? null : {}, computed: { display: 'flex', position: 'static' } });
-    const children = [child(false), child(staleChildren)];
-    const root = {
-        isConnected: true,
-        _open: false,
-        matches: (selector) => selector === ':popover-open' ? root._open : false,
-        showPopover() { root._open = true; },
-        hidePopover() { root._open = false; },
-        querySelectorAll: () => children,
-        get offsetWidth() { styleWrites.push('reflow'); return 100; },
-        style: {
-            get display() { return display; },
-            set display(value) { display = value; styleWrites.push(`display=${value}`); },
-        },
+// A subtree rendered while its root was outside the top layer can come out of the promote with elements that have no layout box
+// (offsetParent null although the computed display is not none): the command palette lost its search header that way, and the same
+// family hid the content of the editor's token panel (a list of plain divs - no control in the stale subtree at all). The stale state is
+// usually the WHOLE wrapper (the header AND the input in it), so an element whose parent has no box either must still be recognised -
+// only a style (or the nature of the parent) explains a missing box. Only the HIGHEST stale element of a branch is toggled.
+// A tiny element tree: every node is { parentElement, children, offsetParent, computed, hidden, localName, style, ... }; getComputedStyle reads `computed`.
+function makeEnv() {
+    const env = { writes: [], styleReads: 0, focusCalls: [], activeElement: null, dropFocusOnToggle: false };
+    env.node = (parentElement, opts = {}) => {
+        const { stale = false, display = 'flex', position = 'static', contentVisibility = 'visible', hidden = false, localName = 'div', name = localName } = opts;
+        let inlineDisplay = '';
+        const el = {
+            name, parentElement, children: [], offsetParent: stale ? null : {}, hidden, localName,
+            isConnected: true,
+            computed: { display, position, contentVisibility },
+            style: {
+                get display() { return inlineDisplay; },
+                set display(value) { inlineDisplay = value; env.writes.push(`${name}.display=${value}`); },
+            },
+            get offsetWidth() {
+                env.writes.push(`${name}.reflow`);
+                if (env.dropFocusOnToggle && env.activeElement && el.contains(env.activeElement)) env.activeElement = null;
+                // Re-creating the boxes: the element and everything under it gets a layout box again, as in the browser.
+                const repair = (n) => { n.offsetParent = {}; n.children.forEach(repair); };
+                repair(el);
+                return 100;
+            },
+            contains(other) { for (let n = other; n; n = n.parentElement) if (n === el) return true; return false; },
+            querySelectorAll: () => [],
+            focus: undefined,
+        };
+        Object.assign(el, opts.extra ?? {});
+        parentElement?.children.push(el);
+        return el;
     };
-    const hiddenParent = { offsetParent: null };
-    for (const c of children) c.parentElement = hiddenAncestor ? hiddenParent : root;
-    return { root, children, styleWrites };
+    env.root = () => {
+        const root = env.node(null, { name: 'root', display: 'flex', position: 'fixed' });
+        root.offsetParent = {};
+        root._open = false;
+        root.matches = (selector) => selector === ':popover-open' ? root._open : false;
+        root.showPopover = () => { root._open = true; };
+        root.hidePopover = () => { root._open = false; };
+        return root;
+    };
+    return env;
 }
 
-test('promote re-creates the boxes of a subtree that came out of the top layer without them', () => {
-    const { root, children, styleWrites } = boxedRoot({ staleChildren: true });
-    globalThis.getComputedStyle = (el) => children.find(child => child === el)?.computed;
+function promoteIn(env, root, { controls = [] } = {}) {
+    root.querySelectorAll = () => controls;
+    globalThis.getComputedStyle = (el) => { env.styleReads++; return el.computed; };
+    globalThis.document = { get activeElement() { return env.activeElement; }, querySelector: () => null, addEventListener() {}, removeEventListener() {} };
+    delete globalThis.__tmTopLayerFlushCount;
     try {
         promote(root);
     }
     finally {
         delete globalThis.getComputedStyle;
+        delete globalThis.document;
     }
+    return env.writes;
+}
 
-    assert.deepEqual(styleWrites, ['display=none', 'reflow', 'display='],
-        'a synchronous display toggle with a layout read in between, restoring the previous value');
+const toggleOf = (name) => [`${name}.display=none`, `${name}.reflow`, `${name}.display=`];
+
+test('a stale control is re-laid out by toggling THAT element, not the whole root', () => {
+    const env = makeEnv(); const root = env.root();
+    env.node(root, { name: 'healthy' });
+    const input = env.node(root, { name: 'input', stale: true, localName: 'input' });
+
+    assert.deepEqual(promoteIn(env, root, { controls: [input] }), toggleOf('input'));
+    assert.equal(globalThis.__tmTopLayerFlushCount, 1, 'the test-only counter names the flush');
 });
 
-test('promote ignores controls inside a hidden ancestor (an inactive tab panel is not a stale box)', () => {
-    const { root, children, styleWrites } = boxedRoot({ staleChildren: true, hiddenAncestor: true });
-    globalThis.getComputedStyle = (el) => children.find(child => child === el)?.computed;
-    try {
-        promote(root);
+test('a stale WRAPPER and the control inside it are one branch: only the wrapper (the highest stale element) is toggled', () => {
+    // The shape that failed PropertiesPanels_FitTheInspector under CPU load: header display:flex rect 0x0, the input inside it 0x0 as well,
+    // the list next to the header laid out. The parent having no box either is the bug, not a reason to leave it alone.
+    const env = makeEnv(); const root = env.root();
+    const header = env.node(root, { name: 'header', stale: true });
+    const input = env.node(header, { name: 'input', stale: true, localName: 'input' });
+    env.node(root, { name: 'list' });
+
+    assert.deepEqual(promoteIn(env, root, { controls: [input] }), toggleOf('header'));
+});
+
+test('a stale subtree that holds no control at all (the token panel list) is found by the breadth-first sample', () => {
+    // The shape that failed TokenList_StaysInsideItsPanel in the bottom sheet: the frame is laid out, the menu inside it and the items in that
+    // are 0x0 - plain divs, nothing a control selector would find.
+    const env = makeEnv(); const root = env.root();
+    const frame = env.node(root, { name: 'frame' });
+    const menu = env.node(frame, { name: 'menu', stale: true });
+    env.node(menu, { name: 'item', stale: true });
+
+    assert.deepEqual(promoteIn(env, root), toggleOf('menu'));
+});
+
+test('two separate stale branches are both re-created', () => {
+    const env = makeEnv(); const root = env.root();
+    env.node(root, { name: 'a', stale: true });
+    env.node(root, { name: 'b', stale: true });
+
+    assert.deepEqual(promoteIn(env, root), [...toggleOf('a'), ...toggleOf('b')]);
+});
+
+test('focus that was inside the toggled element and got dropped is given back without scrolling', () => {
+    const env = makeEnv(); const root = env.root();
+    const header = env.node(root, { name: 'header', stale: true });
+    const input = env.node(header, { name: 'input', stale: true, localName: 'input' });
+    input.focus = (options) => { env.focusCalls.push(options); env.activeElement = input; };
+    env.activeElement = input;
+    env.dropFocusOnToggle = true;
+
+    promoteIn(env, root, { controls: [input] });
+
+    assert.deepEqual(env.focusCalls, [{ preventScroll: true }]);
+    assert.equal(env.activeElement, input);
+});
+
+test('focus that stays where it was is left alone', () => {
+    const env = makeEnv(); const root = env.root();
+    const header = env.node(root, { name: 'header', stale: true });
+    const input = env.node(header, { name: 'input', stale: true, localName: 'input' });
+    input.focus = (options) => { env.focusCalls.push(options); };
+    env.activeElement = input;
+
+    promoteIn(env, root, { controls: [input] });
+
+    assert.deepEqual(env.focusCalls, []);
+});
+
+test('promote ignores elements inside an ancestor the stylesheet hides (an inactive tab panel is not a stale box)', () => {
+    const env = makeEnv(); const root = env.root();
+    const panel = env.node(root, { name: 'panel', stale: true, display: 'none' });
+    const input = env.node(panel, { name: 'input', stale: true, localName: 'input' });
+
+    assert.deepEqual(promoteIn(env, root, { controls: [input] }), []);
+});
+
+test('promote ignores elements inside a [hidden] ancestor and inside content-visibility:hidden', () => {
+    for (const opts of [{ hidden: true }, { contentVisibility: 'hidden' }]) {
+        const env = makeEnv(); const root = env.root();
+        const panel = env.node(root, { name: 'panel', stale: true, ...opts });
+        const input = env.node(panel, { name: 'input', stale: true, localName: 'input' });
+        assert.deepEqual(promoteIn(env, root, { controls: [input] }), [], JSON.stringify(opts));
     }
-    finally {
-        delete globalThis.getComputedStyle;
+});
+
+test('promote does not mistake a position:fixed, display:contents or option element for a stale box', () => {
+    for (const opts of [{ position: 'fixed' }, { display: 'contents' }, { localName: 'option' }]) {
+        const env = makeEnv(); const root = env.root();
+        const el = env.node(root, { name: 'el', stale: true, ...opts });
+        assert.deepEqual(promoteIn(env, root, { controls: [el] }), [], JSON.stringify(opts));
+    }
+});
+
+test('the content of a closed <details> (everything but its summary) is not a stale box', () => {
+    const env = makeEnv(); const root = env.root();
+    const details = env.node(root, { name: 'details', localName: 'details', extra: { open: false } });
+    const body = env.node(details, { name: 'body', stale: true });
+
+    assert.deepEqual(promoteIn(env, root), [], 'the collapsed body has no box for a reason');
+    assert.equal(body.offsetParent, null);
+});
+
+test('the fallback content of canvas / video / audio / object / iframe / embed is not a stale box', () => {
+    for (const localName of ['canvas', 'video', 'audio', 'object', 'iframe', 'embed']) {
+        const env = makeEnv(); const root = env.root();
+        const host = env.node(root, { name: 'host', localName });
+        env.node(host, { name: 'fallback', stale: true });
+        assert.deepEqual(promoteIn(env, root), [], localName);
+    }
+});
+
+test('the unslotted children of a shadow host are not a stale box; a slotted one is judged in the flat tree', () => {
+    const env = makeEnv(); const root = env.root();
+    const host = env.node(root, { name: 'host', extra: { shadowRoot: {} } });
+    env.node(host, { name: 'unslotted', stale: true, extra: { assignedSlot: null } });
+    assert.deepEqual(promoteIn(env, root), [], 'no slot, no rendering');
+
+    // A child assigned to a slot whose shadow ancestor is display:none: hidden through the SLOT chain, not through its light parent.
+    const env2 = makeEnv(); const root2 = env2.root();
+    const host2 = env2.node(root2, { name: 'host2', extra: { shadowRoot: {} } });
+    const hiddenWrapper = env2.node(null, { name: 'wrapper', stale: true, display: 'none' });
+    hiddenWrapper.getRootNode = () => ({ host: host2 });
+    const slot = env2.node(hiddenWrapper, { name: 'slot', localName: 'slot', stale: true });
+    env2.node(host2, { name: 'slotted', stale: true, extra: { assignedSlot: slot } });
+    assert.deepEqual(promoteIn(env2, root2), [], 'the hidden shadow wrapper explains it');
+});
+
+test('5000 controls inside a display:none wrapper cost a handful of style reads, not one per control', () => {
+    const env = makeEnv(); const root = env.root();
+    const wrapper = env.node(root, { name: 'wrapper', stale: true, display: 'none' });
+    const controls = [];
+    for (let i = 0; i < 5000; i++) controls.push(env.node(wrapper, { name: `c${i}`, stale: true, localName: 'button' }));
+
+    assert.deepEqual(promoteIn(env, root, { controls }), []);
+    assert.ok(env.styleReads <= 8, `the ancestor verdict is memoised (read ${env.styleReads} styles)`);
+});
+
+test('the style-read budget bounds a subtree of rendered-but-boxless elements that cannot be judged', () => {
+    const env = makeEnv(); const root = env.root();
+    // 500 hidden-by-nothing siblings that all HAVE a box are cheap; 500 with no box and a rendered chain would each need a style read - the budget stops it.
+    for (let i = 0; i < 500; i++) env.node(root, { name: `s${i}`, stale: true, display: 'contents' });
+
+    promoteIn(env, root);
+
+    assert.ok(env.styleReads <= 70, `at most about 64 style reads per flush (read ${env.styleReads})`);
+});
+
+test('the candidate pass is capped: a huge list of healthy controls is not walked', () => {
+    const env = makeEnv(); const root = env.root();
+    const list = env.node(root, { name: 'list' });
+    let reads = 0;
+    const controls = [];
+    for (let i = 0; i < 5000; i++) {
+        const row = env.node(list, { name: `r${i}`, localName: 'button' });
+        Object.defineProperty(row, 'offsetParent', { get() { reads++; return {}; } });
+        controls.push(row);
     }
 
-    assert.deepEqual(styleWrites, [], 'no display toggle when the parent has no box either');
+    promoteIn(env, root, { controls });
+
+    assert.ok(reads <= 480, `the sample (120, read twice) plus the candidate cap (200) bound the reads (read ${reads})`);
 });
 
 test('promote leaves a healthy subtree alone', () => {
-    const { root, children, styleWrites } = boxedRoot({ staleChildren: false });
-    globalThis.getComputedStyle = (el) => children.find(child => child === el)?.computed;
+    const env = makeEnv(); const root = env.root();
+    const wrapper = env.node(root, { name: 'wrapper' });
+    const input = env.node(wrapper, { name: 'input', localName: 'input' });
+
+    assert.deepEqual(promoteIn(env, root, { controls: [input] }), []);
+    assert.equal(globalThis.__tmTopLayerFlushCount, undefined, 'no flush, no count');
+});
+
+test('flushStaleBoxes is exported so a panel that is displayed only AFTER its promote (overlay.js) can look again', () => {
+    const env = makeEnv(); const root = env.root();
+    env.node(root, { name: 'content', stale: true });
+    globalThis.getComputedStyle = (el) => el.computed;
     try {
-        promote(root);
+        assert.equal(flushStaleBoxes(root), 1);
     }
     finally {
         delete globalThis.getComputedStyle;
     }
+    assert.deepEqual(env.writes, toggleOf('content'));
+});
 
-    assert.deepEqual(styleWrites, []);
+test('a big stale branch (a menu of 100 stale rows) is flushed: the rows do not spend the style budget before the hit is visited', () => {
+    const env = makeEnv(); const root = env.root();
+    const menu = env.node(root, { name: 'menu', stale: true });
+    for (let i = 0; i < 100; i++) env.node(menu, { name: `row${i}`, stale: true });
+
+    assert.deepEqual(promoteIn(env, root), toggleOf('menu'));
+    assert.ok(env.styleReads <= 64, `at most 64 style reads (read ${env.styleReads})`);
+});
+
+test('many stale SIBLINGS each cost one style read (the verdict reads are cached per element)', () => {
+    const env = makeEnv(); const root = env.root();
+    for (let i = 0; i < 40; i++) env.node(root, { name: `s${i}`, stale: true });
+
+    promoteIn(env, root);
+
+    assert.equal(env.writes.filter(w => w.endsWith('.reflow')).length, 40, 'every stale sibling is re-created');
+    assert.ok(env.styleReads <= 64, `at most 64 style reads (read ${env.styleReads})`);
+});
+
+test('a stale element that is itself the focused one gets its focus back', () => {
+    const env = makeEnv(); const root = env.root();
+    const input = env.node(root, { name: 'input', stale: true, localName: 'input' });
+    input.focus = (options) => { env.focusCalls.push(options); env.activeElement = input; };
+    env.activeElement = input;
+    env.dropFocusOnToggle = true;
+
+    promoteIn(env, root, { controls: [input] });
+
+    assert.deepEqual(env.focusCalls, [{ preventScroll: true }]);
 });

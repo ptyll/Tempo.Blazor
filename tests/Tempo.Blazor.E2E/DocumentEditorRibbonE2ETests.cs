@@ -105,14 +105,24 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
     {
         var (page, errors) = await OpenAsync(1440, 900, touch: false);
 
-        foreach (var selector in new[]
+        var frequent = new[]
         {
             "select[data-testid='document-font-family']:visible", "select[data-testid='document-font-size']:visible",
             "[data-testid='document-align'] button:visible", "button[data-testid='document-bullet-list']:visible",
             "button[data-testid='document-numbered-list']:visible", "button[data-testid='document-bold']:visible",
-        })
+        };
+        // Which commands fit is a MEASURED state: OpenAsync waited for the toolbar's measured marker and the settled boxes, so each frequent control is simply
+        // expected on the bar, once, with the control named when it is not.
+        foreach (var selector in frequent)
         {
-            Assert.AreEqual(1, await page.Locator(selector).CountAsync(), $"1440: {selector} is on the bar");
+            try
+            {
+                await Assertions.Expect(page.Locator(selector)).ToHaveCountAsync(1, new() { Timeout = 10_000 });
+            }
+            catch (PlaywrightException ex)
+            {
+                Assert.Fail($"1440: {selector} is on the bar - {ex.Message}");
+            }
         }
 
         Assert.AreEqual(0, await page.Locator("[data-testid='document-ribbon-toolbar'] .tm-color-picker-trigger-bg").CountAsync(), "no checkerboard swatch in the ribbon");
@@ -780,7 +790,7 @@ public sealed class DocumentEditorRibbonE2ETests : WasmTestBase
         // The layout is final (progressive layout done, the fit zoom applied, the toolbar measured) before a spec reads a box or opens a popup: a fixed 600 ms
         // let the page shift under the next step on a loaded machine (the More menu / table grid flipped above the trigger, a menu closed mid-click).
         await WaitForPredicateAsync(page, """() => document.querySelector('[data-testid="document-canvas-engine-root"]')?.getAttribute('data-canvas-layout-complete') === 'true'""", 60_000);
-        await WaitForLayoutToSettleAsync(page, ".tm-document-editor, [data-testid='document-ribbon-toolbar']");
+        await WaitForRibbonToSettleAsync(page);
         return (page, errors);
     }
 

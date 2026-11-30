@@ -493,7 +493,7 @@ public class OverlayPanelE2ETests : WasmTestBase
     public async Task Overlay_Firefox_OpensAsPopover_AndDismisses()
     {
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
-        await using var browser = await playwright.Firefox.LaunchAsync(new BrowserTypeLaunchOptions
+        await using var browser = await FirefoxAvailability.LaunchOrSkipAsync(playwright, new BrowserTypeLaunchOptions
         {
             Headless = !TestContext.Properties.Contains("Headless") || TestContext.Properties["Headless"]?.ToString() != "false",
         });
