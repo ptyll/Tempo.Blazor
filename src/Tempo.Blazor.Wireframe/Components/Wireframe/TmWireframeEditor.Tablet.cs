@@ -109,6 +109,7 @@ public partial class TmWireframeEditor
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await MobileAfterRenderAsync();
+        await FocusPendingPageTabAsync();
 
         if (_relayoutPending && _canvas is not null)
         {

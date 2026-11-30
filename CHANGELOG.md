@@ -9,6 +9,54 @@
 > The other two reported defects (completion announcements piling up, disabled follow-up chips looking enabled)
 > never had a workaround on their side — after the upgrade they are simply fixed.
 
+### Changed — wireframe page tabs follow the WAI-ARIA tabs pattern; Format Cells controls are named; two demo pages (`Tempo.Blazor.Wireframe`, `Tempo.Blazor.Spreadsheet`)
+
+- **`TmWireframeEditor` page tabs (`PageNavigation=Tabs`).** The `role="tablist"` now owns ONLY the tab buttons: each tab is a `<button role="tab">` (it was a `div` that held a close button, an axe `nested-interactive` violation), and
+  Add page / Duplicate / Delete page moved out of the tablist into a sibling `role="group"` after it (`.tm-wd-editor__page-actions`, inside the new `.tm-wd-editor__page-bar`), which clears the axe `aria-required-children` violation.
+  The tabs gain a keyboard model they never had: a roving tabindex (only the selected tab is a tab stop), Arrow Left / Right (wrapping), Home and End move the focus AND the selection (automatic activation), **F2** renames, **Delete** deletes,
+  **Alt+Arrow Left / Right** reorders through the same operation as the Pages panel (`DocumentChanged` is raised, the focus stays on the moved tab); the tab advertises them through `aria-keyshortcuts`. Every tab names the canvas area (`role="tabpanel"`, per-instance ids)
+  it controls, and the tabpanel is named by the active tab. A page the user deletes hands the focus to the page that is active afterwards (the previous neighbour, as in the Pages panel); Add and Duplicate focus the new tab.
+  Rename (F2 or double-click) shows a named input beside the tablist (never inside it), selects the text and sizes itself to it; Enter commits the draft and returns the focus to the tab, Escape discards it, a blur commits without taking the focus back.
+  The document-level canvas shortcuts ignore keys typed inside the tablist (an arrow on a tab no longer nudges the selected element, Delete no longer deletes it) and a capture listener cancels the browser default of Arrow / Home / End / Alt+Arrow on a tab
+  (the tablist scroll, the browser Back / Forward). The tablist pads itself by the focus-ring width (with an equal negative margin) so the scroll container no longer clips the ring.
+  (plan 146c7e1b, phase 36), decision `WIREFRAME-PAGE-TAB-ACTIONS-OUTSIDE-TABLIST`.
+- **Format Cells dialog (`TmSpreadsheetFormatCellsDialog`).** Every form control is named through its visible field label: the labels are `<label for>` and the controls carry a per-dialog-instance id (font, size, text colour, indent, rotation, horizontal / vertical alignment,
+  decimal places, currency, format code, border style and colour, fill colour), so the axe `label` violations on the Font tab are gone. The Style row is a `role="group"` named by its label; the Bold / Italic / Underline / Double underline / Strikethrough buttons are `type="button"`
+  toggles with `aria-pressed` ("true" / "false"), an `aria-label` and a `title` (the existing `TmSpreadsheet_Bold` / `_Italic` / `_Underline` / `_Strikethrough` keys and the new `TmSpreadsheet_DoubleUnderline` in en / cs / sk / fr), and a decorative glyph.
+  The font and size `<datalist>` ids are per instance.
+- **Demo `/report-embedding`.** The Embedded / Remote pair is a complete tab pair: ids, `aria-controls` -> the `role="tabpanel"` it shows (named by its tab; only the active panel is in the DOM, so an inactive tab names none), a roving tabindex and Arrow / Home / End.
+  The bUnit page test no longer depends on the remote connect or on `WaitForAssertion` (a stub `IHttpClientFactory` and a stub report viewer make a mode switch synchronous).
+- **Demo `/test-suite-manager`.** The phone tree toggle carries `aria-controls` -> `id` of `.tsm-tree-body`.
+- **Tests.** The axe scans of the wireframe page tabs (also while a page is renamed) and of the Format Cells / Data Validation dialogs run the full wcag2a + wcag2aa rule set instead of the single `aria-valid-attr-value` rule.
+
+### Breaking / Migration — page tabs (`Tempo.Blazor.Wireframe`)
+
+- **The Add page / Duplicate buttons are no longer children of the tablist.** They (and the new Delete page button) live in `.tm-wd-editor__page-actions`, a `role="group"` AFTER the tablist.
+- **The bar chrome moved.** The background, the bottom border and the padding of the old `.tm-wd-editor__page-tabs` are now on `.tm-wd-editor__page-bar`; `.tm-wd-editor__page-tabs` is only the (scrolling) tablist. A host stylesheet keyed off `.tm-wd-editor__page-tabs` for the bar look must target `.tm-wd-editor__page-bar`.
+- **The tab is a `<button role="tab">`** (it was a `div`); `data-testid="wd-page-tab-{id}"`, `.tm-wd-editor__page-tab`, `-label`, `-add` and `-dup` are unchanged. A tab never contains an interactive child.
+- **Delete page is a new, separate control with its own class.** The group button is `.tm-wd-editor__page-close` (trash icon, `aria-label` / `title` "Delete page {name}", new key `TmWireframe_DeletePageNamed`) and acts on the ACTIVE page. `.tm-wd-editor__page-tab-close` stays the per-tab X, but it is now a
+  decorative `aria-hidden` `<span>` inside the tab (a pointer shortcut of the same delete), not a button. The Duplicate button is an icon (copy) with the label "Duplicate page" instead of the text "Dup".
+- **Close is now Delete, and it asks.** Every route (the group button, the per-tab X, the Delete key) deletes the page and everything on it: a page that holds elements or connectors first opens a confirmation dialog (`TmDialog`, new keys `TmWireframe_DeletePageTitle` / `_DeletePageConfirm`), an empty page is deleted at once. There is no undo for a page delete (as before).
+- **Read-only.** The actions group and the per-tab X are not rendered while the editor is read-only; Delete, F2 and Alt+Arrow do nothing there (navigation stays).
+- **Keys.** New `TmWireframe_PageActionsGroup` ("Actions for {0}") names the group. The unused `TmWireframe_ClosePage` and `TmWireframe_DuplicatePageShort` keys are removed from en / cs / sk / fr; a host override of them has no effect any more.
+
+  ```html
+  <!-- before -->
+  <div class="tm-wd-editor__page-tabs" role="tablist">
+    <div role="tab" class="tm-wd-editor__page-tab" data-testid="wd-page-tab-p1">Home <button class="tm-wd-editor__page-tab-close">x</button></div>
+    <button class="tm-wd-editor__page-tab-add">+</button> <button class="tm-wd-editor__page-tab-dup">Dup</button>
+  </div>
+  <!-- after -->
+  <div class="tm-wd-editor__page-bar">
+    <div class="tm-wd-editor__page-tabs" role="tablist">
+      <button role="tab" class="tm-wd-editor__page-tab" data-testid="wd-page-tab-p1">Home <span class="tm-wd-editor__page-tab-close" aria-hidden="true">x</span></button>
+    </div>
+    <div class="tm-wd-editor__page-actions" role="group" aria-label="Actions for Home">
+      <button class="tm-wd-editor__page-tab-add">+</button> <button class="tm-wd-editor__page-tab-dup">copy</button> <button class="tm-wd-editor__page-close">trash</button>
+    </div>
+  </div>
+  ```
+
 ### Changed — signing field editor: named option rows, a lock note, a readable lock (`Tempo.Blazor.Signing`, `Tempo.Blazor`)
 
 - **Every option row is named.** The option-value input of `TmSigningFieldEditorPanel` (Select / Radio / Multiple) had no accessible name at all (an axe `label` violation); it now carries `aria-label` "Option {n} value" (new key `TmSigningFieldEditorPanel_OptionValue`), and the move-up, move-down and remove buttons name the option they act on.

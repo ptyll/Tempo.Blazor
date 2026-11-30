@@ -1,4 +1,5 @@
 @page "/report-embedding"
+@using Microsoft.JSInterop
 @using Tempo.Blazor.Reporting.Components
 @using Tempo.Blazor.Reporting.Models
 @using Tempo.Reporting.Abstractions.Data
@@ -21,19 +22,31 @@
         <div class="inline-flex w-full rounded-lg border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:w-auto"
              role="tablist"
              aria-label="Report source mode">
+            @* WAI-ARIA tabs: a roving tabindex (only the selected tab is a tab stop), Left / Right (wrapping) / Home / End move
+               AND activate, and the selected tab controls the tabpanel below, which it also names. *@
             <button type="button"
                     role="tab"
+                    id="@TabId(EmbeddedMode)"
                     class="@ModeButtonClass("embedded")"
                     data-testid="embedding-mode-embedded"
                     aria-selected="@(_mode == "embedded" ? "true" : "false")"
+                    aria-controls="@PanelIdFor(EmbeddedMode)"
+                    tabindex="@(_mode == "embedded" ? "0" : "-1")"
+                    @ref="_embeddedTab"
+                    @onkeydown="HandleTabKeyDown"
                     @onclick="ShowEmbedded">
                 Embedded
             </button>
             <button type="button"
                     role="tab"
+                    id="@TabId(RemoteMode)"
                     class="@ModeButtonClass("remote")"
                     data-testid="embedding-mode-remote"
                     aria-selected="@(_mode == "remote" ? "true" : "false")"
+                    aria-controls="@PanelIdFor(RemoteMode)"
+                    tabindex="@(_mode == "remote" ? "0" : "-1")"
+                    @ref="_remoteTab"
+                    @onkeydown="HandleTabKeyDown"
                     @onclick="ShowRemote">
                 Remote
             </button>
@@ -105,7 +118,11 @@
 
     @if (_mode == "embedded")
     {
-        <section class="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900" data-testid="embedded-report-viewer">
+        <section class="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                 role="tabpanel"
+                 id="@PanelId(EmbeddedMode)"
+                 aria-labelledby="@TabId(EmbeddedMode)"
+                 data-testid="embedded-report-viewer">
             <div class="flex flex-col gap-1 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
                 <h2 class="text-lg font-semibold text-slate-950 dark:text-white">Embedded revenue pack</h2>
                 <p class="text-sm text-slate-600 dark:text-slate-400">@_embeddedStatus</p>
@@ -123,7 +140,11 @@
     }
     else
     {
-        <section class="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900" data-testid="remote-report-viewer">
+        <section class="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                 role="tabpanel"
+                 id="@PanelId(RemoteMode)"
+                 aria-labelledby="@TabId(RemoteMode)"
+                 data-testid="remote-report-viewer">
             <div class="flex flex-col gap-1 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
                 <h2 class="text-lg font-semibold text-slate-950 dark:text-white">Remote dashboard</h2>
                 <p class="text-sm text-slate-600 dark:text-slate-400">@_remoteViewerStatus</p>
@@ -164,6 +185,66 @@
         if (_mode == RemoteMode)
         {
             ConnectRemote();
+        }
+    }
+
+    private ElementReference _embeddedTab;
+    private ElementReference _remoteTab;
+    private string? _pendingFocusMode;
+
+    private static string TabId(string mode) => $"embedding-tab-{mode}";
+
+    private static string PanelId(string mode) => $"embedding-panel-{mode}";
+
+    /// <summary>
+    /// <c>aria-controls</c> of a tab: only the ACTIVE panel is in the DOM, so an inactive tab names no panel
+    /// (an idref to a missing element is worse than none).
+    /// </summary>
+    private string? PanelIdFor(string mode) => _mode == mode ? PanelId(mode) : null;
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_pendingFocusMode is null)
+        {
+            return;
+        }
+
+        var tab = _pendingFocusMode == RemoteMode ? _remoteTab : _embeddedTab;
+        _pendingFocusMode = null;
+        try
+        {
+            await tab.FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            // The circuit is gone or the tab left the DOM: there is nothing to focus.
+        }
+    }
+
+    private void HandleTabKeyDown(KeyboardEventArgs args)
+    {
+        // Two tabs: Left / Right wrap onto the other one, Home is the first, End the last.
+        var target = args.Key switch
+        {
+            "ArrowRight" or "ArrowLeft" => _mode == EmbeddedMode ? RemoteMode : EmbeddedMode,
+            "Home" => EmbeddedMode,
+            "End" => RemoteMode,
+            _ => null,
+        };
+        if (target is null)
+        {
+            return;
+        }
+
+        _pendingFocusMode = target;
+        if (target == RemoteMode)
+        {
+            ShowRemote();
+        }
+        else
+        {
+            ShowEmbedded();
         }
     }
 

@@ -39,15 +39,25 @@ public partial class SpreadsheetE2ETests
         await Assertions.Expect(fontTab).ToHaveAttributeAsync("aria-selected", "true");
         await Assertions.Expect(tabs.Nth(0)).ToHaveAttributeAsync("aria-selected", "false");
 
-        // The phase contract for these screens is aria-valid-attr-value; the full-tag scan of the
-        // Font tab flags pre-existing unlabeled inputs (input[list=tm-fcd-fonts], .tm-fcd__input--sm,
-        // .tm-fcd__color-input) — debt outside this phase, reported as remaining work.
-        await AssertNoAxeViolationsPhase4hAsync(page, ".tm-modal-overlay.tm-fcd", "format cells dialog", rules: ["aria-valid-attr-value"]);
+        // Plan 146c7e1b phase 36: every control of the dialog is named through its visible label, so the FULL
+        // wcag2a/2aa scan is clean - on the Font tab (font input, size, colour picker) and on every other tab.
+        await AssertNoAxeViolationsPhase4hAsync(page, ".tm-modal-overlay.tm-fcd", "format cells dialog (Font tab)");
+        await CapturePhase36FontTabAsync(page, "format-cells-font-tab-1440-light.png");
+        foreach (var tabName in new[] { "Alignment", "Border", "Fill", "Number" })
+        {
+            var other = tabs.Filter(new() { HasTextString = tabName }).First;
+            await other.ClickAsync();
+            await Assertions.Expect(other).ToHaveAttributeAsync("aria-selected", "true");
+            await AssertNoAxeViolationsPhase4hAsync(page, ".tm-modal-overlay.tm-fcd", $"format cells dialog ({tabName} tab)");
+        }
+
+        await fontTab.ClickAsync();
         await ShotPhase2Async(page, "phase4h-format-cells-tabs--desktop");
 
         // The modal overlay blocks the header toggle from the pointer — dispatch it in-page.
         await EnsureDemoThemeAsync(page, "dark");
-        await AssertNoAxeViolationsPhase4hAsync(page, ".tm-modal-overlay.tm-fcd", "format cells dialog (dark)", rules: ["aria-valid-attr-value"]);
+        await AssertNoAxeViolationsPhase4hAsync(page, ".tm-modal-overlay.tm-fcd", "format cells dialog (dark)");
+        await CapturePhase36FontTabAsync(page, "format-cells-font-tab-1440-dark.png");
         await ShotPhase2Async(page, "phase4h-format-cells-tabs--dark");
 
         await page.CloseAsync();
@@ -75,14 +85,34 @@ public partial class SpreadsheetE2ETests
         await Assertions.Expect(tabs.Nth(0)).ToHaveAttributeAsync("aria-selected", "false");
         await Assertions.Expect(tabs.Nth(1)).ToHaveAttributeAsync("aria-selected", "false");
 
-        await AssertNoAxeViolationsPhase4hAsync(page, ".tm-modal-overlay.tm-dvd", "data validation dialog", rules: ["aria-valid-attr-value"]);
+        await AssertNoAxeViolationsPhase4hAsync(page, ".tm-modal-overlay.tm-dvd", "data validation dialog");
         await ShotPhase2Async(page, "phase4h-data-validation-tabs--desktop");
 
         await EnsureDemoThemeAsync(page, "dark");
-        await AssertNoAxeViolationsPhase4hAsync(page, ".tm-modal-overlay.tm-dvd", "data validation dialog (dark)", rules: ["aria-valid-attr-value"]);
+        await AssertNoAxeViolationsPhase4hAsync(page, ".tm-modal-overlay.tm-dvd", "data validation dialog (dark)");
         await ShotPhase2Async(page, "phase4h-data-validation-tabs--dark");
 
         await page.CloseAsync();
+    }
+
+    /// <summary>Phase 36 capture of the Format Cells Font tab (only with TM_WRITE_BASELINES, like every generator).</summary>
+    private static async Task CapturePhase36FontTabAsync(IPage page, string fileName)
+    {
+        if (!BaselineGeneratorTestBase.WritesAllowed)
+        {
+            return;
+        }
+
+        var directory = Path.Combine(
+            DocumentEditorRedesignE2EHelpers.FindRepositoryRootDirectory(), "tests", "Tempo.Blazor.E2E", "__screenshots__", "document-editor-redesign", "phase-36");
+        Directory.CreateDirectory(directory);
+        await page.WaitForTimeoutAsync(400);
+        await page.Mouse.MoveAsync(0, 0);
+        await page.Locator(".tm-modal-overlay.tm-fcd .tm-modal-container").First.ScreenshotAsync(new LocatorScreenshotOptions
+        {
+            Path = Path.Combine(directory, fileName),
+            Type = ScreenshotType.Png,
+        });
     }
 
     private static async Task AssertNoAxeViolationsPhase4hAsync(IPage page, string selector, string label, string[]? rules = null)

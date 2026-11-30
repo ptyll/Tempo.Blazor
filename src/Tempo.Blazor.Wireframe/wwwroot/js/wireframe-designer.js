@@ -273,6 +273,7 @@ window.tmWireframeDesigner = {
         inst._onWheel     = (e) => this._onWheel(e, inst);
         inst._onKeyDown   = (e) => this._onKeyDown(e, inst);
         inst._onKeyUp     = (e) => this._onKeyUp(e, inst);
+        inst._onPageTabKeyDownCapture = (e) => this._onPageTabKeyDownCapture(e);
         inst._onContextMenu = (e) => this._onContextMenu(e, inst);
         inst._onDragOver  = (e) => this._onDragOver(e, inst);
         inst._onDrop      = (e) => this._onDrop(e, inst);
@@ -292,6 +293,8 @@ window.tmWireframeDesigner = {
         inst.svg.addEventListener('pointerdown', inst._onMiddleDown);
         document.addEventListener('keydown',     inst._onKeyDown);
         document.addEventListener('keyup',       inst._onKeyUp);
+        // The page tabs' own keys (see _onPageTabKeyDownCapture): a CAPTURE listener, so no stopPropagation further down can skip it.
+        document.addEventListener('keydown',     inst._onPageTabKeyDownCapture, true);
         // Shift+F10 / the ContextMenu key also make the browser fire a native contextmenu on the focused wrapper (not the svg):
         // keep it from opening a second, native menu over ours.
         // Release-click guard of the mobile long-press sheet: the first click after the hold that opened it is swallowed, and ANY new press
@@ -348,6 +351,7 @@ window.tmWireframeDesigner = {
         inst.svg.removeEventListener('pointercancel', inst._onMiddleUp);
         document.removeEventListener('keydown',     inst._onKeyDown);
         document.removeEventListener('keyup',       inst._onKeyUp);
+        document.removeEventListener('keydown',     inst._onPageTabKeyDownCapture, true);
         document.removeEventListener('contextmenu', inst._onDocContextMenu);
         document.removeEventListener('click', inst._onReleaseClick, true);
         document.removeEventListener('pointerdown', inst._onReleasePress, true);
@@ -1844,14 +1848,36 @@ window.tmWireframeDesigner = {
 
     // ── Keyboard shortcuts ────────────────────────────────────────────────────
 
+    /**
+     * The horizontal page tabs (.tm-wd-editor__page-tabs) own Arrow Left / Right, Home, End and their Alt+Arrow reorder. The browser must
+     * not ALSO act on them: Arrow / Home / End scroll the overflowing tablist, and Alt+ArrowLeft / Alt+ArrowRight is the browser's
+     * Back / Forward. The event still reaches the .NET handler (preventDefault never stops dispatch); a Ctrl / Meta chord is left alone.
+     */
+    _onPageTabKeyDownCapture: function (e) {
+        if (e.ctrlKey || e.metaKey) return;
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+        const target = e.target;
+        if (!target || !target.closest || !target.closest('.tm-wd-editor__page-tabs')) return;
+        if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
+        e.preventDefault();
+    },
+
+    /** Focuses a text field and selects its content (the page-tab rename: typing replaces the name). */
+    focusSelect: function (el) {
+        if (!el || typeof el.focus !== 'function') return false;
+        el.focus({ preventScroll: true });
+        if (typeof el.select === 'function') el.select();
+        return true;
+    },
+
     _onKeyDown: function (e, inst) {
         // Only handle if SVG or a child has focus (or SVG is inside an active editor)
         if (!inst.svg.closest(':focus-within') && document.activeElement !== document.body) return;
-        // The layers and pages panels own every key typed inside them (radio roaming, Alt+Arrow reorder, F2,
+        // The layers and pages panels and the horizontal page tabs (Arrow / Home / End / F2 on a tab) own every key typed inside them (radio roaming, Alt+Arrow reorder, F2,
         // Delete/Escape on a control), and so do the tablet overlay panels and the MOBILE sheet of the shell: none of them may also act on the canvas
         // selection (nudge, delete, clear). The sheet matters most for Escape: the canvas used to consume it (clear selection + preventDefault), so the
         // sheet's own focus trap saw a defaultPrevented key and never closed - a keyboard user was stuck in the sheet. The phone's CONTEXT ACTION SHEET\n        // (.tm-overlay-panel-sheet, opened by a right click / long-press / Shift+F10) is the same kind of surface: its Escape belongs to its own drawer.
-        if (e.target.closest?.('.tm-wd-layers, .tm-wd-pages, .tm-editor-shell__overlay, .tm-editor-shell__sheet, .tm-overlay-panel-sheet')) return;
+        if (e.target.closest?.('.tm-wd-layers, .tm-wd-pages, .tm-wd-editor__page-tabs, .tm-editor-shell__overlay, .tm-editor-shell__sheet, .tm-overlay-panel-sheet')) return;
 
         const ids = [...inst.selectedIds];
 

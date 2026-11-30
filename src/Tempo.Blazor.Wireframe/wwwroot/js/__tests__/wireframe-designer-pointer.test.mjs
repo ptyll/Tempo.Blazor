@@ -818,6 +818,53 @@ test('arrow keys do nothing in a read-only canvas and skip locked elements', asy
     assert.equal(c.ref.named('OnElementMoved').length, 0);
 });
 
+test('keys typed on a page tab (Arrow / Delete) belong to the tablist and never act on the canvas selection', async () => {
+    const c = await canvas({ gridSize: 8 });
+    element(c.svg, 'a', { x: 40, y: 40 });
+    engine.setSelection(c.svg, ['a']);
+    const tabTarget = { tagName: 'BUTTON', closest: (selector) => (selector.includes('.tm-wd-editor__page-tabs') ? {} : null), matches: () => false };
+
+    const arrow = key(c, 'ArrowRight', { target: tabTarget });
+    const del = key(c, 'Delete', { target: tabTarget });
+
+    assert.equal(c.ref.named('OnElementMoved').length, 0, 'ArrowRight on a tab does not nudge the selected element');
+    assert.equal(c.ref.named('OnDeleteSelected').length, 0, 'Delete on a tab does not delete the selected element');
+    assert.equal(arrow.defaultPrevented, true, 'only the tablist capture listener cancels the arrow (its scroll), never the canvas nudge');
+    assert.equal(del.defaultPrevented, undefined);
+});
+
+test('the page tabs\' own keys (Arrow / Home / End, Alt+Arrow) are default-prevented by a capture listener; other targets and Ctrl chords are not', async () => {
+    const c = await canvas();
+    const tab = { tagName: 'BUTTON', closest: (selector) => (selector === '.tm-wd-editor__page-tabs' ? {} : null) };
+    const input = { tagName: 'INPUT', closest: (selector) => (selector === '.tm-wd-editor__page-tabs' ? {} : null) };
+    const plain = { tagName: 'DIV', closest: () => null };
+    const send = (name, target, over = {}) => {
+        const e = { key: name, target, preventDefault() { this.defaultPrevented = true; }, ...over };
+        doc.dispatch('keydown', e);
+        return e.defaultPrevented === true;
+    };
+
+    for (const name of ['ArrowLeft', 'ArrowRight', 'Home', 'End']) {
+        assert.equal(send(name, tab), true, name + ' on a tab: the tablist scroll is cancelled');
+    }
+    assert.equal(send('ArrowLeft', tab, { altKey: true }), true, 'Alt+ArrowLeft on a tab must not be the browser Back');
+    assert.equal(send('ArrowRight', tab, { altKey: true }), true, 'Alt+ArrowRight on a tab must not be the browser Forward');
+    assert.equal(send('ArrowLeft', tab, { ctrlKey: true }), false, 'a Ctrl chord is left alone');
+    assert.equal(send('ArrowLeft', input), false, 'the rename field keeps its caret keys');
+    assert.equal(send('ArrowLeft', plain), false, 'a key outside the tablist is never cancelled by this listener');
+    assert.equal(send('Delete', tab), false, 'keys without a default action are not touched');
+    engine.destroy(c.svg);
+    assert.equal(doc.total(), 0, 'destroy removes the capture listener too');
+});
+
+test('focusSelect focuses a field and selects its text; a missing element is harmless', () => {
+    const calls = [];
+    const el = { focus(o) { calls.push(['focus', { ...o }]); }, select() { calls.push(['select']); } };
+    assert.equal(engine.focusSelect(el), true);
+    assert.deepEqual(calls, [['focus', { preventScroll: true }], ['select']]);
+    assert.equal(engine.focusSelect(null), false);
+});
+
 // ── wheel zoom keeps working and shares the clamp ─────────────────────────────────────────────
 
 test('wheel zoom still works for the mouse and stops at the 5x limit', async () => {

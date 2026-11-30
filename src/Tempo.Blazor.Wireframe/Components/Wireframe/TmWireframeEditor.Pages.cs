@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using Tempo.Blazor.Components.Wireframe.Commands;
 using Tempo.Blazor.Components.Wireframe.Models;
 
@@ -24,6 +25,7 @@ public partial class TmWireframeEditor
         };
 
         _document.Pages.Add(page);
+        _pendingPageTabFocusId = page.Id;
         await SwitchPage(page.Id);
         await OnDocumentChanged(_document);
     }
@@ -38,26 +40,62 @@ public partial class TmWireframeEditor
         copy.Name = $"{_activePage.Name} ({Loc["TmWireframe_Copy"]})";
 
         _document.Pages.Add(copy);
+        _pendingPageTabFocusId = copy.Id;
         await SwitchPage(copy.Id);
         await OnDocumentChanged(_document);
+    }
+
+    /// <summary>
+    /// Deletes a page after asking when it holds anything: an empty page goes at once, a page with elements or connectors opens the
+    /// confirmation dialog first (decision WIREFRAME-PAGE-TAB-ACTIONS-OUTSIDE-TABLIST: the action is a DELETE, so it is never one stray
+    /// click or key away from losing a design).
+    /// </summary>
+    private async Task RequestDeletePage(string pageId)
+    {
+        if (_document is null || IsReadOnly || _document.Pages.Count <= 1) return;
+
+        var page = _document.Pages.FirstOrDefault(p => p.Id == pageId);
+        if (page is null) return;
+
+        if (page.Elements.Count > 0 || page.Connectors.Count > 0)
+        {
+            _deletingPageId = pageId;
+            return;
+        }
+
+        await DeletePage(pageId);
+    }
+
+    private string DeletingPageName => _document?.Pages.FirstOrDefault(p => p.Id == _deletingPageId)?.Name ?? string.Empty;
+
+    private async Task OnDeletePageConfirmed(bool? confirmed)
+    {
+        var id = _deletingPageId;
+        _deletingPageId = null;
+        if (confirmed == true && id is not null)
+            await DeletePage(id);
+        else
+            _pendingPageTabFocusId = _activePage?.Id; // cancel returns focus to the selected tab
     }
 
     private async Task DeletePage(string pageId)
     {
         if (_document is null || IsReadOnly) return;
-        if (_document.Pages.Count <= 1) return;
 
-        var page = _document.Pages.FirstOrDefault(p => p.Id == pageId);
-        if (page is null) return;
+        var wasActive = _activePage?.Id == pageId;
+        // The same operation as the Pages panel: when the active page goes, its previous neighbour (else the next one) becomes active.
+        var after = WireframePageOperations.Delete(_document, pageId);
+        if (after is null) return;
 
-        _document.Pages.Remove(page);
         if (_pageCommandStacks.Remove(pageId, out var stack))
             stack.OnStackChanged -= OnStackChanged;
+        _pageTabRefs.Remove(pageId);
+        if (_renamingPageId == pageId) _renamingPageId = null;
 
-        // Switch to nearest page
-        var newActive = _document.Pages.FirstOrDefault();
-        if (newActive is not null)
-            await SwitchPage(newActive.Id);
+        // The tab (and the control that deleted the page) is gone: hand the focus to the page that is active now.
+        _pendingPageTabFocusId = after;
+        if (wasActive)
+            await SwitchPage(after);
 
         await OnDocumentChanged(_document);
     }
@@ -94,19 +132,23 @@ public partial class TmWireframeEditor
 
     private void StartRenamePage(string pageId)
     {
-        if (IsReadOnly) return;
+        if (IsReadOnly || _document is null) return;
+        var page = _document.Pages.FirstOrDefault(p => p.Id == pageId);
+        if (page is null) return;
+
         _renamingPageId = pageId;
+        _renameDraft = page.Name;
+        _pendingRenameFocus = true;
         StateHasChanged();
     }
 
-    private async Task OnPageRenamed(string pageId, ChangeEventArgs e)
+    /// <summary>Commits the draft (a blank or unchanged name changes nothing) and ends the rename; a second call for the same rename is a no-op.</summary>
+    private async Task CommitRenamePage(string pageId)
     {
-        if (_document is null || IsReadOnly) return;
-        var page = _document.Pages.FirstOrDefault(p => p.Id == pageId);
-        if (page is null) return;
-        page.Name = e.Value?.ToString() ?? page.Name;
+        if (_renamingPageId != pageId) return;
         _renamingPageId = null;
-        await OnDocumentChanged(_document);
+        if (_document is not null && !IsReadOnly && WireframePageOperations.Rename(_document, pageId, _renameDraft))
+            await OnDocumentChanged(_document);
     }
 
     private void OnPageDragStart(string pageId)
@@ -131,10 +173,137 @@ public partial class TmWireframeEditor
         _ = OnDocumentChanged(_document);
     }
 
-    private void OnRenameInputKeyDown(KeyboardEventArgs e)
+    private async Task OnRenameInputKeyDown(KeyboardEventArgs e, string pageId)
     {
         if (e.Key == "Enter")
+        {
+            await CommitRenamePage(pageId);
+            _pendingPageTabFocusId = pageId;
+        }
+        else if (e.Key == "Escape")
+        {
+            // Escape discards the draft; the tab keeps its name.
             _renamingPageId = null;
+            _pendingPageTabFocusId = pageId;
+        }
+    }
+
+    // ── Page tabs keyboard (WAI-ARIA tabs, automatic activation) ──────────────
+
+    /// <summary>The tab buttons by page id, captured by <c>@ref</c> so an arrow key can move the real DOM focus.</summary>
+    private readonly Dictionary<string, ElementReference> _pageTabRefs = [];
+
+    /// <summary>The page whose tab gets the DOM focus after the next render (set by Arrow / Home / End, Add / Duplicate / Delete and a finished rename).</summary>
+    private string? _pendingPageTabFocusId;
+
+    private ElementReference _renameInput;
+    private string _renameDraft = string.Empty;
+    private bool _pendingRenameFocus;
+    private string? _deletingPageId;
+
+    /// <summary>Per-instance id part, so two editors on one page never share a tab or tabpanel id.</summary>
+    private readonly string _pageUid = Guid.NewGuid().ToString("N")[..8];
+
+    private string PageTabDomId(string pageId) => $"tm-wd-{_pageUid}-page-tab-{pageId}";
+
+    private string PageTabPanelDomId => $"tm-wd-{_pageUid}-page-panel";
+
+    /// <summary>
+    /// Arrow Left / Right (wrapping), Home and End move to a tab and activate it; F2 renames the page; Delete deletes it (after a
+    /// confirmation when it holds elements); Alt+Arrow Left / Right reorders it through the same operation as the Pages panel (the
+    /// focus stays on the moved tab). The tablist owns these keys (the document-level canvas shortcuts ignore them), so nothing here
+    /// nudges or deletes the canvas selection. Read-only keeps navigation and drops every edit.
+    /// </summary>
+    private async Task OnPageTabKeyDown(KeyboardEventArgs e, string pageId)
+    {
+        if (_document is null || e.CtrlKey || e.MetaKey) return;
+
+        if (e.AltKey)
+        {
+            if (!IsReadOnly && !e.ShiftKey && e.Key is "ArrowLeft" or "ArrowRight")
+                await MovePageTab(pageId, e.Key == "ArrowLeft" ? -1 : +1);
+            return;
+        }
+
+        if (e.ShiftKey) return;
+
+        if (e.Key == "F2")
+        {
+            StartRenamePage(pageId);
+            return;
+        }
+
+        if (e.Key == "Delete")
+        {
+            await RequestDeletePage(pageId);
+            return;
+        }
+
+        var pages = _document.Pages;
+        var index = pages.FindIndex(p => p.Id == pageId);
+        if (index < 0 || pages.Count == 0) return;
+
+        var target = e.Key switch
+        {
+            "ArrowRight" => (index + 1) % pages.Count,
+            "ArrowLeft" => (index - 1 + pages.Count) % pages.Count,
+            "Home" => 0,
+            "End" => pages.Count - 1,
+            _ => -1,
+        };
+        if (target < 0) return;
+
+        var targetId = pages[target].Id;
+        _pendingPageTabFocusId = targetId;
+        if (targetId == _activePage?.Id)
+        {
+            StateHasChanged();
+            return;
+        }
+
+        await SwitchPage(targetId);
+    }
+
+    private async Task MovePageTab(string pageId, int delta)
+    {
+        if (_document is null || IsReadOnly) return;
+        if (WireframePageOperations.Move(_document, pageId, delta) < 0) return;
+
+        _pendingPageTabFocusId = pageId;
+        await OnDocumentChanged(_document);
+    }
+
+    private async Task FocusPendingPageTabAsync()
+    {
+        if (_pendingRenameFocus && _renamingPageId is not null)
+        {
+            _pendingRenameFocus = false;
+            try
+            {
+                // Focus the field and select its text, so typing replaces the name.
+                await JS.InvokeVoidAsync("tmWireframeDesigner.focusSelect", _renameInput);
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+            {
+                // No script (a host that did not load it) or the field already left: the rename still works, just unfocused.
+            }
+
+            return;
+        }
+
+        var id = _pendingPageTabFocusId;
+        if (id is null) return;
+        _pendingPageTabFocusId = null;
+
+        if (!_pageTabRefs.TryGetValue(id, out var tab) || tab.Context is null) return;
+        try
+        {
+            await tab.FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+        {
+            // The tab left the DOM between the render and the focus call (the page was closed): nothing to focus.
+        }
     }
 
     private async Task OnKeyDown(KeyboardEventArgs e)
@@ -154,5 +323,4 @@ public partial class TmWireframeEditor
                 await SwitchPage(_document.Pages[idx + 1].Id);
         }
     }
-
 }
