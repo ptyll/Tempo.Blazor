@@ -576,7 +576,7 @@ function buildParagraphBlockCommands(block, options, contentControlRenderMode) {
         sequence: localSequence++,
     });
 
-    for (const line of block.lines || []) {
+    for (const [lineIndex, line] of (block.lines || []).entries()) {
         for (const leader of line.tabLeaders || []) {
             commands.push({
                 id: leader.id || `${block.blockId || 'block'}-tab-leader-${localSequence}`,
@@ -676,6 +676,9 @@ function buildParagraphBlockCommands(block, options, contentControlRenderMode) {
                 hyphenation: segment.hyphenation || null,
                 start: Number(segment.start || 0) || 0,
                 end: Number(segment.end || 0) || 0,
+                // The line this run sits on (its index in the paragraph fragment): the review markers group the runs of ONE line by it, because runs of different
+                // font sizes on one baseline have different tops.
+                lineIndex,
                 sequence: localSequence++,
             };
             commands.push(command);
@@ -847,6 +850,7 @@ function annotationCommandsForRun(textCommand, run) {
                 height: textCommand.height,
                 start: textCommand.start,
                 end: textCommand.end,
+                lineIndex: textCommand.lineIndex,
                 commentId: mark.commentAnchor?.commentId || '',
             });
         }
@@ -865,6 +869,7 @@ function annotationCommandsForRun(textCommand, run) {
                 height: textCommand.height,
                 start: textCommand.start,
                 end: textCommand.end,
+                lineIndex: textCommand.lineIndex,
                 revisionId: mark.revisionId || '',
             });
         }

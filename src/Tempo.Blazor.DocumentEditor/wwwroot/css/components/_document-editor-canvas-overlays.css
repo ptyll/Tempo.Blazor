@@ -6,9 +6,11 @@
    ::deep(.selector) compiles to the invalid selector ".host[b-x] (.selector)" and never applies.
 
    Order is generic -> specific: the base marker resets the UA button look, the comment marker and the revision
-   kinds layer their paint on top, state modifiers (selected, simple) come last. The revision kinds paint with the
-   editor's highlight tokens (declared on .tm-document-editor): insertion -> -insert, deletion -> -delete,
-   formatting and every other change -> -change. The tokens map onto core semantic tokens, so there is no dark block.
+   kinds layer their paint on top, state modifiers (selected, simple) come last. The markers are washes ON THE PAGE, and the
+   page is white in every theme, so they paint with the editor's --tm-document-marker-* knobs, which default to the theme-invariant
+   PAPER marker tokens (phase 33, decision DE-MARKER-WASH-PARITY): insertion -> success, deletion -> danger, formatting and every other
+   change -> --tm-paper-marker-change, the comment -> info, a resolved comment -> --tm-paper-ink-muted; the underline / strike lines take the -stroke
+   step (3:1 on the paper). The themed highlight tokens brighten in dark mode and the same alpha then fades on white, so there is no dark block here.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 .tm-document-canvas-engine-host .tm-document-canvas-comment-overlay,
@@ -35,35 +37,35 @@
 
 /* Comment marker. */
 .tm-document-canvas-engine-host .tm-document-canvas-comment-overlay__marker {
-    background: color-mix(in srgb, var(--tm-color-info) 18%, transparent);
+    background: color-mix(in srgb, var(--tm-document-marker-comment, var(--tm-paper-marker-info)) 18%, transparent);
     box-shadow:
-        inset 0 -2px 0 color-mix(in srgb, var(--tm-color-info) 78%, transparent),
-        0 0 0 1px color-mix(in srgb, var(--tm-color-info) 22%, transparent);
+        inset 0 -2px 0 var(--tm-document-marker-comment-stroke, var(--tm-paper-marker-info-stroke)),
+        0 0 0 1px color-mix(in srgb, var(--tm-document-marker-comment, var(--tm-paper-marker-info)) 22%, transparent);
 }
 
 .tm-document-canvas-engine-host .tm-document-canvas-comment-overlay__marker[data-canvas-comment-status="resolved"] {
-    background: color-mix(in srgb, var(--tm-color-text-muted) 16%, transparent);
+    background: color-mix(in srgb, var(--tm-document-marker-resolved, var(--tm-paper-ink-muted)) 16%, transparent);
     box-shadow:
-        inset 0 -2px 0 color-mix(in srgb, var(--tm-color-text-muted) 62%, transparent),
-        0 0 0 1px color-mix(in srgb, var(--tm-color-text-muted) 18%, transparent);
+        inset 0 -2px 0 var(--tm-document-marker-resolved, var(--tm-paper-ink-muted)),
+        0 0 0 1px color-mix(in srgb, var(--tm-document-marker-resolved, var(--tm-paper-ink-muted)) 18%, transparent);
 }
 
 .tm-document-canvas-engine-host .tm-document-canvas-comment-overlay__marker--selected {
     opacity: 1;
     box-shadow:
-        inset 0 -3px 0 var(--tm-color-info),
-        0 0 0 2px color-mix(in srgb, var(--tm-color-info) 38%, transparent);
+        inset 0 -3px 0 var(--tm-document-marker-comment-stroke, var(--tm-paper-marker-info-stroke)),
+        0 0 0 2px color-mix(in srgb, var(--tm-document-marker-comment, var(--tm-paper-marker-info)) 38%, transparent);
 }
 
 /* Revision marker: any change kind that has no rule of its own reads as a "change". */
 .tm-document-canvas-engine-host .tm-document-canvas-revision-overlay__marker {
-    background: color-mix(in srgb, var(--tm-document-highlight-change) 16%, transparent);
-    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--tm-document-highlight-change) 80%, transparent);
+    background: color-mix(in srgb, var(--tm-document-marker-change, var(--tm-paper-marker-change)) 16%, transparent);
+    box-shadow: inset 0 -2px 0 var(--tm-document-marker-change, var(--tm-paper-marker-change));
 }
 
 .tm-document-canvas-engine-host .tm-document-canvas-revision-overlay__marker--insertion {
-    background: color-mix(in srgb, var(--tm-document-highlight-insert) 16%, transparent);
-    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--tm-document-highlight-insert) 78%, transparent);
+    background: color-mix(in srgb, var(--tm-document-marker-insert, var(--tm-paper-marker-success)) 16%, transparent);
+    box-shadow: inset 0 -2px 0 var(--tm-document-marker-insert-stroke, var(--tm-paper-marker-success-stroke));
 }
 
 .tm-document-canvas-engine-host .tm-document-canvas-revision-overlay__marker--deletion {
@@ -71,16 +73,16 @@
         linear-gradient(
             to bottom,
             transparent calc(50% - 1px),
-            color-mix(in srgb, var(--tm-document-highlight-delete) 86%, transparent) calc(50% - 1px) calc(50% + 1px),
+            var(--tm-document-marker-delete-stroke, var(--tm-paper-marker-danger-stroke)) calc(50% - 1px) calc(50% + 1px),
             transparent calc(50% + 1px)
         ),
-        color-mix(in srgb, var(--tm-document-highlight-delete) 12%, transparent);
+        color-mix(in srgb, var(--tm-document-marker-delete, var(--tm-paper-marker-danger)) 12%, transparent);
     box-shadow: none;
 }
 
 .tm-document-canvas-engine-host .tm-document-canvas-revision-overlay__marker--formatting {
-    background: color-mix(in srgb, var(--tm-document-highlight-change) 16%, transparent);
-    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--tm-document-highlight-change) 80%, transparent);
+    background: color-mix(in srgb, var(--tm-document-marker-change, var(--tm-paper-marker-change)) 16%, transparent);
+    box-shadow: inset 0 -2px 0 var(--tm-document-marker-change, var(--tm-paper-marker-change));
 }
 
 .tm-document-canvas-engine-host .tm-document-canvas-revision-overlay__marker--simple {
@@ -103,10 +105,25 @@
 }
 
 @media (forced-colors: active) {
+    /* A marker is a system-colour LINE, not a wash: the fill goes, the underline / strike / outline take Highlight (the earlier solid Highlight fill hid the text it marks). */
     .tm-document-canvas-engine-host .tm-document-canvas-comment-overlay__marker,
     .tm-document-canvas-engine-host .tm-document-canvas-revision-overlay__marker {
-        background: Highlight;
-        box-shadow: inset 0 -2px 0 HighlightText;
+        background: transparent;
+        box-shadow: inset 0 -2px 0 Highlight;
         forced-color-adjust: none;
+        opacity: 1;
+    }
+
+    .tm-document-canvas-engine-host .tm-document-canvas-revision-overlay__marker--deletion {
+        background: linear-gradient(to bottom, transparent calc(50% - 1px), Highlight calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+        box-shadow: none;
+    }
+
+    .tm-document-canvas-engine-host .tm-document-canvas-comment-overlay__marker--selected {
+        box-shadow: inset 0 -3px 0 Highlight;
+    }
+
+    .tm-document-canvas-engine-host .tm-document-canvas-revision-overlay__marker--selected {
+        outline: 2px solid Highlight;
     }
 }

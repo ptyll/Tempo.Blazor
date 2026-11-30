@@ -1680,6 +1680,15 @@ export class CanvasDocumentEngine {
         this.detachTouchPinch();
         this.objectCardObserver?.disconnect?.();
         this.objectCardObserver = null;
+        this.inspectorParentObserver?.disconnect?.();
+        this.inspectorParentObserver = null;
+        this.inspectorSheetObserver?.disconnect?.();
+        this.inspectorSheetObserver = null;
+        if (this.inspectorRegion && this.onInspectorTransitionEnd) {
+            this.inspectorRegion.removeEventListener?.('transitionend', this.onInspectorTransitionEnd);
+        }
+        this.inspectorRegion = null;
+        this.onInspectorTransitionEnd = null;
         this.renderListeners?.clear();
         this.canvasStack.destroy();
         if (this.accessibilityMirror.root.parentNode) {
@@ -2311,10 +2320,17 @@ export class CanvasDocumentEngine {
         }
     }
 
+    // The last payload's reason, published on the editor root (data-mini-toolbar-reason) so a host or a spec can tell WHY the toolbar is hidden (canvas-selection-no-room,
+    // canvas-selection-scrolled-out, ...) without reading engine state.
+    publishMiniToolbarReason(payload) {
+        this.host?.closest?.('.tm-document-editor')?.setAttribute?.('data-mini-toolbar-reason', String(payload?.reason || ''));
+    }
+
     notifySelectionChanged(state) {
         this.lastSelectionStateForToolbar = state;
         const payload = buildMiniToolbarPayload(this.canvasStack, state, miniToolbarClipRect(this.host), measureObjectPanelHeight(this.host));
         this.lastMiniToolbarPayload = payload;
+        this.publishMiniToolbarReason(payload);
         this.rulerOverlay?.update?.(this.lastLayout, this.modelStore.getModel(), {
             ...this.commandRuntime.getViewState(),
             selection: this.selectionController.getSelection(),
@@ -2335,6 +2351,70 @@ export class CanvasDocumentEngine {
 
         this.objectCardObserver = new Observer(() => this.replaceObjectCardPlacement());
         this.objectCardObserver.observe(root, { attributes: true, attributeFilter: ['data-image-card'] });
+
+        // An overlay inspector sheet opening or CLOSING changes the room the toolbar has: the placement is computed again (a toolbar hidden for lack of room comes back when the
+        // sheet goes, one shown is hidden when the sheet opens over it) - not only on the next selection or scroll. The region itself can be REPLACED (phone <-> tablet renders another
+        // element), so its parent is watched too and both the observer and the transitionend listener move to the new element.
+        this.bindInspectorRegion();
+        const parent = this.inspectorRegion?.parentElement || root;
+        this.inspectorParentObserver = new Observer(() => {
+            this.bindInspectorRegion();
+            this.recomputeMiniToolbar();
+        });
+        this.inspectorParentObserver.observe(parent, { childList: true });
+    }
+
+    // (Re)binds the sheet watchers to the CURRENT inspector region: the old observer and listener are released first, a region that did not change is left alone.
+    bindInspectorRegion() {
+        const root = this.host?.closest?.('.tm-document-editor');
+        const Observer = this.document?.defaultView?.MutationObserver || globalThis.MutationObserver;
+        const inspector = root?.querySelector?.('[data-region="inspector"]') || null;
+        if (inspector === this.inspectorRegion) {
+            return;
+        }
+
+        this.inspectorSheetObserver?.disconnect?.();
+        this.inspectorSheetObserver = null;
+        if (this.inspectorRegion && this.onInspectorTransitionEnd) {
+            this.inspectorRegion.removeEventListener?.('transitionend', this.onInspectorTransitionEnd);
+        }
+
+        this.inspectorRegion = inspector;
+        this.onInspectorTransitionEnd = null;
+        if (!inspector || typeof Observer !== 'function') {
+            return;
+        }
+
+        this.inspectorSheetObserver = new Observer(() => this.recomputeMiniToolbar());
+        this.inspectorSheetObserver.observe(inspector, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'data-presentation', 'aria-hidden', 'data-open'] });
+        this.onInspectorTransitionEnd = () => this.recomputeMiniToolbar();
+        inspector.addEventListener?.('transitionend', this.onInspectorTransitionEnd);
+    }
+
+    // Recomputes the toolbar placement for the current selection and reports it when ANYTHING about it changed (visibility, place, or the reason it is hidden).
+    recomputeMiniToolbar() {
+        const run = () => {
+            const state = this.lastSelectionStateForToolbar;
+            if (!state || !this.onSelectionChange) {
+                return;
+            }
+
+            const previous = this.lastMiniToolbarPayload;
+            const payload = buildMiniToolbarPayload(this.canvasStack, { ...state, objectSelectionSource: 'layout' }, miniToolbarClipRect(this.host), measureObjectPanelHeight(this.host));
+            if (previous && payload.isVisible === previous.isVisible && payload.placement === previous.placement && payload.top === previous.top && payload.left === previous.left && payload.reason === previous.reason) {
+                return;
+            }
+
+            this.lastMiniToolbarPayload = payload;
+            this.publishMiniToolbarReason(payload);
+            this.onSelectionChange(payload);
+        };
+        const frame = this.document?.defaultView?.requestAnimationFrame;
+        if (typeof frame === 'function') {
+            frame.call(this.document.defaultView, run);
+        } else {
+            run();
+        }
     }
 
     replaceObjectCardPlacement() {
@@ -2351,6 +2431,7 @@ export class CanvasDocumentEngine {
             }
 
             this.lastMiniToolbarPayload = payload;
+            this.publishMiniToolbarReason(payload);
             this.onSelectionChange(payload);
         };
         const frame = this.document?.defaultView?.requestAnimationFrame;
@@ -2377,6 +2458,7 @@ export class CanvasDocumentEngine {
         }
 
         this.lastMiniToolbarPayload = payload;
+        this.publishMiniToolbarReason(payload);
         this.onSelectionChange(payload);
     }
 
@@ -3211,6 +3293,15 @@ function isOutsideClip(clip, left, top, right, bottom) {
     return bottom <= clip.top || top >= clip.bottom || right <= clip.left || left >= clip.right;
 }
 
+// The text mini toolbar is 360 px wide and keeps 8 px from the clip edges. The same two numbers decide whether it fits (the no-room check) and where it sits (the clamp), so the
+// two can never disagree by a pixel.
+const MINI_TOOLBAR_WIDTH = 360;
+const MINI_TOOLBAR_MARGIN = 8;
+
+function miniToolbarFitsClip(clip) {
+    return clip.right - clip.left - 2 * MINI_TOOLBAR_MARGIN >= MINI_TOOLBAR_WIDTH;
+}
+
 export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = null, objectPanelHeight = OBJECT_PANEL_HEIGHT) {
     const selection = toWysiwygSelectionSnapshot(selectionState);
     if (selectionState?.object?.rect) {
@@ -3322,7 +3413,7 @@ export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = 
         };
     }
 
-    const width = 360;
+    const width = MINI_TOOLBAR_WIDTH;
     const height = 44;
     const viewportWidth = Number(globalThis.innerWidth || pageBounds.width || 1024) || 1024;
     const viewportHeight = Number(globalThis.innerHeight || pageBounds.height || 768) || 768;
@@ -3339,6 +3430,16 @@ export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = 
         };
     }
 
+    // An overlay inspector sheet took the right of the region and what is left is narrower than the toolbar plus its margins: it is hidden, never laid over the sheet (the clamp
+    // below would otherwise pin it to the clip's left edge and let it run on under the sheet). Without a sheet a narrow region is a phone, whose toolbar keeps the clamp.
+    if (clip.limitedBySheet && !miniToolbarFitsClip(clip)) {
+        return {
+            isVisible: false,
+            reason: 'canvas-selection-no-room',
+            selection,
+        };
+    }
+
     const centerX = pageBounds.left + (Number(rect.x || 0) || 0) + Math.max(1, Number(rect.width || 0) || 0) / 2;
     // Above the selection when there is room for it inside the clip; otherwise BELOW it (a clamp would lay the toolbar over the selected text).
     const above = selectionTop - height - 10;
@@ -3347,7 +3448,7 @@ export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = 
         : Math.max(clip.top + 8, Math.min(clip.bottom - height - 8, selectionBottom + 10));
     return {
         isVisible: true,
-        left: Math.max(clip.left + 8, Math.min(clip.right - width - 8, centerX - width / 2)),
+        left: Math.max(clip.left + MINI_TOOLBAR_MARGIN, Math.min(clip.right - width - MINI_TOOLBAR_MARGIN, centerX - width / 2)),
         top,
         width,
         height,

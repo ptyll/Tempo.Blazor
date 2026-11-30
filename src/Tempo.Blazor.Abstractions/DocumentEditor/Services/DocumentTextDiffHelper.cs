@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Tempo.Blazor.Diff;
 using Tempo.Blazor.DocumentEditor.Models;
 
@@ -8,9 +9,14 @@ namespace Tempo.Blazor.DocumentEditor.Services;
 /// <para>
 /// The comparison itself lives in the shared UI-free engine <see cref="TextDiff"/>; this helper is
 /// the document-editor façade over it. It keeps the historical segment shape (one segment per run
-/// of equal, removed or added tokens, tokens joined the way document text reads) so the rendered
-/// comparison does not change, and it adds the document-specific plumbing: extracting readable plain
+/// of equal, removed or added tokens) and adds the document-specific plumbing: extracting readable plain
 /// text from a snapshot and from a single block.
+/// <para>
+/// The text of a segment follows the WHITESPACE OF THE SOURCE (decision <c>DE-DIFF-JOIN-FOLLOWS-SOURCE-WHITESPACE</c>): the hunks tile the
+/// inputs, so a segment is the exact characters of its hunk with every run of whitespace collapsed to one
+/// space and the ends trimmed - never a re-joined token stream with a guessed space ("kůň! contract" stays
+/// "kůň! contract", "foo(bar)" stays "foo(bar)"). A shared unchanged run reads as the NEW text.
+/// </para>
 /// </para>
 /// <para>
 /// Above <see cref="TextDiffOptions.DefaultMaxTokens"/> tokens per text (or
@@ -43,22 +49,23 @@ public static class DocumentTextDiffHelper
             switch (hunk.Kind)
             {
                 case TextDiffHunkKind.Equal:
-                    Append(segments, DocumentTextDiffSegmentKind.Unchanged, hunk.OldText, oldEndsWithSpace || newEndsWithSpace);
+                    // One segment serves both readings: it reads as the new text, and the gap before it is kept when either side had one.
+                    Append(segments, DocumentTextDiffSegmentKind.Unchanged, hunk.NewText, oldEndsWithSpace || newEndsWithSpace, diff.IsDegraded);
                     break;
 
                 case TextDiffHunkKind.Delete:
-                    Append(segments, DocumentTextDiffSegmentKind.Removed, hunk.OldText, oldEndsWithSpace);
+                    Append(segments, DocumentTextDiffSegmentKind.Removed, hunk.OldText, oldEndsWithSpace, diff.IsDegraded);
                     break;
 
                 case TextDiffHunkKind.Insert:
-                    Append(segments, DocumentTextDiffSegmentKind.Added, hunk.NewText, newEndsWithSpace);
+                    Append(segments, DocumentTextDiffSegmentKind.Added, hunk.NewText, newEndsWithSpace, diff.IsDegraded);
                     break;
 
                 default:
                     // A replacement is one decision in the shared engine but two segments here, in
                     // the same order the historical implementation emitted them.
-                    Append(segments, DocumentTextDiffSegmentKind.Removed, hunk.OldText, oldEndsWithSpace);
-                    Append(segments, DocumentTextDiffSegmentKind.Added, hunk.NewText, newEndsWithSpace);
+                    Append(segments, DocumentTextDiffSegmentKind.Removed, hunk.OldText, oldEndsWithSpace, diff.IsDegraded);
+                    Append(segments, DocumentTextDiffSegmentKind.Added, hunk.NewText, newEndsWithSpace, diff.IsDegraded);
                     break;
             }
 
@@ -102,9 +109,13 @@ public static class DocumentTextDiffHelper
     public static string ExtractBlockPlainText(DocumentBlock block)
         => GetBlockText(block);
 
-    private static void Append(ICollection<DocumentTextDiffSegment> segments, DocumentTextDiffSegmentKind kind, string hunkText, bool spaceBeforeHunk)
+    private static readonly Regex WhitespaceRun = new(@"\s+", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static void Append(ICollection<DocumentTextDiffSegment> segments, DocumentTextDiffSegmentKind kind, string hunkText, bool spaceBeforeHunk, bool degraded)
     {
-        var text = JoinTokens(hunkText);
+        // A degraded comparison holds LINES: the line text is kept as it is (only the trailing line break goes); a word comparison keeps the source
+        // whitespace, collapsed to single spaces and trimmed.
+        var text = degraded ? hunkText.TrimEnd('\r', '\n') : Normalize(hunkText);
         if (text.Length == 0)
         {
             return;
@@ -112,7 +123,7 @@ public static class DocumentTextDiffHelper
 
         // The first token is separated from the previous segment only when the original had whitespace there: either at the start of this
         // hunk or at the end of the text before it. The very first segment has nothing to attach to.
-        var attached = segments.Count > 0 && !spaceBeforeHunk && !char.IsWhiteSpace(hunkText[0]);
+        var attached = !degraded && segments.Count > 0 && !spaceBeforeHunk && !char.IsWhiteSpace(hunkText[0]);
 
         segments.Add(new DocumentTextDiffSegment
         {
@@ -122,48 +133,8 @@ public static class DocumentTextDiffHelper
         });
     }
 
-    /// <summary>
-    /// Re-joins the tokens of a hunk the way document text reads: tokens sit next to each other
-    /// unless a space is needed between a word and a following word or opening bracket. The hunk
-    /// carries the exact characters of the input, so the join has to run over the tokens rather
-    /// than over the raw text — and it runs over the engine's own tokenizer
-    /// (<see cref="DiffAlgorithm.TokenizeWords"/>) so this join can never drift from the tokens the
-    /// hunk boundaries were computed on. The rule INSIDE a segment is frozen by the
-    /// pre-extraction goldens (<c>DiffFacadeRegressionTests</c>); the spacing BETWEEN segments is
-    /// carried by <see cref="DocumentTextDiffSegment.AttachedToPrevious"/>.
-    /// </summary>
-    private static string JoinTokens(string text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return string.Empty;
-        }
-
-        var joined = string.Empty;
-        foreach (var unit in DiffAlgorithm.TokenizeWords(text))
-        {
-            joined = joined.Length == 0
-                ? unit.Text
-                : NeedsSpace(joined, unit.Text)
-                    ? joined + " " + unit.Text
-                    : joined + unit.Text;
-        }
-
-        return joined;
-    }
-
-    private static bool NeedsSpace(string current, string next)
-    {
-        if (current.Length == 0 || next.Length == 0)
-        {
-            return false;
-        }
-
-        var previous = current[^1];
-        var first = next[0];
-        return (char.IsLetterOrDigit(previous) || previous is ')' or ']' or '}' or '.')
-            && (char.IsLetterOrDigit(first) || first is '(' or '[' or '{');
-    }
+    private static string Normalize(string text)
+        => string.IsNullOrEmpty(text) ? string.Empty : WhitespaceRun.Replace(text, " ").Trim();
 
     private static string GetBlockText(DocumentBlock block)
     {

@@ -453,6 +453,7 @@ test('replaceObjectCardPlacement reports a new placement once the card changed m
         lastSelectionStateForToolbar: objectSelection,
         lastMiniToolbarPayload: { isVisible: true, placement: 'below', top: 1, left: 1 },
         onSelectionChange: payload => reports.push(payload),
+        publishMiniToolbarReason: CanvasDocumentEngine.prototype.publishMiniToolbarReason,
     };
 
     CanvasDocumentEngine.prototype.replaceObjectCardPlacement.call(fake);
@@ -466,4 +467,133 @@ test('replaceObjectCardPlacement reports a new placement once the card changed m
     fake.lastMiniToolbarPayload = { isVisible: false };
     CanvasDocumentEngine.prototype.replaceObjectCardPlacement.call(fake);
     assert.equal(reports.length, 1, 'a hidden card is left to the next selection report');
+});
+
+// Phase 33 (UX 1 closed): the TEXT mini toolbar never lies over an overlay inspector sheet either. The clip rect stops at the sheet; when what is left of the document region is
+// narrower than the 360 px toolbar (+ its margins) the toolbar is hidden - the old `max(clip.left + 8, ...)` clamp pushed it over the sheet instead (measured at 820: 14 px of the toolbar on the sheet).
+test('a text selection with an overlay inspector sheet that leaves too little room hides the toolbar instead of laying it over the sheet', () => {
+    const sheetClip = { left: 41, top: 200, right: 387, bottom: 600, limitedBySheet: true };
+
+    const payload = buildMiniToolbarPayload(stack(150, 60), range(200), sheetClip);
+
+    assert.equal(payload.isVisible, false);
+    assert.equal(payload.reason, 'canvas-selection-no-room');
+});
+
+test('a text selection beside an overlay sheet keeps the toolbar whole inside the room the sheet leaves', () => {
+    const sheetClip = { left: 41, top: 200, right: 700, bottom: 600, limitedBySheet: true };
+
+    const payload = buildMiniToolbarPayload(stack(150, 60), range(200), sheetClip);
+
+    assert.equal(payload.isVisible, true);
+    assert.ok(payload.left + payload.width <= sheetClip.right - 8, `the toolbar ends before the sheet: ${payload.left + payload.width} <= ${sheetClip.right - 8}`);
+    assert.ok(payload.left >= sheetClip.left + 8);
+});
+
+test('a narrow clip WITHOUT a sheet (a phone) keeps the old clamp: the toolbar is never hidden for lack of room', () => {
+    const payload = buildMiniToolbarPayload(stack(150, 0), range(200), { left: 0, top: 200, right: 340, bottom: 600 });
+
+    assert.equal(payload.isVisible, true);
+});
+
+// The room is measured with the SAME two numbers the clamp uses (360 px + 8 px a side): 376 px of clip fits, 375 does not.
+test('the no-room boundary: a clip 376 px wide keeps the text toolbar, 375 px hides it (named constants shared by the check and the clamp)', () => {
+    const fits = buildMiniToolbarPayload(stack(150, 60), range(200), { left: 100, top: 200, right: 476, bottom: 600, limitedBySheet: true });
+    const short = buildMiniToolbarPayload(stack(150, 60), range(200), { left: 100, top: 200, right: 475, bottom: 600, limitedBySheet: true });
+
+    assert.equal(fits.isVisible, true);
+    assert.ok(fits.left >= 108 && fits.left + fits.width <= 476 - 8 + 1e-9, `inside the clip with the margins: ${fits.left}..${fits.left + fits.width}`);
+    assert.equal(short.isVisible, false);
+    assert.equal(short.reason, 'canvas-selection-no-room');
+    // without a sheet the same narrow clip is a phone: never hidden
+    assert.equal(buildMiniToolbarPayload(stack(150, 60), range(200), { left: 100, top: 200, right: 475, bottom: 600 }).isVisible, true);
+});
+
+test('closing the inspector sheet recomputes the text toolbar, and the reason is published on the editor root', () => {
+    let sheetLeft = 500;
+    const attributes = new Map();
+    const rect = (left, right) => ({ left, right, top: 100, bottom: 800, width: right - left, height: 700 });
+    const root = {
+        setAttribute: (name, value) => attributes.set(name, String(value)),
+        querySelector: selector => {
+            if (selector === '[data-region="doc"]') return { getBoundingClientRect: () => rect(380, 1000) };
+            if (selector.startsWith('[data-region="inspector"]')) {
+                return sheetLeft == null ? null : { querySelector: () => ({ getBoundingClientRect: () => rect(sheetLeft, 1000) }) };
+            }
+            return null;
+        },
+    };
+    const reports = [];
+    const fake = {
+        host: { closest: () => root, parentElement: null },
+        document: {},
+        canvasStack: stack(150, 400),
+        lastSelectionStateForToolbar: range(200),
+        lastMiniToolbarPayload: null,
+        onSelectionChange: payload => reports.push(payload),
+        publishMiniToolbarReason: CanvasDocumentEngine.prototype.publishMiniToolbarReason,
+    };
+
+    CanvasDocumentEngine.prototype.recomputeMiniToolbar.call(fake);
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0].isVisible, false, 'the sheet leaves 112 px: no room');
+    assert.equal(attributes.get('data-mini-toolbar-reason'), 'canvas-selection-no-room');
+
+    CanvasDocumentEngine.prototype.recomputeMiniToolbar.call(fake);
+    assert.equal(reports.length, 1, 'nothing changed: nothing reported');
+
+    sheetLeft = null;
+    CanvasDocumentEngine.prototype.recomputeMiniToolbar.call(fake);
+    assert.equal(reports.length, 2);
+    assert.equal(reports[1].isVisible, true, 'the sheet closed: the toolbar is back');
+    assert.equal(attributes.get('data-mini-toolbar-reason'), 'canvas-selection-range');
+});
+
+// The inspector region can be REPLACED (phone <-> tablet render another element): the sheet watchers follow it.
+test('when the inspector region is replaced, the observer and the transitionend listener move to the new element and the old ones are released', () => {
+    const observers = [];
+    class FakeObserver {
+        constructor(callback) { this.callback = callback; this.targets = []; this.disconnected = false; observers.push(this); }
+        observe(target, options) { this.targets.push({ target, options }); }
+        disconnect() { this.disconnected = true; }
+    }
+    const makeRegion = () => ({ listeners: new Map(), parentElement: null,
+        addEventListener(name, fn) { this.listeners.set(name, fn); }, removeEventListener(name) { this.listeners.delete(name); } });
+    const parent = { };
+    const first = makeRegion();
+    const second = makeRegion();
+    first.parentElement = parent;
+    second.parentElement = parent;
+    let current = first;
+    const root = { setAttribute() {}, querySelector: selector => (selector === '[data-region="inspector"]' ? current : null) };
+    const reports = [];
+    const fake = {
+        host: { closest: () => root },
+        document: { defaultView: { MutationObserver: FakeObserver } },
+        lastSelectionStateForToolbar: null,
+        recomputeMiniToolbar() { reports.push('recompute'); },
+        replaceObjectCardPlacement() {},
+        bindInspectorRegion: CanvasDocumentEngine.prototype.bindInspectorRegion,
+    };
+
+    CanvasDocumentEngine.prototype.attachObjectCardModeObserver.call(fake);
+    const sheetObserver = fake.inspectorSheetObserver;
+    assert.equal(fake.inspectorRegion, first);
+    assert.ok(first.listeners.has('transitionend'));
+    const parentObserver = fake.inspectorParentObserver;
+    assert.deepEqual(parentObserver.targets[0], { target: parent, options: { childList: true } }, 'the parent of the region is watched for child changes');
+
+    current = second;
+    parentObserver.callback();
+
+    assert.equal(fake.inspectorRegion, second, 'rebound to the new element');
+    assert.ok(second.listeners.has('transitionend'));
+    assert.equal(first.listeners.size, 0, 'the old listener is gone');
+    assert.equal(sheetObserver.disconnected, true, 'the old observer is released');
+    assert.notEqual(fake.inspectorSheetObserver, sheetObserver);
+    assert.equal(fake.inspectorSheetObserver.targets[0].target, second);
+    assert.deepEqual(reports, ['recompute'], 'the placement is computed again for the new region');
+
+    parentObserver.callback();
+    assert.equal(fake.inspectorSheetObserver.targets.length, 1, 'an unchanged region is not rebound');
 });

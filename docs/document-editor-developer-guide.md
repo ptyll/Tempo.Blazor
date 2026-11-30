@@ -144,8 +144,11 @@ colour literal and no decorative gradient. To re-brand the editor override `--tm
 element between it and the editor), never a selector; the canvas chrome has its own one-knob `--tm-document-canvas-accent` (see "Canvas palette and the single painter").
 
 `.tm-document-editor` maps five highlight tokens onto the core tokens: `--tm-document-highlight-match`,
-`-match-active` (search), `-insert`, `-delete` and `-change` (revision overlays). The canvas search overlay sets only the
-geometry inline; the colours live in `_document-editor-find.css`, and the revision / comment markers in the global `_document-editor-canvas-overlays.css` (the engine owns that DOM; a scoped `::deep(.x)` rule would compile to an invalid selector - write `.host ::deep .x` or use a global stylesheet). The canvas drawing (text, tables, shapes) is
+`-match-active` (search), `-insert`, `-delete` and `-change` (the compare / diff chrome - they flip with the theme). The canvas search overlay sets only the
+geometry inline; the colours live in `_document-editor-find.css`. The comment / revision **markers** are washes painted on the white page, so they do NOT use those tokens:
+they paint with the editor's own marker knobs (phase 33, decision `DE-MARKER-WASH-PARITY`) - `--tm-document-marker-comment`, `-comment-stroke`, `-resolved`, `-insert`, `-insert-stroke`, `-delete`,
+`-delete-stroke` and `-change` - which default to the theme-invariant paper tokens `--tm-paper-marker-*` (identical pixels in light and dark; the `-stroke` lines clear 3:1 on the paper). A host that used to re-point
+`--tm-color-info` / `-success` / `-danger` to brand the markers overrides these knobs instead. The markers live in the global `_document-editor-canvas-overlays.css` (the engine owns that DOM; a scoped `::deep(.x)` rule would compile to an invalid selector - write `.host ::deep .x` or use a global stylesheet). The canvas drawing (text, tables, shapes) is
 never styled by these tokens.
 
 Shared panel building blocks (stylesheet `_document-editor-panels.css`, imported by

@@ -584,6 +584,22 @@ public sealed class DocxPackageWriter
         return paragraph;
     }
 
+    /// <summary>Rewrites the <c>w:t</c> / <c>w:instrText</c> leaves of a run (or of a hyperlink around runs) into the deleted forms <c>w:delText</c> / <c>w:delInstrText</c>.</summary>
+    private static void ConvertToDeletedContent(OpenXmlElement root)
+    {
+        foreach (var text in root.Descendants<W.Text>().ToList())
+        {
+            var deleted = new W.DeletedText(text.Text) { Space = text.Space };
+            text.Parent?.ReplaceChild(deleted, text);
+        }
+
+        foreach (var code in root.Descendants<W.FieldCode>().ToList())
+        {
+            var deleted = new W.DeletedFieldCode(code.Text) { Space = code.Space };
+            code.Parent?.ReplaceChild(deleted, code);
+        }
+    }
+
     private IEnumerable<OpenXmlElement> WriteTextInline(TextRun text, DocxPartWriterContext context)
     {
         var semanticMarks = text.Marks
@@ -604,9 +620,17 @@ public sealed class DocxPackageWriter
             var revision = _document.Revisions.FirstOrDefault(item => item.Id == revisionMark.RevisionId);
             var author = revision?.Author.DisplayName ?? string.Empty;
             var date = revision?.CreatedAt.UtcDateTime ?? DateTime.UtcNow;
-            content = revision?.Type == DocumentRevisionType.Deletion
-                ? new W.DeletedRun(content.CloneNode(true)) { Id = revisionId, Author = author, Date = date }
-                : new W.InsertedRun(content.CloneNode(true)) { Id = revisionId, Author = author, Date = date };
+            if (revision?.Type == DocumentRevisionType.Deletion)
+            {
+                // Text inside w:del is w:delText (and a field code w:delInstrText), also inside a hyperlink the deletion wraps: that is what Word writes and what it expects.
+                var deleted = content.CloneNode(true);
+                ConvertToDeletedContent(deleted);
+                content = new W.DeletedRun(deleted) { Id = revisionId, Author = author, Date = date };
+            }
+            else
+            {
+                content = new W.InsertedRun(content.CloneNode(true)) { Id = revisionId, Author = author, Date = date };
+            }
         }
 
         var commentId = semanticMarks

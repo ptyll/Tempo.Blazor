@@ -20,7 +20,9 @@ namespace Tempo.Blazor.Tests.Diff;
 /// the implementation BEFORE the extraction;</item>
 /// <item>a frozen copy of the pre-extraction algorithm inside this file, compared against the
 /// façades over a generated corpus that includes punctuation, repeated whitespace, diacritics,
-/// CRLF and the empty string — a hand-written golden list cannot cover the walk's tie-breaking,
+/// CRLF and the empty string. Since phase 33 (<c>DE-DIFF-JOIN-FOLLOWS-SOURCE-WHITESPACE</c>) the word façade keeps the SOURCE
+/// whitespace inside a segment instead of re-joining tokens with a guessed space, so the word comparison ignores
+/// whitespace: the tokens per segment and kind are what stays frozen — a hand-written golden list cannot cover the walk's tie-breaking,
 /// and the tie-breaking is exactly what an extraction is most likely to change.</item>
 /// </list>
 /// <para>
@@ -52,13 +54,18 @@ public sealed class DiffFacadeRegressionTests
         { "abc", "axc", "Removed:abc|Added:axc" },
         { "1 2 3", "1 3", "Unchanged:1|Removed:2|Unchanged:3" },
         { "a  b   c", "a b c", "Unchanged:a b c" },
-        { "a.b,c", "a.b,d", "Unchanged:a. b,|Removed:c|Added:d" },
+        { "a.b,c", "a.b,d", "Unchanged:a.b,|Removed:c|Added:d" },
         { "Žluťoučký kůň", "Žluťoučký kůň!", "Unchanged:Žluťoučký kůň|Added:!" },
         { "x y z", "x q r z", "Unchanged:x|Removed:y|Added:q r|Unchanged:z" },
         { "A B C D", "A C D", "Unchanged:A|Removed:B|Unchanged:C D" },
         { ".start", "start", "Removed:.|Unchanged:start" },
-        { "foo(bar)", "foo(baz)", "Unchanged:foo (|Removed:bar|Added:baz|Unchanged:)" },
-        { "smlouva-2024", "smlouva-2025", "Unchanged:smlouva-|Removed:2024|Added:2025" }
+        { "foo(bar)", "foo(baz)", "Unchanged:foo(|Removed:bar|Added:baz|Unchanged:)" },
+        { "smlouva-2024", "smlouva-2025", "Unchanged:smlouva-|Removed:2024|Added:2025" },
+        // phase 33 (DE-DIFF-JOIN-FOLLOWS-SOURCE-WHITESPACE): a segment keeps the whitespace of its source, so punctuation never fuses the next word
+        { "Kůň! contract", "Kůň! deal", "Unchanged:Kůň!|Removed:contract|Added:deal" },
+        { "a; b: c, d", "a; b: c, e", "Unchanged:a; b: c,|Removed:d|Added:e" },
+        { "ne! ano? možná", "ne! ano? jistě", "Unchanged:ne! ano?|Removed:možná|Added:jistě" },
+        { "Hello! brave world", "Hello! world", "Unchanged:Hello!|Removed:brave|Unchanged:world" }
     };
 
     [Theory]
@@ -129,6 +136,8 @@ public sealed class DiffFacadeRegressionTests
         diff.Segments[1].Text.Should().Be(newText);
     }
 
+    private static string StripWhitespace(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", string.Empty);
+
     private static string TokenRun(string prefix, int count)
         => string.Join(' ', Enumerable.Range(0, count).Select(index => prefix + index));
 
@@ -141,8 +150,10 @@ public sealed class DiffFacadeRegressionTests
     {
         foreach (var (oldText, newText) in Corpus())
         {
-            var actual = Describe(DocumentTextDiffHelper.Diff(oldText, newText));
-            var expected = DescribeFrozenWordDiff(oldText, newText);
+            // The frozen algorithm re-joined tokens with a guessed space; the façade follows the source whitespace (phase 33). What stays frozen is WHICH tokens fall
+            // into which segment of which kind, so the two are compared with the whitespace out of the way.
+            var actual = StripWhitespace(Describe(DocumentTextDiffHelper.Diff(oldText, newText)));
+            var expected = StripWhitespace(DescribeFrozenWordDiff(oldText, newText));
 
             actual.Should().Be(expected, "'{0}' -> '{1}'", oldText, newText);
         }

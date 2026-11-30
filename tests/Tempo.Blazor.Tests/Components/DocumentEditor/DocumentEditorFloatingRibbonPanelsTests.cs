@@ -216,6 +216,31 @@ public sealed class DocumentEditorFloatingRibbonPanelsTests : LocalizationTestBa
     }
 
     [Fact]
+    public void PageLayout_Preview_DrawsGreyTextLines_BetweenTheMargins_InEveryColumn_AndHidesThemFromReaders()
+    {
+        var cut = Render(p => p
+            .Add(x => x.PageSettings, new DocumentPageSettings { Size = DocumentPageSize.A4, Landscape = false })
+            .Add(x => x.SectionColumns, new DocumentSectionColumns { Count = 3, Spacing = 18 }));
+        OpenTab(cut, "layout");
+        cut.Find("[data-testid='document-page-layout']").Click();
+
+        var preview = cut.Find("[data-testid='document-page-layout-preview']");
+        preview.GetAttribute("aria-hidden").Should().Be("true", "the whole miniature is a picture: the caption and the fields carry the information");
+        var columns = cut.FindAll(".tm-document-page-layout__preview-text > .tm-document-page-layout__preview-column");
+        columns.Should().HaveCount(3);
+        foreach (var column in columns)
+        {
+            var lines = column.QuerySelectorAll(".tm-document-page-layout__preview-line");
+            lines.Length.Should().BeGreaterThanOrEqualTo(8, "a column of text reads as lines, not as one grey block");
+            lines.Should().OnlyContain(line => string.IsNullOrEmpty(line.TextContent), "the lines are decoration, never text");
+            lines.Last().GetAttribute("data-last").Should().Be("true", "the last line of a paragraph stops short");
+            lines.Take(lines.Length - 1).Should().OnlyContain(line => line.GetAttribute("data-last") == null);
+        }
+
+        preview.QuerySelectorAll("[tabindex], button, a, input").Length.Should().Be(0, "nothing in the miniature takes focus");
+    }
+
+    [Fact]
     public void PageLayout_InputsKeepTheirLiveOnInputHandlers()
     {
         DocumentPageSettings? changed = null;

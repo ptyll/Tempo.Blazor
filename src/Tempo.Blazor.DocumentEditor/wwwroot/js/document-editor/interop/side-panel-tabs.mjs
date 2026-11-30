@@ -25,12 +25,46 @@ export function scrollLeftForTab({ scrollLeft, clientWidth, tabStart, tabEnd }) 
     return scrollLeft;
 }
 
-/** Which sides of a scroller still hide content. */
-export function overflowState({ scrollLeft, clientWidth, scrollWidth }) {
+/**
+ * How far a scroller has moved from its INLINE START, whatever the direction. A right-to-left scroller starts at its right edge and reports
+ * `scrollLeft` as 0 at rest and NEGATIVE values as it moves left - the standard model of every engine the editor supports (Chromium 85+, Firefox,
+ * Safari); the legacy Blink / WebKit models that reported positive values are NOT supported, so the magnitude is taken here, nothing more.
+ * Reading the raw value made a scrolled RTL row look "at the start" and hid the cue for the side that still held tabs.
+ */
+export function inlineScrollOffset(scrollLeft, rtl = false) {
+    return rtl ? Math.abs(scrollLeft) : scrollLeft;
+}
+
+/** The `scrollLeft` that puts a scroller `offset` from its inline start (the inverse of {@link inlineScrollOffset}). */
+export function scrollLeftForOffset(offset, rtl = false) {
+    return rtl ? -offset : offset;
+}
+
+/**
+ * Which sides of a scroller still hide content. `start` / `end` are LOGICAL (inline start / inline end): in a right-to-left row `start` is the right
+ * edge, and the stylesheet mirrors its fade with `:dir(rtl)`.
+ */
+export function overflowState({ scrollLeft, clientWidth, scrollWidth, rtl = false }) {
+    const offset = inlineScrollOffset(scrollLeft, rtl);
     return {
-        start: scrollLeft > 1,
-        end: scrollLeft + clientWidth < scrollWidth - 1,
+        start: offset > 1,
+        end: offset + clientWidth < scrollWidth - 1,
     };
+}
+
+// The direction of a row is read from the computed style ONCE per render / resize and kept: a scroll event fires every frame and must not force a style read.
+const directions = new WeakMap();
+
+function readDirection(list) {
+    const view = list.ownerDocument?.defaultView;
+    const direction = view?.getComputedStyle?.(list)?.direction ?? list.dir ?? '';
+    const rtl = String(direction).toLowerCase() === 'rtl';
+    directions.set(list, rtl);
+    return rtl;
+}
+
+function isRtl(list, refresh = false) {
+    return refresh || !directions.has(list) ? readDirection(list) : directions.get(list);
 }
 
 /**
@@ -52,11 +86,14 @@ export function nextTabsCompact(previous, { clientWidth, scrollWidth }) {
 
 const compactStates = new WeakMap();
 
-function publishOverflow(list) {
+function publishOverflow(list, refreshDirection = false) {
     const compact = nextTabsCompact(compactStates.get(list), list);
     compactStates.set(list, compact);
     list.setAttribute('data-tabs-overflow', compact.compact);
-    const state = overflowState(list);
+    const rtl = isRtl(list, refreshDirection);
+    // The stylesheet keys the mirrored fade on this attribute (and on :dir(rtl) as well, for a row the script has not reached yet).
+    list.setAttribute('data-tabs-dir', rtl ? 'rtl' : 'ltr');
+    const state = overflowState({ scrollLeft: list.scrollLeft, clientWidth: list.clientWidth, scrollWidth: list.scrollWidth, rtl });
     list.setAttribute('data-overflow-start', state.start);
     list.setAttribute('data-overflow-end', state.end);
 }
@@ -69,21 +106,24 @@ export function syncTabScroller(list) {
 
     const tab = list.querySelector(TAB_SELECTOR);
     if (tab) {
-        const listLeft = list.getBoundingClientRect().left;
+        // Everything is measured from the inline START (the left edge in LTR, the right edge in RTL), so one rule serves both directions.
+        const rtl = isRtl(list, true);
+        const listRect = list.getBoundingClientRect();
         const tabRect = tab.getBoundingClientRect();
-        const tabStart = tabRect.left - listLeft + list.scrollLeft;
+        const offset = inlineScrollOffset(list.scrollLeft, rtl);
+        const tabStart = (rtl ? listRect.right - tabRect.right : tabRect.left - listRect.left) + offset;
         const next = scrollLeftForTab({
-            scrollLeft: list.scrollLeft,
+            scrollLeft: offset,
             clientWidth: list.clientWidth,
             tabStart,
             tabEnd: tabStart + tabRect.width,
         });
-        if (next !== list.scrollLeft) {
-            list.scrollLeft = next;
+        if (next !== offset) {
+            list.scrollLeft = scrollLeftForOffset(next, rtl);
         }
     }
 
-    publishOverflow(list);
+    publishOverflow(list, true);
 }
 
 export function attachTabScroller(list) {
@@ -92,9 +132,10 @@ export function attachTabScroller(list) {
     }
 
     const onScroll = () => publishOverflow(list);
+    const onResize = () => publishOverflow(list, true);
     list.addEventListener('scroll', onScroll, { passive: true });
     // The inspector can be resized (or a label localized longer) without a scroll: the cue follows the width too.
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(onScroll) : null;
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(onResize) : null;
     observer?.observe(list);
     attached.set(list, { onScroll, observer });
 }
@@ -109,4 +150,5 @@ export function detachTabScroller(list) {
     entry.observer?.disconnect();
     attached.delete(list);
     compactStates.delete(list);
+    directions.delete(list);
 }

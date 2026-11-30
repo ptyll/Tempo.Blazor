@@ -9,13 +9,43 @@
 > The other two reported defects (completion announcements piling up, disabled follow-up chips looking enabled)
 > never had a workaround on their side — after the upgrade they are simply fixed.
 
+### Fixed — document editor: marker washes, format-revision underline, RTL tab cue, page layout miniature (`Tempo.Blazor.DocumentEditor`, `Tempo.Blazor`)
+
+- **The comment and revision marker washes read the same in light and in dark, and their lines clear 3:1.** The markers are translucent washes on the white page, but they used the themed info / success / danger tokens, which brighten in dark and fade on white.
+  They now paint with the editor's `--tm-document-marker-*` knobs (`-comment`, `-comment-stroke`, `-resolved`, `-insert`, `-insert-stroke`, `-delete`, `-delete-stroke`, `-change`), which default to the new theme-invariant paper tokens
+  `--tm-paper-marker-info` / `-success` / `-danger` / `-change` and their `-stroke` steps (`tokens.css` only, like `--tm-paper*`; measured on the default white page). The underline / strike lines are full-strength strokes (they were 62-86 % washes that did not
+  clear 3:1); formatting and every other revision are violet (`--tm-paper-marker-change`), the comment stays cyan. No existing token changed, so no other host moves. **Host migration:** a host that re-pointed `--tm-color-info` / `-success` / `-danger`
+  to brand the markers overrides the `--tm-document-marker-*` knobs now; the `--tm-document-highlight-*` tokens are the search / compare / diff chrome only. Under Windows forced colours a marker is a `Highlight` line (underline, strike, outline) with no fill over the text.
+  `DocumentEditorMarkerWashParityTests` measures parity, ink contrast through the wash, the wash's visibility and the 3:1 line. (plan 146c7e1b, phase 33), decision `DE-MARKER-WASH-PARITY`.
+- **A revision (format, insertion, deletion) that wraps onto a second line is marked on every line**, each marker over its changed runs: the overlay used to keep one element per revision (the first line only), merge nothing and floor a
+  marker at 8 px (a one-letter change underlined its neighbour). Runs of one line (grouped by the display list's new `lineIndex`, so runs of different font sizes on one baseline still merge) that touch are one stroke, a run that straddles the range
+  edge is cut at it (approximately: the cut is proportional to the character offsets, not font-measured), the markers carry `data-revision-segment`, and the overlay publishes `data-canvas-revision-count` (distinct revisions) next to the marker count.
+  Revision and comment markers are `tabindex="-1"` (they live in an `aria-hidden` root), and selecting a marker keeps its simple-markup shape.
+- **The text mini toolbar is hidden (`canvas-selection-no-room`, published on the editor root as `data-mini-toolbar-reason`) instead of lying over an overlay inspector sheet** when the sheet leaves less room than the 360 px toolbar plus its margins
+  (measured at an 820 px tablet: 14 px of it on the sheet); the image card already did this. Opening or closing the sheet recomputes the placement, so the toolbar returns when the sheet goes.
+- **The inspector's text-tab scroll cue works in a right-to-left row.** `side-panel-tabs.mjs` normalises the negative `scrollLeft` of RTL (the standard model only), publishes the LOGICAL `data-overflow-start` / `-end` and `data-tabs-dir`, caches the direction per row, and the stylesheet mirrors the fade.
+- **The page layout miniature draws grey text lines** between the margins: a white paper page with paper-ink lines in every theme, the text area placed by `inset` (the old vertical padding in % resolved against the page WIDTH, so top / bottom margins were wrong), lines that shrink instead of spilling over huge margins, forced-colour safe. The page layout panel (the tallest floating form) may use up to 52 rem of a tall window before its body scrolls, so it is no longer cut right under the preview.
+- **The demo's flowing `/canvas-engine-host` page paints the workspace token** instead of Tailwind's `dark:` variant, so it follows the theme however it was switched.
+- Decision `DE-DIFF-GAP-FOLLOWS-NEW-READING`: a seeded fuzz of 40 000 readings found no fused word at a segment boundary and no surplus gap on a segment of the reading's own side; the only surplus (a gap kept on a shared unchanged run) is the documented trade-off, and `DocumentTextDiffHelperFuzzTests` measures it.
+
+### Fixed — DOCX redline and tracked deletions: `w:delText` (`Tempo.Blazor.DocumentFormats`)
+
+- **Deleted text is written as `w:delText` (and a deleted field code as `w:delInstrText`), also inside a hyperlink the deletion wraps** - the exporter wrote `w:t` under `w:del`, which Word's own files never do. The importer reads `w:delText` (the text of a deleted run
+  keeps the revision mark of its `w:del`) and the caption scan sees it, so a Word-authored redline now imports with the deleted words. Pinned by `DocumentRedlineDocxExporterTests` (delText required, `w:t` under `w:del` forbidden, the Word-style import, the round trip and the OpenXml validator).
+
+### Changed — document diff: a segment keeps the whitespace of its source (`Tempo.Blazor.Abstractions`)
+
+- **`DocumentTextDiffHelper.Diff` no longer re-joins tokens with a guessed space.** A segment is the exact characters of its diff hunk with every whitespace run collapsed to one space and the ends trimmed, so "kůň! contract" no longer reads "kůň!contract" and `foo(bar)` stays `foo(bar)` (it was `foo (bar)`);
+  a shared unchanged run reads as the NEW text; a degraded (line-level) comparison keeps the line text. The segment SHAPE (which tokens fall into which segment and kind) and `AttachedToPrevious` are unchanged, but the text of a segment can differ from 2.13 in whitespace
+  around punctuation - hosts that snapshot `DocumentTextDiffSegment.Text` update the snapshot. Decision `DE-DIFF-JOIN-FOLLOWS-SOURCE-WHITESPACE` (refines `DE-DIFF-GAP-FOLLOWS-NEW-READING`).
+
 ### Fixed — core overlays: a promoted overlay always lays out its first render (`Tempo.Blazor`)
 
 - **A `popover="manual"` overlay (the command palette, every `TmOverlayPanel`, the `TmModal` / `TmDrawer` roots) could open with part of its content WITHOUT layout boxes** (Chromium under CPU load: computed `display: flex`, rect 0x0) -
   the palette's search header and the token panel's list stayed invisible for as long as the surface was open. `tm-top-layer.js` `flushStaleBoxes` (new export) now re-creates the boxes of the highest stale element after `promote()`,
   and `overlay.js` runs it again once an anchored panel carries its open class (until then the panel is `display:none`, which hid the defect from the first look). It is cost-bounded (120-element breadth-first sample, 200 controls,
   64 style reads), never treats a style-hidden subtree, a closed `<details>`, fallback content or a shadow host's unslotted children as stale, restores lost focus with `preventScroll`, and keeps a `__tmTopLayerFlushCount` diagnostic.
-  A surface must start its open transitions after the promote / open class. No parameter, markup or CSS change. Plan 146c7e1b phase 32, decision `CORE-OVERLAY-OPEN-FIRST-RENDER` ([docs/overlays.md](docs/overlays.md)).
+  A surface must start its open transitions after the promote / open class. No parameter, markup or CSS change. (plan 146c7e1b, phase 32, commit 296930553), decision `CORE-OVERLAY-OPEN-FIRST-RENDER` ([docs/overlays.md](docs/overlays.md)).
 - **`TmToolbar` publishes `data-tm-toolbar-measured`** (`"false"` from a scheduled fit pass until .NET has taken its answer, `"true"` otherwise; written by `tm-toolbar.js`, never schedules a pass), so a host or a test waits for the measured
   split of the bar instead of a delay.
 
@@ -29,7 +59,7 @@
 
 - **New `TmDocumentEditor.PhoneReadingMode`** (`DocumentPhoneReadingMode.Reflow` | `FitPage`; additive) and **a fourth zoom pill entry, "Fit text to screen"** (`TmDocumentZoomPill.ShowReflow` / `IsReflow` / `OnReflow` / `ButtonLabel`;
   `ShowReflow` is off by default so a standalone pill keeps three entries; new keys `TmDocumentEditor_ZoomReflow`, `..ZoomReflowPercent` ("Text 110 %"), `..ZoomReflowPillLabel`, `..ZoomReflowPillLabelPage` in en / cs / sk / fr).
-  Plan 146c7e1b phase 31, decision `DE-PHONE-READING-REFLOW`; closes the remaining tasks `f6668a94`, `48208172`, `cd4389b9`.
+  (plan 146c7e1b, phase 31, commit d9a04526c), decision `DE-PHONE-READING-REFLOW`; closes the remaining tasks (f6668a94, 48208172, cd4389b9).
 - On a phone layout the engine lays the unchanged model out at the width of the column: the body text is at least 16 css px (the reading scale starts at `max(1, 16 px / body)`, at most 1.25), one text column, the paper edge to edge, no sideways
   scrolling; the caret, selection, find highlight and comment / revision markers sit on the text; a table keeps every word whole (columns never shrink below their longest word, padding halved when needed). The model, its page settings, the
   export, the print / print preview, the page images, the page thumbnails, the page count and the "Page N" of find results stay the paged A4 layout (a complete paged render is built on demand, `getPagedRender()`); "go to page N" scrolls the reflow
@@ -142,7 +172,7 @@ Plan (146c7e1b), phase 28, decision `DE-LEGACY-WYSIWYG-JS-REMOVED`: the canvas e
 
 ### Fixed — document editor: the cached layout always equals a fresh layout (`Tempo.Blazor.DocumentEditor`)
 
-- **A reused paragraph or table no longer drops the trailing page its fresh layout opened** (plan 146c7e1b phase 30, decision `DE-LAYOUT-CACHE-THEME-KEYED`; closes the remaining task `ee61bbc4`). While laying a paragraph out, the line breaker can probe the NEXT page for one more line and open it
+- **A reused paragraph or table no longer drops the trailing page its fresh layout opened** (plan 146c7e1b phase 30, decision `DE-LAYOUT-CACHE-THEME-KEYED`; closes the remaining task (ee61bbc4)). While laying a paragraph out, the line breaker can probe the NEXT page for one more line and open it
   although no block lands on it (the document then ends on an empty page). The block cache stored the fragments but not that fact, so after an edit of an unrelated block the incremental layout had one page fewer than a fresh one (the page navigator and the status bar lost the page).
   `layoutTextBlockAcrossPages` and the table path now report `ensuredPageIndex` and a cache hit opens exactly those pages. No public API change.
 - **The layout cache key is the theme minus its paint-only keys (a deny-list, so it fails safe).** `layout/layout-theme.mjs` exports `PAINT_ONLY_THEME_KEYS` (`pageBackgroundPaint`, `bodyAreaPaint`, `marginGuidePaint`, `columnSeparatorPaint`, `pageBorderPaint`, `pageShadow`, `pageBorder`,

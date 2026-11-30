@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { attachTabScroller, detachTabScroller, nextTabsCompact, overflowState, scrollLeftForTab, syncTabScroller } from '../side-panel-tabs.mjs';
+import { attachTabScroller, detachTabScroller, inlineScrollOffset, nextTabsCompact, overflowState, scrollLeftForOffset, scrollLeftForTab, syncTabScroller } from '../side-panel-tabs.mjs';
 
 test('scrollLeftForTab: a tab already inside the scroller keeps the scroll', () => {
     assert.equal(scrollLeftForTab({ scrollLeft: 0, clientWidth: 300, tabStart: 20, tabEnd: 90 }), 0);
@@ -114,4 +114,89 @@ test('syncTabScroller publishes data-tabs-overflow next to the overflow sides', 
     const overflows = fakeTablist({ clientWidth: 300, scrollWidth: 500, tabs: [{ start: 0, end: 100, selected: true }] });
     syncTabScroller(overflows);
     assert.equal(overflows.getAttribute('data-tabs-overflow'), 'true');
+});
+
+// Phase 33 (RTL): a right-to-left row starts at its RIGHT edge and reports scrollLeft as 0 at rest and NEGATIVE values as it moves left.
+function fakeRtlTablist({ clientWidth = 300, scrollWidth = 500, scrollLeft = 0, tabs }) {
+    const list = fakeTablist({ clientWidth, scrollWidth, scrollLeft, tabs });
+    list.ownerDocument = { defaultView: { getComputedStyle: () => ({ direction: 'rtl' }) } };
+    list.getBoundingClientRect = () => ({ left: 1000, right: 1000 + clientWidth });
+    for (const tab of tabs) {
+        tab.getBoundingClientRect = () => ({ right: 1000 + clientWidth - tab.start + Math.abs(list.scrollLeft), left: 0, width: tab.end - tab.start });
+    }
+
+    return list;
+}
+
+test('overflowState (rtl): the magnitude of a negative scrollLeft is how far the row has moved from its start', () => {
+    assert.deepEqual(overflowState({ scrollLeft: 0, clientWidth: 300, scrollWidth: 500, rtl: true }), { start: false, end: true });
+    assert.deepEqual(overflowState({ scrollLeft: -100, clientWidth: 300, scrollWidth: 500, rtl: true }), { start: true, end: true });
+    assert.deepEqual(overflowState({ scrollLeft: -200, clientWidth: 300, scrollWidth: 500, rtl: true }), { start: true, end: false });
+    assert.deepEqual(overflowState({ scrollLeft: 0, clientWidth: 300, scrollWidth: 300, rtl: true }), { start: false, end: false });
+});
+
+test('overflowState (rtl): the raw negative value used to read as "at the start" - and an LTR row is unchanged', () => {
+    // the pre-normalisation arithmetic: -200 > 1 is false (no start cue) and -200 + 300 < 499 is true (end cue still on) - wrong on both counts
+    assert.equal(overflowState({ scrollLeft: -200, clientWidth: 300, scrollWidth: 500, rtl: true }).start, true);
+    assert.equal(overflowState({ scrollLeft: -200, clientWidth: 300, scrollWidth: 500, rtl: true }).end, false);
+    assert.deepEqual(overflowState({ scrollLeft: 100, clientWidth: 300, scrollWidth: 500 }), { start: true, end: true });
+});
+
+test('inlineScrollOffset / scrollLeftForOffset are inverses in both directions', () => {
+    for (const rtl of [false, true]) {
+        for (const offset of [0, 8, 208]) {
+            assert.equal(inlineScrollOffset(scrollLeftForOffset(offset, rtl), rtl), offset);
+        }
+    }
+
+    assert.equal(scrollLeftForOffset(208, true), -208);
+});
+
+test('syncTabScroller (rtl) brings the active tab in with a NEGATIVE scrollLeft and publishes the logical cue', () => {
+    const list = fakeRtlTablist({ tabs: [{ start: 0, end: 100 }, { start: 100, end: 200 }, { start: 400, end: 500, selected: true }] });
+
+    syncTabScroller(list);
+
+    assert.equal(list.scrollLeft, -(500 - 300 + 8));
+    assert.equal(list.getAttribute('data-overflow-start'), 'true');
+    assert.equal(list.getAttribute('data-overflow-end'), 'false');
+});
+
+test('syncTabScroller (rtl) leaves a visible active tab alone', () => {
+    const list = fakeRtlTablist({ tabs: [{ start: 0, end: 100, selected: true }, { start: 400, end: 500 }] });
+
+    syncTabScroller(list);
+
+    assert.equal(list.scrollLeft, 0);
+    assert.equal(list.getAttribute('data-overflow-start'), 'false');
+    assert.equal(list.getAttribute('data-overflow-end'), 'true');
+});
+
+test('the row publishes data-tabs-dir (the computed direction) for the stylesheet', () => {
+    const ltr = fakeTablist({ tabs: [{ start: 0, end: 100, selected: true }] });
+    syncTabScroller(ltr);
+    assert.equal(ltr.getAttribute('data-tabs-dir'), 'ltr');
+
+    const rtl = fakeRtlTablist({ tabs: [{ start: 0, end: 100, selected: true }] });
+    syncTabScroller(rtl);
+    assert.equal(rtl.getAttribute('data-tabs-dir'), 'rtl');
+});
+
+test('the direction is read once per render, not on every scroll event', () => {
+    const list = fakeRtlTablist({ tabs: [{ start: 0, end: 100, selected: true }] });
+    let reads = 0;
+    list.ownerDocument = { defaultView: { getComputedStyle: () => { reads++; return { direction: 'rtl' }; } } };
+    attachTabScroller(list);
+    syncTabScroller(list);
+    const afterSync = reads;
+    assert.ok(afterSync >= 1);
+
+    for (let i = 0; i < 10; i++) {
+        list.scrollLeft = -i * 10;
+        list.listeners.get('scroll')();
+    }
+
+    assert.equal(reads, afterSync, 'ten scroll events cost no style read');
+    assert.equal(list.getAttribute('data-tabs-dir'), 'rtl');
+    detachTabScroller(list);
 });

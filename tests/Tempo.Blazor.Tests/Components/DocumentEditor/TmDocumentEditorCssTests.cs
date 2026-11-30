@@ -574,7 +574,7 @@ public partial class TmDocumentEditorCssTests
     }
 
     [Fact]
-    public void CanvasOverlayMarkers_AreGlobal_AndUseTheHighlightTokensWithoutFallbacks()
+    public void CanvasOverlayMarkers_AreGlobal_AndPaintWithTheEditorMarkerKnobs()
     {
         var css = ReadComponentCss("_document-editor-canvas-overlays.css");
         System.Text.RegularExpressions.Regex.Replace(css, @"/\*.*?\*/", string.Empty, System.Text.RegularExpressions.RegexOptions.Singleline)
@@ -582,11 +582,13 @@ public partial class TmDocumentEditorCssTests
         var rules = CssRules.Parse(css);
 
         CssRules.Body(rules, ".tm-document-canvas-engine-host .tm-document-canvas-revision-overlay__marker--insertion")
-            .Should().Contain("var(--tm-document-highlight-insert)");
+            .Should().Contain("var(--tm-document-marker-insert, var(--tm-paper-marker-success))");
         CssRules.Body(rules, ".tm-document-canvas-engine-host .tm-document-canvas-revision-overlay__marker--deletion")
-            .Should().Contain("var(--tm-document-highlight-delete)");
+            .Should().Contain("var(--tm-document-marker-delete, var(--tm-paper-marker-danger))");
         CssRules.Body(rules, ".tm-document-canvas-engine-host .tm-document-canvas-revision-overlay__marker--formatting")
-            .Should().Contain("var(--tm-document-highlight-change)");
+            .Should().Contain("var(--tm-document-marker-change, var(--tm-paper-marker-change))");
+        // Phase 33 (DE-MARKER-WASH-PARITY): the markers are washes on the white page, so no themed highlight token reaches them - they paint with the --tm-document-marker-* knobs (defaulting to the paper tokens) (DocumentEditorMarkerWashParityTests measures it).
+        css.Should().NotContain("--tm-document-highlight-");
 
         foreach (var file in new[] { "_document-editor-canvas-overlays.css", "_document-editor-find.css" })
         {

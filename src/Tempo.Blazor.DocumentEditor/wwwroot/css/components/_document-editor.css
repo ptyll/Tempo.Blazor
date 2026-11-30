@@ -24,6 +24,17 @@
     --tm-document-highlight-insert: var(--tm-color-success);
     --tm-document-highlight-delete: var(--tm-color-danger);
     --tm-document-highlight-change: var(--tm-color-info);
+    /* Comment / revision MARKER hues (the washes and lines the canvas overlays paint ON THE PAGE; phase 33, decision DE-MARKER-WASH-PARITY). The page is white in every theme, so
+       they default to the theme-invariant paper marker tokens - the themed highlight tokens above are for the search, compare and diff chrome only. A host that re-pointed
+       --tm-color-info / -success / -danger to brand the markers now overrides THESE knobs. The -stroke knobs are the underline / strike lines (3:1 on the paper). */
+    --tm-document-marker-comment: var(--tm-paper-marker-info);
+    --tm-document-marker-comment-stroke: var(--tm-paper-marker-info-stroke);
+    --tm-document-marker-resolved: var(--tm-paper-ink-muted);
+    --tm-document-marker-insert: var(--tm-paper-marker-success);
+    --tm-document-marker-insert-stroke: var(--tm-paper-marker-success-stroke);
+    --tm-document-marker-delete: var(--tm-paper-marker-danger);
+    --tm-document-marker-delete-stroke: var(--tm-paper-marker-danger-stroke);
+    --tm-document-marker-change: var(--tm-paper-marker-change);
 
     color: var(--tm-color-text);
     background: var(--tm-color-surface);
@@ -1125,6 +1136,19 @@
 
 .tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs[data-overflow-start="true"][data-overflow-end="true"] {
     mask-image: linear-gradient(to right, transparent, var(--tm-color-text) var(--tm-space-6), var(--tm-color-text) calc(100% - var(--tm-space-6)), transparent);
+}
+
+/* The sides are LOGICAL (inline start / end): in a right-to-left row the start is the right edge, so the fade mirrors. The script publishes `data-tabs-dir` (the computed direction of the row); `:dir(rtl)` covers a row it has not reached. */
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs:is([data-tabs-dir="rtl"], :dir(rtl))[data-overflow-end="true"] {
+    mask-image: linear-gradient(to left, var(--tm-color-text) calc(100% - var(--tm-space-6)), transparent);
+}
+
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs:is([data-tabs-dir="rtl"], :dir(rtl))[data-overflow-start="true"] {
+    mask-image: linear-gradient(to left, transparent, var(--tm-color-text) var(--tm-space-6));
+}
+
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs:is([data-tabs-dir="rtl"], :dir(rtl))[data-overflow-start="true"][data-overflow-end="true"] {
+    mask-image: linear-gradient(to left, transparent, var(--tm-color-text) var(--tm-space-6), var(--tm-color-text) calc(100% - var(--tm-space-6)), transparent);
 }
 
 /* The panel is a size container for its own density: a narrow dock (below 23 rem) fits four labels and their count badges on one row by tightening the

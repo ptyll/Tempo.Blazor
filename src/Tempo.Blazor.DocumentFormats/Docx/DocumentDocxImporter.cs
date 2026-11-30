@@ -564,9 +564,9 @@ public sealed class DocxPackageReader
 
             if (!seenDrawing)
             {
-                foreach (var text in child.Descendants<W.Text>())
+                foreach (var text in TextLeaves(child))
                 {
-                    textBeforeDrawing.Append(text.Text);
+                    textBeforeDrawing.Append(text);
                 }
 
                 continue;
@@ -579,9 +579,9 @@ public sealed class DocxPackageReader
 
             if (seenBreakAfterDrawing)
             {
-                foreach (var text in child.Descendants<W.Text>())
+                foreach (var text in TextLeaves(child))
                 {
-                    textAfterDrawing.Append(text.Text);
+                    textAfterDrawing.Append(text);
                 }
             }
         }
@@ -842,6 +842,10 @@ public sealed class DocxPackageReader
         return result;
     }
 
+    /// <summary>The text of every <c>w:t</c> and <c>w:delText</c> under an element, in document order (a caption inside a tracked deletion is still text).</summary>
+    private static IEnumerable<string> TextLeaves(OpenXmlElement element)
+        => element.Descendants().Where(node => node is W.Text or W.DeletedText).Select(node => node is W.Text text ? text.Text : ((W.DeletedText)node).Text);
+
     private async Task ReadRunContentAsync(
         W.Run run,
         DocxPartReadContext context,
@@ -870,6 +874,11 @@ public sealed class DocxPackageReader
             if (child is W.Text text && !string.IsNullOrEmpty(text.Text))
             {
                 result.Add(new TextRun { Text = text.Text, Marks = marks.Select(CloneMark).ToList() });
+            }
+            else if (child is W.DeletedText deletedText && !string.IsNullOrEmpty(deletedText.Text))
+            {
+                // Word writes the text of a deleted run as w:delText; the run keeps the revision mark of the w:del around it.
+                result.Add(new TextRun { Text = deletedText.Text, Marks = marks.Select(CloneMark).ToList() });
             }
             else if (child is W.Drawing drawing)
             {

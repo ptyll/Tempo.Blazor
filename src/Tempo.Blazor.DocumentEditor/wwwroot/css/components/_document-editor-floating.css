@@ -32,6 +32,12 @@
     max-block-size: min(40rem, calc(100dvh - var(--tm-space-8)));
 }
 
+/* The page layout form (a miniature, the size row, margins, columns, line numbers) is the tallest floating panel: it may use more of a tall window before its body scrolls (the core panel still caps it
+   at the room its side of the anchor has). */
+.tm-document-floating-panel[data-floating-kind="page-layout"] {
+    max-block-size: min(52rem, calc(100dvh - var(--tm-space-8)));
+}
+
 .tm-document-floating-panel--compact {
     inline-size: min(22rem, calc(100vw - var(--tm-space-4)));
 }
@@ -393,32 +399,72 @@
     border-radius: var(--tm-radius-card);
 }
 
+/* The miniature is a PAGE, so it is paper in every theme (white, with paper ink lines) like the canvas page it stands for - not a themed surface that turns dark with the theme. */
 .tm-document-page-layout__preview {
+    position: relative;
     box-sizing: border-box;
     inline-size: min(100%, 7rem);
     aspect-ratio: var(--tm-page-preview-ratio, 0.707);
-    padding: var(--tm-page-preview-margin-top, 10%) var(--tm-page-preview-margin-right, 10%) var(--tm-page-preview-margin-bottom, 10%) var(--tm-page-preview-margin-left, 10%);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    box-shadow: var(--tm-shadow-sm);
+    background: var(--tm-paper);
+    border: 1px solid var(--tm-paper-border);
+    box-shadow: var(--tm-shadow-md);
 }
 
 .tm-document-page-layout__preview[data-orientation="landscape"] {
     inline-size: min(100%, 9rem);
 }
 
+/* The text area sits between the margins by INSET positioning: a vertical padding in % resolves against the WIDTH of the box, so the top / bottom margins (percentages of the page
+   HEIGHT) came out wrong as padding. inset resolves each side against its own axis. overflow: hidden keeps a page with huge margins from spilling lines over the border. */
 .tm-document-page-layout__preview-text {
+    position: absolute;
+    inset: var(--tm-page-preview-margin-top, 10%) var(--tm-page-preview-margin-right, 10%) var(--tm-page-preview-margin-bottom, 10%) var(--tm-page-preview-margin-left, 10%);
     display: grid;
     grid-template-columns: repeat(var(--tm-page-preview-columns, 1), minmax(0, 1fr));
     column-gap: var(--tm-page-preview-gap, 4%);
-    block-size: 100%;
+    overflow: hidden;
 }
 
+/* A column of text is a stack of grey lines spread over the area between the margins (decoration: the whole miniature is aria-hidden). */
 .tm-document-page-layout__preview-column {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-inline-size: 0;
+    min-block-size: 0;
+    block-size: 100%;
+    overflow: hidden;
+}
+
+.tm-document-page-layout__preview-line {
     display: block;
-    background: var(--tm-color-border);
+    flex: 0 1 var(--tm-space-0-5);
+    min-block-size: 1px;
+    background: var(--tm-paper-ink-muted);
     border-radius: var(--tm-radius-xs);
-    opacity: 0.6;
+    opacity: 0.35;
+}
+
+/* The last line of the paragraph stops short. */
+.tm-document-page-layout__preview-line[data-last="true"] {
+    inline-size: 60%;
+}
+
+@media (forced-colors: active) {
+    .tm-document-page-layout__preview,
+    .tm-document-page-layout__preview-line {
+        forced-color-adjust: none;
+    }
+
+    .tm-document-page-layout__preview {
+        background: Canvas;
+        border-color: CanvasText;
+    }
+
+    .tm-document-page-layout__preview-line {
+        background: CanvasText;
+        opacity: 0.6;
+    }
 }
 
 .tm-document-page-layout__caption {

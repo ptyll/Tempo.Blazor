@@ -2816,7 +2816,12 @@
                             <div class="tm-document-page-layout__preview-text">
                                 @for (var column = 0; column < Math.Clamp(EffectiveSectionColumns.Count, 1, 3); column++)
                                 {
-                                    <span class="tm-document-page-layout__preview-column"></span>
+                                    <span class="tm-document-page-layout__preview-column">
+                                        @for (var line = 0; line < PagePreviewLineCount; line++)
+                                        {
+                                            <span class="tm-document-page-layout__preview-line" data-last="@(line == PagePreviewLineCount - 1 ? "true" : null)"></span>
+                                        }
+                                    </span>
                                 }
                             </div>
                         </div>
@@ -3188,6 +3193,9 @@
                 (height * 25.4 / 72).ToString("0", CultureInfo.CurrentCulture));
         }
     }
+
+    /// <summary>How many grey text lines one column of the page-layout miniature draws between the margins (the column spreads them, so a short landscape page just packs them tighter).</summary>
+    private const int PagePreviewLineCount = 14;
 
     /// <summary>
     /// The page layout preview as CSS custom properties: the page aspect ratio, each margin as a share of the page, and the column

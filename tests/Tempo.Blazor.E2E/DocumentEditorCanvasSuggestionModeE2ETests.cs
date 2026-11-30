@@ -49,7 +49,8 @@ public sealed class DocumentEditorCanvasSuggestionModeE2ETests : WasmTestBase
             new PageWaitForFunctionOptions { Timeout = 10_000 });
 
         // Slice 2: the proposed change is surfaced in the suggestion panel (mapped from the engine revisions).
-        await page.GetByTestId("document-side-panel-tab-revisions").ClickAsync();
+        // At 1440 the 1046 px editor presents the inspector as a CLOSED sheet (since the phase 7 responsive rules): the helper opens it from the edge toggle first, then picks the tab.
+        await DocumentEditorRedesignE2EHelpers.OpenInspectorTabAsync(page, "revisions");
         await Assertions.Expect(page.GetByTestId("document-suggestion-panel"))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Assertions.Expect(page.Locator("[data-testid='document-suggestion-item']").First)

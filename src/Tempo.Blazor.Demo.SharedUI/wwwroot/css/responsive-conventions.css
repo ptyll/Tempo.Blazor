@@ -207,6 +207,12 @@
   }
 }
 
+/* /canvas-engine-host (flowing): the page around the editor paints the workspace TOKEN, so it follows the theme however the theme was switched (a class a host toggles, a data-theme
+   attribute, a script) - the Tailwind `dark:` variant only answers to the shell's own class. */
+.demo-canvas-host-page {
+  background: var(--tm-bg-workspace);
+}
+
 /* /canvas-engine-host?height=viewport: the editor alone. */
 .demo-document-frame {
   height: calc(100dvh - var(--demo-shell-chrome-block-size));

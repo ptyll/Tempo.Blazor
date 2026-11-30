@@ -79,11 +79,30 @@ public sealed class DocumentEditorRedesignPhase25E2ETests : WasmTestBase
     }
 
     [TestMethod]
-    [Description("A range selection in a bounded frame (the inspector docked, the mini toolbar up) paints no stray exact-primary vertical line: the page surface has no focus ring, no caret over a range and no narrow primary box in the document region")]
+    [Description("A range selection in a bounded frame (the inspector docked, the mini toolbar up) paints no stray exact-primary vertical line: the page surface has no focus ring, no caret over a range and no narrow primary box in the document region. Phase 33: at the desktop width in light and in dark, and on a tablet (820, the inspector a sheet) in light and in dark")]
     public async Task BoundedFrame_RangeSelection_ShowsNoStrayPrimaryLine()
     {
-        var page = await OpenAsync($"{BaseUrl}/canvas-engine-host?documentId=phase-22-canvas-performance&showToolbar=true&preferLocalDraft=false&height=viewport&pageFit=off", 1920, 1000, false);
-        await OpenInspectorTabAsync(page, "comments");
+        foreach (var (width, height, touch, dark) in new[] { (1920, 1000, false, false), (1920, 1000, false, true), (820, 1180, true, false), (820, 1180, true, true) })
+        {
+            await AssertNoStrayPrimaryLineAsync(width, height, touch, dark);
+        }
+    }
+
+    private async Task AssertNoStrayPrimaryLineAsync(int width, int height, bool touch, bool dark)
+    {
+        var label = $"{width}/{(dark ? "dark" : "light")}";
+        var page = await OpenAsync($"{BaseUrl}/canvas-engine-host?documentId=phase-22-canvas-performance&showToolbar=true&preferLocalDraft=false&height=viewport&pageFit=off", width, height, touch);
+        if (dark)
+        {
+            await ApplyThemeAsync(page, dark: true, indigo: false);
+        }
+
+        if (width >= 1200)
+        {
+            // the docked inspector is part of the case at the desktop width; on a tablet it is a closed sheet (the range selection must not paint a line there either)
+            await OpenInspectorTabAsync(page, "comments");
+        }
+
         await page.WaitForTimeoutAsync(500);
         var point = await page.EvaluateAsync<int[]>("""
             () => {
@@ -117,9 +136,9 @@ public sealed class DocumentEditorRedesignPhase25E2ETests : WasmTestBase
             }
             """);
         using var domDoc = JsonDocument.Parse(dom);
-        Assert.AreEqual(0, domDoc.RootElement.GetProperty("stray").GetArrayLength(), $"no narrow tall painted box in the document region: {dom}");
-        Assert.AreEqual("none", domDoc.RootElement.GetProperty("surfaceOutline").GetString(), "the page surface has no focus ring in a bounded frame");
-        Assert.AreEqual(0, domDoc.RootElement.GetProperty("carets").GetInt32(), "a range selection shows no caret");
+        Assert.AreEqual(0, domDoc.RootElement.GetProperty("stray").GetArrayLength(), $"{label}: no narrow tall painted box in the document region: {dom}");
+        Assert.AreEqual("none", domDoc.RootElement.GetProperty("surfaceOutline").GetString(), $"{label}: the page surface has no focus ring in a bounded frame");
+        Assert.AreEqual(0, domDoc.RootElement.GetProperty("carets").GetInt32(), $"{label}: a range selection shows no caret");
 
         // Pixels: no vertical run of the primary colour (resolved from the token at run time) (a 1-4 px line, 60 px or longer) inside the document region (the toolbar, header and inspector are outside it).
         var region = (await page.Locator("[data-region='doc'][data-scroll-viewport='true']").BoundingBoxAsync())!;
@@ -166,7 +185,7 @@ public sealed class DocumentEditorRedesignPhase25E2ETests : WasmTestBase
         }
 
         var line = await ScanAsync();
-        Assert.AreEqual("[]", line, "no 60 px tall primary-colour line in the document region");
+        Assert.AreEqual("[]", line, $"{label}: no 60 px tall primary-colour line in the document region");
 
         // The scan is a real instrument: a 2 px exact-primary line painted into the region is found.
         await page.EvaluateAsync("""
@@ -178,7 +197,7 @@ public sealed class DocumentEditorRedesignPhase25E2ETests : WasmTestBase
             }
             """, new double[] { region.X, region.Y });
         await page.WaitForTimeoutAsync(200);
-        StringAssert.Contains(await ScanAsync(), "[[", "the pixel scan sees a planted line");
+        StringAssert.Contains(await ScanAsync(), "[[", $"{label}: the pixel scan sees a planted line");
         await page.Context.CloseAsync();
     }
 

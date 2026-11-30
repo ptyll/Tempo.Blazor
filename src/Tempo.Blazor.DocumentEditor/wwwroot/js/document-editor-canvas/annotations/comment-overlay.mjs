@@ -220,6 +220,8 @@ export function selectionForComment(comment) {
 function createMarkerElement(doc, marker) {
     const element = doc.createElement('button');
     element.type = 'button';
+    // aria-hidden root: no hidden tab stops (the comment rail is the keyboard path).
+    element.setAttribute('tabindex', '-1');
     element.className = marker.selected
         ? 'tm-document-canvas-comment-overlay__marker tm-document-canvas-comment-overlay__marker--selected'
         : 'tm-document-canvas-comment-overlay__marker';
