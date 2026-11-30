@@ -5,7 +5,9 @@
 <div class="tm-accordion-item @(_expanded ? "tm-accordion-item--expanded" : "") @(Disabled ? "tm-accordion-item--disabled" : "") @Class" @attributes="AdditionalAttributes">
     <button type="button"
             class="tm-accordion-item__header"
+            id="@(AssociateIds ? HeaderId : null)"
             aria-expanded="@(_expanded ? "true" : "false")"
+            aria-controls="@(AssociateIds && _expanded ? BodyId : null)"
             disabled="@(Disabled ? true : (bool?)null)"
             @onclick="ToggleAsync">
         <div class="tm-accordion-item__header-text">
@@ -32,7 +34,9 @@
 
     @if (_expanded)
     {
-        <div class="tm-accordion-item__body" role="region">
+        <div class="tm-accordion-item__body" role="region"
+             id="@(AssociateIds ? BodyId : null)"
+             aria-labelledby="@(AssociateIds ? HeaderId : null)">
             @ChildContent
         </div>
     }
@@ -84,6 +88,18 @@
     /// <summary>Whether this item is disabled.</summary>
     [Parameter] public bool Disabled { get; set; }
 
+    /// <summary>
+    /// Opt-in WAI-ARIA accordion wiring (default <c>false</c> — the DOM of an existing host does
+    /// not change). When <c>true</c> the header button gets a stable <c>id</c>, the body
+    /// (<c>role="region"</c>) gets a stable <c>id</c> and <c>aria-labelledby</c> pointing at the
+    /// header, and the header carries <c>aria-controls</c> pointing at the body while the body is
+    /// rendered (a collapsed item has no body in the DOM, so no dangling reference is emitted).
+    /// The ids are generated per item instance and stay the same across re-renders; their format
+    /// is internal and not part of the API (a host that needs a stable hook uses
+    /// <c>data-testid</c> or its own attributes, never the generated id text).
+    /// </summary>
+    [Parameter] public bool AssociateIds { get; set; }
+
     /// <summary>Additional CSS class.</summary>
     [Parameter] public string? Class { get; set; }
 
@@ -92,6 +108,10 @@
 
     /// <summary>Item body content.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private readonly string _idBase = "tm-accordion-item-" + Guid.NewGuid().ToString("N")[..8];
+    private string HeaderId => _idBase + "-header";
+    private string BodyId => _idBase + "-body";
 
     private bool _expanded;
     private bool _lastIsExpandedParam;
@@ -147,6 +167,10 @@
 
         _lastIsExpandedParam = IsExpanded;
         _parametersSeen = true;
+
+        // Report this parameter pass to the group: the accordion derives the DOM order of its
+        // items from the order in which they are parameterised during one of its own renders.
+        Parent?.Touch(this);
     }
 
     public void Dispose()

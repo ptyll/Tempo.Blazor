@@ -6047,7 +6047,7 @@
               "name": "Index",
               "kind": "Property",
               "type": "int",
-              "description": "The item's index within the accordion (registration order — DOM order for a static item list; an item inserted conditionally later is appended)."
+              "description": "The item's index within the accordion in DOM order, also for an item inserted conditionally after the first render. Captured before any host callback runs, so removing an item inside OnItemToggled never yields -1."
             },
             {
               "name": "Key",
@@ -11219,13 +11219,13 @@
               "name": "ExpandedKeys",
               "type": "IReadOnlyCollection<string>?",
               "isRequired": false,
-              "description": "Group control of the expansion state by item key (@bind-ExpandedKeys). While non-null, every keyed item is owned by this parameter (its own IsExpanded is ignored); items without a key stay self-managed. Keys compare ordinally (case-sensitive) and duplicate Keys share one state. Single mode keeps at most one RENDERED item expanded — a seed with several keys keeps the first item in registration order — while keys without a matching item survive every snapshot untouched at its end."
+              "description": "Group control of the expansion state by item key (@bind-ExpandedKeys). While non-null, every keyed item is owned by this parameter (its own IsExpanded is ignored); items without a key stay self-managed. Keys compare ordinally (case-sensitive) and duplicate Keys share one state. Single mode keeps at most one RENDERED item expanded — a seed with several keys keeps the first item in DOM order — while keys without a matching item survive every snapshot untouched at its end."
             },
             {
               "name": "ExpandedKeysChanged",
               "type": "EventCallback<IReadOnlyCollection<string>>",
               "isRequired": false,
-              "description": "Raised once per user toggle with the new immutable key snapshot (registration order — DOM order for a static item list; an item inserted conditionally later is appended). A host that does not adopt the snapshot rejects the toggle."
+              "description": "Raised once per user toggle with the new immutable key snapshot (DOM order of the items, also for an item inserted conditionally after the first render). A host that does not adopt the snapshot rejects the toggle."
             },
             {
               "name": "Multiple",
@@ -11237,7 +11237,7 @@
               "name": "OnItemToggled",
               "type": "EventCallback<AccordionItemToggleEventArgs>",
               "isRequired": false,
-              "description": "Raised for every user-driven expansion change — the clicked item and, in single mode, each sibling closed implicitly (close notifications come first). Carries Key (null for keyless items), Expanded and the registration Index."
+              "description": "Raised for every user-driven expansion change — the clicked item and, in single mode, each sibling closed implicitly (close notifications come first). Carries Key (null for keyless items), Expanded and the DOM Index (captured before the host callback runs)."
             }
           ],
           "cssClasses": [
@@ -11267,6 +11267,12 @@
             "@using Tempo.Blazor.Components.DataDisplay"
           ],
           "parameters": [
+            {
+              "name": "AssociateIds",
+              "type": "bool",
+              "isRequired": false,
+              "description": "Opt-in WAI-ARIA accordion wiring (default false, the DOM does not change). When true the header button gets a stable id, the body (role=region) gets a stable id and aria-labelledby pointing at the header, and the header carries aria-controls pointing at the body while the body is rendered (a collapsed item has no body, so no dangling reference is emitted). The generated id text is internal and not part of the API."
+            },
             {
               "name": "ChildContent",
               "type": "RenderFragment?",
@@ -11343,6 +11349,10 @@
             {
               "title": "Two-way bound expansion (@bind-IsExpanded)",
               "code": "<TmAccordionItem Title=\"Details\" @bind-IsExpanded=\"_detailsOpen\">\n    <p>The host owns the state — a checkbox or a URL can drive it too.</p>\n</TmAccordionItem>\n\n@code {\n    private bool _detailsOpen;\n}"
+            },
+            {
+              "title": "APG ids (AssociateIds)",
+              "code": "<TmAccordion>\n    <TmAccordionItem Title=\"Shipping\" AssociateIds=\"true\">\n        <p>Header id, body id, aria-controls and aria-labelledby are wired for assistive technology.</p>\n    </TmAccordionItem>\n</TmAccordion>"
             }
           ]
         },

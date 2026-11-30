@@ -57,6 +57,12 @@
       "description": "Additional CSS class."
     },
     {
+      "name": "AssociateIds",
+      "type": "bool",
+      "isRequired": false,
+      "description": "Opt-in WAI-ARIA accordion wiring (default false, the DOM does not change). When true the header button gets a stable id, the body (role=region) gets a stable id and aria-labelledby pointing at the header, and the header carries aria-controls pointing at the body while the body is rendered (a collapsed item has no body, so no dangling reference is emitted). The generated id text is internal and not part of the API."
+    },
+    {
       "name": "ChildContent",
       "type": "RenderFragment?",
       "isRequired": false,
@@ -83,6 +89,10 @@
     {
       "title": "Two-way bound expansion (@bind-IsExpanded)",
       "code": "<TmAccordionItem Title=\"Details\" @bind-IsExpanded=\"_detailsOpen\">\n    <p>The host owns the state — a checkbox or a URL can drive it too.</p>\n</TmAccordionItem>\n\n@code {\n    private bool _detailsOpen;\n}"
+    },
+    {
+      "title": "APG ids (AssociateIds)",
+      "code": "<TmAccordion>\n    <TmAccordionItem Title=\"Shipping\" AssociateIds=\"true\">\n        <p>Header id, body id, aria-controls and aria-labelledby are wired for assistive technology.</p>\n    </TmAccordionItem>\n</TmAccordion>"
     }
   ]
 }

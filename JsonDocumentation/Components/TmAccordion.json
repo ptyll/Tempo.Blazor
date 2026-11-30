@@ -17,19 +17,19 @@
       "name": "ExpandedKeys",
       "type": "IReadOnlyCollection<string>?",
       "isRequired": false,
-      "description": "Group control of the expansion state by item key (@bind-ExpandedKeys). While non-null, every keyed item is owned by this parameter (its own IsExpanded is ignored); items without a key stay self-managed. Keys compare ordinally (case-sensitive) and duplicate Keys share one state. Single mode keeps at most one RENDERED item expanded — a seed with several keys keeps the first item in registration order — while keys without a matching item survive every snapshot untouched at its end."
+      "description": "Group control of the expansion state by item key (@bind-ExpandedKeys). While non-null, every keyed item is owned by this parameter (its own IsExpanded is ignored); items without a key stay self-managed. Keys compare ordinally (case-sensitive) and duplicate Keys share one state. Single mode keeps at most one RENDERED item expanded — a seed with several keys keeps the first item in DOM order — while keys without a matching item survive every snapshot untouched at its end."
     },
     {
       "name": "ExpandedKeysChanged",
       "type": "EventCallback<IReadOnlyCollection<string>>",
       "isRequired": false,
-      "description": "Raised once per user toggle with the new immutable key snapshot (registration order — DOM order for a static item list; an item inserted conditionally later is appended). A host that does not adopt the snapshot rejects the toggle."
+      "description": "Raised once per user toggle with the new immutable key snapshot (DOM order of the items, also for an item inserted conditionally after the first render). A host that does not adopt the snapshot rejects the toggle."
     },
     {
       "name": "OnItemToggled",
       "type": "EventCallback<AccordionItemToggleEventArgs>",
       "isRequired": false,
-      "description": "Raised for every user-driven expansion change — the clicked item and, in single mode, each sibling closed implicitly (close notifications come first). Carries Key (null for keyless items), Expanded and the registration Index."
+      "description": "Raised for every user-driven expansion change — the clicked item and, in single mode, each sibling closed implicitly (close notifications come first). Carries Key (null for keyless items), Expanded and the DOM Index (captured before the host callback runs)."
     },
     {
       "name": "ChildContent",

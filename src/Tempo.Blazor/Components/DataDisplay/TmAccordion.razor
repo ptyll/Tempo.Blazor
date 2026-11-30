@@ -1,5 +1,6 @@
 @namespace Tempo.Blazor.Components.DataDisplay
 
+@{ BeginRenderPass(); }
 <div class="tm-accordion @Class" @attributes="AdditionalAttributes">
     <CascadingValue Value="this" IsFixed="true">
         @ChildContent
@@ -8,6 +9,14 @@
 
 @code {
     private readonly List<TmAccordionItem> _items = [];
+    // Items parameterised during the current render pass, in the order they were reached — the
+    // DOM order of every item the pass touched (see Touch / ReconcileDomOrder).
+    private readonly List<TmAccordionItem> _passOrder = [];
+    // The same items as a set (kept in step with _passOrder, cleared together).
+    private readonly HashSet<TmAccordionItem> _passSet = [];
+    // True from the start of a render of this accordion until its re-order: a report that arrives
+    // outside a pass (an item whose own wrapper re-rendered) says nothing about the DOM order.
+    private bool _passOpen;
     private HashSet<string>? _expandedKeySet;
     private bool _wasControllingKeys;
 
@@ -21,8 +30,7 @@
     /// <c>IsExpanded</c> is ignored); items without a key stay self-managed. Keys compare
     /// ordinally (case-sensitive) and duplicate <see cref="TmAccordionItem.Key"/> values share
     /// one state. In single mode (<see cref="Multiple"/> = false) at most one RENDERED item is
-    /// expanded — a seed with several keys keeps the first item in registration order (DOM order
-    /// for a static item list; an item inserted conditionally later is appended). Keys without a
+    /// expanded — a seed with several keys keeps the first item in DOM order. Keys without a
     /// matching registered item survive every snapshot untouched (they ride at its end), so a
     /// single-mode snapshot may carry more than one key — the "at most one" cap applies to the
     /// keys of rendered items only.
@@ -30,9 +38,10 @@
     [Parameter] public IReadOnlyCollection<string>? ExpandedKeys { get; set; }
 
     /// <summary>
-    /// Raised once per user toggle with the new immutable key snapshot (registration order of the
-    /// items — DOM order for a static item list; an item inserted conditionally later is
-    /// appended). A host that does not adopt the snapshot rejects the toggle.
+    /// Raised once per user toggle with the new immutable key snapshot (DOM order of the items —
+    /// an item inserted conditionally after the first render takes its rendered position; a pure
+    /// re-order of retained keyed items is learned on the next render of the accordion). A host
+    /// that does not adopt the snapshot rejects the toggle.
     /// </summary>
     [Parameter] public EventCallback<IReadOnlyCollection<string>> ExpandedKeysChanged { get; set; }
 
@@ -57,6 +66,10 @@
 
     protected override void OnParametersSet()
     {
+        // A pass that was rendered but not re-ordered yet (no after-render ran) is settled first,
+        // so the group state below reads the DOM order.
+        ReconcileDomOrder();
+
         // One ordinal snapshot of the keys per parameter pass — IsKeyExpanded and
         // BuildKeySnapshot share it, so the comparison is consistent everywhere.
         _expandedKeySet = ExpandedKeys is null
@@ -90,17 +103,119 @@
     internal void UnregisterItem(TmAccordionItem item)
     {
         _items.Remove(item);
+        if (_passSet.Remove(item))
+        {
+            _passOrder.Remove(item);
+        }
+    }
+
+    private void BeginRenderPass()
+    {
+        _passOrder.Clear();
+        _passSet.Clear();
+        _passOpen = true;
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="item"/> was parameterised. Blazor parameterises the children
+    /// of one render in DOM order, so the order of these reports is the DOM order of the items the
+    /// pass reached — this is what lets an item inserted conditionally after the first render
+    /// (which registers at the END of the list) take its real position.
+    /// </summary>
+    internal void Touch(TmAccordionItem item)
+    {
+        if (!_passOpen) return;
+        if (!_passSet.Add(item))
+        {
+            _passOrder.Remove(item);
+        }
+        _passOrder.Add(item);
+    }
+
+    protected override void OnAfterRender(bool firstRender) => ReconcileDomOrder();
+
+    /// <summary>
+    /// Re-orders <c>_items</c> to the DOM order learned in the last render pass. Touched items take
+    /// exactly the order they were reached in; an item the pass did not reach (Blazor skips a child
+    /// whose parameters are all unchanged immutable values — an item without body or callbacks)
+    /// stays right after the item that preceded it in the registry.
+    /// </summary>
+    private void ReconcileDomOrder()
+    {
+        _passOpen = false;
+        if (_passOrder.Count == 0) return;
+
+        var touched = _passSet;
+        var live = new HashSet<TmAccordionItem>(_items);
+        var anchored = new Dictionary<TmAccordionItem, List<TmAccordionItem>>();
+        var head = new List<TmAccordionItem>();
+        TmAccordionItem? anchor = null;
+        foreach (var item in _items)
+        {
+            if (touched.Contains(item))
+            {
+                anchor = item;
+            }
+            else if (anchor is null)
+            {
+                head.Add(item);
+            }
+            else
+            {
+                if (!anchored.TryGetValue(anchor, out var list))
+                {
+                    anchored[anchor] = list = [];
+                }
+                list.Add(item);
+            }
+        }
+
+        var result = new List<TmAccordionItem>(_items.Count);
+        result.AddRange(head);
+        foreach (var item in _passOrder)
+        {
+            if (!live.Contains(item)) continue;
+            result.Add(item);
+            if (anchored.TryGetValue(item, out var followers))
+            {
+                result.AddRange(followers);
+            }
+        }
+        _passOrder.Clear();
+        _passSet.Clear();
+
+        if (!result.SequenceEqual(_items))
+        {
+            _items.Clear();
+            _items.AddRange(result);
+        }
+
+        // The single-mode "first expanded key wins" rule reads the order, so push the group state
+        // again after every pass (a skipped, header-only item may otherwise stay co-expanded).
+        if (ControlsKeys && !Multiple)
+        {
+            foreach (var item in _items.ToArray())
+            {
+                item.SyncFromGroup();
+            }
+        }
     }
 
     /// <summary>
     /// Whether the keyed item is expanded under group control. Single mode keeps only the first
-    /// keyed item (in registration order) whose key is present in <see cref="ExpandedKeys"/>.
+    /// keyed item (in DOM order) whose key is present in <see cref="ExpandedKeys"/>.
     /// </summary>
     internal bool IsKeyExpanded(string key)
     {
         if (_expandedKeySet is null || !_expandedKeySet.Contains(key)) return false;
         if (Multiple) return true;
-        foreach (var item in _items)
+
+        // During a render pass the items reached so far are in DOM order, while the registry still
+        // holds an item inserted a moment ago at its end — read the pass while it has entries, so
+        // the "first expanded key wins" rule is right in the very frame the item appears. Nothing
+        // reached before the item being evaluated holds a set key => that item is the first one.
+        var inPass = _passOpen && _passOrder.Count > 0;
+        foreach (var item in inPass ? _passOrder : _items)
         {
             if (item.Key is null) continue;
             if (_expandedKeySet.Contains(item.Key))
@@ -108,7 +223,7 @@
                 return string.Equals(item.Key, key, StringComparison.Ordinal);
             }
         }
-        return false;
+        return inPass;
     }
 
     /// <summary>
@@ -121,12 +236,16 @@
     /// </summary>
     internal async Task RequestToggleAsync(TmAccordionItem item)
     {
+        // Snapshot the indexes BEFORE any host callback runs: a callback may remove an item
+        // (including the toggled one), and a late IndexOf would then report -1.
+        ReconcileDomOrder(); // a render pass whose after-render has not run yet still counts
+        var order = _items.ToArray();
         var expand = !item.CurrentExpanded;
         var groupSiblingClosed = false;
 
         if (!Multiple && expand)
         {
-            foreach (var sibling in _items.ToArray())
+            foreach (var sibling in order)
             {
                 if (sibling == item || !sibling.CurrentExpanded) continue;
                 if (sibling.IsGroupControlled)
@@ -138,7 +257,7 @@
                 {
                     await sibling.RequestCollapseAsync();
                 }
-                await RaiseItemToggledAsync(sibling, false);
+                await RaiseItemToggledAsync(sibling, false, Array.IndexOf(order, sibling));
             }
         }
 
@@ -151,7 +270,7 @@
             await item.ApplyExpansionAsync(expand);
         }
 
-        await RaiseItemToggledAsync(item, expand);
+        await RaiseItemToggledAsync(item, expand, Array.IndexOf(order, item));
         StateHasChanged();
     }
 
@@ -211,6 +330,6 @@
         return snapshot.ToArray();
     }
 
-    private Task RaiseItemToggledAsync(TmAccordionItem item, bool expanded)
-        => OnItemToggled.InvokeAsync(new AccordionItemToggleEventArgs(item.Key, expanded, _items.IndexOf(item)));
+    private Task RaiseItemToggledAsync(TmAccordionItem item, bool expanded, int index)
+        => OnItemToggled.InvokeAsync(new AccordionItemToggleEventArgs(item.Key, expanded, index));
 }

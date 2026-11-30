@@ -9,6 +9,33 @@
 > The other two reported defects (completion announcements piling up, disabled follow-up chips looking enabled)
 > never had a workaround on their side — after the upgrade they are simply fixed.
 
+### Added — `TmAccordionItem.AssociateIds`: opt-in APG wiring (`Tempo.Blazor`)
+
+- **`TmAccordionItem.AssociateIds`** (`bool`, default `false`, additive): the header button gets a stable `id`, the body (`role="region"`) gets a stable `id` and `aria-labelledby` -> the header, and the header carries `aria-controls` -> the body. A collapsed item has no body in the DOM, so `aria-controls` is emitted only while the body is rendered (no dangling reference). The ids are generated per item instance and stay the same across re-renders. Without the parameter the markup is byte-identical, pinned by `Accordion_DefaultMarkup_MatchesThePinnedHtml_ForAnExpandedAndACollapsedItem` (full `MarkupMatches` of one expanded and one collapsed item) next to `Accordion_WithoutNewParameters_RendersTheSameDom`. The generated id text is internal and not part of the API. Demo: `/feedback` card `accordion-apg-ids-card`, scanned with axe. (plan 146c7e1b, phase 38), decision `ACCORDION-APG-IDS-OPT-IN`.
+
+### Fixed — `TmAccordion` items follow the DOM order and `Index` is never `-1` (`Tempo.Blazor`)
+
+- **The order of the items is the DOM order.** An item inserted conditionally after the first render used to register at the END of the list, so its `AccordionItemToggleEventArgs.Index` and its place in the `ExpandedKeysChanged` snapshot disagreed with where it was rendered. The accordion now learns the DOM order from the order in which Blazor parameterises its items during one of its own renders (a render-pass counter, no JavaScript) and re-orders its registry after the render. The "first expanded key wins" rule of single mode reads the same order. A report that arrives outside a render of the accordion (an item whose own wrapper component re-rendered) is ignored, and in single mode the "first expanded key wins" rule reads the pass while it runs, so an inserted item that owns the first key is never painted in a wrong frame. Limits: a pure re-order of retained `@key` items (no insert or remove) is picked up on the next render of the accordion, because Blazor parameterises retained keyed children in their previous order during the pass that moves them; an item that Blazor does not re-parameterise (no body content, no callbacks, unchanged primitives) keeps its previous position until a neighbour is.
+- **`Index` is captured BEFORE any host callback runs.** A host that removed the toggled item (or an implicitly closed sibling) inside `OnItemToggled` used to receive `-1` for the events still to be raised.
+- **Documented as a behavior change:** a host that relied on the registration order (`Index` or the snapshot order of a conditionally inserted item at the END) now sees the DOM order. Nothing else changed for a static item list, whose DOM and registration orders were always equal. (plan 146c7e1b, phase 38), decision `ACCORDION-CONTROLLED-EXPANSION` (its registration-order and `Index` clauses were replaced by this DOM-order contract).
+
+### Breaking / Migration — `TmAccordion` order of `Index` and of the key snapshot
+
+- **Impact.** `AccordionItemToggleEventArgs.Index` and the order of the keys in `ExpandedKeysChanged` follow the rendered order, not the order in which the items were first created.
+- **Before / after.**
+
+  ```razor
+  @* before: Index of "extra" was 2 (appended), the snapshot was ["c", "extra"] *@
+  <TmAccordion ExpandedKeys="_keys" ExpandedKeysChanged="OnKeys" OnItemToggled="OnToggled">
+      <TmAccordionItem Key="a" Title="A">…</TmAccordionItem>
+      @if (_showExtra) { <TmAccordionItem Key="extra" Title="Extra">…</TmAccordionItem> }
+      <TmAccordionItem Key="c" Title="C">…</TmAccordionItem>
+  </TmAccordion>
+
+  @* after: Index of "extra" is 1 and the snapshot is ["extra", "c"] — a host that
+     compared snapshots as ordered lists, or used Index as a registration counter, keys off Key instead *@
+  ```
+
 ### Changed — NotionEditor: one turn-into surface, combobox wiring, APG mention tabs, a history row without a nested control (`Tempo.Blazor.NotionEditor`, `Tempo.Blazor`)
 
 - **Turn into is ONE implementation.** The inline toolbar's "Turn into" button opens `TmNotionBlockTypeSwitcher` (anchored to the button, marked with the block's current type); the toolbar's own panel (`.tm-notion-inline-toolbar__turninto-panel` / `__turninto-item`, a nameless `role="listbox"` of options without `aria-selected`) and its CSS are gone.
