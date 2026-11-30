@@ -132,25 +132,47 @@
 
 /* ── Version item ──────────────────────────────────────────────────────────── */
 
+.tm-nph__versions {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+/* A row = the version button (preview) + the compare checkbox as SIBLINGS (no nested interactive
+   control). The checkbox comes first in the DOM (reading, tab and visual order agree). */
 .tm-nph__version-item {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--tm-space-1);
+    padding: 0 var(--tm-space-3) 0 0;
+    border-left: 3px solid transparent;
+    transition: background 80ms, border-color 80ms;
+}
+
+.tm-nph__version-btn {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    flex: 1 1 0;
+    min-width: 0;
     gap: var(--tm-space-1) var(--tm-space-2);
-    padding: var(--tm-space-2) var(--tm-space-3);
+    padding: var(--tm-space-2) 0 var(--tm-space-2) var(--tm-space-1);
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
     cursor: pointer;
-    border-left: 3px solid transparent;
-    transition: background 80ms, border-color 80ms;
     outline: none;
+}
+
+.tm-nph__version-btn:focus-visible {
+    outline: 2px solid var(--tm-color-primary);
+    outline-offset: -2px;
 }
 
 .tm-nph__version-item:hover {
     background: var(--tm-color-surface-hover);
-}
-
-.tm-nph__version-item:focus-visible {
-    outline: 2px solid var(--tm-color-primary);
-    outline-offset: -2px;
 }
 
 .tm-nph__version-item--selected {
@@ -172,6 +194,7 @@
 
 .tm-nph__version-time-group {
     display: flex;
+    flex: 0 0 auto;
     align-items: center;
     gap: 5px;
     margin-bottom: 4px;
@@ -222,6 +245,7 @@
 
 .tm-nph__version-author {
     display: flex;
+    min-width: 0;
     align-items: center;
     gap: 6px;
     margin-bottom: 3px;
@@ -252,6 +276,8 @@
 /* ── Version description ───────────────────────────────────────────────────── */
 
 .tm-nph__version-desc {
+    display: block;
+    flex: 1 0 100%;
     margin: 0;
     font-size: 11.5px;
     color: var(--tm-text-secondary);
@@ -816,11 +842,24 @@
     display: none;
 }
 
+/* The label is the compare checkbox's hit area (the whole padded box toggles it; on a coarse pointer it
+   grows to the touch target). It comes first in the DOM, so no CSS reordering is needed. */
+.tm-nph__pick-hit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    padding: var(--tm-space-2);
+    cursor: pointer;
+}
+
 .tm-nph__pick {
     flex: 0 0 auto;
     width: var(--tm-space-4);
     height: var(--tm-space-4);
-    margin: var(--tm-space-2);
+    margin: 0;
+    accent-color: var(--tm-color-primary);
+    cursor: pointer;
 }
 
 .tm-nph__footer {
@@ -832,8 +871,8 @@
 }
 
 @media (pointer: coarse) {
-    .tm-nph__version-item,
-    .tm-nph__pick,
+    .tm-nph__version-btn,
+    .tm-nph__pick-hit,
     .tm-nph__page-btn,
     .tm-nph__toolbar-btn,
     .tm-nph__compare-cancel,

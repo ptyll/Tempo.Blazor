@@ -402,7 +402,7 @@ public class NotionFormattingE2ETests : WasmTestBase
         await turnIntoBtn.ClickAsync();
         await page.WaitForTimeoutAsync(300);
 
-        var panel = page.Locator(".tm-notion-inline-toolbar__turninto-panel").First;
+        var panel = page.Locator(".tm-notion-type-switcher").First;
         await panel.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 5000 });
         Assert.IsTrue(await panel.IsVisibleAsync(), "Turn Into panel should appear");
         await TakeScreenshotAsync(page, "inline_toolbar_turninto_panel");
@@ -419,7 +419,7 @@ public class NotionFormattingE2ETests : WasmTestBase
         await turnIntoBtn.ClickAsync();
         await page.WaitForTimeoutAsync(300);
 
-        var h1Item = page.Locator(".tm-notion-inline-toolbar__turninto-item").Filter(new() { HasText = "Heading 1" }).First;
+        var h1Item = page.Locator(".tm-notion-type-switcher__item").Filter(new() { HasText = "Heading 1" }).First;
         await h1Item.WaitForAsync(new LocatorWaitForOptions { Timeout = 5000 });
         await h1Item.ClickAsync();
         await page.WaitForTimeoutAsync(800);
@@ -530,10 +530,10 @@ public class NotionFormattingE2ETests : WasmTestBase
         await OpenInlineToolbarForSelectorAsync(page, "[data-block-id='eb400000-0000-0000-0000-000000000003'] .tm-notion-paragraph");
         var turnIntoButton = page.Locator(".tm-notion-inline-toolbar button[title='Turn into']").First;
         await turnIntoButton.EvaluateAsync("el => el.click()");
-        var panel = page.Locator(".tm-notion-inline-toolbar__turninto-panel").First;
+        var panel = page.Locator(".tm-notion-type-switcher").First;
         await panel.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 5000 });
 
-        var todoItem = panel.Locator(".tm-notion-inline-toolbar__turninto-item").Filter(new LocatorFilterOptions { HasText = "To-do list" }).First;
+        var todoItem = panel.Locator(".tm-notion-type-switcher__item").Filter(new LocatorFilterOptions { HasText = "To-do list" }).First;
         await todoItem.HoverAsync();
         await todoItem.FocusAsync();
         await AssertWithinViewportAsync(page.Locator(".tm-notion-inline-toolbar").First, "EB4 Turn Into panel");

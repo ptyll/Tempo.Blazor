@@ -407,7 +407,6 @@ public sealed class MarkupClassCoverageTests
         "tm-notion-spreadsheet-block__missing",
         // Pre-existing selector hooks with no paint rule. Recorded so the inventory matches the tree.
         "tm-nmm__body",
-        "tm-notion-emoji-picker--inline",
         "tm-notion-emoji-picker__category",
         "tm-notion-emoji-picker__category--recent",
         "tm-notion-emoji-picker__panel",
@@ -562,7 +561,13 @@ public sealed class MarkupClassCoverageTests
             // Plan b75365fb fáze 4k re-review (the database view tabs were not actually wired):
             // the view tabpanel's own per-instance id ("tm-db-viewpanel-{guid}") joined the
             // scanned population — 38 → 39.
-            ExpectedUnmeasurableStems: 39),
+            // Plan 146c7e1b phase 37: per-instance ids that name an option / tab target joined the scanned
+            // population — the block type switcher's group label ("tm-type-switcher-{guid}"), the token
+            // dropdown's listbox ("tm-token-dropdown-list-{guid}") and the mention menu's tabpanel
+            // ("tm-mention-panel-{guid}") — 39 → 42 (the comment mention input's listbox id lives in its
+            // .razor @code, which the sweep does not read). The inline emoji picker modifier gained its
+            // rule and left the unstyled inventory.
+            ExpectedUnmeasurableStems: 42),
     ];
 
     [Fact]

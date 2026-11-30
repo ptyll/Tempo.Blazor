@@ -79,6 +79,23 @@ modals — is built on the core `TmModal`: the header is the core modal header (
 the footer order is Discard | Save and close, and a dirty Discard (or Escape) confirms first
 through a core `TmDialog`.
 
+## Menus, listboxes and the history list
+
+One implementation per choice, one ARIA contract per surface (plan 146c7e1b, phase 37):
+
+- **Turn into** is `TmNotionBlockTypeSwitcher` everywhere - the inline toolbar's "Turn into" button opens it anchored to itself (`AnchorElement`) and marks the block's current type (`TmNotionInlineToolbar.CurrentBlockType`); there is no second panel
+  (decision `NOTION-TURN-INTO-SINGLE-SWITCHER`). APG listbox named "Turn into", options in labelled `role="group"` sections, ONE roving tab stop (`tabindex` 0 on the highlighted option), the real focus follows ArrowUp / ArrowDown / Home / End,
+  the overlay's `OnOpened` focuses the current type; the close reports `OnDismissed(restoreFocus)` - Escape and re-picking the current type return the focus to the trigger, an outside pointerdown and Tab do not (Tab keeps its native move),
+  picking another type focuses the converted block. Divider is intentionally not offered (a text selection is not a divider). `tmNotionEditor.guardListboxKeys` keeps the arrow / Home / End keys from also scrolling the page (switcher, mention tablist, history list). Test hooks: `.tm-notion-type-switcher`, `.tm-notion-type-switcher__item`, `[data-type-idx]`.
+- **Comboboxes** - the `@` mention menu and the `{{` token dropdown share one shape: the input carries `role="combobox"`, `aria-autocomplete="list"`, `aria-expanded`, `aria-controls` -> the listbox and
+  `aria-activedescendant` -> the option `{listId}-opt-{index}`; a loading or empty state is a `role="status"`, never an empty listbox. The block-comment textarea is NOT a combobox (a multi-line field keeps its implicit textbox role):
+  it carries `aria-autocomplete="list"`, `aria-controls` (while the mention listbox is open) and `aria-activedescendant`. A long list scrolls its active row into view through the core `tm-active-option` module
+  (`Tempo.Blazor.Helpers.ActiveOptionScrollInterop`).
+- **Mention tabs** (People / Pages / Date) are an APG tablist: `aria-controls` -> ONE `role="tabpanel"` (`aria-labelledby` = the selected tab), a roving tab stop, arrows / Home / End select and focus.
+- **Page settings menu** - Export / Import / Move to expand inline: `aria-expanded` without `aria-haspopup`; the expanded Export / Import children are a named `role="group"` of `menuitem`s (and a `menuitemcheckbox`).
+- **Page history** (decision `NOTION-HISTORY-COMPARE-PICK-STRUCTURE`): a plain `ul`; a row (`li.tm-nph__version-item`) holds a version button (`.tm-nph__version-btn`, previews, `aria-current`) and a SEPARATE compare checkbox
+  (`.tm-nph__pick` inside `label.tm-nph__pick-hit`, FIRST in the DOM, named "Compare version from {time}", `data-testid="notion-history-pick"`). No `role="option"`, nothing interactive inside a button or an option.
+
 ## Comment presentation
 
 `CommentPresentation` (`NotionCommentPresentation`, default **`Auto`**) is the block and text

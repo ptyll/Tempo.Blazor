@@ -284,19 +284,7 @@ public sealed class NotionAriaBooleanStateMenuE2ETests : NotionE2ETestBase
         // the section boundary.
         await SeedSearchPageAsync();
 
-        // Ctrl/Cmd+P from a focused block opens the page search modal.
-        await page.Locator(".tm-notion-paragraph[contenteditable='true']").First.FocusAsync();
-        await page.Keyboard.PressAsync("Control+p");
-        var search = page.Locator(PageSearch).First;
-        await search.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 10000 });
-
-        await search.Locator(".tm-nps__search-input").First.FillAsync("customer");
-        // Wait for the DEBOUNCED "customer" results (the highlighted snippet only exists in
-        // them) — the initial empty-query results are replaced underneath, so reading right
-        // after Fill races the re-render.
-        await search.Locator(".tm-nps__item-snippet mark").First
-            .WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 10000 });
-
+        var search = await OpenPageSearchAsync(page);
         // Atomic JS snapshot — the list re-renders as a whole, so per-locator reads could straddle
         // two renders.
         var states = await ReadSelectedStatesAsync(page, ".tm-nps__item");
@@ -318,13 +306,45 @@ public sealed class NotionAriaBooleanStateMenuE2ETests : NotionE2ETestBase
         AssertStringStatesExactlyOneTrue(await ReadSelectedStatesAsync(page, ".tm-nps__item"),
             "page search results after ArrowDown");
 
+        // The breadcrumb ("CF22 Support Space / CF22 Escalation Notes") is resolved from the page cache the
+        // sidebar fills — wait for it, so the light capture never races it (phase 37: the dark capture had
+        // lost it, the pair differed only by timing, not by theme).
+        await search.Locator(".tm-nps__item-path").First
+            .WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 10000 });
         await AssertNoAxeViolationsAsync(page, PageSearch, "page search");
         await CaptureScreenAsync(page, PageSearch, "fze-4j-notion-page-search-light-1600.png");
 
+        // The theme switch re-renders the shell: reopen the search against the settled page (sidebar
+        // loaded again) so the dark pair shows the SAME content, breadcrumb included.
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(page.Locator(PageSearch)).ToHaveCountAsync(0, new LocatorAssertionsToHaveCountOptions { Timeout = 10000 });
         await EnsureDemoThemeAsync(page, "dark");
+        await page.Locator(".tm-npt-item").First
+            .WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
+        search = await OpenPageSearchAsync(page);
+        await search.Locator(".tm-nps__item-path").First
+            .WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 10000 });
+        await search.Locator(".tm-nps__search-input").First.PressAsync("ArrowDown"); // the same highlighted row as the light pair
         await WaitForLayoutToSettleAsync(page, PageSearch);
         await AssertNoAxeViolationsAsync(page, PageSearch, "page search (dark)");
         await CaptureScreenAsync(page, PageSearch, "fze-4j-notion-page-search-dark-1600.png");
+    }
+
+    /// <summary>Ctrl+P from a focused block opens the page search; the "customer" query returns a page and a block.</summary>
+    private static async Task<ILocator> OpenPageSearchAsync(IPage page)
+    {
+        await page.Locator(".tm-notion-paragraph[contenteditable='true']").First.FocusAsync();
+        await page.Keyboard.PressAsync("Control+p");
+        var search = page.Locator(PageSearch).First;
+        await search.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 10000 });
+
+        await search.Locator(".tm-nps__search-input").First.FillAsync("customer");
+        // Wait for the DEBOUNCED "customer" results (the highlighted snippet only exists in
+        // them) — the initial empty-query results are replaced underneath, so reading right
+        // after Fill races the re-render.
+        await search.Locator(".tm-nps__item-snippet mark").First
+            .WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 10000 });
+        return search;
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────────────────────

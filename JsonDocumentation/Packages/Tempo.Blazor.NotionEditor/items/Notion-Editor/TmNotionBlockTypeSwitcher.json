@@ -47,6 +47,18 @@
       "name": "OnClosed",
       "type": "EventCallback",
       "isRequired": false
+    },
+    {
+      "name": "AnchorElement",
+      "type": "ElementReference?",
+      "isRequired": false,
+      "description": "The trigger the panel anchors to (the inline toolbar's \"Turn into\" button). Null keeps the Top / Left viewport pin the demo card uses."
+    },
+    {
+      "name": "OnDismissed",
+      "type": "EventCallback<bool>",
+      "isRequired": false,
+      "description": "Raised with every close, in addition to OnClosed. The argument says whether the focus should go back to the trigger: true after Escape or after picking the type that is already current, false after an outside pointerdown or Tab."
     }
   ],
   "subcategory": "UI"

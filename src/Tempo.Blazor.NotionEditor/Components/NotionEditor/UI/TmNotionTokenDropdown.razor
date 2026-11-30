@@ -11,16 +11,6 @@
                       AriaLabel="@Loc["TmNotionTokenDropdown_Label"]"
                       Class="tm-notion-token-dropdown"
                       OnClose="HandleBackdropClickAsync">
-    <Footer>
-        @if (OnCreateRequested.HasDelegate)
-        {
-            <button class="tm-notion-token-dropdown__create-btn"
-                    type="button"
-                    @onclick="HandleCreateAsync">
-                @Loc["TmNotionTokenDropdown_CreateToken"]
-            </button>
-        }
-    </Footer>
     <ChildContent>
     <div class="tm-notion-token-dropdown__body" @onkeydown:stopPropagation="true">
 
@@ -32,6 +22,12 @@
                 <path d="M9.5 9.5l3 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
             </svg>
             <input class="tm-notion-token-dropdown__input"
+                   role="combobox"
+                   aria-autocomplete="list"
+                   aria-expanded="@BoolText(_items.Count > 0 && !_isLoading)"
+                   aria-controls="@_listId"
+                   aria-activedescendant="@ActiveOptionId"
+                   aria-label="@Loc["TmNotionTokenDropdown_SearchPlaceholder"]"
                    type="text"
                    autocomplete="off"
                    spellcheck="false"
@@ -43,23 +39,28 @@
         </div>
 
         @* ── Item list ─────────────────────────────────────────────────────────── *@
-        <div class="tm-notion-token-dropdown__list" role="listbox" @ref="_listRef">
-            @if (_isLoading)
-            {
-                <div class="tm-notion-token-dropdown__loading" aria-label="@Loc["TmNotionTokenDropdown_Loading"]">
-                    <span class="tm-notion-token-dropdown__spinner" aria-hidden="true"></span>
-                </div>
-            }
-            else if (_items.Count == 0)
-            {
-                <div class="tm-notion-token-dropdown__empty">@Loc["TmNotionTokenDropdown_NoResults"]</div>
-            }
-            else
-            {
+        @* The listbox exists only while it has options: a loading or empty state is a status, not an
+           empty listbox (aria-required-children), and the input's aria-expanded says so. *@
+        @if (_isLoading)
+        {
+            <div class="tm-notion-token-dropdown__loading" role="status">
+                <span class="tm-notion-token-dropdown__spinner" aria-hidden="true"></span>
+                <span class="tm-sr-only">@Loc["TmNotionTokenDropdown_Loading"]</span>
+            </div>
+        }
+        else if (_items.Count == 0)
+        {
+            <div class="tm-notion-token-dropdown__empty" role="status">@Loc["TmNotionTokenDropdown_NoResults"]</div>
+        }
+        else
+        {
+            <div id="@_listId" class="tm-notion-token-dropdown__list" role="listbox"
+                 aria-label="@Loc["TmNotionTokenDropdown_Label"]" @ref="_listRef">
                 @foreach (var (token, idx) in _items.Select((t, i) => (t, i)))
                 {
                     var isSelected = idx == _selectedIndex;
-                    <div class="tm-notion-token-dropdown__item @(isSelected ? "tm-notion-token-dropdown__item--selected" : "")"
+                    <div id="@OptionId(idx)"
+                         class="tm-notion-token-dropdown__item @(isSelected ? "tm-notion-token-dropdown__item--selected" : "")"
                          role="option"
                          aria-selected="@BoolText(isSelected)"
                          @onclick="() => SelectItemAsync(token)"
@@ -81,8 +82,21 @@
                         }
                     </div>
                 }
-            }
-        </div>
+            </div>
+        }
+
+        @* The create row is the body's last child: it sits inside the card, under the list, on the same
+           surface in the popover AND the sheet (the floating menu's Footer slot drew it outside the card). *@
+        @if (OnCreateRequested.HasDelegate)
+        {
+            <div class="tm-notion-token-dropdown__footer">
+                <button class="tm-notion-token-dropdown__create-btn"
+                        type="button"
+                        @onclick="HandleCreateAsync">
+                    @Loc["TmNotionTokenDropdown_CreateToken"]
+                </button>
+            </div>
+        }
     </div>
     </ChildContent>
 </TmNotionFloatingMenu>

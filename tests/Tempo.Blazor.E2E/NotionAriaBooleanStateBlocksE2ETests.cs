@@ -216,14 +216,18 @@ public sealed class NotionAriaBooleanStateBlocksE2ETests : NotionE2ETestBase
         var dotCount = await dots.CountAsync();
         Assert.IsTrue(dotCount > 1, "the option row offers the color palette");
 
-        // The seeded Priority options carry HEX colors, so no palette dot starts checked — every
-        // dot must still carry the STRING state. Picking a dot checks exactly that one.
+        // The seeded Priority options carry PALETTE names (plan 146c7e1b, phase 37), so the first
+        // option ("Low" = green) opens with exactly its own dot checked; every dot carries the STRING
+        // state. Picking a dot checks exactly that one.
+        var initial = new string?[dotCount];
         for (var i = 0; i < dotCount; i++)
         {
-            var value = await dots.Nth(i).GetAttributeAsync("aria-checked");
-            Assert.IsTrue(value is "true" or "false",
-                $"color dot #{i} must carry the string state, got '{value ?? "<missing>"}'");
+            initial[i] = await dots.Nth(i).GetAttributeAsync("aria-checked");
         }
+
+        AssertStringStatesExactlyOneTrue(initial, "field editor color dots on the first open");
+        await Assertions.Expect(optionRow.Locator(".tm-dbfe__color-dot--green"))
+            .ToHaveAttributeAsync("aria-checked", "true");
 
         await dots.Nth(1).ClickAsync();
         await Assertions.Expect(optionRow.Locator(".tm-dbfe__color-dot").Nth(1))

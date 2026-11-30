@@ -235,7 +235,7 @@ public class NotionBlockConversionE2ETests : NotionE2ETestBase
         }
 
         await page.Locator("button[title='Turn into']").First.ClickAsync();
-        var item = page.Locator(".tm-notion-inline-toolbar__turninto-item")
+        var item = page.Locator(".tm-notion-type-switcher__item")
             .Filter(new LocatorFilterOptions { HasText = itemLabel })
             .First;
         await item.WaitForAsync(Visible());

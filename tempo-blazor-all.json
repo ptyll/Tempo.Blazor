@@ -19546,6 +19546,36 @@
           ]
         },
         {
+          "itemName": "ActiveOptionScrollInterop",
+          "kind": "Class",
+          "category": "Helpers",
+          "namespace": "Tempo.Blazor.Helpers",
+          "description": "Advanced API. Per-instance wrapper around the core tm-active-option.js module: scrolls the option a listbox names through aria-activedescendant into the view of its own scroller (block: nearest) without ever scrolling the page. The module is imported lazily on the first call and every interop failure (prerender, a disconnected circuit, a missing module) is swallowed, so a missing module only means the row is not scrolled. TokenAutocomplete, TmCommandPalette and the NotionEditor token dropdown use it.",
+          "packageId": "Tempo.Blazor",
+          "sourcePath": "src/Tempo.Blazor/Helpers/ActiveOptionScrollInterop.cs",
+          "documentationStatus": "merged",
+          "members": [
+            {
+              "name": "DisposeAsync",
+              "kind": "Method",
+              "type": "ValueTask",
+              "description": "Releases the module. Idempotent."
+            },
+            {
+              "name": "ScrollAsync",
+              "kind": "Method",
+              "type": "Task",
+              "description": "Scrolls the element with the given id into view of its nearest vertical scroller; an option already visible does not move.",
+              "parameters": [
+                {
+                  "name": "optionId",
+                  "type": "string"
+                }
+              ]
+            }
+          ]
+        },
+        {
           "itemName": "VisualViewportInterop",
           "kind": "Class",
           "category": "Helpers",
@@ -38555,12 +38585,12 @@
         }
       ],
       "summary": {
-        "itemCount": 472,
-        "manualItemCount": 472,
-        "generatedItemCount": 464,
+        "itemCount": 473,
+        "manualItemCount": 473,
+        "generatedItemCount": 465,
         "generatedOnlyItemCount": 0,
         "componentCount": 239,
-        "publicApiTypeCount": 225
+        "publicApiTypeCount": 226
       }
     },
     {
@@ -75857,6 +75887,18 @@
               ]
             },
             {
+              "name": "NearestName",
+              "kind": "Method",
+              "type": "string?",
+              "description": "The palette name closest to a stored colour: a palette name (or a legacy picker hex) maps exactly, any other #rgb / #rrggbb maps to the nearest palette ink by RGB distance, and anything that is not a colour returns null so the caller keeps the stored value. Lets the database field editor show a checked colour dot for data saved with an arbitrary hex (plan 146c7e1b, phase 37) — the chips themselves keep resolving through Name.",
+              "parameters": [
+                {
+                  "name": "stored",
+                  "type": "string?"
+                }
+              ]
+            },
+            {
               "name": "OptionInk",
               "kind": "Method",
               "type": "string",
@@ -78152,6 +78194,12 @@
           ],
           "parameters": [
             {
+              "name": "AnchorElement",
+              "type": "ElementReference?",
+              "isRequired": false,
+              "description": "The trigger the panel anchors to (the inline toolbar's \"Turn into\" button). Null keeps the Top / Left viewport pin the demo card uses."
+            },
+            {
               "name": "CurrentType",
               "type": "BlockType",
               "isRequired": true
@@ -78172,6 +78220,12 @@
               "name": "OnClosed",
               "type": "EventCallback",
               "isRequired": false
+            },
+            {
+              "name": "OnDismissed",
+              "type": "EventCallback<bool>",
+              "isRequired": false,
+              "description": "Raised with every close, in addition to OnClosed. The argument says whether the focus should go back to the trigger: true after Escape or after picking the type that is already current, false after an outside pointerdown or Tab."
             },
             {
               "name": "OnTypeChanged",
@@ -81796,6 +81850,18 @@
               "description": "Raised by Escape, an outside click and the sheet's Close button."
             },
             {
+              "name": "OnDismissedReason",
+              "type": "EventCallback<string>",
+              "isRequired": false,
+              "description": "Raised with the core overlay's dismissal reason (escape, outside, ...) just before OnClose - a consumer that returns the focus only for a keyboard dismissal reads it here."
+            },
+            {
+              "name": "OnOpened",
+              "type": "EventCallback",
+              "isRequired": false,
+              "description": "Raised once the panel is actually on screen (the core overlay's OnOpened) - the point a menu that owns a roving focus can move it in, a popover being hidden until the overlay shows it."
+            },
+            {
               "name": "Placement",
               "type": "OverlayPlacement",
               "isRequired": false,
@@ -82077,6 +82143,12 @@
               "type": "string?",
               "isRequired": false,
               "description": "Palette token name of the current background colour. The matching swatch is pressed."
+            },
+            {
+              "name": "CurrentBlockType",
+              "type": "BlockType",
+              "isRequired": true,
+              "description": "The type of the block the selection sits in: the turn-into switcher marks it as the current one."
             },
             {
               "name": "CurrentHref",
@@ -85157,6 +85229,10 @@
         },
         {
           "path": "src/Tempo.Blazor.NotionEditor/wwwroot/js/__tests__/notion-editor-focus-restore.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.NotionEditor/wwwroot/js/__tests__/notion-editor-listbox-keys.test.mjs",
           "kind": "JavaScript"
         }
       ],
@@ -151749,10 +151825,10 @@
   ],
   "summary": {
     "packageCount": 29,
-    "itemCount": 3799,
-    "manualItemCount": 3799,
+    "itemCount": 3800,
+    "manualItemCount": 3800,
     "generatedOnlyItemCount": 0,
     "componentCount": 583,
-    "publicApiTypeCount": 3164
+    "publicApiTypeCount": 3165
   }
 }

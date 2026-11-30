@@ -55,8 +55,22 @@ public partial class TmNotionMentionMenu : ComponentBase
     private IReadOnlyList<INotionPage>  _pages  = [];
 
     private ElementReference _inputRef;
+    private readonly Dictionary<MentionTab, ElementReference> _tabRefs = [];
+    private MentionTab? _tabFocusPending;
+    private ElementReference _tablistRef;
+    private static readonly MentionTab[] _tabOrder = [MentionTab.People, MentionTab.Pages, MentionTab.Date];
+    private readonly string _panelId = $"tm-mention-panel-{Guid.NewGuid():N}";
     private readonly string _inputId = $"tm-mention-input-{Guid.NewGuid():N}";
     private readonly string _listId = $"tm-mention-list-{Guid.NewGuid():N}";
+
+    private string TabId(MentionTab tab) => $"{_panelId}-tab-{tab.ToString().ToLowerInvariant()}";
+
+    private static string TabLabelKey(MentionTab tab) => tab switch
+    {
+        MentionTab.People => "TmNotionMentionMenu_TabPeople",
+        MentionTab.Pages  => "TmNotionMentionMenu_TabPages",
+        _                 => "TmNotionMentionMenu_TabDate"
+    };
 
     private string? ActiveOptionId => $"{_listId}-opt-{_selectedIndex}";
 
@@ -94,6 +108,23 @@ public partial class TmNotionMentionMenu : ComponentBase
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (Visible && !PagesOnly)
+        {
+            // Home / End on a tab must not also scroll the page; idempotent per element.
+            try { await JS.InvokeVoidAsync("tmNotionEditor.guardListboxKeys", _tablistRef); }
+            catch { /* SSR / test */ }
+        }
+
+        if (_tabFocusPending is { } pending && Visible)
+        {
+            _tabFocusPending = null;
+            if (_tabRefs.TryGetValue(pending, out var tabRef))
+            {
+                try { await tabRef.FocusAsync(); }
+                catch { /* SSR / test */ }
+            }
+        }
+
         if (_needsFocus && Visible)
         {
             _needsFocus = false;
@@ -118,6 +149,27 @@ public partial class TmNotionMentionMenu : ComponentBase
         _selectedIndex = 0;
         _query         = string.Empty;
         await SearchAsync();
+    }
+
+    /// <summary>
+    /// APG tabs: ←/→ select AND focus the neighbour (wrapping), Home/End the first / last. Enter and
+    /// Space stay with the native button (one activation per key press).
+    /// </summary>
+    private async Task HandleTabKeyDownAsync(KeyboardEventArgs e, MentionTab from)
+    {
+        var index = Array.IndexOf(_tabOrder, from);
+        var next = e.Key switch
+        {
+            "ArrowRight" => (index + 1) % _tabOrder.Length,
+            "ArrowLeft"  => (index - 1 + _tabOrder.Length) % _tabOrder.Length,
+            "Home"       => 0,
+            "End"        => _tabOrder.Length - 1,
+            _            => -1
+        };
+        if (next < 0) return;
+
+        _tabFocusPending = _tabOrder[next];
+        await SwitchTabAsync(_tabOrder[next]);
     }
 
     // ── Search ────────────────────────────────────────────────────────────────

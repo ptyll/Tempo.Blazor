@@ -17,6 +17,14 @@
     z-index: var(--tm-z-modal);
 }
 
+/* The mobile bottom sheet that hosts the page tree: the core sheet panel is flush with the page behind it
+   (the editor is not a modal), so it needs its own top edge - a hairline plus a lifting shadow - to read as
+   a surface laid over the page, in both themes. */
+.tm-notion-editor--mobile .tm-editor-shell__sheet .tm-drawer__panel {
+  border-block-start: 1px solid var(--tm-border-color);
+  box-shadow: var(--tm-shadow-popover);
+}
+
 /* The shared thread view is a layout-neutral wrapper: the panel's list stays the flex parent. */
 .tm-notion-comment-thread {
     display: contents;
@@ -765,7 +773,6 @@
   .tm-notion-inline-toolbar__color-swatch,
   .tm-notion-inline-toolbar__link-apply,
   .tm-notion-inline-toolbar__link-remove,
-  .tm-notion-inline-toolbar__turninto-item,
   .tm-notion-load-error__retry,
   .tm-notion-media-upload-zone,
   .tm-notion-page__empty-hint,

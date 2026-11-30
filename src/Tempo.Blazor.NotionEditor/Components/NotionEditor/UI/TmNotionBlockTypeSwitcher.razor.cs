@@ -20,8 +20,21 @@ public partial class TmNotionBlockTypeSwitcher : ComponentBase
     [Parameter] public double    Left          { get; set; }
     [Parameter] public BlockType CurrentType   { get; set; }
 
+    /// <summary>
+    /// The trigger the panel anchors to (the inline toolbar's "Turn into" button). Null keeps the
+    /// <see cref="Top"/> / <see cref="Left"/> viewport pin the demo card uses.
+    /// </summary>
+    [Parameter] public ElementReference? AnchorElement { get; set; }
+
     [Parameter] public EventCallback<BlockType> OnTypeChanged { get; set; }
     [Parameter] public EventCallback            OnClosed      { get; set; }
+
+    /// <summary>
+    /// Raised with every close, in addition to <see cref="OnClosed"/>. The argument says whether the focus
+    /// should go back to the trigger: true after Escape or after picking the type that is already current,
+    /// false after an outside pointerdown or Tab (the user already chose where the focus goes).
+    /// </summary>
+    [Parameter] public EventCallback<bool> OnDismissed { get; set; }
     [Parameter] public TmLayoutMode LayoutMode { get; set; } = TmLayoutMode.Auto;
 
     // ── Internal model ────────────────────────────────────────────────────────
@@ -80,7 +93,6 @@ public partial class TmNotionBlockTypeSwitcher : ComponentBase
         BlockType.TodoItem     => "TmNotionBlockContextMenu_TurnIntoTodo",
         BlockType.Toggle       => "TmNotionBlockContextMenu_TurnIntoToggle",
         BlockType.Code         => "TmNotionBlockContextMenu_TurnIntoCode",
-        BlockType.Divider      => "TmNotionBlockContextMenu_TurnIntoDivider",
         _                      => type.ToString()
     };
 
@@ -93,6 +105,12 @@ public partial class TmNotionBlockTypeSwitcher : ComponentBase
 
     private bool   _wasVisible;
     private int    _highlightedIndex = -1;
+    private bool   _focusPending;
+    private bool?  _pendingRestore;
+    private bool   _closeReported;
+    private ElementReference _bodyRef;
+    private readonly string _idPrefix = $"tm-type-switcher-{Guid.NewGuid():N}";
+    private readonly Dictionary<int, ElementReference> _itemRefs = [];
 
     // aria-selected must carry the strings "true"/"false" — a Blazor bool renders the invalid
     // empty value (true) or drops the attribute (false).
@@ -104,25 +122,77 @@ public partial class TmNotionBlockTypeSwitcher : ComponentBase
     {
         if (Visible && !_wasVisible)
         {
+            _closeReported = false;
             _highlightedIndex = CurrentTypeIndex();
         }
         _wasVisible = Visible;
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Visible)
+        {
+            // The arrow keys move the focus; the browser's default (scroll the page) must not also run.
+            // Idempotent per element, and cheap: the body can be a NEW element after a popover <-> sheet flip.
+            try { await JS.InvokeVoidAsync("tmNotionEditor.guardListboxKeys", _bodyRef); }
+            catch { /* SSR / test */ }
+        }
+
+        if (_focusPending && Visible)
+        {
+            _focusPending = false;
+            await FocusHighlightedAsync();
+        }
+    }
+
     // ── Handlers ──────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The overlay is on screen: the keyboard user lands on the block's CURRENT type (the roving
+    /// tab stop). A popover is display:none until the overlay shows it, so this is the first moment
+    /// a focus call can succeed.
+    /// </summary>
+    private async Task HandleOpenedAsync() => await FocusHighlightedAsync();
+
+    private async Task FocusHighlightedAsync()
+    {
+        if (!_itemRefs.TryGetValue(_highlightedIndex, out var item))
+            return;
+        try { await item.FocusAsync(); }
+        catch { /* prerender / a detached item */ }
+    }
 
     private async Task SelectTypeAsync(BlockType type)
     {
         if (type == CurrentType)
         {
-            await OnClosed.InvokeAsync();
+            await CloseAsync(restoreFocus: true);
             return;
         }
         await OnTypeChanged.InvokeAsync(type);
     }
 
+    /// <summary>The core overlay's dismissal reason arrives first; only an Escape returns the focus.</summary>
+    private void HandleDismissReason(string reason) => _pendingRestore = reason == "escape";
+
     private async Task HandleBackdropClickAsync()
-        => await OnClosed.InvokeAsync();
+    {
+        // One close per open: Escape reaches the key handler, the floating menu's own key handler and the
+        // overlay's dismissal - the first one decides (and reports), the rest are the same close.
+        if (_closeReported) return;
+        var restore = _pendingRestore ?? false;
+        _pendingRestore = null;
+        await CloseAsync(restore);
+    }
+
+    private async Task CloseAsync(bool restoreFocus)
+    {
+        if (_closeReported) return;
+        _closeReported = true;
+        _pendingRestore = null;
+        await OnClosed.InvokeAsync();
+        await OnDismissed.InvokeAsync(restoreFocus);
+    }
 
     private async Task HandleKeyDownAsync(KeyboardEventArgs e)
     {
@@ -130,9 +200,19 @@ public partial class TmNotionBlockTypeSwitcher : ComponentBase
         {
             case "ArrowDown":
                 _highlightedIndex = (_highlightedIndex + 1) % _flatItems.Count;
+                _focusPending = true;
                 break;
             case "ArrowUp":
                 _highlightedIndex = (_highlightedIndex - 1 + _flatItems.Count) % _flatItems.Count;
+                _focusPending = true;
+                break;
+            case "Home":
+                _highlightedIndex = 0;
+                _focusPending = true;
+                break;
+            case "End":
+                _highlightedIndex = _flatItems.Count - 1;
+                _focusPending = true;
                 break;
             // No Enter/Space activation: this panel is never focused itself (no
             // tabindex), so those keys only ever arrive by bubbling from a
@@ -141,7 +221,11 @@ public partial class TmNotionBlockTypeSwitcher : ComponentBase
             // highlighted item here too fired OnTypeChanged twice per key press
             // (and could pick a different item than the one activated).
             case "Escape":
-                await OnClosed.InvokeAsync();
+                await CloseAsync(restoreFocus: true);
+                break;
+            case "Tab":
+                // The native focus move stays (no preventDefault): the popup just closes behind it.
+                await CloseAsync(restoreFocus: false);
                 break;
         }
     }

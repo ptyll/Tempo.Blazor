@@ -139,25 +139,25 @@ public sealed class TmNotionAriaBooleanStatesTests : LocalizationTestBase
         cut.Find(".tm-npsm-trigger").Click();
 
         // Export / Import / Move to disclosures, in menu order.
-        var disclosures = cut.FindAll(".tm-npsm__item[aria-haspopup='true']");
+        var disclosures = cut.FindAll(".tm-npsm__item[aria-expanded]");
         disclosures.Should().HaveCount(3);
         disclosures.Should().OnlyContain(item => item.GetAttribute("aria-expanded") == "false",
             "a closed submenu announces the string \"false\"");
 
         disclosures[0].Click(); // Export
-        cut.FindAll(".tm-npsm__item[aria-haspopup='true']")[0]
+        cut.FindAll(".tm-npsm__item[aria-expanded]")[0]
             .GetAttribute("aria-expanded").Should().Be("true");
 
-        cut.FindAll(".tm-npsm__item[aria-haspopup='true']")[1].Click(); // Import
-        cut.FindAll(".tm-npsm__item[aria-haspopup='true']")[0]
+        cut.FindAll(".tm-npsm__item[aria-expanded]")[1].Click(); // Import
+        cut.FindAll(".tm-npsm__item[aria-expanded]")[0]
             .GetAttribute("aria-expanded").Should().Be("false", "opening Import closes Export");
-        cut.FindAll(".tm-npsm__item[aria-haspopup='true']")[1]
+        cut.FindAll(".tm-npsm__item[aria-expanded]")[1]
             .GetAttribute("aria-expanded").Should().Be("true");
 
-        cut.FindAll(".tm-npsm__item[aria-haspopup='true']")[2].Click(); // Move to
-        cut.FindAll(".tm-npsm__item[aria-haspopup='true']")[1]
+        cut.FindAll(".tm-npsm__item[aria-expanded]")[2].Click(); // Move to
+        cut.FindAll(".tm-npsm__item[aria-expanded]")[1]
             .GetAttribute("aria-expanded").Should().Be("false", "opening Move to closes Import");
-        cut.FindAll(".tm-npsm__item[aria-haspopup='true']")[2]
+        cut.FindAll(".tm-npsm__item[aria-expanded]")[2]
             .GetAttribute("aria-expanded").Should().Be("true");
     }
 

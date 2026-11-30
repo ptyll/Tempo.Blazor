@@ -106,7 +106,6 @@
                     <button class="tm-npsm__item @(_exportOpen ? "tm-npsm__item--active" : "")"
                             type="button"
                             role="menuitem"
-                            aria-haspopup="true"
                             aria-expanded="@BoolText(_exportOpen)"
                             disabled="@_exportLoading"
                             @onclick="OpenExport">
@@ -132,19 +131,21 @@
 
                     @if (_exportOpen)
                     {
-                        <div class="tm-npsm__sub" role="group" data-testid="@TestId("notion-export-menu")">
+                        <div class="tm-npsm__sub" role="group" aria-label="@Loc["TmNotionPageSettingsMenu_Export"]" data-testid="@TestId("notion-export-menu")">
                             <label class="tm-npsm__sub-toggle">
                                 <input type="checkbox"
+                                       role="menuitemcheckbox"
+                                       aria-checked="@BoolText(_exportIncludeSubpages)"
                                        checked="@_exportIncludeSubpages"
                                        @onchange="HandleExportIncludeSubpagesChanged"
                                        data-testid="@TestId("notion-export-include-subpages")" />
                                 <span>@Loc["TmNotionPageSettingsMenu_IncludeSubpages"]</span>
                             </label>
-                            <button class="tm-npsm__sub-item" type="button" data-testid="@TestId("notion-export-markdown")" @onclick="() => ExportAsync(NotionExportFormat.Markdown)">
+                            <button class="tm-npsm__sub-item" type="button" role="menuitem" data-testid="@TestId("notion-export-markdown")" @onclick="() => ExportAsync(NotionExportFormat.Markdown)">
                                 <span class="tm-npsm__sub-icon" aria-hidden="true">MD</span>
                                 @Loc["TmNotionPageSettingsMenu_ExportMarkdown"]
                             </button>
-                            <button class="tm-npsm__sub-item" type="button" data-testid="@TestId("notion-export-html")" @onclick="() => ExportAsync(NotionExportFormat.Html)">
+                            <button class="tm-npsm__sub-item" type="button" role="menuitem" data-testid="@TestId("notion-export-html")" @onclick="() => ExportAsync(NotionExportFormat.Html)">
                                 <span class="tm-npsm__sub-icon" aria-hidden="true">
                                     <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
                                         <path d="M2 2l1.5 9L6.5 12l3-1 1.5-9H2z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
@@ -152,7 +153,7 @@
                                 </span>
                                 @Loc["TmNotionPageSettingsMenu_ExportHtml"]
                             </button>
-                            <button class="tm-npsm__sub-item" type="button" data-testid="@TestId("notion-export-pdf")" @onclick="() => ExportAsync(NotionExportFormat.Pdf)">
+                            <button class="tm-npsm__sub-item" type="button" role="menuitem" data-testid="@TestId("notion-export-pdf")" @onclick="() => ExportAsync(NotionExportFormat.Pdf)">
                                 <span class="tm-npsm__sub-icon" aria-hidden="true">
                                     <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
                                         <rect x="1.5" y="1.5" width="10" height="10" rx="1.5" stroke="currentColor" stroke-width="1.1"/>
@@ -161,11 +162,11 @@
                                 </span>
                                 @Loc["TmNotionPageSettingsMenu_ExportPdf"]
                             </button>
-                            <button class="tm-npsm__sub-item" type="button" data-testid="@TestId("notion-export-docx")" @onclick="() => ExportAsync(NotionExportFormat.Docx)">
+                            <button class="tm-npsm__sub-item" type="button" role="menuitem" data-testid="@TestId("notion-export-docx")" @onclick="() => ExportAsync(NotionExportFormat.Docx)">
                                 <span class="tm-npsm__sub-icon" aria-hidden="true">W</span>
                                 @Loc["TmNotionPageSettingsMenu_ExportDocx"]
                             </button>
-                            <button class="tm-npsm__sub-item" type="button" data-testid="@TestId("notion-export-odt")" @onclick="() => ExportAsync(NotionExportFormat.Odt)">
+                            <button class="tm-npsm__sub-item" type="button" role="menuitem" data-testid="@TestId("notion-export-odt")" @onclick="() => ExportAsync(NotionExportFormat.Odt)">
                                 <span class="tm-npsm__sub-icon" aria-hidden="true">ODT</span>
                                 @Loc["TmNotionPageSettingsMenu_ExportOdt"]
                             </button>
@@ -176,7 +177,6 @@
                     <button class="tm-npsm__item @(_importOpen ? "tm-npsm__item--active" : "")"
                             type="button"
                             role="menuitem"
-                            aria-haspopup="true"
                             aria-expanded="@BoolText(_importOpen)"
                             disabled="@_importLoading"
                             @onclick="OpenImport">
@@ -202,14 +202,14 @@
 
                     @if (_importOpen)
                     {
-                        <div class="tm-npsm__sub" role="group" data-testid="@TestId("notion-import-menu")">
-                            <button class="tm-npsm__sub-item" type="button"
+                        <div class="tm-npsm__sub" role="group" aria-label="@Loc["TmNotionPageSettingsMenu_Import"]" data-testid="@TestId("notion-import-menu")">
+                            <button class="tm-npsm__sub-item" type="button" role="menuitem"
                                     data-testid="@TestId("notion-import-markdown")"
                                     @onclick="() => ImportFormatSelected(NotionImportFormat.Markdown)">
                                 <span class="tm-npsm__sub-icon" aria-hidden="true">MD</span>
                                 @Loc["TmNotionPageSettingsMenu_ImportMarkdown"]
                             </button>
-                            <button class="tm-npsm__sub-item" type="button"
+                            <button class="tm-npsm__sub-item" type="button" role="menuitem"
                                     data-testid="@TestId("notion-import-html")"
                                     @onclick="() => ImportFormatSelected(NotionImportFormat.Html)">
                                 <span class="tm-npsm__sub-icon" aria-hidden="true">
@@ -219,7 +219,7 @@
                                 </span>
                                 @Loc["TmNotionPageSettingsMenu_ImportHtml"]
                             </button>
-                            <button class="tm-npsm__sub-item" type="button"
+                            <button class="tm-npsm__sub-item" type="button" role="menuitem"
                                     data-testid="@TestId("notion-import-word")"
                                     @onclick="() => ImportFormatSelected(NotionImportFormat.Word)">
                                 <span class="tm-npsm__sub-icon" aria-hidden="true">W</span>
@@ -339,7 +339,6 @@
                 <button class="tm-npsm__item @(_moveToOpen ? "tm-npsm__item--active" : "")"
                         type="button"
                         role="menuitem"
-                        aria-haspopup="true"
                         aria-expanded="@BoolText(_moveToOpen)"
                         disabled="@_moveLoading"
                         @onclick="OpenMoveToAsync">

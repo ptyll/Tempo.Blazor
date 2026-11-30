@@ -39,6 +39,9 @@ public partial class TmNotionInlineToolbar : TmComponentBase
     /// <summary>Raised with the palette token name when a background colour is picked.</summary>
     [Parameter] public EventCallback<string?> OnBackgroundColorSelected { get; set; }
 
+    /// <summary>The type of the block the selection sits in: the switcher marks it as the current one.</summary>
+    [Parameter] public BlockType CurrentBlockType { get; set; }
+
     [Parameter] public EventCallback<BlockType>     OnTurnInto    { get; set; }
     [Parameter] public EventCallback<TextAlignment> OnAlignChange { get; set; }
     [Parameter] public EventCallback<string>        OnComment     { get; set; }
@@ -73,22 +76,6 @@ public partial class TmNotionInlineToolbar : TmComponentBase
         return $"TmNotionInlineToolbar_Color{title}Bg";
     }
 
-    private static readonly (BlockType Type, string NameKey)[] TurnIntoItems =
-    [
-        (BlockType.Paragraph,    "TmNotionBlockContextMenu_TurnIntoText"),
-        (BlockType.Heading1,     "TmNotionBlockContextMenu_TurnIntoH1"),
-        (BlockType.Heading2,     "TmNotionBlockContextMenu_TurnIntoH2"),
-        (BlockType.Heading3,     "TmNotionBlockContextMenu_TurnIntoH3"),
-        (BlockType.Quote,        "TmNotionBlockContextMenu_TurnIntoQuote"),
-        (BlockType.Callout,      "TmNotionBlockContextMenu_TurnIntoCallout"),
-        (BlockType.BulletList,   "TmNotionBlockContextMenu_TurnIntoBullet"),
-        (BlockType.NumberedList, "TmNotionBlockContextMenu_TurnIntoNumbered"),
-        (BlockType.TodoItem,     "TmNotionBlockContextMenu_TurnIntoTodo"),
-        (BlockType.Toggle,       "TmNotionBlockContextMenu_TurnIntoToggle"),
-        (BlockType.Code,         "TmNotionBlockContextMenu_TurnIntoCode"),
-        (BlockType.Divider,      "TmNotionBlockContextMenu_TurnIntoDivider"),
-    ];
-
     // ── State ────────────────────────────────────────────────────────────────
 
     private bool   _showLinkInput;
@@ -104,6 +91,7 @@ public partial class TmNotionInlineToolbar : TmComponentBase
     private ElementReference _toolbarRef;
     private ElementReference _linkInputRef;
     private ElementReference _colorTriggerRef;
+    private ElementReference _turnIntoTriggerRef;
 
     // ── Lifecycle ────────────────────────────────────────────────────────────
 
@@ -268,6 +256,19 @@ public partial class TmNotionInlineToolbar : TmComponentBase
     {
         _showTurnIntoPanel = false;
         await OnTurnInto.InvokeAsync(type);
+    }
+
+    /// <summary>
+    /// The switcher closed without a pick. Escape (and re-picking the current type) hand the focus back to
+    /// the trigger; an outside click or Tab leaves it where the user put it.
+    /// </summary>
+    private async Task HandleTurnIntoDismissedAsync(bool restoreFocus)
+    {
+        if (!_showTurnIntoPanel) return;
+        _showTurnIntoPanel = false;
+        if (!restoreFocus) return;
+        try { await _turnIntoTriggerRef.FocusAsync(); }
+        catch { /* SSR / test */ }
     }
 
     // ── Align handlers ────────────────────────────────────────────────────────

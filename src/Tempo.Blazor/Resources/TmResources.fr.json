@@ -4261,6 +4261,7 @@
   "TmNotionPageHistory_NoVersionsEmptySub": "Les versions apparaîtront ici après modification et enregistrement de cette page.",
   "TmNotionPageHistory_NoVersionsEmptyTitle": "Aucun historique pour le moment",
   "TmNotionPageHistory_PageInfo": "Page {0} sur {1}",
+  "TmNotionPageHistory_PickVersion": "Comparer la version du {0}",
   "TmNotionPageHistory_PanelLabel": "Historique de la page",
   "TmNotionPageHistory_PreviewLabel": "Aperçu de la version (lecture seule)",
   "TmNotionPageHistory_PreviousPage": "Page précédente",

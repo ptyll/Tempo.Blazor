@@ -44,35 +44,35 @@
                    @onkeydown="HandleKeyDownAsync" />
         </div>
 
-        @* ── Tabs — full mode only ──────────────────────────────────────────── *@
+        @* ── Tabs — full mode only (APG tabs: roving tabindex, arrows + Home/End, one tabpanel) ── *@
         @if (!PagesOnly)
         {
-            <div class="tm-nmm__tabs" role="tablist" aria-label="@Loc["TmNotionMentionMenu_SearchPlaceholder"]">
-                <button class="tm-nmm__tab @(_tab == MentionTab.People ? "tm-nmm__tab--active" : "")"
-                        type="button"
-                        role="tab"
-                        aria-selected="@BoolText(_tab == MentionTab.People)"
-                        @onclick="() => SwitchTabAsync(MentionTab.People)">
-                    @Loc["TmNotionMentionMenu_TabPeople"]
-                </button>
-                <button class="tm-nmm__tab @(_tab == MentionTab.Pages ? "tm-nmm__tab--active" : "")"
-                        type="button"
-                        role="tab"
-                        aria-selected="@BoolText(_tab == MentionTab.Pages)"
-                        @onclick="() => SwitchTabAsync(MentionTab.Pages)">
-                    @Loc["TmNotionMentionMenu_TabPages"]
-                </button>
-                <button class="tm-nmm__tab @(_tab == MentionTab.Date ? "tm-nmm__tab--active" : "")"
-                        type="button"
-                        role="tab"
-                        aria-selected="@BoolText(_tab == MentionTab.Date)"
-                        @onclick="() => SwitchTabAsync(MentionTab.Date)">
-                    @Loc["TmNotionMentionMenu_TabDate"]
-                </button>
+            <div class="tm-nmm__tabs" role="tablist" aria-label="@Loc["TmNotionMentionMenu_Title"]" @ref="_tablistRef">
+                @foreach (var tab in _tabOrder)
+                {
+                    var captured = tab;
+                    <button id="@TabId(captured)"
+                            class="tm-nmm__tab @(_tab == captured ? "tm-nmm__tab--active" : "")"
+                            type="button"
+                            role="tab"
+                            aria-selected="@BoolText(_tab == captured)"
+                            aria-controls="@_panelId"
+                            tabindex="@(_tab == captured ? "0" : "-1")"
+                            @ref="_tabRefs[captured]"
+                            @onclick="() => SwitchTabAsync(captured)"
+                            @onkeydown="e => HandleTabKeyDownAsync(e, captured)">
+                        @Loc[TabLabelKey(captured)]
+                    </button>
+                }
             </div>
         }
 
         @* ── Result list ───────────────────────────────────────────────────── *@
+        <div id="@_panelId"
+             class="tm-nmm__panel"
+             role="@(PagesOnly ? null : "tabpanel")"
+             tabindex="@(PagesOnly ? null : "0")"
+             aria-labelledby="@(PagesOnly ? null : TabId(_tab))">
         <div id="@_listId" class="tm-nmm__list" role="listbox">
 
             @if (_loading)
@@ -166,6 +166,7 @@
                 </div>
             }
 
+        </div>
         </div>
 
     </div>

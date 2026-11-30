@@ -819,6 +819,30 @@ window.tmNotionEditor = (function () {
         tryFocus();
     }
 
+    // A roving listbox / tab strip owns ArrowUp / ArrowDown / Home / End / PageUp / PageDown: the
+    // browser's default for them is to scroll the page, so an arrow that moves the focus through the
+    // turn-into list would also push the page. Blazor cannot prevent a default per KEY (preventDefault
+    // is registered per element and event), so the container carries one listener that does. Pure
+    // predicate + an idempotent attach (the listener dies with the element).
+    const LISTBOX_SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+    const _guardedListboxes = new WeakSet();
+
+    function isListboxScrollKey(e) {
+        return !!e && LISTBOX_SCROLL_KEYS.has(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+    }
+
+    function guardListboxKeys(el) {
+        if (!el || _guardedListboxes.has(el)) return;
+        _guardedListboxes.add(el);
+        el.addEventListener('keydown', (e) => {
+            if (!isListboxScrollKey(e)) return;
+            const target = e.target;
+            // A text control inside the container keeps its own caret keys.
+            if (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? '')) return;
+            e.preventDefault();
+        });
+    }
+
     // Positions a fixed overlay menu at its anchor's viewport rect. The menu is
     // position:fixed (see .tm-notion-ctx) so that scrolling the notion-main column
     // cannot drag it out from under the pointer — an absolute menu inside the
@@ -3686,7 +3710,7 @@ window.tmNotionEditor = (function () {
         // 26.1
         initBlock, destroyBlock, getHtml, getEditableHtml, getCaretOffset, setCaretOffset, setHtml,
         focus, focusAtEnd, focusAtStart, focusAtOffset,
-        initFocusTrap, destroyFocusTrap, positionContextMenu, emojiGridColumns, focusFirstMenuItem, focusMenuInput,
+        initFocusTrap, destroyFocusTrap, positionContextMenu, emojiGridColumns, focusFirstMenuItem, focusMenuInput, guardListboxKeys, isListboxScrollKey,
         initEditorKeyHandler, destroyEditorKeyHandler,
         // 26.2
         getSelectionRange, getSelectionRect, applyFormat,

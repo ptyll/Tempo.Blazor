@@ -485,7 +485,7 @@ before => {
     {
         await SelectParagraphAsync(page);
         await page.Locator("button[title='Turn into']").First.ClickAsync(new LocatorClickOptions { Force = true });
-        var panel = page.Locator(".tm-notion-inline-toolbar__turninto-panel").First;
+        var panel = page.Locator(".tm-notion-type-switcher").First;
         await panel.WaitForAsync(Visible());
         await ShotAsync(page, "notion-menus", $"type-switcher-{band}-{theme}", panel);
         await page.Keyboard.PressAsync("Escape");

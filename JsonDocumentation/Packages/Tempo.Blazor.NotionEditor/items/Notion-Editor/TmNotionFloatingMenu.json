@@ -129,6 +129,18 @@
       "type": "string?",
       "isRequired": false,
       "description": "Extra CSS classes for the core overlay panel root."
+    },
+    {
+      "name": "OnOpened",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised once the panel is actually on screen (the core overlay's OnOpened) - the point a menu that owns a roving focus can move it in, a popover being hidden until the overlay shows it."
+    },
+    {
+      "name": "OnDismissedReason",
+      "type": "EventCallback<string>",
+      "isRequired": false,
+      "description": "Raised with the core overlay's dismissal reason (escape, outside, ...) just before OnClose - a consumer that returns the focus only for a keyboard dismissal reads it here."
     }
   ],
   "subcategory": "UI / Shared"

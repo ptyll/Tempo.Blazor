@@ -641,6 +641,18 @@
           ]
         },
         {
+          "name": "NearestName",
+          "kind": "Method",
+          "type": "string?",
+          "description": "The palette name closest to a stored colour: a palette name (or a legacy picker hex) maps exactly, any other #rgb / #rrggbb maps to the nearest palette ink by RGB distance, and anything that is not a colour returns null so the caller keeps the stored value. Lets the database field editor show a checked colour dot for data saved with an arbitrary hex (plan 146c7e1b, phase 37) — the chips themselves keep resolving through Name.",
+          "parameters": [
+            {
+              "name": "stored",
+              "type": "string?"
+            }
+          ]
+        },
+        {
           "name": "OptionInk",
           "kind": "Method",
           "type": "string",
@@ -2936,6 +2948,12 @@
       ],
       "parameters": [
         {
+          "name": "AnchorElement",
+          "type": "ElementReference?",
+          "isRequired": false,
+          "description": "The trigger the panel anchors to (the inline toolbar's \"Turn into\" button). Null keeps the Top / Left viewport pin the demo card uses."
+        },
+        {
           "name": "CurrentType",
           "type": "BlockType",
           "isRequired": true
@@ -2956,6 +2974,12 @@
           "name": "OnClosed",
           "type": "EventCallback",
           "isRequired": false
+        },
+        {
+          "name": "OnDismissed",
+          "type": "EventCallback<bool>",
+          "isRequired": false,
+          "description": "Raised with every close, in addition to OnClosed. The argument says whether the focus should go back to the trigger: true after Escape or after picking the type that is already current, false after an outside pointerdown or Tab."
         },
         {
           "name": "OnTypeChanged",
@@ -6580,6 +6604,18 @@
           "description": "Raised by Escape, an outside click and the sheet's Close button."
         },
         {
+          "name": "OnDismissedReason",
+          "type": "EventCallback<string>",
+          "isRequired": false,
+          "description": "Raised with the core overlay's dismissal reason (escape, outside, ...) just before OnClose - a consumer that returns the focus only for a keyboard dismissal reads it here."
+        },
+        {
+          "name": "OnOpened",
+          "type": "EventCallback",
+          "isRequired": false,
+          "description": "Raised once the panel is actually on screen (the core overlay's OnOpened) - the point a menu that owns a roving focus can move it in, a popover being hidden until the overlay shows it."
+        },
+        {
           "name": "Placement",
           "type": "OverlayPlacement",
           "isRequired": false,
@@ -6861,6 +6897,12 @@
           "type": "string?",
           "isRequired": false,
           "description": "Palette token name of the current background colour. The matching swatch is pressed."
+        },
+        {
+          "name": "CurrentBlockType",
+          "type": "BlockType",
+          "isRequired": true,
+          "description": "The type of the block the selection sits in: the turn-into switcher marks it as the current one."
         },
         {
           "name": "CurrentHref",
@@ -9941,6 +9983,10 @@
     },
     {
       "path": "src/Tempo.Blazor.NotionEditor/wwwroot/js/__tests__/notion-editor-focus-restore.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor.NotionEditor/wwwroot/js/__tests__/notion-editor-listbox-keys.test.mjs",
       "kind": "JavaScript"
     }
   ],

@@ -247,9 +247,8 @@
                                 </span>
 
                                 <div class="tm-nps__item-body">
-                                    <span class="tm-nps__item-title">
-                                        @(result.PageIconEmoji is { Length: > 0 } e ? e + " " : "📄 ")@result.PageTitle
-                                    </span>
+                                    @* The page icon is a decoration: its own aria-hidden span, never concatenated into the title text. *@
+                                    <span class="tm-nps__item-title"><span aria-hidden="true">@(result.PageIconEmoji is { Length: > 0 } e ? e : "📄") </span>@result.PageTitle</span>
                                     @if (!string.IsNullOrEmpty(result.MatchSnippet))
                                     {
                                         <span class="tm-nps__item-snippet">@BuildSnippet(result)</span>

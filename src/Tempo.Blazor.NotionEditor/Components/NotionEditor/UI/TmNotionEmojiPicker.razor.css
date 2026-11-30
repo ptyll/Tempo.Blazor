@@ -23,6 +23,19 @@
     transform-origin: top left;
 }
 
+/* Inline (the "Choose icon" modal): the modal body owns the card, so the picker fills it instead of
+   keeping the popover's fixed 352px — which the Small modal clipped on the right (the category tabs,
+   the last emoji column and "Remove icon" went off-card). The modal rule in the global stylesheet
+   ties on specificity with the scoped base rule above, so the inline modifier wins here explicitly. */
+.tm-notion-emoji-picker--inline .tm-notion-emoji-picker__body {
+    width: 100%;
+    max-width: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    animation: none;
+}
+
 @keyframes tm-emoji-picker-appear {
     from { opacity: 0; transform: scale(.96) translateY(-4px); }
     to   { opacity: 1; transform: scale(1) translateY(0); }
@@ -35,8 +48,23 @@
     white-space: nowrap;
     background: transparent;
     border: none;
+    border-radius: var(--tm-radius-md);
+    padding: var(--tm-space-1) var(--tm-space-2);
+    font: inherit;
+    font-size: var(--tm-text-sm, 0.8125rem);
     color: var(--tm-text-secondary);
     cursor: pointer;
+}
+
+/* "Remove icon" is a button, not a caption: it answers the pointer and the keyboard like one. */
+.tm-notion-emoji-picker__remove:hover {
+    background: var(--tm-color-surface-hover);
+    color: var(--tm-text-primary);
+}
+
+.tm-notion-emoji-picker__remove:focus-visible {
+    outline: 2px solid var(--tm-color-primary);
+    outline-offset: 2px;
 }
 
 .tm-notion-emoji-picker__top {
@@ -44,7 +72,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
-    padding: 10px 10px 8px;
+    padding: var(--tm-space-2);
     border-bottom: 1px solid var(--tm-border-color);
     flex-shrink: 0;
 }
@@ -114,11 +142,17 @@
 
 .tm-notion-emoji-picker__random:hover {
     background: var(--tm-color-surface-hover);
-    transform: rotate(15deg) scale(1.1);
 }
 
-.tm-notion-emoji-picker__random:active {
-    transform: rotate(30deg) scale(.95);
+/* The dice tilts on hover/press: a motion, so it only runs when the user has not asked for less. */
+@media (prefers-reduced-motion: no-preference) {
+    .tm-notion-emoji-picker__random:hover {
+        transform: rotate(15deg) scale(1.1);
+    }
+
+    .tm-notion-emoji-picker__random:active {
+        transform: rotate(30deg) scale(.95);
+    }
 }
 
 /* ── Category tabs ───────────────────────────────────────────────────────── */
@@ -127,7 +161,7 @@
     display: flex;
     align-items: center;
     gap: 1px;
-    padding: 4px 8px;
+    padding: var(--tm-space-1) var(--tm-space-2);
     border-bottom: 1px solid var(--tm-border-color);
     overflow-x: auto;
     scrollbar-width: none;

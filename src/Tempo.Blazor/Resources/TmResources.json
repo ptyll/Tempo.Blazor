@@ -4217,6 +4217,7 @@
   "TmNotionPageHistory_NoVersionsEmptySub": "Versions will appear here after this page is edited and saved.",
   "TmNotionPageHistory_NoVersionsEmptyTitle": "No history yet",
   "TmNotionPageHistory_PageInfo": "Page {0} of {1}",
+  "TmNotionPageHistory_PickVersion": "Compare version from {0}",
   "TmNotionPageHistory_PanelLabel": "Page history",
   "TmNotionPageHistory_PreviewLabel": "Version preview (read-only)",
   "TmNotionPageHistory_PreviousPage": "Previous page",

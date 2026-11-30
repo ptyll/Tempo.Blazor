@@ -24,6 +24,18 @@ public partial class TmNotionFloatingMenu : TmComponentBase
     /// <summary>Raised by Escape, an outside click and the sheet's Close button.</summary>
     [Parameter] public EventCallback OnClose { get; set; }
 
+    /// <summary>
+    /// Raised once the panel is actually on screen (the core overlay's <c>OnOpened</c>) — the point a
+    /// menu that owns a roving focus can move it in, a popover being hidden until the overlay shows it.
+    /// </summary>
+    [Parameter] public EventCallback OnOpened { get; set; }
+
+    /// <summary>
+    /// Raised with the core overlay's dismissal reason (<c>escape</c>, <c>outside</c>, ...) just BEFORE
+    /// <see cref="OnClose"/> — a consumer that returns the focus only for a keyboard dismissal reads it here.
+    /// </summary>
+    [Parameter] public EventCallback<string> OnDismissedReason { get; set; }
+
     /// <summary>The sheet title. A desktop popover renders none.</summary>
     [Parameter] public string? Title { get; set; }
 
@@ -128,7 +140,11 @@ public partial class TmNotionFloatingMenu : TmComponentBase
             await OnClose.InvokeAsync();
     }
 
-    private Task OnDismissed(string _) => OnClose.InvokeAsync();
+    private async Task OnDismissed(string reason)
+    {
+        await OnDismissedReason.InvokeAsync(reason);
+        await OnClose.InvokeAsync();
+    }
 
     private async Task OnKeyDown(KeyboardEventArgs args)
     {

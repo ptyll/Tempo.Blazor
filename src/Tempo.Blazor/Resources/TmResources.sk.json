@@ -4305,6 +4305,7 @@
   "TmNotionPageHistory_NoVersionsEmptySub": "Verzie sa tu zobrazia po úprave a uložení tejto stránky.",
   "TmNotionPageHistory_NoVersionsEmptyTitle": "Zatiaľ žiadna história",
   "TmNotionPageHistory_PageInfo": "Strana {0} z {1}",
+  "TmNotionPageHistory_PickVersion": "Porovnať verziu z {0}",
   "TmNotionPageHistory_PanelLabel": "História stránky",
   "TmNotionPageHistory_PreviewLabel": "Náhľad verzie (iba na čítanie)",
   "TmNotionPageHistory_PreviousPage": "Predchádzajúca strana",

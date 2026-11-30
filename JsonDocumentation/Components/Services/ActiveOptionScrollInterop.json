@@ -1,0 +1,24 @@
+{
+  "kind": "Class",
+  "category": "Services",
+  "namespace": "Tempo.Blazor.Helpers",
+  "description": "Advanced API. Per-instance wrapper around the core tm-active-option.js module: scrolls the option a listbox names through aria-activedescendant into the view of its own scroller (block: nearest) without ever scrolling the page. The module is imported lazily on the first call and every interop failure (prerender, a disconnected circuit, a missing module) is swallowed, so a missing module only means the row is not scrolled. TokenAutocomplete, TmCommandPalette and the NotionEditor token dropdown use it.",
+  "packageId": "Tempo.Blazor",
+  "sourcePath": "src/Tempo.Blazor/Helpers/ActiveOptionScrollInterop.cs",
+  "documentationStatus": "authored",
+  "members": [
+    {
+      "name": "ScrollAsync",
+      "kind": "Method",
+      "type": "Task",
+      "description": "Scrolls the element with the given id into view of its nearest vertical scroller; an option already visible does not move."
+    },
+    {
+      "name": "DisposeAsync",
+      "kind": "Method",
+      "type": "ValueTask",
+      "description": "Releases the module. Idempotent."
+    }
+  ],
+  "itemName": "ActiveOptionScrollInterop"
+}

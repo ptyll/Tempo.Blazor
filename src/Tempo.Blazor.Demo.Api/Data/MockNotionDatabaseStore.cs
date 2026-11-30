@@ -669,20 +669,20 @@ public class MockNotionDatabaseStore : INotionDatabaseProvider
             {
                 Groups =
                 [
-                    new("Not Started", "#9ca3af",
+                    new("Not Started", "gray",
                     [
-                        new("status-todo",    "Not Started", "#9ca3af"),
-                        new("status-backlog", "Backlog",     "#d1d5db")
+                        new("status-todo",    "Not Started", "gray"),
+                        new("status-backlog", "Backlog",     "gray")
                     ]),
-                    new("In Progress", "#3b82f6",
+                    new("In Progress", "blue",
                     [
-                        new("status-progress", "In Progress", "#3b82f6"),
-                        new("status-review",   "In Review",   "#8b5cf6")
+                        new("status-progress", "In Progress", "blue"),
+                        new("status-review",   "In Review",   "purple")
                     ]),
-                    new("Done", "#10b981",
+                    new("Done", "green",
                     [
-                        new("status-done",    "Done",      "#10b981"),
-                        new("status-wontfix", "Won't Fix", "#ef4444")
+                        new("status-done",    "Done",      "green"),
+                        new("status-wontfix", "Won't Fix", "red")
                     ])
                 ]
             }
@@ -694,10 +694,10 @@ public class MockNotionDatabaseStore : INotionDatabaseProvider
             {
                 Options =
                 [
-                    new("priority-low",      "Low",      "#10b981"),
-                    new("priority-medium",   "Medium",   "#f59e0b"),
-                    new("priority-high",     "High",     "#ef4444"),
-                    new("priority-critical", "Critical", "#7c3aed")
+                    new("priority-low",      "Low",      "green"),
+                    new("priority-medium",   "Medium",   "yellow"),
+                    new("priority-high",     "High",     "red"),
+                    new("priority-critical", "Critical", "purple")
                 ]
             }
         },
@@ -709,12 +709,12 @@ public class MockNotionDatabaseStore : INotionDatabaseProvider
             {
                 Options =
                 [
-                    new("tag-frontend", "Frontend", "#3b82f6"),
-                    new("tag-backend",  "Backend",  "#8b5cf6"),
-                    new("tag-api",      "API",      "#f59e0b"),
-                    new("tag-design",   "Design",   "#ec4899"),
-                    new("tag-testing",  "Testing",  "#10b981"),
-                    new("tag-docs",     "Docs",     "#6b7280")
+                    new("tag-frontend", "Frontend", "blue"),
+                    new("tag-backend",  "Backend",  "purple"),
+                    new("tag-api",      "API",      "orange"),
+                    new("tag-design",   "Design",   "pink"),
+                    new("tag-testing",  "Testing",  "green"),
+                    new("tag-docs",     "Docs",     "gray")
                 ]
             }
         },
