@@ -67,8 +67,10 @@ public sealed class DocumentEditorPhase5ReviewFixesTests : LocalizationTestBase
     {
         var css = ToolbarCss() + FloatingCss();
         css.Should().NotMatchRegex(@"\.tm-document-table-grid-picker\s*\{[^}]*position:\s*(fixed|absolute)");
-        var tokenOverride = RuleBody(FloatingCss(), ".tm-document-floating-panel__frame[data-floating-kind=\"token\"] .tm-rte-token-dropdown");
-        tokenOverride.Should().Contain("position: static").And.Contain("max-inline-size: none").And.Contain("box-shadow: none");
+        // Phase 34 (CORE-TOKEN-AUTOCOMPLETE-INLINE): the editor no longer restyles the core dropdown - the token menu asks the core component for its Inline mode.
+        FloatingCss().Should().NotContain(".tm-rte-token-dropdown", "the scoped override is gone, the core Inline mode owns the in-flow list");
+        var menu = Render<TmDocumentTokenMenu>(p => p.Add(x => x.IsVisible, true).Add(x => x.Tokens, new[] { new Tempo.Blazor.Components.Activity.TokenItem { Key = "a.b", DisplayName = "A" } }));
+        menu.Find(".tm-rte-token-dropdown").ClassList.Should().Contain("tm-rte-token-dropdown--inline");
     }
 
     // ─── 3. panels never cover their anchor ──────────────────────────────────

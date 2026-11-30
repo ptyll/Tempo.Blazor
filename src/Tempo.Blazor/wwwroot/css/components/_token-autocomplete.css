@@ -16,6 +16,21 @@
   margin-top: var(--tm-space-1);
 }
 
+/* Inline mode (additive Inline parameter): the list is the host's own content - in flow, as wide as its container, no second card.
+   The host surface scrolls. */
+.tm-rte-token-dropdown--inline {
+  position: static;
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
 .tm-rte-token-item {
   display: flex;
   align-items: center;
@@ -31,9 +46,43 @@
   border-bottom: none;
 }
 
-.tm-rte-token-item:hover,
-.tm-rte-token-item.tm-rte-token-highlighted {
+/* A category is a named group (role="group"); it is a plain block, the sticky headers stick inside their own group. */
+.tm-rte-token-group {
+  display: block;
+}
+
+/* Hover and the keyboard highlight are two different cues: the muted fill is the hover (and the section header's neighbour in the
+   gray scale), the highlighted option is the primary wash plus a 3px inset bar - a non-colour cue, so the row reads in forced colours
+   and for anyone who cannot tell the two washes apart. The section header keeps its own surface (below), so a highlight is never
+   mistaken for a header. */
+.tm-rte-token-item:hover {
   background: var(--tm-bg-muted);
+}
+
+.tm-rte-token-item.tm-rte-token-highlighted {
+  background: var(--tm-color-primary-subtle);
+  box-shadow: inset 3px 0 0 var(--tm-color-primary);
+}
+
+/* The badges are filled with the same wash as the highlighted row: they keep a surface of their own there. */
+.tm-rte-token-highlighted .tm-rte-token-type-label,
+.tm-rte-token-highlighted .tm-rte-token-category {
+  background: var(--tm-bg-surface);
+}
+
+@media (pointer: coarse) {
+  .tm-rte-token-item,
+  .tm-rte-token-create {
+    min-block-size: var(--tm-touch-target);
+  }
+}
+
+@media (forced-colors: active) {
+  .tm-rte-token-item.tm-rte-token-highlighted,
+  .tm-rte-token-create.tm-rte-token-highlighted {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 .tm-rte-token-info {
@@ -79,10 +128,11 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
   border-bottom: 1px solid var(--tm-border-color);
-  background: var(--tm-bg-muted);
+  background: var(--tm-bg-surface-secondary);
   user-select: none;
   position: sticky;
-  top: 0;
+  /* A host with its own sticky row above the list (the editor's token panel filter in a sheet) moves the headers below it. */
+  top: var(--tm-rte-token-sticky-top, 0);
   z-index: 1;
 }
 
@@ -113,9 +163,13 @@
   font-weight: var(--tm-font-weight-medium);
 }
 
-.tm-rte-token-create:hover,
-.tm-rte-token-create.tm-rte-token-highlighted {
+.tm-rte-token-create:hover {
   background: var(--tm-bg-muted);
+}
+
+.tm-rte-token-create.tm-rte-token-highlighted {
+  background: var(--tm-color-primary-subtle);
+  box-shadow: inset 3px 0 0 var(--tm-color-primary);
 }
 
 .tm-rte-token-create-icon {

@@ -139,4 +139,52 @@ public class TmCommandPaletteDisabledAndAttributesTests : LocalizationTestBase
         reason = reason[..reason.IndexOf('}')];
         reason.Should().Contain("white-space: normal").And.NotContain("display: none");
     }
+
+    // Phase 34 review: a disabled option under the pointer takes no hover fill, and the list keeps the active option clear of its edges.
+    [Fact]
+    public void Css_DisabledHover_IsTransparentWhenNotTheActiveOption_AndTheListHasScrollPadding()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "TempoBlazor.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        var css = File.ReadAllText(Path.Combine(directory!.FullName, "src", "Tempo.Blazor", "wwwroot", "css", "components", "_command-palette.css"));
+        css.Should().MatchRegex(@"\.tm-command-palette-item-disabled:hover:not\(\.tm-command-palette-item-focused\)\s*\{\s*background-color:\s*transparent");
+        var list = css[css.IndexOf(".tm-command-palette-list {", StringComparison.Ordinal)..];
+        list = list[..list.IndexOf('}')];
+        list.Should().Contain("scroll-padding-block: var(--tm-space-2)");
+    }
+
+    // The opening render has the first option in view and an unpromoted root has no layout yet: nothing is scrolled until an arrow moves the highlight.
+    [Fact]
+    public async Task OpeningRender_ScrollsNothing_OnlyAnArrowDoes()
+    {
+        var module = JSInterop.SetupModule("./_content/Tempo.Blazor/js/tm-active-option.js");
+        module.SetupVoid("scrollOptionIntoView", _ => true).SetVoidResult();
+        var (actions, _) = Make();
+        var cut = Render<TmCommandPalette>(p => p.Add(c => c.IsOpen, true).Add(c => c.Actions, actions));
+        cut.Render();
+
+        module.Invocations.Should().BeEmpty("the palette just opened: no scroll, and the module is not even imported");
+
+        await cut.Find("input.tm-command-palette-input").KeyDownAsync(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "ArrowDown" });
+        cut.WaitForAssertion(() => module.Invocations["scrollOptionIntoView"].Should().ContainSingle());
+    }
+
+    // The focus stays in the input, so the browser never scrolls the option the arrows highlight: the palette asks the shared module to.
+    [Fact]
+    public async Task ArrowDown_ScrollsTheNewActiveOptionIntoView()
+    {
+        var module = JSInterop.SetupModule("./_content/Tempo.Blazor/js/tm-active-option.js");
+        module.SetupVoid("scrollOptionIntoView", _ => true).SetVoidResult();
+        var (actions, _) = Make();
+        var cut = Render<TmCommandPalette>(p => p.Add(c => c.IsOpen, true).Add(c => c.Actions, actions));
+
+        await cut.Find("input.tm-command-palette-input").KeyDownAsync(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "ArrowDown" });
+
+        var second = cut.FindAll("[role=option]")[1].Id;
+        cut.WaitForAssertion(() => module.Invocations["scrollOptionIntoView"].Select(i => i.Arguments[0]).Should().Contain(second));
+    }
 }

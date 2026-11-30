@@ -2,7 +2,7 @@
   "itemName": "TokenAutocomplete",
   "kind": "Component",
   "category": "Activity",
-  "description": "Internal dropdown component for {{token}} variable selection in rich text editors. Displays token keys, descriptions, and optional category grouping with sticky section headers. Supports keyboard navigation, query-based filtering, and an optional \"Create new token\" action at the bottom.",
+  "description": "Dropdown component for {{token}} variable selection in rich text editors. A listbox (role=listbox, options with stable ids and aria-selected, categories as named groups) that shows token keys, descriptions, and optional category grouping with sticky section headers. Supports keyboard navigation through MoveHighlightUp/Down and SelectHighlighted, query-based filtering, an optional \"Create new token\" action, an Inline mode for a host-provided surface, and ActiveDescendantId / OnActiveDescendantChanged for a host input that keeps the focus.",
   "requiredImports": [
     "@using Tempo.Blazor.Components.Activity"
   ],
@@ -11,6 +11,12 @@
       "name": "IsVisible",
       "type": "bool",
       "isRequired": false
+    },
+    {
+      "name": "Inline",
+      "type": "bool",
+      "isRequired": false,
+      "description": "Renders the list in flow (as wide as its container, no absolute popup or card chrome) for a host that provides the surface and the scrolling, such as a panel or a sheet. Defaults to false (the popup)."
     },
     {
       "name": "Tokens",
@@ -53,10 +59,29 @@
       "name": "OnHighlightedIndexChanged",
       "type": "EventCallback<int>",
       "isRequired": false
+    },
+    {
+      "name": "ListId",
+      "type": "string?",
+      "isRequired": false,
+      "description": "Stable id of the token listbox element; its options are named {ListId}-opt-{index}. Null (default) generates one per instance. A host whose focus stays in a filter input points aria-controls at it."
+    },
+    {
+      "name": "AriaLabel",
+      "type": "string?",
+      "isRequired": false,
+      "description": "Accessible name of the token listbox. Null (default) uses the localized \"Available tokens\"."
+    },
+    {
+      "name": "OnActiveDescendantChanged",
+      "type": "EventCallback<string?>",
+      "isRequired": false,
+      "description": "Raised after a render in which the id of the highlighted option (null when none) changed, so a host that keeps the focus in an input can mirror it into aria-activedescendant."
     }
   ],
   "cssClasses": [
     "tm-rte-token-dropdown",
+    "tm-rte-token-dropdown--inline",
     "tm-rte-token-item",
     "tm-rte-token-highlighted",
     "tm-rte-token-info",
@@ -67,7 +92,8 @@
     "tm-rte-token-empty",
     "tm-rte-token-separator",
     "tm-rte-token-create",
-    "tm-rte-token-create-icon"
+    "tm-rte-token-create-icon",
+    "tm-rte-token-group"
   ],
   "examples": [
     {

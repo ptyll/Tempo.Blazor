@@ -111,6 +111,10 @@ the retry button unmounts with the alert.
   the option stays listed, carries `aria-disabled="true"` and `.tm-command-palette-item-disabled`, and the
   reason replaces the description (`.tm-command-palette-disabled-reason`). Arrow keys reach it; Enter and a
   click do not run it and the palette stays open, so the reason can be read.
+  The reason is part of the option's content, so it is already in the accessible name; no separate
+  `aria-describedby` is rendered (it would be read twice). Decision `CORE-COMMAND-PALETTE-DISABLED-ITEMS`.
+  With `ItemTemplate` the host owns the option's content, so the host must render `DisabledReason` inside the
+  option itself (the default item does it for you); without it a disabled option would carry no reason.
 - **`SearchTerms`** (default interface member, not displayed): extra terms the local filter matches - a
   command's internal name, its untranslated category.
 - **Host hooks.** `ItemAttributes` (per option), `InputAttributes` (the search input) and

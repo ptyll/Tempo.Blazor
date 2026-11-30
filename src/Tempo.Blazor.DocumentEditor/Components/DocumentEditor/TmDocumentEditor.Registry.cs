@@ -78,7 +78,8 @@ public partial class TmDocumentEditor
             tooltipKey: "TmDocumentEditor_Undo",
             category: "Edit",
             defaultShortcut: "Ctrl+Z",
-            icon: "undo-2"));
+            icon: "undo-2",
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledNothingToUndo"));
 
         _commandRegistry.Register(new FuncDocumentEditorCommandEntry(
             "redo", affectsData: true,
@@ -89,7 +90,8 @@ public partial class TmDocumentEditor
             tooltipKey: "TmDocumentEditor_Redo",
             category: "Edit",
             defaultShortcut: "Ctrl+Y",
-            icon: "redo-2"));
+            icon: "redo-2",
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledNothingToRedo"));
 
         // ── Insert ───────────────────────────────────────────────────────────
         _commandRegistry.Register(new FuncDocumentEditorCommandEntry(
@@ -249,7 +251,7 @@ public partial class TmDocumentEditor
             tooltipKey: "TmDocumentEditor_PageBreak",
             category: "Insert",
             icon: "separator-horizontal",
-            disabledReasonKey: "TmDocumentEditor_CommandDisabledUnavailable"));
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledBodyOnly"));
 
         RegisterHeaderFooterFieldCommand("insertPageNumber", "TmDocumentEditor_InsertPageNumber", "hash", DocumentFieldType.PageNumber);
         RegisterHeaderFooterFieldCommand("insertPageCount", "TmDocumentEditor_InsertPageCount", "files", DocumentFieldType.PageCount);
@@ -265,7 +267,7 @@ public partial class TmDocumentEditor
             tooltipKey: "TmDocumentEditor_InsertFootnote",
             category: "References",
             icon: "list-plus",
-            disabledReasonKey: "TmDocumentEditor_CommandDisabledUnavailable"));
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledBodyOnly"));
 
         _commandRegistry.Register(new FuncDocumentEditorCommandEntry(
             "insertEndnote", affectsData: true,
@@ -275,7 +277,7 @@ public partial class TmDocumentEditor
             tooltipKey: "TmDocumentEditor_InsertEndnote",
             category: "References",
             icon: "list-end",
-            disabledReasonKey: "TmDocumentEditor_CommandDisabledUnavailable"));
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledBodyOnly"));
 
         RegisterCanvasReferenceCommand("insertCaption", "TmDocumentEditor_InsertCaption", "captions", InsertCaptionAsync);
         RegisterCanvasReferenceCommand("insertCrossReference", "TmDocumentEditor_CrossReference", "scan-line", InsertCrossReferenceAsync);
@@ -923,7 +925,7 @@ public partial class TmDocumentEditor
             tooltipKey: key,
             category: "HeaderFooter",
             icon: icon,
-            disabledReasonKey: "TmDocumentEditor_CommandDisabledUnavailable"));
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledHeaderFooterOnly"));
     }
 
     private void RegisterCanvasReferenceCommand(string name, string key, string icon, Func<Task> execute)
@@ -937,7 +939,7 @@ public partial class TmDocumentEditor
             tooltipKey: key,
             category: "References",
             icon: icon,
-            disabledReasonKey: "TmDocumentEditor_CommandDisabledUnavailable"));
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledNeedsCanvasEngine"));
     }
 
     private static bool IsHeaderFooterRegion(string? region) =>

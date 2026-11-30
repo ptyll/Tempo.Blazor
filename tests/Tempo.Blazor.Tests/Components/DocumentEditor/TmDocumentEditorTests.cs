@@ -2237,6 +2237,49 @@ public class TmDocumentEditorTests : LocalizationTestBase
             .Contain(item => item.GetAttribute("data-command") == "bold");
     }
 
+    // Phase 34 review: undo / redo say WHY they are off ("Nothing to undo" / "Nothing to redo"), not the generic "Command is unavailable".
+    [Fact]
+    public async Task CommandPalette_EmptyUndoRedoStacks_NameTheirReason()
+    {
+        var provider = new InMemoryDocumentEditorProvider();
+        provider.SeedContractDocument("doc-1");
+
+        var cut = RenderDocumentEditor(parameters =>
+            parameters.Add(p => p.DocumentId, "doc-1")
+                      .Add(p => p.Provider, provider));
+        await MarkCanvasReadyAsync(cut);
+
+        await cut.Find(".tm-document-editor").KeyDownAsync(new KeyboardEventArgs { Key = "p", CtrlKey = true, ShiftKey = true });
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-command-palette']").Should().NotBeNull());
+
+        var redo = cut.Find("[role='option'][data-command='redo']");
+        redo.GetAttribute("aria-disabled").Should().Be("true");
+        redo.QuerySelector(".tm-command-palette-disabled-reason")!.TextContent.Should().Be("Nothing to redo");
+        var undo = cut.Find("[role='option'][data-command='undo']");
+        undo.GetAttribute("aria-disabled").Should().Be("true");
+        undo.QuerySelector(".tm-command-palette-disabled-reason")!.TextContent.Should().Be("Nothing to undo");
+    }
+
+    [Fact]
+    public async Task CommandPalette_ContextualCommands_NameWhereTheyWork()
+    {
+        var provider = new InMemoryDocumentEditorProvider();
+        provider.SeedContractDocument("doc-1");
+
+        var cut = RenderDocumentEditor(parameters =>
+            parameters.Add(p => p.DocumentId, "doc-1")
+                      .Add(p => p.Provider, provider));
+        await MarkCanvasReadyAsync(cut);
+
+        await cut.Find(".tm-document-editor").KeyDownAsync(new KeyboardEventArgs { Key = "p", CtrlKey = true, ShiftKey = true });
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-command-palette']").Should().NotBeNull());
+
+        // the caret is not in a header or footer, so the page number field is off - and says where it works
+        var pageNumber = cut.Find("[role='option'][data-command='insertPageNumber']");
+        pageNumber.GetAttribute("aria-disabled").Should().Be("true");
+        pageNumber.QuerySelector(".tm-command-palette-disabled-reason")!.TextContent.Should().Be("Only in a header or footer");
+    }
+
     [Fact]
     public async Task CommandPalette_ClickEnabledCommand_ExecutesThroughRegistry()
     {
@@ -4081,6 +4124,50 @@ public class TmDocumentEditorTests : LocalizationTestBase
                 && invocation.Arguments.Count > 0
                 && Equals(invocation.Arguments[0], false),
                 "exiting fullscreen must invoke the browser global with false"));
+    }
+
+    // Phase 34 review: the token filter is a combobox over the token listbox - the arrows move the highlight, aria-activedescendant names it, Enter inserts.
+    [Fact]
+    public async Task TokenPanel_FilterIsAComboboxOverTheListbox_ArrowsMoveTheHighlight_EnterInserts()
+    {
+        var provider = new InMemoryDocumentEditorProvider();
+        provider.SeedContractDocument("doc-1");
+        var tokenProvider = new StaticTokenProvider(
+            new StaticToken("user.email", "User e-mail", "Recipient address", "User"),
+            new StaticToken("user.name", "User name", null, "User"),
+            new StaticToken("company.name", "Company name", null, "Company"));
+
+        var cut = RenderDocumentEditor(parameters =>
+            parameters.Add(p => p.DocumentId, "doc-1")
+                      .Add(p => p.Provider, provider)
+                      .Add(p => p.TokenProvider, tokenProvider));
+        await MarkCanvasReadyAsync(cut);
+
+        cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
+        await cut.Find("[data-testid='document-insert-menu']").ClickAsync(new MouseEventArgs());
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid='document-token-insert-panel'] [role=option]").Should().HaveCount(3));
+
+        var filter = cut.Find("[data-testid='document-token-insert-filter']");
+        var listbox = cut.Find("[data-testid='document-token-insert-panel'] [role=listbox]");
+        filter.GetAttribute("role").Should().Be("combobox");
+        filter.GetAttribute("aria-controls").Should().Be(listbox.Id);
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-token-insert-filter']").GetAttribute("aria-activedescendant").Should().Be(listbox.Id + "-opt-0"));
+
+        await filter.KeyDownAsync(new KeyboardEventArgs { Key = "ArrowDown" });
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-token-insert-filter']").GetAttribute("aria-activedescendant").Should().Be(listbox.Id + "-opt-1"));
+        cut.FindAll("[data-testid='document-token-insert-panel'] [role=option]")[1].GetAttribute("aria-selected").Should().Be("true");
+
+        await cut.Find("[data-testid='document-token-insert-filter']").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowUp" });
+        cut.WaitForAssertion(() => cut.Find("[data-testid='document-token-insert-filter']").GetAttribute("aria-activedescendant").Should().Be(listbox.Id + "-opt-0"));
+
+        await cut.Find("[data-testid='document-token-insert-filter']").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowDown" });
+        await cut.Find("[data-testid='document-token-insert-filter']").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
+
+        var insertInvocation = SetupDocumentCanvasModule().Invocations
+            .LastOrDefault(invocation => invocation.Identifier == "execCommand"
+                && string.Equals(invocation.Arguments.ElementAtOrDefault(1)?.ToString(), "insertToken", StringComparison.Ordinal));
+        insertInvocation.Should().NotBeNull("Enter inserts the highlighted token");
+        (insertInvocation!.Arguments[2]?.ToString() ?? string.Empty).Should().Contain("\"key\":\"user.name\"");
     }
 
     [Fact]

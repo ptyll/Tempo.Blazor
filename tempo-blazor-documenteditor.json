@@ -9522,7 +9522,7 @@
       "kind": "Component",
       "category": "Document Editor",
       "namespace": "Tempo.Blazor.Components.DocumentEditor",
-      "description": "Thin wrapper around the token autocomplete popup used to insert document tokens. Forwards visibility, the token list, query, highlighted index, and loading state, with token creation disabled.",
+      "description": "Thin wrapper around the token autocomplete in its Inline mode used to insert document tokens. Forwards visibility, the token list, query, highlighted index, loading state and the listbox id / name, reports the active descendant, and exposes MoveHighlightDownAsync / MoveHighlightUpAsync / SelectHighlightedAsync for the filter input's keys; token creation is disabled.",
       "packageId": "Tempo.Blazor.DocumentEditor",
       "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentTokenMenu.razor",
       "documentationStatus": "merged",
@@ -9530,6 +9530,12 @@
         "@using Tempo.Blazor.Components.DocumentEditor"
       ],
       "parameters": [
+        {
+          "name": "AriaLabel",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Accessible name of the token listbox. Null (default) uses the localized \"Available tokens\"."
+        },
         {
           "name": "HighlightedIndex",
           "type": "int",
@@ -9547,6 +9553,18 @@
           "type": "bool",
           "isRequired": false,
           "description": "Whether the token menu is visible."
+        },
+        {
+          "name": "ListId",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Stable id of the token listbox element; its options are named {ListId}-opt-{index}. Null (default) generates one per instance. A host whose focus stays in a filter input points aria-controls at it."
+        },
+        {
+          "name": "OnActiveDescendantChanged",
+          "type": "EventCallback<string?>",
+          "isRequired": false,
+          "description": "Raised after a render in which the id of the highlighted option (null when none) changed, so a host that keeps the focus in an input can mirror it into aria-activedescendant."
         },
         {
           "name": "OnHighlightedIndexChanged",

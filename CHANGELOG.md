@@ -9,6 +9,32 @@
 > The other two reported defects (completion announcements piling up, disabled follow-up chips looking enabled)
 > never had a workaround on their side — after the upgrade they are simply fixed.
 
+### Added — core `TokenAutocomplete`: an `Inline` mode (`Tempo.Blazor`, `Tempo.Blazor.DocumentEditor`)
+
+- **New `TokenAutocomplete.Inline` (additive, default `false`).** The list renders in flow - as wide as its container, no absolute popup, no card chrome (`.tm-rte-token-dropdown--inline`, in the core `_token-autocomplete.css`) - for a host that already provides the surface and the scrolling (a panel, a sheet).
+  The default is still the popup under a caret, so `TmRichEditorFull` / `TmRichEditorSimple` and every other host are unchanged. The document editor's token panel (`TmDocumentTokenMenu`) now asks for `Inline="true"` and the scoped override
+  `.tm-document-floating-panel__frame[data-floating-kind="token"] .tm-rte-token-dropdown` is deleted from `_document-editor-floating.css` (only the menu's own scroller rule stays). `TokenItem.Icon` is rendered by the core template as before.
+  (plan 146c7e1b, phase 34), decision `CORE-TOKEN-AUTOCOMPLETE-INLINE`.
+- **`TokenAutocomplete` is a listbox.** The dropdown is `role="listbox"` with a stable id (`ListId`, generated when null) and a name (`AriaLabel`, default the new localized `TmRichEditor_TokenListAria`); every token (and the "create" row) is a `role="option"` with the id
+  `{ListId}-opt-{index}` and `aria-selected` on the highlighted one; a category is a named `role="group"` whose section header labels it; the loading / empty texts are presentational rows of an `aria-busy` listbox. New: the public `ActiveDescendantId`,
+  the `OnActiveDescendantChanged(string?)` callback (raised after a render whose active option changed) and the static `OptionIdOf`. The highlighted option scrolls into the list's view ("nearest" - only the nearest scrollable ancestor moves, never the page) through the new ES module `tm-active-option.js`
+  (also used by `TmCommandPalette`: its arrow keys now scroll the active option into view, and the list has `scroll-padding-block`). The document editor's token filter is a `role="combobox"` (`aria-controls`, `aria-expanded`, `aria-activedescendant`)
+  and handles ArrowDown / ArrowUp / Enter. Decision `CORE-TOKEN-AUTOCOMPLETE-LISTBOX`.
+- **The highlighted token row is no longer the hover wash or the section header.** Hover keeps the muted fill, the highlighted row is a primary wash plus a 3 px inset bar (an outline in forced colours), the type / category badge keeps a surface of its own on it,
+  the sticky section header paints `--tm-bg-surface-secondary` (and sticks at the new host knob `--tm-rte-token-sticky-top`, default 0), and a coarse pointer gets rows of at least the touch target. This also reaches `TmRichEditorFull` / `TmRichEditorSimple`.
+- **Document editor: the token panel on a phone and the palette's reasons.** In the phone sheet the token list neither caps nor scrolls itself (the sheet body is the one scroller; safe-area padding at the end; the filter row is sticky above the section headers), the desktop popover caps at 17.5 rem with
+  `scroll-padding`. The command palette names why undo / redo are off ("Nothing to undo" / "Nothing to redo"), where the body-only commands work ("Only in the document body"), the header / footer fields ("Only in a header or footer") and the references
+  ("Needs the canvas editing engine") instead of "Command is unavailable" (new keys in en / cs / sk / fr); a disabled palette option that is merely under the pointer takes no hover fill; "Find and replace" gets the built-in `replace` icon.
+  The page layout panel's taller cap is the modifier class `tm-document-floating-panel--tall` on the panel root (it was a rule keyed off the kind attribute, which a phone sheet never matched).
+
+### Decided — core command palette: the disabled-item contract is already in the core, the editor already hosts on it (`Tempo.Blazor`, `Tempo.Blazor.DocumentEditor`)
+
+- No code change. `ICommandPaletteAction.IsDisabled` / `DisabledReason` (an `aria-disabled` option that stays listed and reachable, shows the reason instead of the description and never runs on a click or Enter, the palette staying open), `SearchTerms` and the per-item / input / close-button
+  attribute hooks (`ItemAttributes`, `InputAttributes`, `CloseButtonAttributes`) shipped with the editor's migration, and `TmDocumentCommandPalette` is an adapter over the core `TmCommandPalette` (no `TmModal` hosting). The recipe's separate `aria-describedby` is NOT added:
+  the reason is part of the option's content, so it is already in its accessible name, and a second reference would read it twice. (plan 146c7e1b, phase 34), decisions `CORE-COMMAND-PALETTE-DISABLED-ITEMS` (implemented) and `DE-COMMAND-PALETTE-HOST`;
+  `DE-COMMAND-PALETTE-HOSTED-IN-TMMODAL` is not recorded because the situation it would describe no longer exists.
+- `DocumentPaletteGrid<TItem>` stays in `Tempo.Blazor.DocumentEditor` until a second host needs it (decision `DE-PALETTE-GRID-CORE-CANDIDATE`); the equation / symbol palette extensions stay in the backlog.
+
 ### Fixed — document editor: marker washes, format-revision underline, RTL tab cue, page layout miniature (`Tempo.Blazor.DocumentEditor`, `Tempo.Blazor`)
 
 - **The comment and revision marker washes read the same in light and in dark, and their lines clear 3:1.** The markers are translucent washes on the white page, but they used the themed info / success / danger tokens, which brighten in dark and fade on white.

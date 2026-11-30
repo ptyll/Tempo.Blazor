@@ -20,6 +20,17 @@ public sealed class DocumentEditorPhase5ReviewE2ETests : WasmTestBase
     public Task ResetDocumentEditorDemoAsync()
         => DocumentEditorE2EReset.ResetAsync();
 
+    // A phone sheet slides in with a CSS transition: wait for it to finish, then for the boxes of the container and the measured element to stop moving.
+    private static async Task SettleSurfaceAsync(IPage page, int width, string container, string measured)
+    {
+        if (width < 640)
+        {
+            await WaitForAnimationsToFinishAsync(page, ".tm-overlay-panel-sheet");
+        }
+
+        await WaitForLayoutToSettleAsync(page, $"{container}, {measured}");
+    }
+
     private static readonly (string Name, int Width, int Height, bool Touch)[] ThreeViewports =
     [
         ("1440", 1440, 900, false),
@@ -42,6 +53,7 @@ public sealed class DocumentEditorPhase5ReviewE2ETests : WasmTestBase
             await Assertions.Expect(page.GetByTestId("document-table-grid-picker")).ToBeVisibleAsync(new() { Timeout = 10_000 });
 
             var container = width < 640 ? ".tm-overlay-panel-sheet" : "[data-floating-kind='table']";
+            await SettleSurfaceAsync(page, width, container, "[data-testid='document-table-grid-picker']");
             await AssertInsideAsync(page, "[data-testid='document-table-grid-picker']", container, $"table grid at {name}");
             AssertNoClientErrors(errors, $"table grid {name}");
             await page.Context.CloseAsync();
@@ -80,23 +92,40 @@ public sealed class DocumentEditorPhase5ReviewE2ETests : WasmTestBase
             }
 
             var container = width < 640 ? ".tm-overlay-panel-sheet" : "[data-testid='document-token-insert-panel']";
-            // The list scrolls inside .tm-document-token-menu: the SCROLLER must be inside the panel (the list's own box is the full,
-            // clipped height), and the list must not be wider than the panel.
-            await AssertInsideAsync(page, ".tm-document-token-menu", container, $"token menu at {name}");
+            // The sheet slides up: measure the settled box, not a frame of the slide (a menu 2-22 px under the viewport was a mid-slide read).
+            await SettleSurfaceAsync(page, width, container, ".tm-document-token-menu");
+            Assert.AreEqual("static", await page.Locator(".tm-rte-token-dropdown").First.EvaluateAsync<string>("e => getComputedStyle(e).position"), $"token list at {name} is in flow");
             var list = (await page.Locator(".tm-rte-token-dropdown").First.BoundingBoxAsync())!;
             var holder = (await page.Locator(container).First.BoundingBoxAsync())!;
             Assert.IsTrue(list.X >= holder.X - 1.5f && list.X + list.Width <= holder.X + holder.Width + 1.5f, $"token list at {name} stays within the panel width");
-
-            // The override must reach the sheet too (the panel root class is not applied there): the list is in flow, as wide as its
-            // scroller (the sheet body), and the scroller ends inside the sheet - not an absolute 360px popup clipped by the viewport.
-            Assert.AreEqual("static", await page.Locator(".tm-rte-token-dropdown").First.EvaluateAsync<string>("e => getComputedStyle(e).position"), $"token list at {name} is in flow");
             var menu = (await page.Locator(".tm-document-token-menu").First.BoundingBoxAsync())!;
             Assert.IsTrue(Math.Abs(list.Width - menu.Width) <= 2, $"token list at {name} is as wide as the menu ({list.Width:0} vs {menu.Width:0})");
-            Assert.IsTrue(menu.Y + menu.Height <= holder.Y + holder.Height + 1.5f, $"token menu at {name} ends inside the panel ({menu.Y + menu.Height:0} vs {holder.Y + holder.Height:0})");
+
             if (width < 640)
             {
-                Assert.IsTrue(menu.Y + menu.Height <= height + 1, "the token menu is not clipped by the viewport bottom");
+                // The sheet body is the ONE scroller (a second scroller inside a sheet traps the touch): the menu neither caps nor scrolls itself,
+                // and the last token can be scrolled to, clear of the viewport bottom.
+                var menuScroll = await page.Locator(".tm-document-token-menu").First.EvaluateAsync<System.Text.Json.JsonElement>(
+                    "e => ({ overflowY: getComputedStyle(e).overflowY, maxBlock: getComputedStyle(e).maxBlockSize, scrollHeight: e.scrollHeight, clientHeight: e.clientHeight })");
+                Assert.AreEqual("visible", menuScroll.GetProperty("overflowY").GetString(), $"token menu at {name} does not scroll inside the sheet");
+                Assert.AreEqual("none", menuScroll.GetProperty("maxBlock").GetString(), $"token menu at {name} is not capped inside the sheet");
+                Assert.IsTrue(menuScroll.GetProperty("scrollHeight").GetDouble() <= menuScroll.GetProperty("clientHeight").GetDouble() + 1, $"token menu at {name}: scrollHeight <= clientHeight");
+                var last = page.Locator(".tm-overlay-panel-sheet [role=option]").Last;
+                await last.ScrollIntoViewIfNeededAsync();
+                await WaitForLayoutToSettleAsync(page, ".tm-document-token-menu");
+                var lastBox = (await last.BoundingBoxAsync())!;
+                Assert.IsTrue(lastBox.Y >= 0 && lastBox.Y + lastBox.Height <= height + 1, $"the last token at {name} is reachable inside the viewport ({lastBox.Y:0}+{lastBox.Height:0} of {height})");
+                // the sticky filter row stays above the list while it scrolls
+                var filterBox = (await page.GetByTestId("document-token-insert-filter").BoundingBoxAsync())!;
+                Assert.IsTrue(filterBox.Y >= 0 && filterBox.Y + filterBox.Height <= height, $"the filter row at {name} stays visible while the list is scrolled to its end");
             }
+            else
+            {
+                // A popover: the menu is the scroller, inside the panel, capped (17.5rem).
+                await AssertInsideAsync(page, ".tm-document-token-menu", container, $"token menu at {name}");
+                Assert.IsTrue(menu.Y + menu.Height <= holder.Y + holder.Height + 1.5f, $"token menu at {name} ends inside the panel ({menu.Y + menu.Height:0} vs {holder.Y + holder.Height:0})");
+            }
+
             AssertNoClientErrors(errors, $"token list {name}");
             await page.Context.CloseAsync();
         }

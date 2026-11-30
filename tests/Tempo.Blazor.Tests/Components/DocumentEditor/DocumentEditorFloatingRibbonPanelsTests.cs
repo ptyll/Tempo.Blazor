@@ -185,6 +185,17 @@ public sealed class DocumentEditorFloatingRibbonPanelsTests : LocalizationTestBa
         }
     }
 
+    // Phase 34 review: the taller cap is a modifier class on the panel ROOT (popover mode), not a rule keyed off the kind attribute.
+    [Fact]
+    public void PageLayout_PanelRoot_CarriesTheTallModifier()
+    {
+        var cut = Render();
+        OpenTab(cut, "layout");
+        cut.Find("[data-testid='document-page-layout']").Click();
+
+        cut.Find("[data-testid='document-page-layout-inspector']").ClassList.Should().Contain("tm-document-floating-panel--tall");
+    }
+
     [Fact]
     public void PageLayout_CaptionsThePageSizeAndOrientation_AndTheOnlyFooterIsDone()
     {

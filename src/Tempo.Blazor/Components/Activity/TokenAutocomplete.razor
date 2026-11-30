@@ -1,27 +1,38 @@
 @namespace Tempo.Blazor.Components.Activity
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 
 @if (IsVisible)
 {
-    <div class="tm-rte-token-dropdown">
+    @* A listbox (decision CORE-TOKEN-AUTOCOMPLETE-LISTBOX): the options carry stable ids and aria-selected, so a host whose focus stays in a
+       filter input names the highlighted option through aria-activedescendant (ActiveDescendantId / OnActiveDescendantChanged). A category
+       is a named group; the loading and empty texts are presentational rows of the busy listbox. *@
+    <div class="@DropdownClass" @ref="_list" id="@ResolvedListId" role="listbox" aria-label="@(AriaLabel ?? Loc["TmRichEditor_TokenListAria"])" aria-busy="@(IsLoading ? "true" : null)">
         @if (IsLoading)
         {
-            <div class="tm-rte-token-loading">@Loc["TmRichEditor_TokenLoading"]</div>
+            <div class="tm-rte-token-loading" role="presentation">@Loc["TmRichEditor_TokenLoading"]</div>
         }
         else if (FilteredTokens.Any())
         {
             @if (HasCategories)
             {
                 int flatIndex = 0;
+                var groupNumber = 0;
                 @foreach (var group in GroupedTokens)
                 {
+                    var headerId = $"{ResolvedListId}-grp-{groupNumber++}";
+                    <div class="tm-rte-token-group" role="group" aria-labelledby="@(string.IsNullOrEmpty(group.Key) ? null : headerId)">
                     @if (!string.IsNullOrEmpty(group.Key))
                     {
-                        <div class="tm-rte-token-section-header">@group.Key</div>
+                        <div class="tm-rte-token-section-header" id="@headerId">@group.Key</div>
                     }
                     @foreach (var token in group)
                     {
                         var idx = flatIndex;
                         <div class="tm-rte-token-item @(idx == HighlightedIndex ? "tm-rte-token-highlighted" : "")"
+                             id="@OptionId(idx)"
+                             role="option"
+                             aria-selected="@(idx == HighlightedIndex ? "true" : "false")"
                              @onclick="() => SelectTokenFromClickAsync(token)"
                              @onclick:stopPropagation
                              @onmouseenter="() => OnMouseEnter(idx)"
@@ -45,6 +56,7 @@
                         </div>
                         flatIndex++;
                     }
+                    </div>
                 }
             }
             else
@@ -52,6 +64,9 @@
                 @foreach (var (token, index) in FilteredTokens.Select((t, i) => (t, i)))
                 {
                     <div class="tm-rte-token-item @(index == HighlightedIndex ? "tm-rte-token-highlighted" : "")"
+                         id="@OptionId(index)"
+                         role="option"
+                         aria-selected="@(index == HighlightedIndex ? "true" : "false")"
                          @onclick="() => SelectTokenFromClickAsync(token)"
                          @onclick:stopPropagation
                          @onmouseenter="() => OnMouseEnter(index)"
@@ -82,13 +97,16 @@
         }
         else
         {
-            <div class="tm-rte-token-empty">@Loc["TmRichEditor_TokenEmpty"]</div>
+            <div class="tm-rte-token-empty" role="presentation">@Loc["TmRichEditor_TokenEmpty"]</div>
         }
 
         @if (SupportsCreation)
         {
-            <div class="tm-rte-token-separator"></div>
+            <div class="tm-rte-token-separator" role="presentation"></div>
             <div class="tm-rte-token-create @(IsCreateHighlighted ? "tm-rte-token-highlighted" : "")"
+                 id="@OptionId(FilteredTokens.Count())"
+                 role="option"
+                 aria-selected="@(IsCreateHighlighted ? "true" : "false")"
                  @onclick="HandleCreateFromClickAsync"
                  @onclick:stopPropagation
                  @onmouseenter="() => OnMouseEnterCreate()"
@@ -106,6 +124,29 @@
     /// Whether the autocomplete dropdown is visible.
     /// </summary>
     [Parameter] public bool IsVisible { get; set; }
+
+    /// <summary>
+    /// Renders the list in flow (as wide as its container, no absolute popup, no card chrome) instead of the default popup positioned
+    /// under a caret. For a host that already provides the surface and the scrolling (a panel or a sheet). Defaults to false.
+    /// </summary>
+    [Parameter] public bool Inline { get; set; }
+
+    /// <summary>
+    /// Stable id of the listbox element; the options are named <c>{ListId}-opt-{index}</c>. Null (default) generates one per instance. A host
+    /// whose focus stays in a filter input points <c>aria-controls</c> at it.
+    /// </summary>
+    [Parameter] public string? ListId { get; set; }
+
+    /// <summary>
+    /// Accessible name of the listbox. Null (default) uses the localized "Available tokens".
+    /// </summary>
+    [Parameter] public string? AriaLabel { get; set; }
+
+    /// <summary>
+    /// Raised after a render in which the id of the highlighted option (or null when none is highlighted) changed, so a host that keeps the
+    /// focus in an input can mirror it into <c>aria-activedescendant</c>.
+    /// </summary>
+    [Parameter] public EventCallback<string?> OnActiveDescendantChanged { get; set; }
 
     /// <summary>
     /// The list of tokens to display.
@@ -147,6 +188,28 @@
     /// </summary>
     [Parameter] public EventCallback<int> OnHighlightedIndexChanged { get; set; }
 
+    private readonly string _generatedListId = $"tm-token-list-{Guid.NewGuid():N}";
+    private ElementReference _list;
+    private string? _reportedActive;
+    private string? _scrolledTo;
+    private Tempo.Blazor.Helpers.ActiveOptionScrollInterop? _scroller;
+
+    private string ResolvedListId => string.IsNullOrWhiteSpace(ListId) ? _generatedListId : ListId!;
+
+    /// <summary>The id the option at <paramref name="index"/> of a list named <paramref name="listId"/> carries.</summary>
+    public static string OptionIdOf(string listId, int index) => $"{listId}-opt-{index}";
+
+    private string OptionId(int index) => OptionIdOf(ResolvedListId, index);
+
+    /// <summary>
+    /// The id of the highlighted option (a token or the "create" row), or null when the list is hidden, loading or has no such option.
+    /// Use it as <c>aria-activedescendant</c> of the input that owns the focus.
+    /// </summary>
+    public string? ActiveDescendantId
+        => IsVisible && !IsLoading && HighlightedIndex >= 0 && HighlightedIndex < TotalItemCount ? OptionId(HighlightedIndex) : null;
+
+    private string DropdownClass => Inline ? "tm-rte-token-dropdown tm-rte-token-dropdown--inline" : "tm-rte-token-dropdown";
+
     private IEnumerable<TokenItem> FilteredTokens =>
         string.IsNullOrWhiteSpace(Query)
             ? Tokens
@@ -160,11 +223,49 @@
     private IEnumerable<IGrouping<string, TokenItem>> GroupedTokens =>
         FilteredTokens.GroupBy(t => t.Category ?? "");
 
+    // The order the options are RENDERED in: with categories the rows run group by group, so tokens of one category that are not contiguous in the
+    // source list are pulled together - the highlight index is a position in THIS order, not in the source order.
+    private IEnumerable<TokenItem> DisplayOrder => HasCategories ? GroupedTokens.SelectMany(group => group) : FilteredTokens;
+
     private int TotalItemCount => FilteredTokens.Count() + (SupportsCreation ? 1 : 0);
 
     private bool IsCreateHighlighted => SupportsCreation && HighlightedIndex == FilteredTokens.Count();
 
     private bool _handledSelectionOnMouseDown;
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (_scroller is not null)
+        {
+            await _scroller.DisposeAsync();
+        }
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var active = ActiveDescendantId;
+        if (!string.Equals(active, _reportedActive, StringComparison.Ordinal))
+        {
+            _reportedActive = active;
+            if (OnActiveDescendantChanged.HasDelegate)
+            {
+                await OnActiveDescendantChanged.InvokeAsync(active);
+            }
+        }
+
+        // The highlighted option follows the keyboard: bring it into the scroller's view (block: nearest, so a visible row never jumps).
+        if (active is not null && !string.Equals(active, _scrolledTo, StringComparison.Ordinal))
+        {
+            _scrolledTo = active;
+            await (_scroller ??= new Tempo.Blazor.Helpers.ActiveOptionScrollInterop(JS)).ScrollAsync(active);
+        }
+        else if (active is null)
+        {
+            _scrolledTo = null;
+        }
+    }
 
     /// <summary>
     /// Moves the highlight up.
@@ -202,7 +303,7 @@
             return;
         }
 
-        var token = FilteredTokens.ElementAtOrDefault(HighlightedIndex);
+        var token = DisplayOrder.ElementAtOrDefault(HighlightedIndex);
         if (token != null)
         {
             await SelectToken(token);

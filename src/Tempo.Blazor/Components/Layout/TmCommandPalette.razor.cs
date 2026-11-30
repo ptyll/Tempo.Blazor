@@ -76,6 +76,9 @@ public partial class TmCommandPalette : IAsyncDisposable
     private TmFocusScope? _scope;
     private ElementReference _backdrop;
     private ElementReference _input;
+    private string? _scrolledOptionId;
+    private bool _scrollSeeded;
+    private ActiveOptionScrollInterop? _optionScroller;
 
     // Set by the retry: the retry button unmounts with the alert, so focus would fall to <body>;
     // the next render moves it to the search input instead.
@@ -612,6 +615,31 @@ public partial class TmCommandPalette : IAsyncDisposable
         {
             StateHasChanged();
         }
+
+        // The highlight follows the arrow keys while the focus stays in the input: bring the active option into the list's view (block: nearest,
+        // so a visible row never jumps; the list's scroll-padding keeps it clear of the edges). It runs AFTER the promote above - an unpromoted
+        // popover root is not laid out yet - and never on the opening render: the first option is already in view, and the seed keeps
+        // the first interop of a session for a real arrow press.
+        var activeId = IsOpen && _filtered.Count > 0 && _highlightedIndex >= 0 && _highlightedIndex < _filtered.Count ? OptionId(_highlightedIndex) : null;
+        if (!IsOpen)
+        {
+            _scrolledOptionId = null;
+            _scrollSeeded = false;
+        }
+        else if (!_scrollSeeded)
+        {
+            _scrollSeeded = true;
+            _scrolledOptionId = activeId;
+        }
+        else if (activeId is not null && !string.Equals(activeId, _scrolledOptionId, StringComparison.Ordinal))
+        {
+            _scrolledOptionId = activeId;
+            await (_optionScroller ??= new ActiveOptionScrollInterop(JS)).ScrollAsync(activeId);
+        }
+        else if (activeId is null)
+        {
+            _scrolledOptionId = null;
+        }
     }
 
     /// <inheritdoc />
@@ -621,5 +649,6 @@ public partial class TmCommandPalette : IAsyncDisposable
         CancelRequest();
         if (_scope is not null) await _scope.DisposeAsync();
         if (_gate is not null) await _gate.DisposeAsync();
+        if (_optionScroller is not null) await _optionScroller.DisposeAsync();
     }
 }

@@ -168,6 +168,20 @@ public sealed class DocumentEditorCommandRegistry
         return true;
     }
 
+    // The contextual reasons name where a command works or what it needs (nothing to undo, body only ...): they describe the COMPUTED state, so a
+    // host that force-disables the command gets the generic reason instead of a sentence that is not why it is off. Busy still holds.
+    private static readonly HashSet<string> ContextualReasonKeys = new(StringComparer.Ordinal)
+    {
+        "TmDocumentEditor_CommandDisabledNothingToUndo",
+        "TmDocumentEditor_CommandDisabledNothingToRedo",
+        "TmDocumentEditor_CommandDisabledBodyOnly",
+        "TmDocumentEditor_CommandDisabledHeaderFooterOnly",
+        "TmDocumentEditor_CommandDisabledNeedsCanvasEngine",
+    };
+
+    private static string? ForcedReasonKey(string? commandKey)
+        => commandKey is not null && ContextualReasonKeys.Contains(commandKey) ? "TmDocumentEditor_CommandDisabledUnavailable" : commandKey;
+
     private static DocumentEditorCommandState BuildState(
         IDocumentEditorCommandEntry command,
         DocumentEditorCommandContext context,
@@ -187,7 +201,7 @@ public sealed class DocumentEditorCommandRegistry
                 AffectsData = command.AffectsData,
                 Value = value,
                 DisabledReason = string.Join("; ", forcedDisableReasons),
-                DisabledReasonKey = command.DisabledReasonKey,
+                DisabledReasonKey = ForcedReasonKey(command.DisabledReasonKey),
                 DescriptionKey = command.DescriptionKey,
                 TooltipKey = command.TooltipKey,
                 Category = command.Category,
@@ -228,7 +242,7 @@ public sealed class DocumentEditorCommandRegistry
                 AffectsData = command.AffectsData,
                 Value = value,
                 DisabledReason = "protected",
-                DisabledReasonKey = command.DisabledReasonKey ?? "TmDocumentEditor_CommandDisabledProtected",
+                DisabledReasonKey = "TmDocumentEditor_CommandDisabledProtected",
                 DescriptionKey = command.DescriptionKey,
                 TooltipKey = command.TooltipKey,
                 Category = command.Category,

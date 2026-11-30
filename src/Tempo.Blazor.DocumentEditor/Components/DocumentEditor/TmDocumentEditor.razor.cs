@@ -2166,6 +2166,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     private void CloseTokenInsertMenu()
     {
         _tokenInsertMenuOpen = false;
+        _tokenInsertActiveDescendant = null;
         _tokenInsertItems = [];
         _tokenInsertQuery = string.Empty;
         _floatingLayerStack.Remove(FloatingLayerId.TokenInsertMenu);
@@ -2205,6 +2206,44 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     }
 
     private ElementReference _tokenFilterInput;
+    private TmDocumentTokenMenu? _tokenMenu;
+    private readonly string _tokenListId = $"tm-doc-token-list-{Guid.NewGuid():N}";
+    private string? _tokenInsertActiveDescendant;
+
+    // The filter input keeps the focus (a combobox over the token listbox): the arrows move the highlight, Enter inserts the highlighted token,
+    // and the listbox names the highlighted option through aria-activedescendant (reported by the core TokenAutocomplete after its render).
+    private async Task HandleTokenFilterKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (_tokenMenu is null || args.CtrlKey || args.AltKey || args.MetaKey)
+        {
+            return;
+        }
+
+        switch (args.Key)
+        {
+            case "ArrowDown":
+                await _tokenMenu.MoveHighlightDownAsync();
+                break;
+            case "ArrowUp":
+                await _tokenMenu.MoveHighlightUpAsync();
+                break;
+            case "Enter":
+                await _tokenMenu.SelectHighlightedAsync();
+                break;
+        }
+    }
+
+    private Task SetTokenInsertActiveDescendant(string? id)
+    {
+        if (string.Equals(_tokenInsertActiveDescendant, id, StringComparison.Ordinal))
+        {
+            return Task.CompletedTask;
+        }
+
+        // The callback is an EventCallback of this component: its dispatcher re-renders the owner after the handler, so no StateHasChanged here.
+        _tokenInsertActiveDescendant = id;
+        return Task.CompletedTask;
+    }
 
     private async Task FocusTokenFilterAsync()
     {

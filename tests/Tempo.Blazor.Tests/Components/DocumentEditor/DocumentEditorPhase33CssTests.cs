@@ -65,6 +65,6 @@ public sealed class DocumentEditorPhase33CssTests
         var css = Css("_document-editor-floating.css");
 
         RuleBody(css, ".tm-document-floating-panel").Should().Contain("max-block-size: min(40rem");
-        RuleBody(css, ".tm-document-floating-panel[data-floating-kind=\"page-layout\"]").Should().Contain("max-block-size: min(52rem, calc(100dvh - var(--tm-space-8)))");
+        RuleBody(css, ".tm-document-floating-panel--tall").Should().Contain("max-block-size: min(52rem, calc(100dvh - var(--tm-space-8)))");
     }
 }

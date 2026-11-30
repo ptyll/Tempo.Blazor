@@ -70,6 +70,8 @@
 .tm-command-palette-list {
   max-height: 24rem;
   overflow-y: auto;
+  /* The active option is scrolled into view with block: nearest; this keeps it a little clear of the list's edges. */
+  scroll-padding-block: var(--tm-space-2);
   padding: var(--tm-space-2);
   margin: 0;
   list-style: none;
@@ -144,6 +146,8 @@
 /* A disabled action stays in the list (aria-disabled): the title and the icon step back to the secondary ink, the reason keeps its
    readable ink (no opacity - a faded reason would fall under 4.5:1) and the pointer says "not here". */
 .tm-command-palette-item-disabled { cursor: not-allowed; }
+/* A disabled option that is merely under the pointer (not the keyboard-active one) takes no hover fill: it does not invite a click. */
+.tm-command-palette-item-disabled:hover:not(.tm-command-palette-item-focused) { background-color: transparent; }
 /* The reason is the row's description line: it keeps the readable secondary ink and may wrap onto a second line. */
 .tm-command-palette-disabled-reason { color: var(--tm-text-secondary); white-space: normal; margin-top: 0; }
 .tm-command-palette-item-disabled .tm-command-palette-title,
