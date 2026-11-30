@@ -1,5 +1,15 @@
 import { applyZoomCommand, isZoomCommand, normalizeZoomMetrics, normalizeZoomState, ZOOM_PRESETS } from './zoom-controller.mjs';
 
+// Phase 31 (DE-PHONE-READING-REFLOW): the text scale of a reflow (the pinch / zoom buttons of the reader) stays in a range where the column still holds
+// words: the layout width is the column divided by this scale.
+export const REFLOW_MIN_SCALE = 0.75;
+export const REFLOW_MAX_SCALE = 3;
+
+// The zoom commands that put the PAGE back (they fit or scale the paged page): they leave the reflow. The automatic-fit observer's `applyAutoFit` is not one
+// of them - it is a no-op while the fit is off, which is what the reflow keeps it at.
+const PAGED_ZOOM_COMMANDS = new Set(['fitpage', 'fitwidth', 'zoompagewidth', 'fittextcolumn', 'multiplepages', 'twopages', 'resetzoom', 'setautofit']);
+const REFLOW_COMMANDS = new Set(['enterreflow', 'exitreflow', 'setreflow']);
+
 export const CANVAS_VIEW_MODES = Object.freeze({
     PRINT: 'print',
     READING: 'reading',
@@ -15,6 +25,9 @@ export function createCanvasViewState(initial = {}) {
         printPreview: {
             active: initial.printPreview?.active === true,
         },
+        reflow: {
+            active: initial.reflow === true || initial.reflow?.active === true,
+        },
     };
 }
 
@@ -22,23 +35,36 @@ export function applyCanvasViewCommand(currentState = {}, commandId, argument = 
     const normalized = normalizeViewCommand(commandId);
     const state = createCanvasViewState(currentState);
 
+    if (REFLOW_COMMANDS.has(normalized)) {
+        return applyReflowCommand(state, normalized, argument, metrics);
+    }
+
     if (isZoomCommand(normalized)) {
         const zoomResult = applyZoomCommand(state.zoom, normalized, argument, normalizeZoomMetrics(metrics));
         if (!zoomResult.handled) {
             return { handled: false, changed: false, state };
         }
 
+        // A paged zoom command puts the page back: it leaves the reflow (and was computed from the paged page, which is what the metrics describe).
+        const leavesReflow = state.reflow.active && PAGED_ZOOM_COMMANDS.has(normalized);
+        // The reader's text-size commands (pinch, ctrl+wheel, the buttons, a typed percent) stay in the reflow, clamped to the readable range.
+        const inReflow = state.reflow.active && !leavesReflow;
+        const zoom = inReflow ? clampReflowZoom(zoomResult.state) : zoomResult.state;
+        const zoomChanged = inReflow
+            ? (zoom.preset !== state.zoom.preset || Math.abs(zoom.scale - state.zoom.scale) > 0.0001 || zoom.autoFit !== state.zoom.autoFit)
+            : zoomResult.changed;
         return {
             handled: true,
             changed: false,
-            viewChanged: zoomResult.changed,
+            viewChanged: zoomChanged || leavesReflow,
             state: {
                 ...state,
-                zoom: zoomResult.state,
+                zoom,
+                reflow: { active: inReflow },
                 scrollAnchor: normalizeScrollAnchor(argument?.scrollAnchor || state.scrollAnchor),
             },
             operation: 'zoom',
-            zoom: zoomResult.state,
+            zoom,
         };
     }
 
@@ -92,9 +118,44 @@ export function applyCanvasViewCommand(currentState = {}, commandId, argument = 
     return { handled: false, changed: false, state };
 }
 
+// enterReflow / setReflow({ active: true }): the text is laid out at the column width, the scale is the reader's text size (1) and nothing is fitted.
+// exitReflow / setReflow({ active: false }): the PAGED page again at a reader's 100 percent (the 100 % entry of the zoom pill); the other way back is a
+// paged zoom command (Fit page = resetZoom), which leaves the reflow by itself.
+function applyReflowCommand(state, normalized, argument, metrics) {
+    const wantsActive = normalized === 'enterreflow'
+        ? true
+        : normalized === 'exitreflow'
+            ? false
+            : (argument === true || argument?.active === true);
+    const scale = wantsActive ? clampReflowScale(Number(argument?.scale) || 1) : 1;
+    const zoom = normalizeZoomState({ preset: ZOOM_PRESETS.CUSTOM, scale, autoFit: 'off' });
+    const next = { ...state, zoom, reflow: { active: wantsActive } };
+    const changed = state.reflow.active !== wantsActive
+        || Math.abs(state.zoom.scale - zoom.scale) > 0.0001
+        || state.zoom.autoFit !== 'off'
+        || state.zoom.preset !== zoom.preset;
+    return {
+        handled: true,
+        changed: false,
+        viewChanged: changed,
+        state: next,
+        operation: 'reflow',
+        zoom,
+        metrics: normalizeZoomMetrics(metrics),
+    };
+}
+
+function clampReflowScale(scale) {
+    return Math.round(Math.max(REFLOW_MIN_SCALE, Math.min(REFLOW_MAX_SCALE, Number(scale) || 1)) * 1000) / 1000;
+}
+
+function clampReflowZoom(zoom) {
+    return normalizeZoomState({ preset: ZOOM_PRESETS.CUSTOM, scale: clampReflowScale(zoom.scale), autoFit: 'off' });
+}
+
 export function isCanvasViewModeCommand(commandId) {
     const normalized = normalizeViewCommand(commandId);
-    return isZoomCommand(normalized) || [
+    return isZoomCommand(normalized) || REFLOW_COMMANDS.has(normalized) || [
         'setviewmode',
         'viewmode',
         'printlayout',
@@ -126,6 +187,7 @@ export function queryCanvasViewCommandState(state = {}) {
             fitPage: commandState(current.zoom.preset === ZOOM_PRESETS.FIT_PAGE, current.zoom.percent),
             fitWidth: commandState(current.zoom.preset === ZOOM_PRESETS.FIT_WIDTH, current.zoom.percent),
             multiplePages: commandState(current.zoom.preset === ZOOM_PRESETS.MULTIPLE_PAGES, current.zoom.percent),
+            enterReflow: commandState(current.reflow.active === true, current.reflow.active === true),
             openPrintPreview: commandState(current.printPreview.active === true, current.printPreview.active === true),
             printDocument: commandState(false, current.printPreview.active === true),
         },
@@ -141,6 +203,8 @@ export function queryCanvasViewCommandState(state = {}) {
             printPreview: {
                 active: current.printPreview.active === true,
             },
+            reflow: { active: current.reflow.active === true },
+            zoomReflow: current.reflow.active === true,
         },
     };
 }
@@ -164,6 +228,21 @@ export function normalizeCanvasViewMode(value) {
 
 export function viewPresentation(state = {}) {
     const current = createCanvasViewState(state);
+    // Phase 31: the galley of a reflow is one continuous sheet - its chunks touch, and a frame around each would show the seams.
+    if (current.reflow.active) {
+        return {
+            mode: current.viewMode,
+            toolbarHidden: current.viewMode === CANVAS_VIEW_MODES.READING,
+            reflow: true,
+            rootGap: 0,
+            rootPadding: 12,
+            // The galley is the whole width of the column: the stage pads nothing on the sides (the paper reaches the edges, no island on the workspace).
+            rootPaddingInline: 0,
+            pageShadow: 'none',
+            pageBorder: 'none',
+        };
+    }
+
     if (current.viewMode === CANVAS_VIEW_MODES.READING) {
         return {
             mode: current.viewMode,

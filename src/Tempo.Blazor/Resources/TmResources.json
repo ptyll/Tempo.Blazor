@@ -2292,6 +2292,13 @@
   "TmDocumentEditor_ZoomPillLabel": "Zoom: {0}",
   "TmDocumentEditor_ZoomFitPage": "Fit page",
   "TmDocumentEditor_ZoomFitTextColumn": "Fit text column",
+  "TmDocumentEditor_ZoomReflow": "Fit text to screen",
+
+  "TmDocumentEditor_ZoomReflowPercent": "Text {0}",
+
+  "TmDocumentEditor_ZoomReflowPillLabel": "Text size {0}, fitted to screen",
+
+  "TmDocumentEditor_ZoomReflowPillLabelPage": "Text size {0}, fitted to screen, page {1} of {2}",
   "TmDocumentEditor_TableRowsColumns": "Rows and columns",
   "TmDocumentEditor_LastSavedRelative": "Last saved {0}",
   "TmDocumentEditor_LastSavedJustNow": "Last saved just now",

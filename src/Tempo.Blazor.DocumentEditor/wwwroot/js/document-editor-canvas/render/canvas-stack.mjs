@@ -28,6 +28,9 @@ export function resolveRootPaddingInline(element, rootPadding) {
     }
 }
 
+// A stable empty set: the paged plan cache compares signing roles by reference.
+const NO_SIGNING_ROLES = Object.freeze([]);
+
 export function createCanvasStack(options = {}) {
     const doc = options.document;
     if (!doc || typeof doc.createElement !== 'function') {
@@ -47,6 +50,9 @@ export function createCanvasStack(options = {}) {
     root.style.justifyContent = 'center';
     root.style.gap = '24px';
     root.style.padding = '24px';
+    // The engine mounts and unmounts whole pages and sizes the spacers itself (a virtualized document): the browser's own scroll anchoring would "compensate" for that by moving
+    // the scroll position by several pages (decision DE-PHONE-READING-REFLOW: a restored reading place was pulled back by it in a flowing editor).
+    root.style.overflowAnchor = 'none';
     // The stage is transparent: the workspace token paints the whole document column (the host and the surface), so the page column never shows as a lighter band.
     root.style.background = readThemeValue(theme, 'workspaceBackground', 'transparent');
     const topSpacer = createSpacer(doc, 'document-canvas-virtual-top-spacer');
@@ -75,6 +81,13 @@ export function createCanvasStack(options = {}) {
     const commandDisplayCache = new WeakMap();
     // Per-page display-list cache (Phase 24, DE-DISPLAY-LIST-INCREMENTAL): a keystroke re-assembles only the pages whose content changed.
     const pageDisplayCache = createDisplayListPageCache();
+    // Phase 31: the PAGED (A4) layout the reading reflow keeps for everything that must paginate for real (page metrics, "Page N", thumbnails, export). It has
+    // caches of its own so the two layouts never evict each other's blocks, and it is built to completion on demand (planPaged), never painted.
+    const pagedLayoutBlockCache = new Map();
+    const pagedCommandDisplayCache = new WeakMap();
+    const pagedPageDisplayCache = createDisplayListPageCache();
+    let pagedPlanCache = null;
+    // Review round: a paged plan is valid for ONE model reference, pixel ratio, content-control render mode and signing-role set.
     // Persistent font-metrics service (Phase N1): measureText results only depend on the style
     // fingerprint (which includes zoom), so the LRU cache must survive across layout passes —
     // a keystroke then re-measures only genuinely new runs instead of the whole edited paragraph
@@ -163,6 +176,10 @@ export function createCanvasStack(options = {}) {
             layoutBlockCache.clear();
             pageDisplayCache.pages.clear();
             pageDisplayCache.context = null;
+            pagedLayoutBlockCache.clear();
+            pagedPageDisplayCache.pages.clear();
+            pagedPageDisplayCache.context = null;
+            pagedPlanCache = null;
         }
         fontMetricsPixelRatio = pixelRatio;
         const viewState = createCanvasViewState(options.viewState || {});
@@ -181,6 +198,9 @@ export function createCanvasStack(options = {}) {
             // Perf plan N11.2: progressive first layout budget + the resume token continuing it.
             layoutBudget: options.layoutBudget || null,
             layoutResume: options.layoutResume || null,
+            // Phase 31 (DE-PHONE-READING-REFLOW): the column width of the phone's reading reflow (null = the paged A4 layout).
+            reflow: options.reflow || null,
+            hidePageGuides: options.hidePageGuides === true,
         });
         const allRenderPages = Array.isArray(displayList.pages) && displayList.pages.length > 0
             ? displayList.pages
@@ -197,7 +217,64 @@ export function createCanvasStack(options = {}) {
             layoutComplete: displayList.layoutComplete !== false,
             layoutResume: displayList.layoutResume || null,
             layoutProgress: displayList.layoutProgress || null,
+            reflow: options.reflow || null,
+            hidePageGuides: options.hidePageGuides === true,
         };
+    }
+
+    // Phase 31: the paged layout of `model`, complete, never painted - for a render whose screen layout is the reflow galley. Cached by model reference
+    // (an edit is a new model) and by the theme / metrics the display list reads; returns the render-shaped object the interop readers use.
+    function planPaged(layout, model = {}, options = {}) {
+        const pixelRatio = Math.max(1, Number(pixelRatioProvider()) || 1);
+        const contentControlMode = options.contentControlRenderMode || theme.contentControlRenderMode;
+        const signingRoles = Array.isArray(options.signingRoles) ? options.signingRoles : NO_SIGNING_ROLES;
+        if (pagedPlanCache && pagedPlanCache.model === model && pagedPlanCache.pixelRatio === pixelRatio
+            && pagedPlanCache.contentControlMode === contentControlMode && pagedPlanCache.signingRoles === signingRoles) {
+            return pagedPlanCache.render;
+        }
+
+        const displayList = buildDisplayList(model, layout, {
+            theme,
+            debug: theme.debug === true,
+            contentControlRenderMode: contentControlMode,
+            signingRoles,
+            layoutCache: pagedLayoutBlockCache,
+            commandCache: pagedCommandDisplayCache,
+            pageCache: pagedPageDisplayCache,
+            fontMetrics: fontMetricsService,
+        });
+        const render = {
+            paged: true,
+            pageCount: displayList.pages.length,
+            displayList,
+            selectionLayout: createSelectionLayout(displayList),
+            view: { zoomScale: 1 },
+            virtualization: null,
+            layoutComplete: displayList.layoutComplete !== false,
+        };
+        pagedPlanCache = { model, pixelRatio, contentControlMode, signingRoles, render };
+        return render;
+    }
+
+    // The page count of the cached paged plan of `model`, or null when none was built for it (never builds a layout: it is for the cheap status reads).
+    function getCachedPagedPageCount(model) {
+        return pagedPlanCache && pagedPlanCache.model === model ? pagedPlanCache.render.pageCount : null;
+    }
+
+    // A transition into / out of the reflow keeps the layout that is warm on the side it LEAVES: entering hands the paged layout (the live block cache) to the paged
+    // plan, leaving hands the paged plan's blocks back to the live cache, so neither direction lays the whole document out cold.
+    function swapLayoutCaches(direction) {
+        if (direction === 'enter') {
+            pagedLayoutBlockCache.clear();
+            for (const [key, value] of layoutBlockCache) {
+                pagedLayoutBlockCache.set(key, value);
+            }
+        } else if (direction === 'leave' && pagedLayoutBlockCache.size > 0) {
+            layoutBlockCache.clear();
+            for (const [key, value] of pagedLayoutBlockCache) {
+                layoutBlockCache.set(key, value);
+            }
+        }
     }
 
     // Full recalc + paint. Use for mount/edit/command (anything that changes the model or layout).
@@ -234,7 +311,11 @@ export function createCanvasStack(options = {}) {
         const displayList = plan.displayList;
         const allRenderPages = plan.allRenderPages;
         const pixelRatio = Math.max(1, Number(pixelRatioProvider()) || 1);
-        const virtualization = virtualizer.plan(allRenderPages, options.viewport || {}, { scale: zoomScale });
+        const virtualization = virtualizer.plan(allRenderPages, options.viewport || {}, {
+            scale: zoomScale,
+            // The chunks of the reading reflow touch (a gap would show as a seam in the text); every other view keeps the virtualizer's own 24 px.
+            ...(presentation.reflow === true ? { pageGap: 0, paddingBlock: presentation.rootPadding } : {}),
+        });
         const renderPages = virtualization.pages;
 
         // Invalidate the shared overlay placement snapshot ONLY when the page geometry can actually move
@@ -281,13 +362,14 @@ export function createCanvasStack(options = {}) {
             root.setAttribute('data-canvas-dotted-tab-leader-count', String(displayList.commands.filter(command => command.type === 'tabLeader' && command.leader === 'dots').length));
         }
         root.setAttribute('data-canvas-view-mode', presentation.mode);
+        root.setAttribute('data-canvas-reflow', String(presentation.reflow === true));
         root.setAttribute('data-canvas-view-toolbar-hidden', String(presentation.toolbarHidden === true));
         root.setAttribute('data-canvas-zoom-percent', String(viewState.zoom.percent));
         root.setAttribute('data-canvas-zoom-preset', viewState.zoom.preset);
         root.setAttribute('data-canvas-zoom-auto-fit', viewState.zoom.autoFit || 'off');
         root.setAttribute('data-canvas-print-preview-active', String(viewState.printPreview.active === true));
         root.style.gap = `${presentation.rootGap}px`;
-        root.style.padding = `${presentation.rootPadding}px ${resolveRootPaddingInline(root, presentation.rootPadding)}px`;
+        root.style.padding = `${presentation.rootPadding}px ${presentation.rootPaddingInline !== undefined ? presentation.rootPaddingInline : resolveRootPaddingInline(root, presentation.rootPadding)}px`;
         // Perf plan N11.3: while the progressive first layout is incomplete, the bottom spacer adds
         // an ESTIMATE of the unlaid tail (remaining blocks ÷ laid blocks-per-page × average page
         // stride) so the scrollbar length approximates the final document immediately; each idle
@@ -334,8 +416,13 @@ export function createCanvasStack(options = {}) {
             page.layout = pageLayout;
             page.pageElement.style.width = `${cssWidth}px`;
             page.pageElement.style.height = `${cssHeight}px`;
-            page.pageElement.style.boxShadow = readThemeValue(theme, 'pageShadow', presentation.pageShadow);
-            page.pageElement.style.border = readThemeValue(theme, 'pageBorder', presentation.pageBorder);
+            page.pageElement.style.boxShadow = presentation.reflow === true ? presentation.pageShadow : readThemeValue(theme, 'pageShadow', presentation.pageShadow);
+            // A phone's fitted page is a small card on the workspace: its edge uses the strong border token so it keeps its contrast in both themes.
+            page.pageElement.style.border = presentation.reflow === true
+                ? presentation.pageBorder
+                : plan.hidePageGuides === true && presentation.mode === 'print'
+                    ? '1px solid var(--tm-border-color-strong, var(--tm-border-color, rgba(100, 116, 139, 0.6)))'
+                    : readThemeValue(theme, 'pageBorder', presentation.pageBorder);
             page.pageElement.setAttribute('data-canvas-page-zoom-scale', String(zoomScale));
             page.pageElement.setAttribute('data-canvas-page-logical-width', String(Math.round(Number(pageLayout.width) || 0)));
             page.pageElement.setAttribute('data-canvas-page-logical-height', String(Math.round(Number(pageLayout.height) || 0)));
@@ -512,6 +599,7 @@ export function createCanvasStack(options = {}) {
                 zoomPreset: viewState.zoom.preset,
                 zoomAutoFit: viewState.zoom.autoFit || 'off',
                 printPreviewActive: viewState.printPreview.active === true,
+                reflow: presentation.reflow === true,
             },
             displayList,
             selectionLayout: createSelectionLayout(displayList),
@@ -554,6 +642,10 @@ export function createCanvasStack(options = {}) {
         layoutBlockCache.clear();
         pageDisplayCache.pages.clear();
         pageDisplayCache.context = null;
+        pagedLayoutBlockCache.clear();
+        pagedPageDisplayCache.pages.clear();
+        pagedPageDisplayCache.context = null;
+        pagedPlanCache = null;
         fontMetricsService.clearCache();
         fontMetricsPixelRatio = null;
         lastPlan = null;
@@ -580,6 +672,9 @@ export function createCanvasStack(options = {}) {
         mount,
         render,
         repaint,
+        planPaged,
+        getCachedPagedPageCount,
+        swapLayoutCaches,
         destroy,
         getLayoutState,
         pages,

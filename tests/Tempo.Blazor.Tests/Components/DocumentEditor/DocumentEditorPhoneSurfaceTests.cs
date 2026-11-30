@@ -380,14 +380,14 @@ public sealed class DocumentEditorPhoneSurfaceTests : LocalizationTestBase
     }
 
     [Fact]
-    public void ZoomPill_OffersFitPage_FitTextColumn_And100Percent()
+    public void ZoomPill_OffersReflow_FitPage_FitTextColumn_And100Percent()
     {
         var cut = RenderEditor(TmLayoutMode.Mobile);
 
         cut.Find("[data-testid='document-zoom-pill-button']").Click();
 
         cut.WaitForAssertion(() => cut.FindAll(".tm-document-zoom-pill__item").Select(b => b.TextContent.Trim())
-            .Should().Equal("Fit page", "Fit text column", "100%"));
+            .Should().Equal("Fit text to screen", "Fit page", "Fit text column", "100%"));
     }
 
     private static async Task PushZoomAsync(IRenderedComponent<TmDocumentEditor> cut, int percent, string preset, string autoFit)
@@ -401,7 +401,7 @@ public sealed class DocumentEditorPhoneSurfaceTests : LocalizationTestBase
     private static string?[] PillChecked(IRenderedComponent<TmDocumentEditor> cut)
     {
         cut.Find("[data-testid='document-zoom-pill-button']").Click();
-        cut.WaitForAssertion(() => cut.FindAll(".tm-document-zoom-pill__item").Should().HaveCount(3));
+        cut.WaitForAssertion(() => cut.FindAll(".tm-document-zoom-pill__item").Should().HaveCount(4));
         return cut.FindAll(".tm-document-zoom-pill__item").Select(item => item.GetAttribute("aria-checked")).ToArray();
     }
 
@@ -411,7 +411,7 @@ public sealed class DocumentEditorPhoneSurfaceTests : LocalizationTestBase
         var cut = RenderEditor(TmLayoutMode.Mobile);
         await PushZoomAsync(cut, 41, "fitWidth", "narrow");
 
-        PillChecked(cut).Should().Equal("true", "false", "false");
+        PillChecked(cut).Should().Equal("false", "true", "false", "false");
     }
 
     [Fact]
@@ -420,7 +420,7 @@ public sealed class DocumentEditorPhoneSurfaceTests : LocalizationTestBase
         var cut = RenderEditor(TmLayoutMode.Mobile);
         await PushZoomAsync(cut, 100, "custom", "off");
 
-        PillChecked(cut).Should().Equal("false", "false", "true");
+        PillChecked(cut).Should().Equal("false", "false", "false", "true");
     }
 
     [Fact]
@@ -435,13 +435,13 @@ public sealed class DocumentEditorPhoneSurfaceTests : LocalizationTestBase
 
         // the engine answers with the percent the text column landed on
         await PushZoomAsync(cut, 57, "custom", "off");
-        PillChecked(cut).Should().Equal("false", "true", "false");
+        PillChecked(cut).Should().Equal("false", "false", "true", "false");
 
         // a pinch to another scale drops the entry; nothing is pressed
         await PushZoomAsync(cut, 83, "custom", "off");
         cut.Find("[data-testid='document-zoom-pill-button']").Click();
         cut.FindAll(".tm-document-zoom-pill__item").Count.Should().Be(0, "the click closed the open menu");
-        PillChecked(cut).Should().Equal("false", "false", "false");
+        PillChecked(cut).Should().Equal("false", "false", "false", "false");
     }
 
     [Fact]
@@ -459,7 +459,7 @@ public sealed class DocumentEditorPhoneSurfaceTests : LocalizationTestBase
         cut.Find("[data-testid='document-zoom-pill-100']").Click();
         await PushZoomAsync(cut, 100, "custom", "off");
 
-        PillChecked(cut).Should().Equal("false", "false", "true");
+        PillChecked(cut).Should().Equal("false", "false", "false", "true");
     }
 
     [Fact]
@@ -471,14 +471,14 @@ public sealed class DocumentEditorPhoneSurfaceTests : LocalizationTestBase
         cut.WaitForAssertion(() => cut.Find("[data-testid='document-zoom-pill-fit-text']").Should().NotBeNull());
         cut.Find("[data-testid='document-zoom-pill-fit-text']").Click();
         await PushZoomAsync(cut, 57, "custom", "off");
-        PillChecked(cut).Should().Equal("false", "true", "false");
+        PillChecked(cut).Should().Equal("false", "false", "true", "false");
         cut.Find("[data-testid='document-zoom-pill-button']").Click();
 
         // the status bar's own percent step, then a report that happens to land on 57 again: the text column is not what the reader chose
         await cut.InvokeAsync(() => (Task)typeof(TmDocumentEditor).GetMethod("SetZoomPercentAsync", Instance)!.Invoke(cut.Instance, [80])!);
         await PushZoomAsync(cut, 57, "custom", "off");
 
-        PillChecked(cut).Should().Equal("false", "false", "false");
+        PillChecked(cut).Should().Equal("false", "false", "false", "false");
     }
 
     [Fact]

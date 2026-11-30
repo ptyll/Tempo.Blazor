@@ -47,24 +47,81 @@ The audit of what a phone can REACH - ribbon, command palette, mini toolbars, co
 | Table context menu | Cell properties, Table properties, merge / split cells, header row | Table properties (leads to the short table sheet) and the light edits (rows, columns, delete); `document-table-cell-properties`, merge, split and the header row are not rendered | `@if (!IsMobileLayout)` |
 | Selection mini toolbar in a table cell | formatting buttons, then the four table quick actions | the table quick actions FIRST, a divider, then B / I / U, link, comment; font size, colour pickers, strikethrough and clear formatting stay in the ribbon. Docked above the action bar (`data-docked`), 44 px controls, scroll cue on the edges that hide more | `_document-editor-sheets.css`, `IsMobileLayout` in `TmDocumentEditor.razor` |
 | Floating toolbars and the zoom pill while a sheet is open | shown | hidden (`IsPhoneSheetOpen`), back when the sheet closes (the selection is kept) | `TmDocumentEditor.razor` |
-| Zoom | status bar, View tab, pinch / ctrl+wheel | the zoom pill (current zoom -> Fit page / Fit text column / 100 %), the View tab zoom and the two-finger pinch | `TmDocumentZoomPill`, `view/touch-pinch.mjs` |
+| Zoom | status bar, View tab, pinch / ctrl+wheel | the zoom pill (current zoom -> Fit text to screen / Fit page / Fit text column / 100 %), the View tab zoom and the two-finger pinch (the text size in the reflow) | `TmDocumentZoomPill`, `view/touch-pinch.mjs` |
 
 Reachable on a phone and NOT restricted by G2, kept on purpose: delete table (table context menu), insert page break and symbol. (Protect document, mark editable
 region, merge / split cells and the header row were tablet-only from the phase 19 fix round on.)
 
-## Readable scale on a phone
+## Reading reflow on a phone
 
-A phone fits the A4 page to the column (about 0.4 at 390 px, text at 5 - 6 px) and keeps that as the default (decision `DE-PHONE-READABLE-SCALE`: no sideways
-scrolling). The way to a readable size is one tap or one gesture away, and both are the reader's own zoom (the automatic fit lets go until "Fit page"):
+A phone used to fit the A4 page to the column (about 0.4 at 390 px, text at 5 - 6 px). Since phase 31 (decision `DE-PHONE-READING-REFLOW`, which replaces the open part of
+`DE-PHONE-READABLE-SCALE`) the phone's DEFAULT is the **reading reflow**: the engine lays the same model out at the width of the column, so the body text is at least 16 CSS px (the reading scale
+starts at `max(1, 16 px / body)`, at most 1.25: a document with an 11 pt = 14.67 px body reads at 110 %, a 12 pt one at exactly 1), there is no sideways scrolling, and the document
+looks like the mobile mockups (one text column, the paper edge to edge). The reader can always switch (the zoom pill), and `TmDocumentEditor.PhoneReadingMode`
+(`DocumentPhoneReadingMode.Reflow` default | `FitPage`) is the host's default.
 
-- **The zoom pill** (`TmDocumentZoomPill`, bottom end of the document region above the action bar, hidden behind a sheet) shows the zoom and opens a menu:
-  **Fit page** (the automatic fit, the engine's `resetZoom`), **Fit text column** (the engine's `fitTextColumn`: the scale at which the page WITHOUT its margins
-  fills the column - about 0.57 on a 390 px phone - and the left margin is scrolled out of view) and **100 %**. The menu is a radio group and the entry that is the current zoom is the checked one (`role="radio"`, `aria-checked`, a trailing check icon): Fit page while the automatic fit is on, Fit text column until the reader zooms again, 100 % at exactly 100 % as a reader's zoom; a pinch to another scale checks none.
+**Migration - the phone default changed.** A host or a test that relied on the scaled A4 page as the phone view (for example one that pinned `PageFitMode="Off"` to read a
+fixed zoom, or asserted the fitted percent) sets `PhoneReadingMode="FitPage"`: that is exactly the pre-reflow behaviour. Tablet and desktop are unchanged.
+
+### What the reflow is - and is not
+
+- **It is a presentation of the LAYOUT, not of the document.** The model, its page settings and every consumer that must paginate for real keep the paged A4 layout:
+  the export (DOCX / PDF / the headless layout snapshot), the print and the print preview (the preview suspends the reflow, the reader's choice is back after it), the page
+  images, the page thumbnails of the Pages sheet, the page count and the "Page N" of a find result. Those readers ask the engine for the PAGED render
+  (`CanvasDocumentEngine.getPagedRender()`: the live render outside the reflow, a complete layout built on demand and cached per model reference inside it, painted never).
+  "Go to page N" scrolls the reflow to the first block of the ORIGINAL page N. The node test `layout/__tests__/reflow-layout.test.mjs` pins that the model is byte-identical.
+- **View state, not a zoom.** `view.reflow = { active }` sits next to the zoom (view/view-modes.mjs). `enterReflow` (alias `setReflow { active: true }`) switches it on with the
+  text scale 1 and no automatic fit; `exitReflow` leaves it for the paged page at a reader's 100 %; the paged zoom commands (Fit page = `resetZoom`, `fitWidth`, `fitTextColumn`,
+  `fitPage`, `multiplePages`, `setAutoFit`) leave it too, and the automatic fit observer's `applyAutoFit` stays a no-op in it. The state is reported to the host as
+  `CanvasEngineFormattingState.ZoomReflow` and in the view-change key, so the zoom pill's checked entry follows.
+- **The layout input is `reflow`** (`layoutCanvasDocument` / `buildDisplayList` option, `layout/reflow.mjs`): `width` = the column in layout units, `gutter` (20) = the side
+  margin of the text column, `chunkHeight` (3000), `topInset` (16), `bottomInset` (24). Every section takes the column as its page, one column, no line numbers; the layout cache
+  key gains the reflow signature, so a reflow never poisons a paged layout (node-tested against a fresh layout, both ways).
+
+### Decisions
+
+| Question | Decision | Why |
+|---|---|---|
+| Galley: one endless page or pages? | A galley of **seamless chunk pages** (3000 px, zero vertical margin, no gap, no frame or guides - only the paper fill); the first has a top inset, the last is trimmed to its last line plus an inset | A canvas has a hard backing-store size (an iOS canvas is limited to about 16 M pixels), so one endless page cannot be painted; a line never straddles a seam, a block that does not fit at a seam (a tall picture, a table row) starts the next chunk. The engine's page virtualizer paints only the visible chunks |
+| Tables wider than the column | The table is clamped to the text column; the columns keep their proportions but **never shrink below their longest word** (+ padding), so a word is never broken in the middle of a cell. When the words only fit with less padding the cell padding is halved (never below 2 px). A table whose longest words cannot fit even then keeps the proportional fit (and breaks the word). **No inner horizontal scroll** | A canvas has no scrollable element; sideways scrolling inside a table would also break the hit test and the caret. "propertie / s" is unreadable; a halved padding costs nothing |
+| Pictures and drawings | Always inline, never wider than the text column, the aspect ratio kept, never enlarged, centred. A floating picture BLOCK and a floating drawing RUN inside a paragraph (a memoized projection of the model, never a change of it) both become inline | Square / Tight wrapping needs a page; beside-text floats would squeeze a 330 px column |
+| Header, footer, footnotes, page guides, ruler | Not drawn in the reflow (they are page furniture); the ruler is hidden. Footnote and endnote TEXT is therefore not shown in the reflow - the reference mark is; Fit page shows them | A footnote area belongs to the bottom of a page; a galley has none |
+| Page breaks and section breaks | A hard break is a zero-height marker (the caret still lands on it) plus a 16 px gap; a section break only switches the section the following blocks belong to; a column break is a marker | There is no page to end |
+| Pinch | **The pinch is the reader's text size**, not off: the text scale (0.75 - 3) is applied by relaying the column out at `column / scale`, so the page is always as wide as the column and nothing scrolls sideways. During the gesture the canvas is only repainted; one relayout runs when it settles (120 ms debounce) | Turning the pinch off would take the only way to enlarge text away from a reader who needs it |
+| Where is the reader after a relayout? | A BLOCK anchor (the block at the top of the view and the fraction of that block's whole height, `view/reflow-anchor.mjs`), captured before and restored after every layout change: entering / leaving the reflow, a resize or rotation, the text size. A block the progressive layout has not reached yet completes the layout once | Page + fraction (what the paged fit uses) means nothing across a change that moves a paragraph to another page |
+| Page numbers while the reflow is on | The phone's status bar shows no page counts (G2); "Page X of Y" anywhere else (the Pages sheet, the find results) is the ORIGINAL page (block -> page map of the paged layout, `DE-STATUS-PAGE-FOLLOWS-VIEW` kept: the active page is the page of the block at the top of the view) | The pages are the document's, the galley is a way of reading it |
+
+### Entering and leaving
+
+The editor (not the engine) decides when a phone reads in the reflow: it sends `enterReflow` when the engine is ready on a phone layout, when the layout resolves to a phone and
+when `PhoneReadingMode` changes to `Reflow`; it sends `resetZoom` (the automatic fit) when the layout leaves the phone or the mode changes to `FitPage` while the reflow is on.
+What the reader chose on a phone is theirs: a paged zoom (Fit page, Fit text column, 100 %, a View-tab fit) is remembered until they pick Reflow again or the layout leaves the
+phone, so a render or a layout report never pulls them back. A print preview that fits the page by itself is not taken for that choice; the reflow returns after it.
+A resize, a rotation or a layout switch re-measures the column (the engine's own observer, plus an `applyAutoFit` after a layout switch) and relays the galley out at most once per 120 ms.
+
+### The zoom pill
+
+`TmDocumentZoomPill` (bottom end of the document region above the action bar, hidden behind a sheet) shows the zoom - in the reflow "Text 110 %", the reader's TEXT size (its accessible name adds the ORIGINAL page, "Text size 110 %, fitted to screen, page 3 of 12"), with a chevron that marks it as a menu -
+and opens an APG menu of four `menuitemradio` entries, in this order:
+
+- **Fit text to screen** (`document-zoom-pill-reflow`, the engine's `enterReflow`, a book icon, set apart from the page zooms by a separator) - checked while the reflow is on, whatever the text size;
+- **Fit page** (the automatic fit, `resetZoom`);
+- **Fit text column** (the engine's `fitTextColumn`: the scale at which the page WITHOUT its margins fills the column - about 0.57 on a 390 px phone - the left margin is scrolled out of view);
+- **100 %** - the PAGE at 100 % (it scrolls sideways; `exitReflow` while the reflow is on, a plain `setZoom 100` otherwise).
+
+The checked entry is the current view: Reflow while the reflow is on, Fit page while the automatic fit is on, Fit text column until the reader zooms again, 100 % at exactly 100 % as
+a reader's page zoom; a pinch to another page scale checks none. One tab stop (the checked entry, else the first enabled one), arrows / Home / End move the focus over all four
+(wrapping, skipping a disabled Fit page), Space / Enter pick. `ShowReflow` (default `false`, so a standalone pill keeps three entries) is turned on by the editor.
+
 - **The two-finger pinch** on the document region: the shared core `pointer-gesture.js` `attachPinch` (touch pointers only; `view/touch-pinch.mjs` wires it to the
   engine's `pinchZoom`, one command per animation frame), with `touch-action: pan-x pan-y` on the viewport so one finger still scrolls and the browser's own page zoom
-  does not run. Ctrl+wheel stays the engine's own handler.
+  does not run. In the reflow it is the text size (above); on the paged page it is the page zoom. Ctrl+wheel stays the engine's own handler.
 
-A reading reflow (laying the document out at the column width, as the mobile mockups show) is the real fix and a layout-engine change; it stays a remaining task.
+Captions and other styled text follow their own style times the reading scale (a 9 pt caption is about 13 px) - they are not enlarged separately. On a phone the FITTED page (Fit page) hides
+the body outline, the margin guide and the empty header / footer outlines (they are noise at 0.4) and draws its edge with the strong border token; the header / footer text stays.
+
+Not covered by the reflow (stated, not hidden): footnote / endnote text and headers / footers are not drawn on the galley (Fit page shows them); a reader who wants the page
+furniture on a phone uses Fit page.
 
 ## One side sheet (tablet)
 
@@ -114,7 +171,7 @@ phone: a container narrower than its page (plus gutters) shows the page as wide 
 that holds the page shows it at 100 percent (the fit never enlarges). The engine's resize observer re-applies the fit on every width change (a
 rotation, the keyboard dismissing, a host resize), so Blazor keeps no pending flag; a layout switch asks the engine to resolve it once more because the
 padding of the column belongs to the layout. The reader's own zoom wins over the fit until "Page width" / Reset zoom; a sheet never refits (it overlays
-the column). `PageFitMode="Off"` restores the old fixed zoom, `FitWidth` makes the page always follow the column. The reader can always get back: the status-bar zoom menu entry "Automatic", the View tab's "Automatic zoom" and Ctrl+0 run the engine's `resetZoom`. A desktop container whose docked inspector would squeeze the page below 75 percent (about 1024 - 1136 px) keeps the desktop ribbon and navigation and shows only the inspector as the tablet sheet (decision `DE-AUTO-FIT-READABLE-FLOOR`, see the developer guide). A phone's reflow to a text column ("fit text column") instead of a scaled page is still open - see "Readable scale on a phone" (decision `DE-PHONE-READABLE-SCALE`).
+the column). `PageFitMode="Off"` restores the old fixed zoom, `FitWidth` makes the page always follow the column. The reader can always get back: the status-bar zoom menu entry "Automatic", the View tab's "Automatic zoom" and Ctrl+0 run the engine's `resetZoom`. A desktop container whose docked inspector would squeeze the page below 75 percent (about 1024 - 1136 px) keeps the desktop ribbon and navigation and shows only the inspector as the tablet sheet (decision `DE-AUTO-FIT-READABLE-FLOOR`, see the developer guide). On a phone the default is the reading reflow instead of a scaled page - see "Reading reflow on a phone" (decision `DE-PHONE-READING-REFLOW`); "Fit page" is the page fitted to the column described here.
 
 ## Touch
 

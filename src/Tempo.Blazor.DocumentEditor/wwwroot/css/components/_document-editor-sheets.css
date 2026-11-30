@@ -316,7 +316,7 @@
 }
 
 /* ── Phone: the status bar ──────────────────────────────────────────────────────────────────────── */
-/* A phone's page is fitted to the column and its chrome is the header and the action bar: the status bar keeps only what the reader must not miss (the
+/* A phone reads the text laid out at the column width (or the page fitted to it) and its chrome is the header and the action bar: the status bar keeps only what the reader must not miss (the
    unsaved / failed save state, Retry and the runtime message). The page / word counts, the zoom and the fullscreen switch are a tablet-and-up row, and a
    bar with nothing to say is not rendered at all instead of leaving an empty strip above the action bar. */
 .tm-document-editor[data-layout="mobile"] .tm-document-editor__status-bar-group--metrics,
@@ -330,7 +330,7 @@
 
 /* A fitted page spends its width on the page, not on the stage: from a 768 px container up the inline padding of the stage drops to --tm-space-3 while
    the page is fitted (the fit measures the real padding, so the page grows by the room that was taken back). Below 768 px the stage already pads by
-   --tm-space-2 (TmDocumentCanvasEngineHost.razor.css), which is less - it is never made wider. */
+   --tm-space-2 (TmDocumentCanvasEngineHost.razor.css), which is less, so it is left alone there. */
 @container tm-doc-editor (width >= 768px) {
     .tm-document-editor[data-page-fit="true"] .tm-document-canvas-engine-host__mount {
         padding-inline: max(var(--tm-space-3), env(safe-area-inset-left)) max(var(--tm-space-3), env(safe-area-inset-right));
@@ -384,6 +384,9 @@
 }
 
 .tm-document-zoom-pill__button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--tm-space-1);
     min-block-size: var(--tm-touch-target);
     min-inline-size: var(--tm-touch-target);
     padding-inline: var(--tm-space-3);
@@ -402,6 +405,18 @@
 .tm-document-zoom-pill__button:focus-visible {
     outline: none;
     box-shadow: var(--tm-focus-ring), var(--tm-shadow-lg);
+}
+
+.tm-document-zoom-pill__chevron {
+    display: inline-flex;
+    color: var(--tm-color-text-muted);
+}
+
+/* The reading view is a different KIND of choice from the page zooms below it: a rule sets it apart. */
+.tm-document-zoom-pill__separator {
+    block-size: 0;
+    margin-block: var(--tm-space-1);
+    border-block-start: var(--tm-border-width) solid var(--tm-color-border);
 }
 
 .tm-document-zoom-pill__menu {

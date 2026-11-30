@@ -35,6 +35,8 @@ import { createPrintDialogResult, createPrintPreviewSnapshot } from './view/prin
 import { createAutoFitObserver } from './view/auto-fit-observer.mjs';
 import { computeTextColumnScrollLeft, isZoomCommand, normalizeAutoFitMode } from './view/zoom-controller.mjs';
 import { attachCanvasPinch } from './view/touch-pinch.mjs';
+import { normalizeReflowOptions, readingTextScale } from './layout/reflow.mjs';
+import { captureBlockAnchor, firstBlockOfPage, pageOfBlock, resolveBlockAnchor } from './view/reflow-anchor.mjs';
 
 // Perf plan N11.2: page-chunk size for the idle continuation of the progressive first layout.
 const PROGRESSIVE_LAYOUT_CHUNK_PAGES = 10;
@@ -212,6 +214,15 @@ const AUTO_FIT_SCROLLBAR_ALLOWANCE_PX = 16;
 // The reading position is restored once synchronously and then again for this many frames: a page that was virtualized away is mounted by the
 // repaint that follows the scroll, and only its real rectangle says where the reader's place is now.
 const READING_ANCHOR_SETTLE_FRAMES = 3;
+
+// Phase 31 (DE-PHONE-READING-REFLOW): a resize / rotation / text-size change lays the galley out again at most once per this pause (a drag of a splitter or a pinch
+// reports on every frame); the column width the first reflow render uses when the scroll viewport cannot be measured yet (a detached host, a test).
+const REFLOW_RELAYOUT_DEBOUNCE_MS = 120;
+const REFLOW_FALLBACK_COLUMN_WIDTH = 360;
+
+// The zoom commands that put the PAGED page back: while the reflow is on they are a layout switch (the reading place is a block, not a page + fraction).
+const PAGED_ZOOM_COMMANDS = new Set(['fitpage', 'fitwidth', 'zoompagewidth', 'fittextcolumn', 'multiplepages', 'twopages', 'resetzoom', 'setautofit']);
+const REFLOW_COMMANDS = new Set(['enterreflow', 'exitreflow', 'setreflow']);
 
 export class CanvasDocumentEngine {
     constructor(options = {}) {
@@ -431,6 +442,16 @@ export class CanvasDocumentEngine {
         this.pinchToken = 0;
         // The viewport width the fit was last computed for: a width that grows by no more than a scrollbar does not ask for another fit.
         this.autoFitComputedWidth = null;
+        // Phase 31: the logical width the screen layout of the reading reflow was built for (the column in CSS px divided by the text scale; null = not laid out
+        // yet / not in the reflow), the pending debounced relayout and an optional column width the host already knows (the engine measures its scroll viewport
+        // otherwise).
+        this.reflowLayoutWidth = null;
+        this.reflowTimer = 0;
+        this.reflowWidthOverride = null;
+        this.reflowMetrics = null;
+        // The page count of the last PAGED layout seen (a complete one): the cheap status reads answer with it while the screen is the galley.
+        this.lastPagedPageCount = 0;
+        this.reflowGutter = Number(options.reflowGutter) > 0 ? Number(options.reflowGutter) : undefined;
         this.onViewChanged = typeof options.onViewChanged === 'function' ? options.onViewChanged : null;
         this.mounted = false;
     }
@@ -535,6 +556,13 @@ export class CanvasDocumentEngine {
 
     // Re-resolves the fit for the current column (a no-op while the zoom is the reader's).
     applyAutoFit() {
+        // Phase 31: a width change in the reading reflow is not a fit of the page - it lays the galley out at the new column width (debounced).
+        if (this.mounted && this.isReflowActive()) {
+            this.ensureAutoFitObserverTarget();
+            this.syncReflowLayout();
+            return null;
+        }
+
         if (!this.mounted || this.commandRuntime.getViewState().zoom?.autoFit === 'off') {
             return null;
         }
@@ -550,6 +578,380 @@ export class CanvasDocumentEngine {
         }
 
         return this.runAutoFitCommand('applyAutoFit', null);
+    }
+
+
+    // ── Phase 31 (DE-PHONE-READING-REFLOW): the reading reflow of a phone ────────────────────────────────────────────────────────────────────────────────────
+    // The SCREEN layout lays the model out at the width of the column (layout/reflow.mjs); everything that must paginate for real asks for the paged render
+    // (`getPagedRender`). The reflow is a flag of the view state (view/view-modes.mjs: enterReflow / exitReflow, the paged zoom commands leave it); the engine
+    // keeps the logical width the galley was laid out for (`reflowLayoutWidth`) and re-lays it out - debounced, keeping the reader's block - when the column or the
+    // text size changes.
+
+    // Whether the screen is the galley now. A print preview is the paged page by definition, so it suspends the reflow (the flag stays: it is back after it).
+    isReflowActive(viewState = this.commandRuntime.getViewState()) {
+        return viewState?.reflow?.active === true && viewState?.printPreview?.active !== true;
+    }
+
+    // The CSS width the page may take in the scroll viewport (the column minus the paddings), or null when nothing can be measured yet.
+    measureReflowColumnWidth() {
+        const override = Number(this.reflowWidthOverride);
+        if (override > 0) {
+            return Math.floor(override);
+        }
+
+        const viewport = resolveScrollViewportElement(this.host);
+        const clientWidth = Number(viewport?.clientWidth) || 0;
+        if (clientWidth <= 0) {
+            return null;
+        }
+
+        return Math.max(1, Math.floor(clientWidth - this.getFitPaddingInline()));
+    }
+
+    // The logical page width for the column at the current text scale: the css width of the painted page (width * scale) is the column.
+    targetReflowLayoutWidth(viewState = this.commandRuntime.getViewState()) {
+        const column = this.measureReflowColumnWidth() ?? REFLOW_FALLBACK_COLUMN_WIDTH;
+        const scale = Number(viewState?.zoom?.scale) > 0 ? Number(viewState.zoom.scale) : 1;
+        return Math.max(1, Math.floor(column / scale));
+    }
+
+    // The reflow input of one render: null while the paged page is on screen; otherwise the width the galley was laid out for (measured once, then kept until
+    // `syncReflowLayout` decides the column really changed - typing must not read the DOM).
+    reflowRenderOptions(viewState = this.commandRuntime.getViewState()) {
+        if (!this.isReflowActive(viewState)) {
+            this.reflowLayoutWidth = null;
+            return null;
+        }
+
+        if (this.reflowLayoutWidth === null) {
+            this.reflowLayoutWidth = this.targetReflowLayoutWidth(viewState);
+            this.reflowMetrics = this.measureReflowVerticalMetrics(viewState);
+        }
+
+        const metrics = this.reflowMetrics || { bottomInset: undefined, minTailHeight: 0 };
+        return normalizeReflowOptions({ width: this.reflowLayoutWidth, gutter: this.reflowGutter, bottomInset: metrics.bottomInset, minTailHeight: metrics.minTailHeight });
+    }
+
+    // The two vertical sizes of the galley that depend on the screen, in layout units (css px / text scale): the room under the last line - it must clear the zoom pill that floats
+    // over the bottom end of the document (the pill's touch target + its offset + one more space step, read from the design tokens through a probe) - and the height the last
+    // chunk is at least (the visible height of the scroll viewport, so a short document still ends on paper, not on a workspace island). Measured with the width, not per render.
+    measureReflowVerticalMetrics(viewState) {
+        const scale = Number(viewState?.zoom?.scale) > 0 ? Number(viewState.zoom.scale) : 1;
+        let clearance = 0;
+        let viewportHeight = 0;
+        try {
+            const view = this.document?.defaultView || globalThis;
+            const probe = this.document?.createElement?.('div');
+            if (probe && typeof view.getComputedStyle === 'function' && this.host?.appendChild) {
+                probe.setAttribute?.('aria-hidden', 'true');
+                probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;block-size:0;padding-block-end:calc(var(--tm-touch-target, 44px) + var(--tm-space-2, 8px) + var(--tm-space-4, 16px));';
+                this.host.appendChild(probe);
+                clearance = Number.parseFloat(view.getComputedStyle(probe).paddingBottom) || 0;
+                probe.remove?.();
+            }
+
+            viewportHeight = Number(resolveScrollViewportElement(this.host)?.clientHeight) || Number(view.innerHeight) || 0;
+        } catch {
+            clearance = 0;
+        }
+
+        return {
+            bottomInset: Math.ceil(Math.max(24, (clearance || 68) / scale)),
+            minTailHeight: Math.floor(Math.max(0, viewportHeight) / scale),
+        };
+    }
+
+    clearReflowTimer() {
+        if (!this.reflowTimer) {
+            return;
+        }
+
+        const view = this.document?.defaultView || globalThis.window || globalThis;
+        (view.clearTimeout || clearTimeout).call(view, this.reflowTimer);
+        this.reflowTimer = 0;
+    }
+
+    // Re-lays the galley out when the column or the text size moved the logical width. Debounced; keeps the reading place.
+    syncReflowLayout({ immediate = false } = {}) {
+        if (!this.mounted) {
+            return;
+        }
+
+        if (!this.isReflowActive()) {
+            this.clearReflowTimer();
+            return;
+        }
+
+        if (this.targetReflowLayoutWidth() === this.reflowLayoutWidth) {
+            this.clearReflowTimer();
+            return;
+        }
+
+        const run = () => {
+            this.reflowTimer = 0;
+            if (!this.mounted || !this.isReflowActive()) {
+                return;
+            }
+
+            const target = this.targetReflowLayoutWidth();
+            if (target === this.reflowLayoutWidth) {
+                return;
+            }
+
+            const scroller = this.resolveReadingScroller();
+            const anchor = scroller ? this.captureReflowAnchor(scroller) : null;
+            // How far down the new galley the anchored block will be, estimated from the old geometry (the text is longer in proportion to how much narrower the column got): the
+            // layout is laid out up to there and the rest continues on idle - a resize never lays out a whole long document synchronously.
+            const targetPages = this.estimateReflowAnchorPages(anchor, target);
+            const previousMetricsScale = Number(this.commandRuntime.getViewState().zoom?.scale) || 1;
+            this.reflowLayoutWidth = target;
+            this.reflowMetrics = this.measureReflowVerticalMetrics({ zoom: { scale: previousMetricsScale } });
+            this.invalidateProgressiveLayout();
+            this.render(targetPages > 0 ? { progressiveTargetPages: targetPages } : {});
+            this.finishReflowChange(anchor, scroller);
+        };
+
+        this.clearReflowTimer();
+        if (immediate) {
+            run();
+            return;
+        }
+
+        const view = this.document?.defaultView || globalThis.window || globalThis;
+        this.reflowTimer = (view.setTimeout || setTimeout).call(view, run, REFLOW_RELAYOUT_DEBOUNCE_MS);
+    }
+
+    // The number of galley chunks needed to reach the anchored block in a layout at `newWidth` (an estimate; 0 = no anchor).
+    estimateReflowAnchorPages(anchor, newWidth) {
+        const geometry = this.reflowGeometry();
+        const oldWidth = Number(this.reflowLayoutWidth) || 0;
+        if (!anchor || !geometry || !(oldWidth > 0) || !(newWidth > 0) || geometry.pages.length === 0) {
+            return 0;
+        }
+
+        const y = resolveBlockAnchor(geometry, anchor);
+        if (y === null) {
+            return 0;
+        }
+
+        const chunk = Math.max(1, Number(geometry.pages[0].height) || 1) * geometry.scale;
+        return Math.ceil((y * Math.max(1, oldWidth / newWidth)) / chunk) + 2;
+    }
+
+    // A layout of another geometry cannot continue the progressive layout of the previous one.
+    invalidateProgressiveLayout() {
+        this.progressiveLayout = { complete: false, model: null, resume: null, laidPages: 0 };
+    }
+
+    // The geometry the reading anchor is computed in: the blocks and pages of the SCREEN layout, the text scale, and the gap / padding of the engine root.
+    reflowGeometry(render = this.lastRender) {
+        const displayList = render?.displayList;
+        if (!displayList) {
+            return null;
+        }
+
+        const reflow = render.view?.reflow === true;
+        return {
+            blocks: displayList.layout?.blocks || [],
+            pages: displayList.pages || [],
+            scale: Number(render.view?.zoomScale) || 1,
+            gap: reflow ? 0 : 24,
+            padding: reflow ? 12 : 24,
+        };
+    }
+
+    // The difference between where the DOM really puts the pages and where the geometry computes them (the grid gap around the spacers is the paged
+    // layout's own convention); measured on any mounted page so the anchor is exact whatever the engine root's grid does.
+    pageDomCorrection(geometry, rootTop) {
+        const tops = [];
+        let cursor = geometry.padding;
+        for (const page of geometry.pages) {
+            tops.push(cursor);
+            cursor += (Number(page.height) || 0) * geometry.scale + geometry.gap;
+        }
+
+        for (const [key, mounted] of this.canvasStack.pages || []) {
+            const index = Number(key);
+            const rect = mounted?.pageElement?.getBoundingClientRect?.();
+            if (rect && rect.height > 0 && Number.isFinite(index) && tops[index] !== undefined) {
+                return rect.top - rootTop - tops[index];
+            }
+        }
+
+        return 0;
+    }
+
+    // The reader's place as a block (and how far down it): survives any relayout.
+    captureReflowAnchor(scroller) {
+        const geometry = this.reflowGeometry();
+        const root = this.canvasStack.root;
+        if (!geometry || !root?.getBoundingClientRect || !scroller) {
+            return null;
+        }
+
+        const rootTop = Number(root.getBoundingClientRect().top) || 0;
+        const viewTop = scrollerViewTop(scroller, this.host);
+        const correction = this.pageDomCorrection(geometry, rootTop);
+        return captureBlockAnchor({ ...geometry, offsetY: viewTop - rootTop - correction });
+    }
+
+    // Scrolls so that the anchored place is at the top of the view again. Null when the block is not laid out (a progressive layout has not reached it).
+    restoreReflowAnchor(anchor, scroller) {
+        const geometry = this.reflowGeometry();
+        const root = this.canvasStack.root;
+        if (!anchor || !geometry || !root?.getBoundingClientRect || !scroller) {
+            return null;
+        }
+
+        const y = resolveBlockAnchor(geometry, anchor);
+        if (y === null) {
+            return null;
+        }
+
+        const rootTop = Number(root.getBoundingClientRect().top) || 0;
+        const correction = this.pageDomCorrection(geometry, rootTop);
+        const delta = rootTop + y + correction - scrollerViewTop(scroller, this.host);
+        if (Math.abs(delta) >= 1) {
+            scroller.element.scrollTop = Math.max(0, (Number(scroller.element.scrollTop) || 0) + delta);
+        }
+
+        return true;
+    }
+
+    // After a layout change: put the reader's block back (finishing a progressive layout when it has not reached the block), then re-settle for a few frames
+    // - a virtualized page is mounted by the repaint the scroll causes.
+    finishReflowChange(anchor, scroller) {
+        if (!anchor || !scroller || !this.mounted) {
+            return;
+        }
+
+        if (this.restoreReflowAnchor(anchor, scroller) === null && this.progressiveLayout.complete !== true) {
+            this.render({ fullLayout: true });
+            this.restoreReflowAnchor(anchor, scroller);
+        }
+
+        this.handleScroll();
+        const view = this.document?.defaultView || globalThis;
+        const frame = view.requestAnimationFrame?.bind(view) || globalThis.requestAnimationFrame;
+        const settle = framesLeft => {
+            if (framesLeft <= 0 || typeof frame !== 'function') {
+                return;
+            }
+
+            frame(() => {
+                if (!this.mounted) {
+                    return;
+                }
+
+                this.restoreReflowAnchor(anchor, scroller);
+                settle(framesLeft - 1);
+            });
+        };
+        settle(READING_ANCHOR_SETTLE_FRAMES);
+    }
+
+    // enter / leave the reflow (and Fit page, Fit text column ... while it is on): the layout changes, so the reader's place is a block, never page + fraction.
+    execReflowTransition(commandId, argument, normalized) {
+        const scroller = this.resolveReadingScroller();
+        const anchor = scroller ? this.captureReflowAnchor(scroller) : null;
+        if (normalized === 'enterreflow' || normalized === 'setreflow') {
+            const width = Number(argument?.width);
+            this.reflowWidthOverride = width > 0 ? width : null;
+            // The reading view starts at the text scale that brings the body to a comfortable size (see readingTextScale); a caller can name its own.
+            if (!(Number(argument?.scale) > 0)) {
+                argument = { ...(argument && typeof argument === 'object' ? argument : {}), scale: readingTextScale(this.modelStore.getModel()) };
+            }
+        }
+
+        this.clearReflowTimer();
+        this.reflowLayoutWidth = null;
+        this.invalidateProgressiveLayout();
+        // The warm layout of the side being left is handed to the other side's cache, so the transition does not lay a long document out cold.
+        const entering = normalized === 'enterreflow' || (normalized === 'setreflow' && (argument === true || argument?.active === true));
+        if (entering && !this.isReflowActive()) {
+            this.canvasStack.swapLayoutCaches('enter');
+        } else if (!entering && this.isReflowActive()) {
+            this.canvasStack.swapLayoutCaches('leave');
+        }
+
+        const result = this.execCommandCore(commandId, argument);
+        if (!this.isReflowActive()) {
+            this.reflowLayoutWidth = null;
+        }
+
+        if (scroller) {
+            if (normalized === 'fittextcolumn') {
+                this.cropToTextColumn(scroller, Number(this.commandRuntime.getViewState().zoom?.scale) || 1);
+            } else if (!this.isReflowActive() && scroller.element.scrollLeft > 0 && !scroller.isDocument) {
+                scroller.element.scrollLeft = 0;
+            }
+
+            this.finishReflowChange(anchor, scroller);
+        }
+
+        this.onViewChanged?.(this.commandRuntime.getViewState().zoom || {});
+        return result;
+    }
+
+    // Every consumer that needs the REAL pages - page metrics, the page of a find result, the page thumbnails, the page images, the print snapshot - reads the
+    // paged render: the live render itself outside the reflow, and a complete, cached paged layout of the model (built on demand, never painted) inside it.
+    getPagedRender() {
+        if (!this.lastRender || !this.isReflowActive()) {
+            return this.lastRender;
+        }
+
+        const model = this.modelStore.getModel();
+        const layout = this.lastLayout || this.layoutService.layout(model, null);
+        const plan = this.canvasStack.planPaged(layout, model, {
+            contentControlRenderMode: this.engineOptions.contentControlRenderMode,
+            signingRoles: this.engineOptions.signingRoles,
+        });
+        if (plan.layoutComplete !== false && Number(plan.pageCount) > 0) {
+            this.lastPagedPageCount = Number(plan.pageCount);
+        }
+
+        return plan;
+    }
+
+    // The page count of the ORIGINAL layout for the cheap status reads (the status bar, the change notifications): never builds a layout. The live render outside the reflow; inside it
+    // the cached paged plan of the current model, else the last paged count seen, else 0 (unknown - a reader treats it as "keep what you have").
+    knownPagedPageCount() {
+        if (!this.isReflowActive()) {
+            const render = this.lastRender;
+            return Number(render?.pageCount ?? render?.displayList?.pages?.length) || 0;
+        }
+
+        return this.canvasStack.getCachedPagedPageCount(this.modelStore.getModel()) ?? this.lastPagedPageCount ?? 0;
+    }
+
+    // The 0-based page of the ORIGINAL (paged) layout the reader is on while the galley is on screen: the page of the block at the top of the view.
+    getReflowActivePageIndex() {
+        const scroller = this.mounted ? this.resolveReadingScroller() : null;
+        const anchor = scroller ? this.captureReflowAnchor(scroller) : null;
+        if (!anchor) {
+            return 0;
+        }
+
+        return pageOfBlock(this.getPagedRender()?.displayList?.layout?.blocks, anchor.blockId) ?? 0;
+    }
+
+    // Scrolls the galley so that `blockId` is at the top of the view (go-to-page and go-to-result in the reflow). False when the block is not laid out.
+    scrollToBlockInReflow(blockId) {
+        const scroller = this.resolveReadingScroller();
+        if (!scroller) {
+            return false;
+        }
+
+        const anchor = { blockId, fraction: 0, leadPx: 0 };
+        let placed = this.restoreReflowAnchor(anchor, scroller);
+        if (placed === null && this.progressiveLayout.complete !== true) {
+            this.render({ fullLayout: true });
+            placed = this.restoreReflowAnchor(anchor, scroller);
+        }
+
+        this.handleScroll();
+        this.finishReflowChange(anchor, scroller);
+        return placed === true;
     }
 
     runAutoFitCommand(commandId, argument) {
@@ -793,6 +1195,9 @@ export class CanvasDocumentEngine {
         const recalcOptions = this.recalcInfo.immediateRenderOptions(renderOptions);
         const layout = this.layoutService.layout(model, viewport);
         const viewState = this.commandRuntime.getViewState();
+        // Phase 31: the screen layout of a phone's reading reflow (null for the paged page).
+        const reflow = this.reflowRenderOptions(viewState);
+        const reflowSignature = reflow?.signature || '';
         // Perf plan N11: progressive first layout. While the initial layout is incomplete, renders
         // run with a page budget (mount = viewport + buffer; idle continuations extend in ~10-page
         // chunks). An edit during the progressive phase re-runs a budgeted layout for the new model
@@ -803,7 +1208,9 @@ export class CanvasDocumentEngine {
         let layoutBudget = null;
         let layoutResume = null;
         if (progressiveEnabled && this.progressiveLayout.complete !== true) {
-            const resumeMatches = this.progressiveLayout.resume !== null && this.progressiveLayout.model === model;
+            const resumeMatches = this.progressiveLayout.resume !== null
+                && this.progressiveLayout.model === model
+                && (this.progressiveLayout.reflowSignature || '') === reflowSignature;
             if (resumeMatches) {
                 layoutResume = this.progressiveLayout.resume;
             }
@@ -833,6 +1240,9 @@ export class CanvasDocumentEngine {
             viewport,
             layoutBudget,
             layoutResume,
+            reflow,
+            // A phone's fitted page does not draw the body outline, the margin guide and the empty header / footer outlines (they are noise at 0.4).
+            hidePageGuides: this.host?.closest?.('[data-layout]')?.getAttribute?.('data-layout') === 'mobile',
         });
         if (progressiveEnabled) {
             const layoutState = this.canvasStack.getLayoutState();
@@ -841,10 +1251,14 @@ export class CanvasDocumentEngine {
                 model,
                 resume: layoutState.resume,
                 laidPages: layoutState.laidPages,
+                reflowSignature,
             };
             if (!layoutState.complete) {
                 this.scheduleProgressiveLayoutContinuation();
             }
+        }
+        if (reflow === null && render.layoutComplete !== false && Number(render.pageCount) > 0) {
+            this.lastPagedPageCount = Number(render.pageCount);
         }
         this.selectionController.update(render.selectionLayout, model);
         // Proofing analysis and the accessibility DOM mirror are O(document). Re-position the existing
@@ -860,6 +1274,14 @@ export class CanvasDocumentEngine {
             selection: this.selectionController.getSelection(),
         });
         this.alignRuler();
+        // The ruler measures the A4 page; the galley has no margins to drag (and a phone has no ruler at all): it gives way while the reflow is on.
+        if (this.rulerOverlay.root?.style) {
+            this.rulerOverlay.root.style.display = reflow !== null ? 'none' : '';
+        }
+        // The galley is edge to edge: the stage (this mount) pads nothing on the sides while the reflow is on (getFitPaddingInline measures 0 then); inline, so no stylesheet order can undo it.
+        if (this.host?.style) {
+            this.host.style.paddingInline = reflow !== null ? '0px' : '';
+        }
         syncBlockVisualization(this.canvasStack, render.selectionLayout, model, viewState);
         this.lastLayout = layout;
         this.lastRender = render;
@@ -1254,6 +1676,7 @@ export class CanvasDocumentEngine {
         this.rulerOverlay.destroy();
         this.autoFitObserver?.destroy?.();
         this.autoFitObserver = null;
+        this.clearReflowTimer();
         this.detachTouchPinch();
         this.objectCardObserver?.disconnect?.();
         this.objectCardObserver = null;
@@ -2113,13 +2536,31 @@ export class CanvasDocumentEngine {
 
     execCommand(commandId, argument = null) {
         const normalized = String(commandId || '').replace(/[\s_-]/g, '').toLowerCase();
+        // Phase 31: entering / leaving the reading reflow (and the paged zoom commands while it is on) switches the layout: the reader's place is a block.
+        if (this.mounted && (REFLOW_COMMANDS.has(normalized) || (PAGED_ZOOM_COMMANDS.has(normalized) && this.isReflowActive()))) {
+            return this.execReflowTransition(commandId, argument, normalized);
+        }
+
+        // A layout switch of the editor re-resolves the fit (applyAutoFit): in the reflow that is a re-measure of the column.
+        if (this.mounted && normalized === 'applyautofit' && this.isReflowActive()) {
+            this.ensureAutoFitObserverTarget();
+            this.syncReflowLayout();
+            return this.execCommandCore(commandId, argument);
+        }
+
         // The automatic fit family changes the scale of the page on the reader's behalf: the reader keeps their place (the explicit zoom
         // gestures - wheel, pinch, the zoom buttons - keep their own scroll behaviour).
         if (this.mounted && ['applyautofit', 'setautofit', 'resetzoom', 'fitwidth', 'zoompagewidth', 'fittextcolumn'].includes(normalized) && isZoomCommand(normalized)) {
             return this.execZoomKeepingReadingPosition(commandId, argument);
         }
 
-        return this.execCommandCore(commandId, argument);
+        const result = this.execCommandCore(commandId, argument);
+        // The reader's text size (pinch, the buttons) in the reflow moves the logical width of the column: the galley is laid out again once the gesture settles.
+        if (this.mounted && isZoomCommand(normalized) && this.isReflowActive()) {
+            this.syncReflowLayout();
+        }
+
+        return result;
     }
 
     execCommandCore(commandId, argument = null) {
@@ -2414,6 +2855,11 @@ export class CanvasDocumentEngine {
     // tablet and a phone, data-layout of the editor root), so a page fitted to a 390 px column fills it instead of leaving a bezel of 24 px a side. Reading the padding flushes the layout the
     // render just produced, which is what makes a fit requested right after a layout switch measure the NEW arrangement.
     getFitPaddingInline() {
+        // The galley of the reading reflow is edge to edge: the stage pads nothing on the sides (CSS: the mount with a reflow root has no inline padding; the root's own is 0).
+        if (this.isReflowActive?.() === true) {
+            return 0;
+        }
+
         const fallback = 48;
         try {
             const layout = this.host?.closest?.('[data-layout]')?.getAttribute?.('data-layout');
@@ -2481,8 +2927,9 @@ export class CanvasDocumentEngine {
         const mounted = () => this.canvasStack.pages.get(String(pageIndex))?.pageElement;
 
         if (!mounted()) {
-            // The match is on a virtualized page that is not mounted yet: bring the page in (it mounts on a later frame).
-            this.scrollToPage(pageIndex);
+            // The match is on a virtualized page that is not mounted yet: bring the page in (it mounts on a later frame). `pageIndex` is a page of the
+            // SCREEN layout (a galley chunk in the reflow), not an original page.
+            this.scrollToRenderedPage(pageIndex);
         } else {
             scrollElementIntoViewWithin(this.host, mounted(), { block: 'nearest', inline: 'nearest' });
             this.scrollMatchRectIntoView(rect);
@@ -2570,6 +3017,25 @@ export class CanvasDocumentEngine {
     // (unmounted) page is reached by scrolling the host/window to the page's estimated top, then re-planning
     // virtualization for the new viewport so it mounts.
     scrollToPage(pageIndex) {
+        // Phase 31: in the reflow the pages are the ORIGINAL ones - the reader lands on the first block of that page of the paged layout.
+        if (this.isReflowActive()) {
+            const paged = this.getPagedRender()?.displayList;
+            const pagedPages = Array.isArray(paged?.pages) ? paged.pages : [];
+            if (pagedPages.length === 0) {
+                return { scrolled: false, pageIndex: 0 };
+            }
+
+            const index = Math.max(0, Math.min(pagedPages.length - 1, Number(pageIndex) || 0));
+            const blockId = firstBlockOfPage(paged.layout?.blocks, index);
+            const scrolled = blockId ? this.scrollToBlockInReflow(blockId) : false;
+            return { scrolled, pageIndex: index, mounted: false };
+        }
+
+        return this.scrollToRenderedPage(pageIndex);
+    }
+
+    // Scrolls a page of the SCREEN layout (the paged page, or a galley chunk of the reflow) into view.
+    scrollToRenderedPage(pageIndex) {
         const pages = Array.isArray(this.lastRender?.displayList?.pages) && this.lastRender.displayList.pages.length > 0
             ? this.lastRender.displayList.pages
             : (Array.isArray(this.lastLayout?.pages) ? this.lastLayout.pages : []);
@@ -2586,8 +3052,10 @@ export class CanvasDocumentEngine {
 
         // Estimate the page's top in scroll coordinates (uniform page stride: height + gap, plus top padding).
         const pageHeight = Math.max(1, Number(pages[0]?.height) || 1123);
-        const gap = 24;
-        const padding = 24;
+        // The galley of the reading reflow has no gap between its chunks and a smaller padding.
+        const stride = this.reflowGeometry();
+        const gap = stride ? stride.gap : 24;
+        const padding = stride ? stride.padding : 24;
         const top = padding + idx * (pageHeight + gap);
         const host = this.host;
         const view = this.document?.defaultView || globalThis;

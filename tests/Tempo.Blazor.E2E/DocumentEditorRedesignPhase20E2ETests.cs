@@ -152,7 +152,8 @@ public sealed class DocumentEditorRedesignPhase20E2ETests : WasmTestBase
     {
         var context = await CreateContextAsync(ContextOptions(390, 844, true));
         var page = await context.NewPageAsync();
-        await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?bounded=false&documentId={RevisionsDocumentId}", WaitUntilState.DOMContentLoaded);
+        // phoneReading=fitpage (phase 31): the pill is checked over the scaled A4 page; the reflow default is asserted in DocumentEditorRedesignPhase31E2ETests.
+        await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?bounded=false&documentId={RevisionsDocumentId}&phoneReading=fitpage", WaitUntilState.DOMContentLoaded);
         await WaitForPredicateAsync(page, """
             () => document.querySelector('[data-testid="document-canvas-engine-host"][data-canvas-engine-ready="true"]')
                 && document.querySelectorAll('[data-canvas-text-rect]').length >= 1

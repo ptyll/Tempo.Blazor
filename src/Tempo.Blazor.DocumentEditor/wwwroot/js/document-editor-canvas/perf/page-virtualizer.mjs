@@ -11,20 +11,28 @@ export function createPageVirtualizer(options = {}) {
     // come out in CSS pixels too, which is what the DOM needs.
     function plan(pages, viewport = {}, planOptions = {}) {
         const scale = normalizeScale(planOptions.scale);
-        const normalizedPages = normalizePages(pages, options, scale);
+        // Phase 31: a view may override the gap between pages and the block padding per plan (the reading reflow's galley has no gap); the
+        // constructor options stay the default. A zero is a real value here.
+        const effective = {
+            ...options,
+            ...(Number.isFinite(Number(planOptions.pageGap)) && planOptions.pageGap !== null ? { pageGap: Number(planOptions.pageGap) } : {}),
+            ...(Number.isFinite(Number(planOptions.paddingBlock)) && planOptions.paddingBlock !== null ? { paddingBlock: Number(planOptions.paddingBlock) } : {}),
+        };
+        const normalizedPages = normalizePages(pages, effective, scale);
         if (!enabled || normalizedPages.length === 0) {
             lastPlan = fullPlan(normalizedPages);
             return lastPlan;
         }
 
-        const visibleRange = visibleIndexes(normalizedPages, viewport, bufferPages, { ...options, prepared: true });
+        const visibleRange = visibleIndexes(normalizedPages, viewport, bufferPages, { ...effective, prepared: true });
         const visibleSet = new Set(visibleRange);
         const visiblePages = normalizedPages.filter(page => visibleSet.has(page.index));
         const firstVisible = visiblePages[0] || normalizedPages[0];
         const lastVisible = visiblePages[visiblePages.length - 1] || firstVisible;
-        const totalHeight = totalDocumentHeight(normalizedPages, options);
-        const topSpacerHeight = Math.max(0, firstVisible.top - DEFAULT_PADDING_BLOCK);
-        const bottomSpacerHeight = Math.max(0, totalHeight - lastVisible.bottom - DEFAULT_PADDING_BLOCK);
+        const totalHeight = totalDocumentHeight(normalizedPages, effective);
+        const padding = paddingOf(effective);
+        const topSpacerHeight = Math.max(0, firstVisible.top - padding);
+        const bottomSpacerHeight = Math.max(0, totalHeight - lastVisible.bottom - padding);
 
         lastPlan = {
             enabled: true,
@@ -36,7 +44,7 @@ export function createPageVirtualizer(options = {}) {
             totalHeight,
             bufferPages,
             scale,
-            activePageIndex: activePageOf(normalizedPages, viewport, options),
+            activePageIndex: activePageOf(normalizedPages, viewport, effective),
             progressive: visiblePages.length < normalizedPages.length,
         };
         return lastPlan;
@@ -97,9 +105,20 @@ function activePageOf(normalizedPages, viewport, options) {
     return active.index;
 }
 
+// A page gap / block padding of 0 is a real value; only a missing or non-numeric one falls back to the default.
+function gapOf(options) {
+    const value = Number(options?.pageGap);
+    return options?.pageGap !== undefined && options?.pageGap !== null && Number.isFinite(value) ? Math.max(0, value) : DEFAULT_PAGE_GAP;
+}
+
+function paddingOf(options) {
+    const value = Number(options?.paddingBlock);
+    return options?.paddingBlock !== undefined && options?.paddingBlock !== null && Number.isFinite(value) ? Math.max(0, value) : DEFAULT_PADDING_BLOCK;
+}
+
 function normalizePages(pages, options = {}, scale = 1) {
-    const gap = Math.max(0, Number(options.pageGap ?? DEFAULT_PAGE_GAP) || DEFAULT_PAGE_GAP);
-    const padding = Math.max(0, Number(options.paddingBlock ?? DEFAULT_PADDING_BLOCK) || DEFAULT_PADDING_BLOCK);
+    const gap = gapOf(options);
+    const padding = paddingOf(options);
     let cursor = padding;
     return (Array.isArray(pages) ? pages : []).map((page, ordinal) => {
         const height = Math.max(1, Number(page?.height || options.pageHeight || 1123) || 1123) * scale;
@@ -139,7 +158,7 @@ function averagePageStride(pages, options = {}) {
         return Math.max(1, Number(options.pageHeight || 1123) || 1123);
     }
 
-    const gap = Math.max(0, Number(options.pageGap ?? DEFAULT_PAGE_GAP) || DEFAULT_PAGE_GAP);
+    const gap = gapOf(options);
     return pages.reduce((total, page) => total + page.height + gap, 0) / pages.length;
 }
 
@@ -148,6 +167,6 @@ function totalDocumentHeight(pages, options = {}) {
         return 0;
     }
 
-    const padding = Math.max(0, Number(options.paddingBlock ?? DEFAULT_PADDING_BLOCK) || DEFAULT_PADDING_BLOCK);
+    const padding = paddingOf(options);
     return pages[pages.length - 1].bottom + padding;
 }

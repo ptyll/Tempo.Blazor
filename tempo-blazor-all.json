@@ -65435,6 +65435,16 @@
           "documentationStatus": "merged"
         },
         {
+          "itemName": "DocumentPhoneReadingMode",
+          "kind": "Enum",
+          "category": "Components",
+          "namespace": "Tempo.Blazor.Components.DocumentEditor",
+          "description": "How a document is shown by default on a phone layout (decision DE-PHONE-READING-REFLOW). Reflow (default) lays the text out at the width of the column - the body text at least 16 CSS px (at most 1.25 times the document's own size), no sideways scrolling - FitPage keeps the A4 page fitted to the column. Only the default is chosen: the reader can always switch with the zoom pill, and the model, the export and the print stay the paged A4 page.",
+          "packageId": "Tempo.Blazor.DocumentEditor",
+          "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentPhoneReadingMode.cs",
+          "documentationStatus": "merged"
+        },
+        {
           "itemName": "DocumentPosition",
           "kind": "Class",
           "category": "Components",
@@ -69603,6 +69613,13 @@
               "description": "Host-controlled permissions for the current user."
             },
             {
+              "name": "PhoneReadingMode",
+              "type": "DocumentPhoneReadingMode",
+              "isRequired": false,
+              "default": "DocumentPhoneReadingMode.Reflow",
+              "description": "How the document is shown by default on a PHONE layout (decision DE-PHONE-READING-REFLOW). Reflow (default) lays the text out at the width of the column - the body text at least 16 CSS px (a scale of at most 1.25 over the document's own size when its body is smaller), no sideways scrolling - while the model, its page settings, the export and the print stay the paged A4 page; FitPage keeps the A4 page fitted to the column. Tablet and desktop layouts are not affected. The reader can switch with the zoom pill at any time; a change of this parameter applies at once on a phone. A host that used the fitted A4 page as its phone view (for example with PageFitMode.Off) sets FitPage. Canvas engine only."
+            },
+            {
               "name": "PreferLocalDraft",
               "type": "bool",
               "isRequired": false,
@@ -73461,7 +73478,7 @@
           "kind": "Component",
           "category": "Document Editor",
           "namespace": "Tempo.Blazor.Components.DocumentEditor",
-          "description": "The zoom pill of the document editor on a phone: it shows the current zoom and opens a three-entry menu - Fit page (back to the automatic fit), Fit text column (the page margins are cropped so the text fills the column) and 100 %. The host places it above the action bar; the pinch itself is the canvas engine's own.",
+          "description": "The zoom pill of the document editor on a phone: it shows the current zoom and opens a menu of radio entries - Fit text to screen (the text is laid out at the width of the column: the phone's default reading view, offered when ShowReflow is on), Fit page (back to the automatic fit), Fit text column (the page margins are cropped so the text fills the column) and 100 %. The host places it above the action bar; the pinch itself is the canvas engine's own.",
           "packageId": "Tempo.Blazor.DocumentEditor",
           "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentZoomPill.razor",
           "documentationStatus": "merged",
@@ -73469,6 +73486,12 @@
             "@using Tempo.Blazor.Components.DocumentEditor"
           ],
           "parameters": [
+            {
+              "name": "ButtonLabel",
+              "type": "string?",
+              "isRequired": false,
+              "description": "The accessible name of the pill button; null (default) is the localized \"Zoom: {0}\". The editor names the text size and the original page while the reading reflow is on."
+            },
             {
               "name": "CanFitPage",
               "type": "bool",
@@ -73491,6 +73514,13 @@
               "default": "false"
             },
             {
+              "name": "IsReflow",
+              "type": "bool",
+              "isRequired": false,
+              "description": "Whether the reading reflow is what the page shows now (the \"Reflow\" entry is then the pressed one; the zoom text is the reader's text size).",
+              "default": "false"
+            },
+            {
               "name": "IsZoom100",
               "type": "bool",
               "isRequired": false,
@@ -73510,10 +73540,23 @@
               "description": "Raised by \"Fit text column\": the page margins are cropped so the text fills the column."
             },
             {
+              "name": "OnReflow",
+              "type": "EventCallback",
+              "isRequired": false,
+              "description": "Raised by \"Reflow\": the text is laid out at the width of the column."
+            },
+            {
               "name": "OnZoom100",
               "type": "EventCallback",
               "isRequired": false,
               "description": "Raised by \"100 %\"."
+            },
+            {
+              "name": "ShowReflow",
+              "type": "bool",
+              "isRequired": false,
+              "description": "Whether the \"Reflow\" entry is offered (a host whose engine can lay the text out at the column width). Off by default so a standalone pill keeps its three entries; the editor turns it on.",
+              "default": "false"
             },
             {
               "name": "ZoomText",
@@ -73832,6 +73875,10 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/commands/__tests__/insert-page-break-trailing-paragraph.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/commands/__tests__/insert-symbol.test.mjs",
           "kind": "JavaScript"
         },
@@ -74060,6 +74107,10 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/interop-reflow.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/interop-selection-viewport-rect.test.mjs",
           "kind": "JavaScript"
         },
@@ -74084,6 +74135,10 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/layout-theme.mjs",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/line-numbering.mjs",
           "kind": "JavaScript"
         },
@@ -74097,6 +74152,10 @@
         },
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/pagination.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/reflow.mjs",
           "kind": "JavaScript"
         },
         {
@@ -74148,6 +74207,14 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/__tests__/layout-cache-fresh-equivalence.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/__tests__/layout-theme-keys.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/__tests__/line-breaking.test.mjs",
           "kind": "JavaScript"
         },
@@ -74165,6 +74232,10 @@
         },
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/__tests__/progressive-layout.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/__tests__/reflow-layout.test.mjs",
           "kind": "JavaScript"
         },
         {
@@ -74488,6 +74559,10 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/__tests__/reflow-stack.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/__tests__/renderer.test.mjs",
           "kind": "JavaScript"
         },
@@ -74688,6 +74763,10 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/view/reflow-anchor.mjs",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/view/touch-pinch.mjs",
           "kind": "JavaScript"
         },
@@ -74709,6 +74788,14 @@
         },
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/view/__tests__/page-thumbnails.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/view/__tests__/reflow-anchor.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/view/__tests__/reflow-view.test.mjs",
           "kind": "JavaScript"
         },
         {
@@ -75057,12 +75144,12 @@
         }
       ],
       "summary": {
-        "itemCount": 248,
-        "manualItemCount": 248,
-        "generatedItemCount": 245,
+        "itemCount": 249,
+        "manualItemCount": 249,
+        "generatedItemCount": 246,
         "generatedOnlyItemCount": 0,
         "componentCount": 51,
-        "publicApiTypeCount": 194
+        "publicApiTypeCount": 195
       }
     },
     {
@@ -151600,10 +151687,10 @@
   ],
   "summary": {
     "packageCount": 29,
-    "itemCount": 3798,
-    "manualItemCount": 3798,
+    "itemCount": 3799,
+    "manualItemCount": 3799,
     "generatedOnlyItemCount": 0,
     "componentCount": 583,
-    "publicApiTypeCount": 3163
+    "publicApiTypeCount": 3164
   }
 }

@@ -2314,6 +2314,13 @@
   "TmDocumentEditor_ZoomPillLabel": "Zoom : {0}",
   "TmDocumentEditor_ZoomFitPage": "Ajuster à la page",
   "TmDocumentEditor_ZoomFitTextColumn": "Ajuster à la colonne de texte",
+  "TmDocumentEditor_ZoomReflow": "Ajuster le texte à l'écran",
+
+  "TmDocumentEditor_ZoomReflowPercent": "Texte {0}",
+
+  "TmDocumentEditor_ZoomReflowPillLabel": "Taille du texte {0}, ajustée à l'écran",
+
+  "TmDocumentEditor_ZoomReflowPillLabelPage": "Taille du texte {0}, ajustée à l'écran, page {1} sur {2}",
   "TmDocumentEditor_TableRowsColumns": "Lignes et colonnes",
   "TmDocumentEditor_LastSavedRelative": "Dernier enregistrement {0}",
   "TmDocumentEditor_LastSavedJustNow": "Dernier enregistrement à l'instant",

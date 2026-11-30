@@ -157,6 +157,9 @@ public partial class TmDocumentCanvasEngineHost
         /// <summary>Automatic fit state of the canvas zoom: <c>off</c> (the reader's zoom), <c>narrow</c> or <c>always</c>.</summary>
         public string ZoomAutoFit { get; set; } = "off";
 
+        /// <summary>Whether the phone's reading reflow is on: the text is laid out at the column width (the zoom is then the reader's text size, starting at the reading scale: the body text at about 16 px, at most 125 %).</summary>
+        public bool ZoomReflow { get; set; }
+
         /// <summary>Whether the current canvas view hides the editor toolbar.</summary>
         public bool ToolbarHidden { get; set; }
 

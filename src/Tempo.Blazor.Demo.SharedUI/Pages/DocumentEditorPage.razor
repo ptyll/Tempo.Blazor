@@ -112,6 +112,15 @@
             </select>
         </label>
         <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            Phone reading
+            <select class="rounded-md border-slate-300 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    @bind="_phoneReadingMode"
+                    data-testid="document-editor-phone-reading-mode">
+                <option value="@DocumentPhoneReadingMode.Reflow">Reflow (text at the column width)</option>
+                <option value="@DocumentPhoneReadingMode.FitPage">Fit page (scaled A4)</option>
+            </select>
+        </label>
+        <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
             Page thumbnails
             <select class="rounded-md border-slate-300 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                     @bind="_pageThumbnailMode"
@@ -262,6 +271,7 @@
 <TmDocumentEditor DocumentId="@_documentId"
                   LayoutMode="@_layoutMode"
                   PageFitMode="@_pageFitMode"
+                  PhoneReadingMode="@_phoneReadingMode"
                   PageThumbnailMode="@_pageThumbnailMode"
                   Height="@BoundedHeight"
                   ShowHeader="@_showHeader"
@@ -305,6 +315,7 @@
     private string _documentId = "contract-demo";
     private TmLayoutMode _layoutMode = TmLayoutMode.Auto;
     private DocumentPageFitMode _pageFitMode = DocumentPageFitMode.Auto;
+    private DocumentPhoneReadingMode _phoneReadingMode = DocumentPhoneReadingMode.Reflow;
     private DocumentPageThumbnailMode _pageThumbnailMode = DocumentPageThumbnailMode.Auto;
     private string _hostWidth = string.Empty;
 
@@ -365,6 +376,10 @@
     {
         _documentId = ReadQueryString("documentId", _documentId);
         _bounded = !string.Equals(ReadQueryString("bounded", "true"), "false", StringComparison.OrdinalIgnoreCase);
+        // ?phoneReading=fitpage keeps the scaled A4 page on a phone (the pre-reflow view); the default is the reading reflow.
+        _phoneReadingMode = string.Equals(ReadQueryString("phoneReading", "reflow"), "fitpage", StringComparison.OrdinalIgnoreCase)
+            ? DocumentPhoneReadingMode.FitPage
+            : DocumentPhoneReadingMode.Reflow;
         _pageThumbnailMode = string.Equals(ReadQueryString("pageThumbnails", "auto"), "placeholder", StringComparison.OrdinalIgnoreCase)
             ? DocumentPageThumbnailMode.Placeholder
             : DocumentPageThumbnailMode.Auto;

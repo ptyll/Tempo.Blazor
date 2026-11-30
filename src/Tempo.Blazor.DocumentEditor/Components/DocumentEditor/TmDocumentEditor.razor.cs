@@ -112,6 +112,14 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     [Parameter] public DocumentPageFitMode PageFitMode { get; set; } = DocumentPageFitMode.Auto;
 
     /// <summary>
+    /// How the document is shown by default on a PHONE layout (decision <c>DE-PHONE-READING-REFLOW</c>). <see cref="DocumentPhoneReadingMode.Reflow"/> (default) lays the text out at
+    /// the width of the column - the body text at least 16 CSS pixels (a scale of at most 1.25 over the document's own size when its body is smaller), no sideways scrolling - while the model, its page settings, the export and the print stay the paged A4 page;
+    /// <see cref="DocumentPhoneReadingMode.FitPage"/> keeps the A4 page fitted to the column. Tablet and desktop layouts are not affected. The reader can switch with the zoom pill at
+    /// any time; a change of this parameter applies at once on a phone. Canvas engine only.
+    /// </summary>
+    [Parameter] public DocumentPhoneReadingMode PhoneReadingMode { get; set; } = DocumentPhoneReadingMode.Reflow;
+
+    /// <summary>
     /// How the page navigator (the "Pages" list of the left column, the tablet / phone Pages sheet and the print preview's page strip) pictures a
     /// page. <see cref="DocumentPageThumbnailMode.Auto"/> (default) paints a scaled-down picture of the real page, lazily and only for the pages
     /// that change; <see cref="DocumentPageThumbnailMode.Placeholder"/> keeps the static paper placeholder and paints nothing - for hosts that open giant
@@ -952,6 +960,14 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         // The tablet-and-up commands (decision G2) are disabled on a phone layout: the registry learns the layout.
         await RefreshCommandRegistryAsync();
 
+        // A phone shows the reading reflow by default; leaving the phone layout gives the page its automatic fit back and forgets what the reader chose there.
+        if (!IsMobileLayout)
+        {
+            _phoneReadingOptOut = false;
+        }
+
+        await ApplyPhoneReadingModeAsync();
+
         // The left column mounts with a desktop container: its outline and page thumbnails are pulled lazily, so a
         // fresh mount asks the engine for them (a no-op before the canvas is ready).
         if (resolved == TmLayoutMode.Desktop && _canvasHost is not null)
@@ -1024,13 +1040,22 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     private bool _pageFitApplied;
     private string _zoomAutoFit = "off";
 
+    // Phase 31 (DE-PHONE-READING-REFLOW): the phone's reading reflow. `_zoomReflow` is what the engine reports (the text is laid out at the column width); the reader's own
+    // choice of another zoom on a phone (Fit page, Fit text column, 100 %, a paged zoom) is remembered in `_phoneReadingOptOut`, so a layout report or a render never
+    // pulls them back into the reflow; leaving the phone layout forgets it. `_reflowBeforePrintPreview` brings the reflow back after the print preview.
+    private bool _zoomReflow;
+    private bool _phoneReadingOptOut;
+    private bool _reflowBeforePrintPreview;
+    private DocumentPhoneReadingMode _appliedPhoneReadingMode = DocumentPhoneReadingMode.Reflow;
+
     // The editing zoom's automatic-fit state when the print preview was entered: a fit that was never the reader's zoom comes back with the editing view.
     private string? _autoFitBeforePrintPreview;
 
     // Marks a refresh as due and tells the caller whether the editor must render (it runs in OnAfterRenderAsync, after the layout it measures).
     private bool RequestAutoFitRefresh()
     {
-        if (_disposed || PageFitMode == DocumentPageFitMode.Off || !UsingCanvasEngine || _canvasHost is null)
+        // The reading reflow measures the column too: a layout switch re-lays it out even when the host switched the page fit off.
+        if (_disposed || (PageFitMode == DocumentPageFitMode.Off && !_zoomReflow) || !UsingCanvasEngine || _canvasHost is null)
         {
             return false;
         }
@@ -1459,15 +1484,25 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private static readonly HashSet<string> ZoomEngineCommands = new(StringComparer.OrdinalIgnoreCase)
     {
-        "setZoom", "fitWidth", "fitPage", "zoomIn", "zoomOut", "zoom", "zoomPageWidth", "resetZoom", "pinchZoom",
+        "setZoom", "fitWidth", "fitPage", "zoomIn", "zoomOut", "zoom", "zoomPageWidth", "resetZoom", "pinchZoom", "enterReflow", "exitReflow",
     };
-    private bool ReaderZoomActive => !_zoomPageWidth && string.Equals(_zoomAutoFit, "off", StringComparison.Ordinal) && string.Equals(_zoomPreset, "custom", StringComparison.Ordinal);
+    private bool ReaderZoomActive => !_zoomReflow && !_zoomPageWidth && string.Equals(_zoomAutoFit, "off", StringComparison.Ordinal) && string.Equals(_zoomPreset, "custom", StringComparison.Ordinal);
     private bool ZoomIsTextColumn => ReaderZoomActive && _textColumn.IsAt(_zoomPercent);
     private bool ZoomIsExactly100 => ReaderZoomActive && _zoomPercent == 100 && !ZoomIsTextColumn;
 
+    // The accessible name of the pill: in the reflow it names the text size and the ORIGINAL page the reader is on ("Text size 110 %, fitted to screen, page 3 of 12").
+    private string? ZoomPillAccessibleName => !_zoomReflow
+        ? null
+        : DocumentPageCount > 0
+            ? Loc["TmDocumentEditor_ZoomReflowPillLabelPage", ZoomPercentText, _activePageIndex + 1, DocumentPageCount]
+            : Loc["TmDocumentEditor_ZoomReflowPillLabel", ZoomPercentText];
+
     private bool ZoomFittedAutomatically => _zoomPageWidth && string.Equals(_zoomAutoFit, "narrow", StringComparison.Ordinal);
 
-    private string ZoomStatusLabel => !_zoomPageWidth
+    // In the reflow the number is the reader's TEXT size ("Text 110 %"), not a page zoom.
+    private string ZoomStatusLabel => _zoomReflow
+        ? Loc["TmDocumentEditor_ZoomReflowPercent", ZoomPercentText]
+        : !_zoomPageWidth
         ? ZoomPercentText
         : ZoomFittedAutomatically
             ? Loc["TmDocumentEditor_ZoomAutoFitPercent", ZoomPercentText]
@@ -1528,6 +1563,24 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
         // A host that flips PageFitMode (or pins a LayoutMode) changes whether the readable floor applies at the width it already has.
         ApplyReadableFloor(EstimatedFitBelowReadableFloor(_containerWidth));
+
+        // A host that changes how a phone reads by default (decision DE-PHONE-READING-REFLOW) applies it at once; the reader's own choice is forgotten.
+        if (PhoneReadingMode != _appliedPhoneReadingMode)
+        {
+            _appliedPhoneReadingMode = PhoneReadingMode;
+            _phoneReadingOptOut = false;
+            if (IsMobileLayout && _canvasHost is { IsReady: true })
+            {
+                if (PhoneReadingMode == DocumentPhoneReadingMode.FitPage && _zoomReflow)
+                {
+                    await RouteToCanvasEngineAsync("resetZoom", null, focus: false);
+                }
+                else
+                {
+                    await ApplyPhoneReadingModeAsync();
+                }
+            }
+        }
 
         _trackChangesEnabled = TrackChangesEnabled || _trackChangesEnabled || RequiresTrackedEditing;
         _suggestionsEnabled = SuggestionProvider is not null && (SuggestionsEnabled || _suggestionsEnabled);
@@ -7065,6 +7118,98 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         await InvokeAsync(StateHasChanged);
     }
 
+    // "Fit text to screen" (the phone's zoom pill entry "Reflow", decision DE-PHONE-READING-REFLOW): the text is laid out at the width of the column, the body at least 16 css px,
+    // no sideways scrolling. The reader asked for it, so an earlier choice of a paged zoom is forgotten.
+    private async Task SetZoomReflowAsync()
+    {
+        _phoneReadingOptOut = false;
+        await EnterReflowCoreAsync();
+    }
+
+    // `scale` is the reader's own text size to come back to (after the print preview); null = the engine's reading size. The percent is NOT guessed here: the engine's report
+    // carries the scale it chose (110 % for an 11 pt body), so the pill never flickers from 100 to 110.
+    private async Task EnterReflowCoreAsync(double? scale = null)
+    {
+        CloseFieldPopoversForViewportChange();
+        ForgetTextColumn();
+        _zoomPageWidth = false;
+        _zoomAutoFit = "off";
+        _zoomPreset = "custom";
+        _zoomReflow = true;
+        if (await RouteToCanvasEngineAsync("enterReflow", scale is { } size ? new { scale = size } : null, focus: false))
+        {
+            return;
+        }
+
+        _zoomReflow = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // The pill's "100 %" is the PAGE at 100 percent (it scrolls sideways on a phone - that is what the reader asked for); while the reflow is on, a typed percent or a
+    // pinch is the TEXT size instead, so this entry leaves the reflow explicitly.
+    private async Task SetZoomHundredFromPillAsync()
+    {
+        if (!_zoomReflow)
+        {
+            await SetZoomPercentAsync(100);
+            return;
+        }
+
+        CloseFieldPopoversForViewportChange();
+        ForgetTextColumn();
+        _phoneReadingOptOut = IsMobileLayout;
+        _zoomReflow = false;
+        _zoomPageWidth = false;
+        _zoomAutoFit = "off";
+        _zoomPreset = "custom";
+        _zoomPercent = 100;
+        if (await RouteToCanvasEngineAsync("exitReflow", null, focus: true))
+        {
+            return;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // Whether the phone should be showing the reading reflow right now: the host's default, a phone layout, the canvas engine, and the reader has not chosen a paged zoom.
+    private bool WantsPhoneReflow => UsingCanvasEngine
+        && IsMobileLayout
+        && PhoneReadingMode == DocumentPhoneReadingMode.Reflow
+        && !_phoneReadingOptOut
+        && !CanvasPrintPreviewActive;
+
+    // Brings the engine's view in line with the host's phone reading mode (called when the engine is ready, when the layout resolves, when the parameter changes and after
+    // the print preview): enters the reflow on a phone that wants it, and leaves it when the layout is no longer a phone.
+    private async Task ApplyPhoneReadingModeAsync()
+    {
+        if (_disposed || !UsingCanvasEngine || _canvasHost is not { IsReady: true })
+        {
+            return;
+        }
+
+        try
+        {
+            if (WantsPhoneReflow && !_zoomReflow)
+            {
+                await EnterReflowCoreAsync();
+            }
+            else if (_zoomReflow && !IsMobileLayout)
+            {
+                // Tablet / desktop never show the reflow: the automatic fit of the page comes back.
+                _phoneReadingOptOut = false;
+                CloseFieldPopoversForViewportChange();
+                if (!await RouteToCanvasEngineAsync("resetZoom", null, focus: false))
+                {
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is JSDisconnectedException or TaskCanceledException or ObjectDisposedException or JSException)
+        {
+            // The circuit or the canvas is gone: there is no view left to adjust.
+        }
+    }
+
     // "Whole page": the whole page fits the document region (the engine's fitPage preset - a reader zoom, the automatic fit is off).
     private async Task SetZoomWholePageAsync()
     {
@@ -8690,7 +8835,11 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         _comments = annotations.Comments.Select(CloneForEditor).ToList();
         _canvasRevisions = annotations.Revisions;
         _canvasPushedWordCount = annotations.WordCount;
-        _canvasPushedPageCount = annotations.PageCount;
+        // 0 = the engine does not know the original page count yet (the screen is the reading reflow's galley and no paged layout was built): keep what we have.
+        if (annotations.PageCount > 0)
+        {
+            _canvasPushedPageCount = annotations.PageCount;
+        }
     }
 
     /// <summary>Maps a canvas formatting snapshot onto the toolbar/view state. Shared by the interop pull
@@ -8750,6 +8899,13 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             _zoomPercent = Math.Clamp(fmt.ZoomPercent, 25, 400);
         }
 
+        // The reader left the reading reflow for a paged zoom on a phone (not the print preview, which fits the page by itself): that is their choice to keep.
+        if (_zoomReflow && !fmt.ZoomReflow && IsMobileLayout && !fmt.PrintPreviewActive && !_canvasPrintPreviewActive)
+        {
+            _phoneReadingOptOut = true;
+        }
+
+        _zoomReflow = fmt.ZoomReflow;
         _zoomPageWidth = string.Equals(fmt.ZoomPreset, "fitWidth", StringComparison.OrdinalIgnoreCase);
         _zoomPreset = string.IsNullOrWhiteSpace(fmt.ZoomPreset) ? "custom" : fmt.ZoomPreset;
         _zoomAutoFit = string.IsNullOrWhiteSpace(fmt.ZoomAutoFit) ? "off" : fmt.ZoomAutoFit;
@@ -8765,6 +8921,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             _fitPrintPreviewOnRender = true;
             _zoomBeforePrintPreview = _zoomPercent;
             _autoFitBeforePrintPreview = _zoomAutoFit;
+            _reflowBeforePrintPreview = fmt.ZoomReflow;
         }
         else if (!fmt.PrintPreviewActive && _canvasPrintPreviewActive && _zoomBeforePrintPreview is not null)
         {
@@ -9029,6 +9186,8 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     {
         // The engine fitted the page to the column at mount (before it reported ready); the state sync reads the zoom it chose.
         await SyncCanvasEngineStateAsync();
+        // A phone shows the reading reflow by default (decision DE-PHONE-READING-REFLOW).
+        await ApplyPhoneReadingModeAsync();
     }
 
     private async Task HandleCanvasEngineChangedAsync(TmDocumentCanvasEngineHost.CanvasEngineChangedState state)
@@ -9161,7 +9320,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         // registration (B6, formerly done by the always-rendering document reconcile) re-render the comment
         // rail / revision + suggestion panels and the autosave/pending status when they change.
         var annotations = $"{_comments.Count}:{_canvasRevisions?.Count ?? 0}:{PendingRevisionCount}:{_pendingActions.Count}:{_pendingActions.FirstMessage}";
-        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{_isDirty}|{u.CanUndo}|{u.CanRedo}|{_isSaving}|{_saveMessage}|{f.Bold}|{f.Italic}|{f.Underline}|{f.Strikethrough}|{f.Superscript}|{f.Subscript}|{f.SmallCaps}|{f.AllCaps}|{f.DoubleStrikethrough}|{f.FontFamily}|{f.FontFamilyMixed}|{f.FontSize}|{f.FontSizeMixed}|{f.TextColor}|{f.TextColorMixed}|{f.HighlightColor}|{f.HighlightColorMixed}|{f.ParagraphAlignment}|{f.ParagraphAlignmentMixed}|{f.LineSpacing}|{f.LineSpacingMixed}|{f.SpacingBefore}|{f.SpacingAfter}|{f.LeftIndent}|{f.IsBulletList}|{f.IsNumberedList}|{f.ListMixed}|{_currentBlockStyle}|{_showRuler}|{_showBlocks}|{_showNonPrintingCharacters}|{_canvasViewMode}|{_zoomPercent}|{_zoomPageWidth}|{_zoomAutoFit}|{_zoomPreset}|{_miniToolbar is not null}|{annotations}");
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{_isDirty}|{u.CanUndo}|{u.CanRedo}|{_isSaving}|{_saveMessage}|{f.Bold}|{f.Italic}|{f.Underline}|{f.Strikethrough}|{f.Superscript}|{f.Subscript}|{f.SmallCaps}|{f.AllCaps}|{f.DoubleStrikethrough}|{f.FontFamily}|{f.FontFamilyMixed}|{f.FontSize}|{f.FontSizeMixed}|{f.TextColor}|{f.TextColorMixed}|{f.HighlightColor}|{f.HighlightColorMixed}|{f.ParagraphAlignment}|{f.ParagraphAlignmentMixed}|{f.LineSpacing}|{f.LineSpacingMixed}|{f.SpacingBefore}|{f.SpacingAfter}|{f.LeftIndent}|{f.IsBulletList}|{f.IsNumberedList}|{f.ListMixed}|{_currentBlockStyle}|{_showRuler}|{_showBlocks}|{_showNonPrintingCharacters}|{_canvasViewMode}|{_zoomPercent}|{_zoomPageWidth}|{_zoomAutoFit}|{_zoomPreset}|{_zoomReflow}|{_miniToolbar is not null}|{annotations}");
     }
 
     // B6: ScheduleCanvasDocumentReconcile / DebouncedCanvasReconcileAsync / ReconcileCanvasDocumentAsync —

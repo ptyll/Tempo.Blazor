@@ -2,7 +2,7 @@
   "itemName": "TmDocumentZoomPill",
   "kind": "Component",
   "category": "Document Editor",
-  "description": "The zoom pill of the document editor on a phone: it shows the current zoom and opens a three-entry menu - Fit page (back to the automatic fit), Fit text column (the page margins are cropped so the text fills the column) and 100 %. The host places it above the action bar; the pinch itself is the canvas engine's own.",
+  "description": "The zoom pill of the document editor on a phone: it shows the current zoom and opens a menu of radio entries - Fit text to screen (the text is laid out at the width of the column: the phone's default reading view, offered when ShowReflow is on), Fit page (back to the automatic fit), Fit text column (the page margins are cropped so the text fills the column) and 100 %. The host places it above the action bar; the pinch itself is the canvas engine's own.",
   "packageId": "Tempo.Blazor.DocumentEditor",
   "namespace": "Tempo.Blazor.Components.DocumentEditor",
   "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentZoomPill.razor",
@@ -12,10 +12,36 @@
   ],
   "parameters": [
     {
+      "name": "ButtonLabel",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The accessible name of the pill button; null (default) is the localized \"Zoom: {0}\". The editor names the text size and the original page while the reading reflow is on."
+    },
+    {
       "name": "ZoomText",
       "type": "string",
       "isRequired": true,
       "description": "The zoom as the reader reads it, culture formatted (\"57 %\")."
+    },
+    {
+      "name": "IsReflow",
+      "type": "bool",
+      "isRequired": false,
+      "default": "false",
+      "description": "Whether the reading reflow is what the page shows now (the \"Reflow\" entry is then the pressed one; the zoom text is the reader's text size)."
+    },
+    {
+      "name": "ShowReflow",
+      "type": "bool",
+      "isRequired": false,
+      "default": "false",
+      "description": "Whether the \"Reflow\" entry is offered (a host whose engine can lay the text out at the column width). Off by default so a standalone pill keeps its three entries; the editor turns it on."
+    },
+    {
+      "name": "OnReflow",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised by \"Reflow\": the text is laid out at the width of the column."
     },
     {
       "name": "IsFitPage",

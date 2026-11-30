@@ -249,4 +249,86 @@ public sealed class TmDocumentZoomPillTests : LocalizationTestBase
         TabStops(cut).Should().HaveCount(1);
         cut.Find("[data-testid='document-zoom-pill-fit-page']").HasAttribute("disabled").Should().BeTrue();
     }
+
+    // Redesign 146c7e1b, phase 31 (DE-PHONE-READING-REFLOW): the menu has a FOURTH entry - Reflow, the first one - while the host offers it. The roving model counts four.
+    private IRenderedComponent<TmDocumentZoomPill> OpenWithReflow(Action<ComponentParameterCollectionBuilder<TmDocumentZoomPill>> configure)
+    {
+        var cut = Render<TmDocumentZoomPill>(p =>
+        {
+            p.Add(c => c.ZoomText, "100 %");
+            p.Add(c => c.ShowReflow, true);
+            configure(p);
+        });
+        cut.Find("[data-testid='document-zoom-pill-button']").Click();
+        cut.WaitForAssertion(() => cut.FindAll(".tm-document-zoom-pill__item").Should().HaveCount(4));
+        return cut;
+    }
+
+    [Fact]
+    public void Reflow_IsTheFirstOfFourEntries_AndAStandalonePillKeepsItsThree()
+    {
+        var cut = OpenWithReflow(_ => { });
+
+        cut.FindAll(".tm-document-zoom-pill__item").Select(item => item.GetAttribute("data-testid"))
+            .Should().Equal("document-zoom-pill-reflow", "document-zoom-pill-fit-page", "document-zoom-pill-fit-text", "document-zoom-pill-100");
+        cut.FindAll("[role='menuitemradio']").Should().HaveCount(4);
+        cut.FindAll(".tm-document-zoom-pill__item svg").Select(svg => svg.InnerHtml).Should().OnlyHaveUniqueItems("every entry wears its own glyph");
+
+        var standalone = Open(_ => { });
+        standalone.FindAll("[data-testid='document-zoom-pill-reflow']").Should().BeEmpty("ShowReflow is off by default");
+    }
+
+    [Fact]
+    public void Reflow_IsTheCheckedEntry_WhileTheReadingReflowIsOn_AndTheOthersAreNot()
+    {
+        var cut = OpenWithReflow(p => p.Add(c => c.IsReflow, true));
+
+        Pressed(cut, "document-zoom-pill-reflow").Should().Be("true");
+        Pressed(cut, "document-zoom-pill-fit-page").Should().Be("false");
+        Pressed(cut, "document-zoom-pill-fit-text").Should().Be("false");
+        Pressed(cut, "document-zoom-pill-100").Should().Be("false");
+        cut.Find("[data-testid='document-zoom-pill-reflow'] .tm-document-zoom-pill__check").Should().NotBeNull();
+        cut.FindAll(".tm-document-zoom-pill__check").Should().HaveCount(1);
+        TabStops(cut).Should().Equal("document-zoom-pill-reflow");
+    }
+
+    [Fact]
+    public void ChoosingReflow_RaisesOnReflow_AndClosesTheMenu()
+    {
+        var raised = 0;
+        var cut = OpenWithReflow(p => p.Add(c => c.OnReflow, Microsoft.AspNetCore.Components.EventCallback.Factory.Create(this, () => raised++)));
+
+        cut.Find("[data-testid='document-zoom-pill-reflow']").Click();
+
+        raised.Should().Be(1);
+        cut.WaitForAssertion(() => cut.FindAll(".tm-document-zoom-pill__item").Should().BeEmpty());
+    }
+
+    [Fact]
+    public void TheArrows_CycleOverAllFourEntries_AndWrapFromTheLastToReflow()
+    {
+        var cut = OpenWithReflow(p => p.Add(c => c.IsReflow, true));
+
+        cut.Find("[data-testid='document-zoom-pill-reflow']").KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        TabStops(cut).Should().Equal("document-zoom-pill-fit-page");
+        cut.Find("[data-testid='document-zoom-pill-fit-page']").KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        cut.Find("[data-testid='document-zoom-pill-fit-text']").KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        TabStops(cut).Should().Equal("document-zoom-pill-100");
+        cut.Find("[data-testid='document-zoom-pill-100']").KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        TabStops(cut).Should().Equal(new[] { "document-zoom-pill-reflow" }, "the cycle wraps to the first entry");
+        cut.Find("[data-testid='document-zoom-pill-reflow']").KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
+        TabStops(cut).Should().Equal("document-zoom-pill-100");
+        cut.Find("[data-testid='document-zoom-pill-100']").KeyDown(new KeyboardEventArgs { Key = "Home" });
+        TabStops(cut).Should().Equal("document-zoom-pill-reflow");
+    }
+
+    [Fact]
+    public void WithoutAnyCheckedEntry_ReflowIsTheTabStop_AndADisabledFitPageIsSkipped()
+    {
+        var cut = OpenWithReflow(p => p.Add(c => c.CanFitPage, false));
+        TabStops(cut).Should().Equal("document-zoom-pill-reflow");
+
+        cut.Find("[data-testid='document-zoom-pill-reflow']").KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        TabStops(cut).Should().Equal(new[] { "document-zoom-pill-fit-text" }, "Fit page is disabled");
+    }
 }

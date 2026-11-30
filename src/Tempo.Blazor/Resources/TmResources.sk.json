@@ -2336,6 +2336,13 @@
   "TmDocumentEditor_ZoomPillLabel": "Priblíženie: {0}",
   "TmDocumentEditor_ZoomFitPage": "Prispôsobiť stránke",
   "TmDocumentEditor_ZoomFitTextColumn": "Prispôsobiť stĺpcu textu",
+  "TmDocumentEditor_ZoomReflow": "Prispôsobiť text obrazovke",
+
+  "TmDocumentEditor_ZoomReflowPercent": "Text {0}",
+
+  "TmDocumentEditor_ZoomReflowPillLabel": "Veľkosť textu {0}, prispôsobené obrazovke",
+
+  "TmDocumentEditor_ZoomReflowPillLabelPage": "Veľkosť textu {0}, prispôsobené obrazovke, strana {1} z {2}",
   "TmDocumentEditor_TableRowsColumns": "Riadky a stĺpce",
   "TmDocumentEditor_LastSavedRelative": "Naposledy uložené {0}",
   "TmDocumentEditor_LastSavedJustNow": "Naposledy uložené práve teraz",

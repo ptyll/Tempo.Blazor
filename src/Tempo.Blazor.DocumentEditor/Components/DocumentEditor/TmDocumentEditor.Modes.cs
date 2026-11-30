@@ -71,6 +71,14 @@ public partial class TmDocumentEditor
             _zoomBeforePrintPreview = null;
             var autoFit = _autoFitBeforePrintPreview;
             _autoFitBeforePrintPreview = null;
+            // The phone was reading in the reflow before the print preview fitted the page: the reflow comes back with the editing view.
+            if (_reflowBeforePrintPreview)
+            {
+                _reflowBeforePrintPreview = false;
+                await EnterReflowCoreAsync(zoom / 100d);
+                return;
+            }
+
             if (!string.IsNullOrEmpty(autoFit) && !string.Equals(autoFit, "off", StringComparison.Ordinal))
             {
                 // The zoom the page had was the engine's automatic fit, never the reader's choice: the editing view gets the fit back, not a pinned percent.

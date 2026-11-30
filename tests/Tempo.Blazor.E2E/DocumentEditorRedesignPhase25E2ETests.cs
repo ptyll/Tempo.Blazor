@@ -347,7 +347,8 @@ public sealed class DocumentEditorRedesignPhase25E2ETests : WasmTestBase
     [Description("The phone zoom pill is an APG menu (menuitemradio) on the keyboard: one tab stop, the arrows move the focus and wrap; 'Fit text column' picked twice does not stay armed for a later zoom")]
     public async Task ZoomPill_IsAnApgRadioGroup_AndFitTextColumnDoesNotStayArmed()
     {
-        var page = await OpenAsync($"{BaseUrl}/document-editor?bounded=false&documentId={RevisionsDocumentId}", 390, 844, true);
+        // The pill is opened over the scaled A4 page (phoneReading=fitpage, phase 31): Fit page is the checked entry; Reflow is the first of the four entries.
+        var page = await OpenAsync($"{BaseUrl}/document-editor?bounded=false&documentId={RevisionsDocumentId}&phoneReading=fitpage", 390, 844, true);
         await page.GetByTestId("document-zoom-pill-button").ClickAsync();
         await Assertions.Expect(page.GetByTestId("document-zoom-pill-fit-text")).ToBeVisibleAsync(new() { Timeout = 10_000 });
         var tabStops = await page.EvaluateAsync<string[]>("() => [...document.querySelectorAll('[role=menuitemradio]')].filter(r => r.getAttribute('tabindex') === '0').map(r => r.getAttribute('data-testid'))");
@@ -361,7 +362,7 @@ public sealed class DocumentEditorRedesignPhase25E2ETests : WasmTestBase
         Assert.AreEqual("document-zoom-pill-fit-text", await page.EvaluateAsync<string>("() => document.activeElement?.getAttribute('data-testid')"), "ArrowDown moves the focus to the next radio");
         await page.Keyboard.PressAsync("ArrowDown");
         await page.Keyboard.PressAsync("ArrowDown");
-        Assert.AreEqual("document-zoom-pill-fit-page", await page.EvaluateAsync<string>("() => document.activeElement?.getAttribute('data-testid')"), "the arrows wrap");
+        Assert.AreEqual("document-zoom-pill-reflow", await page.EvaluateAsync<string>("() => document.activeElement?.getAttribute('data-testid')"), "the arrows wrap over all four entries (Fit page -> Fit text column -> 100 % -> Reflow)");
         await page.Keyboard.PressAsync("ArrowUp");
         Assert.AreEqual("document-zoom-pill-100", await page.EvaluateAsync<string>("() => document.activeElement?.getAttribute('data-testid')"), "ArrowUp wraps backwards");
         await page.Keyboard.PressAsync("End");

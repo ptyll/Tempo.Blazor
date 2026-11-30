@@ -9,6 +9,25 @@
 > The other two reported defects (completion announcements piling up, disabled follow-up chips looking enabled)
 > never had a workaround on their side — after the upgrade they are simply fixed.
 
+### Added — document editor: a reading reflow for phones (`Tempo.Blazor.DocumentEditor`)
+
+- **New `TmDocumentEditor.PhoneReadingMode`** (`DocumentPhoneReadingMode.Reflow` | `FitPage`; additive) and **a fourth zoom pill entry, "Fit text to screen"** (`TmDocumentZoomPill.ShowReflow` / `IsReflow` / `OnReflow` / `ButtonLabel`;
+  `ShowReflow` is off by default so a standalone pill keeps three entries; new keys `TmDocumentEditor_ZoomReflow`, `..ZoomReflowPercent` ("Text 110 %"), `..ZoomReflowPillLabel`, `..ZoomReflowPillLabelPage` in en / cs / sk / fr).
+  Plan 146c7e1b phase 31, decision `DE-PHONE-READING-REFLOW`; closes the remaining tasks `f6668a94`, `48208172`, `cd4389b9`.
+- On a phone layout the engine lays the unchanged model out at the width of the column: the body text is at least 16 css px (the reading scale starts at `max(1, 16 px / body)`, at most 1.25), one text column, the paper edge to edge, no sideways
+  scrolling; the caret, selection, find highlight and comment / revision markers sit on the text; a table keeps every word whole (columns never shrink below their longest word, padding halved when needed). The model, its page settings, the
+  export, the print / print preview, the page images, the page thumbnails, the page count and the "Page N" of find results stay the paged A4 layout (a complete paged render is built on demand, `getPagedRender()`); "go to page N" scrolls the reflow
+  to the first block of that page. The reader's place is a block anchor kept across every relayout; the pinch and the zoom buttons are the reader's text size (the pill reads "Text 110 %").
+- Engine: `reflow` option of `layoutCanvasDocument` / `buildDisplayList` (`layout/reflow.mjs`), view-state flag `view.reflow` with `enterReflow` / `exitReflow` / `setReflow`, `CanvasEngineFormattingState.ZoomReflow`, the page virtualizer takes `pageGap` / `paddingBlock` per
+  plan (a zero gap is now a real zero), the engine root excludes itself from scroll anchoring. On a phone the fitted A4 page no longer draws the body outline, margin guide and empty header / footer outlines. Not drawn in the reflow, stated in
+  [docs/document-editor-tablet-mobile.md](docs/document-editor-tablet-mobile.md): headers, footers, footnote / endnote text, page guides and the ruler (Fit page shows them). The headless layout bundle was rebuilt.
+
+### Breaking / Migration — document editor: the phone default is now the reading reflow (`Tempo.Blazor.DocumentEditor`)
+
+- **Behaviour change:** a PHONE layout (container < 640 px) used to show the A4 page fitted to the column (about 0.4); it now opens in the reading reflow (text at the column width). Tablet and desktop are unchanged.
+- **Migration:** a host that relied on the fitted A4 page on a phone - for example one that pinned `PageFitMode="Off"` to read a fixed zoom, or whose specs assert the fitted percent - sets `PhoneReadingMode="FitPage"` (the demo page: `?phoneReading=fitpage`).
+  The zoom pill menu now holds four radio entries, "Fit text to screen" first; a spec that counted three entries or took the first one for "Fit page" is updated. In the reflow the pill text is "Text 110 %" (a text size), not a page zoom.
+
 ### Added — toolbar: a disabled command that states why (`Tempo.Blazor`)
 
 - **`TmToolbarButton.DisabledReason`, `TmToolbarItem.DisabledReason`, `TmActionItem.DisabledReason`** (plan 146c7e1b phase 29, decision `DE-RIBBON-DISABLED-REASON-ACCESSIBLE`; additive - `null` keeps today's native `disabled`

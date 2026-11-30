@@ -1,7 +1,7 @@
 import { CANVAS_RENDER_LAYERS } from './layers.mjs';
 import { buildWatermarkCommands, resolvePageBackground } from './page-background.mjs';
 
-export function buildPageFrameCommands(pageLayout, theme = {}, model = {}) {
+export function buildPageFrameCommands(pageLayout, theme = {}, model = {}, options = {}) {
     const page = pageLayout || {};
     const body = page.body || { x: 96, y: 96, width: Math.max(1, (page.width || 794) - 192), height: Math.max(1, (page.height || 1123) - 192) };
     const width = Math.max(1, Number(page.width) || 794);
@@ -12,6 +12,24 @@ export function buildPageFrameCommands(pageLayout, theme = {}, model = {}) {
         : { x: 0, y: 0, width, height };
     const borderMargin = background.border.margin;
 
+    // Phase 31: a galley chunk of the phone's reading reflow is only the paper under the text - no watermark, body tint, border or margin guide
+    // (the seams between chunks must not be visible).
+    if (options?.reflow) {
+        return [{
+            id: `page-${page.index || 0}-fill`,
+            type: 'pageFill',
+            layer: CANVAS_RENDER_LAYERS.pageBackground,
+            pageIndex: Number(page.index) || 0,
+            x: 0,
+            y: 0,
+            width,
+            height,
+            fill: background.pageFill || readThemeValue(theme, 'pageBackgroundPaint', '#ffffff'),
+        }];
+    }
+
+    // Review round: on a phone the fitted page is too small for the body outline and the margin guide to mean anything - they read as noise (the option comes from the engine).
+    const hideGuides = options?.hideGuides === true;
     const commands = [
         {
             id: `page-${page.index || 0}-fill`,
@@ -63,6 +81,10 @@ export function buildPageFrameCommands(pageLayout, theme = {}, model = {}) {
             dash: [6, 5],
         },
     ];
+
+    if (hideGuides) {
+        return commands.filter(command => command.type !== 'bodyArea' && command.type !== 'marginGuide');
+    }
 
     if (page.columnSeparatorLine === true && Array.isArray(page.columns) && page.columns.length > 1) {
         for (let index = 0; index < page.columns.length - 1; index += 1) {

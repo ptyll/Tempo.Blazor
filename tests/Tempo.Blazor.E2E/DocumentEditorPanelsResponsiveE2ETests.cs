@@ -254,12 +254,14 @@ public sealed class DocumentEditorPanelsResponsiveE2ETests : WasmTestBase
     }
 
     [TestMethod]
-    [Description("The page fills the width of a phone's column (at least 90 percent of it) and sits inside it - no bezel, no sideways scroll")]
+    [Description("The page fills the width of a phone's column (at least 90 percent of it) and sits inside it - no bezel, no sideways scroll - for the fitted A4 page (phoneReading=fitpage) AND for the reading reflow (the default)")]
     public async Task Phone_PageIsFittedToTheColumnWidth()
     {
         foreach (var (name, width, height) in PhoneViewports)
         {
-            var (page, errors) = await OpenAsync(RevisionsDocumentId, width, height, touch: true);
+          foreach (var query in new[] { "&phoneReading=fitpage", string.Empty })
+          {
+            var (page, errors) = await OpenAsync(RevisionsDocumentId, width, height, touch: true, extraQuery: query);
             await page.WaitForTimeoutAsync(1500);
 
             var fit = await page.EvaluateAsync<double[]>("""
@@ -268,14 +270,17 @@ public sealed class DocumentEditorPanelsResponsiveE2ETests : WasmTestBase
                     const el = document.querySelector('[data-testid="document-canvas-engine-host"]');
                     const host = el.getBoundingClientRect();
                     const p = document.querySelector('[data-testid="document-canvas-page"]').getBoundingClientRect();
-                    return [p.left, p.right, host.left, host.left + el.clientWidth, p.width, el.clientWidth, el.scrollWidth];
+                    // clientLeft: the inner edge of the host's own left border / gutter (the column starts there)
+                    return [p.left, p.right, host.left + el.clientLeft, host.left + el.clientLeft + el.clientWidth, p.width, el.clientWidth, el.scrollWidth];
                 }
                 """);
-            Assert.IsTrue(fit[1] <= fit[3] + 1 && fit[0] >= fit[2] - 1, $"{name}: the page [{fit[0]}, {fit[1]}] sits inside the column [{fit[2]}, {fit[3]}]");
-            Assert.IsTrue(fit[4] >= 0.9 * fit[5], $"{name}: the page ({fit[4]} px) fills at least 90 percent of the column ({fit[5]} px)");
-            Assert.IsTrue(fit[6] <= fit[5] + 1, $"{name}: no sideways scroll in the column ({fit[6]} > {fit[5]})");
+            var mode = query.Length == 0 ? "reflow" : "fit page";
+            Assert.IsTrue(fit[1] <= fit[3] + 1 && fit[0] >= fit[2] - 1, $"{name}/{mode}: the page [{fit[0]}, {fit[1]}] sits inside the column [{fit[2]}, {fit[3]}]");
+            Assert.IsTrue(fit[4] >= 0.9 * fit[5], $"{name}/{mode}: the page ({fit[4]} px) fills at least 90 percent of the column ({fit[5]} px)");
+            Assert.IsTrue(fit[6] <= fit[5] + 1, $"{name}/{mode}: no sideways scroll in the column ({fit[6]} > {fit[5]})");
             CollectionAssert.AreEqual(Array.Empty<string>(), errors);
             await page.Context.CloseAsync();
+          }
         }
     }
 
@@ -868,7 +873,8 @@ public sealed class DocumentEditorPanelsResponsiveE2ETests : WasmTestBase
     {
         foreach (var (name, width, height) in PhoneViewports)
         {
-            var (page, errors) = await OpenAsync(RevisionsDocumentId, width, height, touch: true);
+            // phoneReading=fitpage (phase 31): this spec is the pinch / pill path from the scaled A4 page; the reflow default has its own specs in DocumentEditorRedesignPhase31E2ETests.
+            var (page, errors) = await OpenAsync(RevisionsDocumentId, width, height, touch: true, extraQuery: "&phoneReading=fitpage");
             var editor = page.Locator(".tm-document-editor").First;
             await Assertions.Expect(page.GetByTestId("document-zoom-pill-button")).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await AssertTouchTargetAsync(page.GetByTestId("document-zoom-pill-button"), $"{name} the zoom pill");
@@ -1101,7 +1107,7 @@ public sealed class DocumentEditorPanelsResponsiveE2ETests : WasmTestBase
         return (values[0], values[1]);
     }
 
-    private async Task<(IPage Page, List<string> Errors)> OpenAsync(string documentId, int width, int height, bool touch, string route = "/document-editor", string? culture = null)
+    private async Task<(IPage Page, List<string> Errors)> OpenAsync(string documentId, int width, int height, bool touch, string route = "/document-editor", string? culture = null, string extraQuery = "")
     {
         var context = await CreateContextAsync(ContextOptions(width, height, touch));
         if (culture is not null)
@@ -1121,7 +1127,7 @@ public sealed class DocumentEditorPanelsResponsiveE2ETests : WasmTestBase
             }
         };
 
-        var url = route == "/document-editor" ? $"{BaseUrl}{route}?bounded=false&documentId={documentId}" : OpenUrl(BaseUrl, documentId, route);
+        var url = route == "/document-editor" ? $"{BaseUrl}{route}?bounded=false&documentId={documentId}{extraQuery}" : OpenUrl(BaseUrl, documentId, route);
         await GotoAppReadyAsync(page, url, WaitUntilState.DOMContentLoaded);
         await WaitForPredicateAsync(page, """
             () => document.querySelector('[data-testid="document-canvas-engine-host"][data-canvas-engine-ready="true"]')

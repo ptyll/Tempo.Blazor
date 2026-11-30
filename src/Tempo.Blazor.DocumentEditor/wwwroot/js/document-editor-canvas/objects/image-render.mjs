@@ -1,5 +1,6 @@
 import { normalizeWrapModeName } from '../../document-editor/objects/wrap-modes.mjs';
 import { createFontMetricsService } from '../../document-editor/layout/font-metrics.mjs';
+import { fitImageToColumn } from '../layout/reflow.mjs';
 import { buildDrawingChartLayout } from './chart-layout.mjs';
 import { drawingTextLayoutHeight, layoutDrawingTextLines } from './textbox-layout.mjs';
 
@@ -62,31 +63,37 @@ export function normalizeCanvasImageObject(context) {
     const run = context?.run || null;
     const body = context?.body || { x: 72, y: 72, width: 480, height: 680 };
     const source = run?.drawing || block?.content?.image || {};
+    const reflow = context?.reflow || null;
     const layout = source.layout || source.Layout || {};
     const transform = layout.transform || layout.Transform || {};
-    const position = layout.position || layout.Position || {};
+    // Phase 31 (reflow): a picture is part of the text column - it has no position of its own and never floats.
+    const position = reflow ? {} : (layout.position || layout.Position || {});
     const wrap = layout.wrap || layout.Wrap || {};
     const stacking = layout.stacking || layout.Stacking || {};
     const anchor = layout.anchor || layout.Anchor || {};
     const sourceSize = source.size || source.Size || {};
     const naturalSize = source.naturalSize || source.NaturalSize || {};
-    const width = Math.max(24, Number(
+    const rawWidth = Math.max(24, Number(
         transform.width ?? transform.Width
         ?? layout.width ?? layout.Width
         ?? sourceSize.width ?? sourceSize.Width
         ?? naturalSize.width ?? naturalSize.Width
         ?? DEFAULT_IMAGE_WIDTH) || DEFAULT_IMAGE_WIDTH);
-    const height = Math.max(24, Number(
+    const rawHeight = Math.max(24, Number(
         transform.height ?? transform.Height
         ?? layout.height ?? layout.Height
         ?? sourceSize.height ?? sourceSize.Height
         ?? naturalSize.height ?? naturalSize.Height
         ?? DEFAULT_IMAGE_HEIGHT) || DEFAULT_IMAGE_HEIGHT);
+    // A reflowed picture is never wider than the text column; the aspect ratio is kept (a picture never grows).
+    const fitted = reflow ? fitImageToColumn(rawWidth, rawHeight, body.width) : { width: rawWidth, height: rawHeight };
+    const width = Math.max(reflow ? 1 : 24, fitted.width);
+    const height = Math.max(reflow ? 1 : 24, fitted.height);
     const transformFlip = transform.flip || transform.Flip || {};
-    const wrapMode = normalizeWrapModeName(
+    const wrapMode = reflow ? 'Inline' : normalizeWrapModeName(
         layout.wrapMode ?? layout.WrapMode
         ?? wrap.mode ?? wrap.Mode);
-    const layoutKind = layoutKindName(layout.kind ?? layout.Kind, wrapMode);
+    const layoutKind = reflow ? 'Inline' : layoutKindName(layout.kind ?? layout.Kind, wrapMode);
     const isInline = layoutKind === 'Inline' || wrapMode === 'Inline';
     const x = resolveObjectX({
         body,

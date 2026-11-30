@@ -1192,8 +1192,8 @@ function applyJustifyMetadata(lines, alignment) {
       totalGaps += gaps;
       let usedWidth = Number(range && (range.usedWidth ?? range.textWidth) || 0) || 0;
       if (!usedWidth) {
-        usedWidth = rangeSegments.reduce(function(sum, segment) {
-          return sum + Math.max(
+        usedWidth = rangeSegments.reduce(function(sum2, segment) {
+          return sum2 + Math.max(
             0,
             Number(segment && segment.rect && segment.rect.width || 0) || 0
           );
@@ -3617,9 +3617,9 @@ function tableColumnCount(table) {
   let max = 1;
   for (const row of rows) {
     const cells = asArray(row.cells);
-    let sum = 0;
-    for (const cell of cells) sum += Math.max(1, Number(cell.colSpan || 1));
-    if (sum > max) max = sum;
+    let sum2 = 0;
+    for (const cell of cells) sum2 += Math.max(1, Number(cell.colSpan || 1));
+    if (sum2 > max) max = sum2;
   }
   return max;
 }
@@ -6385,12 +6385,27 @@ function layoutCanvasTable(context = {}) {
   const table = block?.content?.table || {};
   const rows = normalizeRows2(table.rows || []);
   const page = context.page || { body: { x: 0, width: 600 } };
-  const body = page.body || {};
+  const pageBody = page.body || {};
+  const bleed = context.reflow ? Math.max(0, (Number(context.reflow.gutter) || 0) - 4) : 0;
+  const body = bleed > 0 ? { ...pageBody, x: (Number(pageBody.x) || 0) - bleed, width: (Number(pageBody.width) || 0) + 2 * bleed } : pageBody;
   const tableWidth = resolveTableWidth(table.layout, body.width);
   const tableX = resolveTableX(table.layout, body.x, body.width, tableWidth);
   const tableY = Number(context.y || 0) || 0;
   const columnCount = Math.max(1, maxColumnCount(rows));
-  const columnWidths = resolveColumnWidths(rows, columnCount, tableWidth);
+  let columnWidths = resolveColumnWidths(rows, columnCount, tableWidth);
+  let paddingScale = 1;
+  if (context.reflow) {
+    let minimums = columnMinimumWidths(rows, columnCount, table, context, 1);
+    if (sum(minimums) > tableWidth + 1e-3) {
+      paddingScale = 0.5;
+      minimums = columnMinimumWidths(rows, columnCount, table, context, paddingScale);
+    }
+    if (sum(minimums) <= tableWidth + 1e-3) {
+      columnWidths = distributeAboveMinimums(columnWidths, minimums, tableWidth);
+    } else {
+      paddingScale = 1;
+    }
+  }
   const cellSpacing = tableCellSpacing(table);
   const measuredRows = [];
   const cellLayouts = [];
@@ -6409,7 +6424,7 @@ function layoutCanvasTable(context = {}) {
       const columnIndex = Math.min(columnCount - 1, cursorColumn);
       const columnSpan = Math.max(1, Number(cell.columnSpan ?? cell.ColumnSpan ?? 1) || 1);
       const width = sumColumns(columnWidths, columnIndex, columnSpan);
-      const padding = tableCellPadding(table, cell, DEFAULT_CELL_PADDING);
+      const padding = scaledPadding(tableCellPadding(table, cell, DEFAULT_CELL_PADDING), paddingScale);
       const contentWidth = Math.max(1, width - padding * 2);
       const measured = measureCellContent({
         ...context,
@@ -6730,12 +6745,88 @@ function normalizeBlockContent(content, fallbackType) {
   value.runs = Array.isArray(value.runs) ? value.runs : Array.isArray(value.Runs) ? value.Runs : [];
   return value;
 }
-function maxColumnCount(rows) {
-  return rows.reduce((max, row) => Math.max(max, row.cells.reduce((sum, cell) => {
-    if (cell.merge?.isOrigin === false || cell.merge?.IsOrigin === false) {
-      return sum;
+function sum(values) {
+  return values.reduce((total, value) => total + value, 0);
+}
+function scaledPadding(padding, scale) {
+  return scale === 1 ? padding : Math.max(Math.min(2, padding), Math.round(padding * scale * 100) / 100);
+}
+function columnMinimumWidths(rows, columnCount, table, context, paddingScale) {
+  const minimums = new Array(columnCount).fill(0);
+  for (const row of rows) {
+    let columnIndex = 0;
+    for (const cell of row.cells) {
+      if (cell.merge?.isOrigin === false || cell.merge?.IsOrigin === false) {
+        continue;
+      }
+      const span = Math.max(1, Number(cell.columnSpan ?? cell.ColumnSpan ?? 1) || 1);
+      if (span === 1 && columnIndex < columnCount) {
+        const padding = scaledPadding(tableCellPadding(table, cell, DEFAULT_CELL_PADDING), paddingScale);
+        minimums[columnIndex] = Math.max(minimums[columnIndex], longestCellWord(cell, context) + padding * 2);
+      }
+      columnIndex += span;
     }
-    return sum + Math.max(1, Number(cell.columnSpan ?? cell.ColumnSpan ?? 1) || 1);
+  }
+  return minimums;
+}
+function longestCellWord(cell, context) {
+  let longest = 0;
+  const measure = context.metrics?.measureRun;
+  if (typeof measure !== "function") {
+    return 0;
+  }
+  for (const block of Array.isArray(cell.blocks) ? cell.blocks : []) {
+    for (const run of Array.isArray(block?.content?.runs) ? block.content.runs : []) {
+      const text = String(run?.text ?? "");
+      if (!text) {
+        continue;
+      }
+      const style = createCanvasRunStyle(context.model, block, run);
+      for (const word of text.split(/\s+/)) {
+        if (word.length > 0) {
+          const width = Number(context.metrics.measureRun({ text: word, fontFamily: style.fontFamily, fontSize: style.fontSize, fontWeight: style.fontWeight, fontStyle: style.fontStyle })?.width) || 0;
+          longest = Math.max(longest, width);
+        }
+      }
+    }
+  }
+  return longest;
+}
+function distributeAboveMinimums(widths, minimums, tableWidth) {
+  const result = widths.slice();
+  const pinned = new Array(widths.length).fill(false);
+  for (let guard = 0; guard < widths.length + 1; guard += 1) {
+    let changed = false;
+    result.forEach((value, index) => {
+      if (!pinned[index] && value < minimums[index] - 1e-3) {
+        result[index] = minimums[index];
+        pinned[index] = true;
+        changed = true;
+      }
+    });
+    const free = tableWidth - result.reduce((total, value, index) => total + (pinned[index] ? value : 0), 0);
+    const flexible = widths.map((value, index) => pinned[index] ? 0 : value);
+    const flexibleTotal = sum(flexible);
+    if (flexibleTotal > 0) {
+      widths.forEach((value, index) => {
+        if (!pinned[index]) {
+          result[index] = value * free / flexibleTotal;
+        }
+      });
+    }
+    const stillBelow = result.some((value, index) => !pinned[index] && value < minimums[index] - 1e-3);
+    if (!changed && !stillBelow) {
+      break;
+    }
+  }
+  return result;
+}
+function maxColumnCount(rows) {
+  return rows.reduce((max, row) => Math.max(max, row.cells.reduce((sum2, cell) => {
+    if (cell.merge?.isOrigin === false || cell.merge?.IsOrigin === false) {
+      return sum2;
+    }
+    return sum2 + Math.max(1, Number(cell.columnSpan ?? cell.ColumnSpan ?? 1) || 1);
   }, 0)), 1);
 }
 function resolveColumnWidths(rows, columnCount, tableWidth) {
@@ -6754,11 +6845,11 @@ function resolveColumnWidths(rows, columnCount, tableWidth) {
       columnIndex += span;
     }
   }
-  const explicitTotal = explicit.reduce((sum, value) => sum + value, 0);
+  const explicitTotal = explicit.reduce((sum2, value) => sum2 + value, 0);
   const missing = explicit.filter((value) => value <= 0).length;
   const fallback = Math.max(32, (tableWidth - explicitTotal) / Math.max(1, missing));
   const widths = explicit.map((value) => value > 0 ? value : fallback);
-  const total = widths.reduce((sum, value) => sum + value, 0);
+  const total = widths.reduce((sum2, value) => sum2 + value, 0);
   if (total <= 0) {
     return new Array(columnCount).fill(tableWidth / columnCount);
   }
@@ -6779,7 +6870,7 @@ function resolveTableX(layout, bodyX, bodyWidth, tableWidth) {
   return Number(bodyX || 0) || 0;
 }
 function sumColumns(widths, start, span) {
-  return widths.slice(Math.max(0, start), Math.max(0, start) + Math.max(0, span)).reduce((sum, value) => sum + value, 0);
+  return widths.slice(Math.max(0, start), Math.max(0, start) + Math.max(0, span)).reduce((sum2, value) => sum2 + value, 0);
 }
 function verticalContentOffset(cell, rowHeight, contentHeight, padding) {
   const available = Math.max(0, rowHeight - padding * 2 - contentHeight);
@@ -6814,6 +6905,186 @@ function unionRect(current, rect) {
   const right = Math.max(current.x + current.width, rect.x + rect.width);
   const bottom = Math.max(current.y + current.height, rect.y + rect.height);
   return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+// src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/reflow.mjs
+var REFLOW_DEFAULTS = Object.freeze({
+  gutter: 20,
+  chunkHeight: 3e3,
+  topInset: 16,
+  bottomInset: 24,
+  // The room under the last line is at least this (the zoom pill floats over the bottom end of the document); the engine raises it to the pill's real size.
+  minWidth: 160,
+  maxWidth: 1200,
+  // The body text of a phone reads at no less than this many CSS px (the common 16 px floor of a mobile reading view); a document whose own body is smaller
+  // (11 pt = 14.67 px) starts at the scale that reaches it, never above `maxReadingScale`. A document at 16 px or more starts at exactly 1.
+  minBodyPx: 16,
+  maxReadingScale: 1.25
+});
+function normalizeReflowOptions(input) {
+  if (input === null || input === void 0 || input === false) {
+    return null;
+  }
+  const source = typeof input === "object" ? input : {};
+  if (source.active === false) {
+    return null;
+  }
+  const width = clampNumber2(source.width, REFLOW_DEFAULTS.minWidth, REFLOW_DEFAULTS.maxWidth, 360);
+  const gutter = Math.min(clampNumber2(source.gutter, 0, 64, Math.max(12, Math.min(REFLOW_DEFAULTS.gutter, Math.round(width * 0.05)))), Math.floor((width - 80) / 2));
+  const chunkHeight = clampNumber2(source.chunkHeight, 200, 8e3, REFLOW_DEFAULTS.chunkHeight);
+  const topInset = clampNumber2(source.topInset, 0, 120, REFLOW_DEFAULTS.topInset);
+  const bottomInset = clampNumber2(source.bottomInset, 0, 120, REFLOW_DEFAULTS.bottomInset);
+  const minTailHeight = clampNumber2(source.minTailHeight, 0, chunkHeight, 0);
+  const normalized = { active: true, width, gutter: Math.max(0, gutter), chunkHeight, topInset, bottomInset, minTailHeight };
+  normalized.signature = reflowSignature(normalized);
+  return Object.freeze(normalized);
+}
+function reflowSignature(reflow) {
+  if (!reflow) {
+    return "";
+  }
+  return `reflow:${reflow.width}:${reflow.gutter}:${reflow.chunkHeight}:${reflow.topInset}:${reflow.bottomInset}:${reflow.minTailHeight || 0}`;
+}
+function reflowPageSettings(pageSettings, reflow) {
+  const source = pageSettings && typeof pageSettings === "object" ? pageSettings : {};
+  return {
+    ...source,
+    width: reflow.width,
+    height: reflow.chunkHeight,
+    marginTop: 0,
+    marginBottom: 0,
+    marginLeft: reflow.gutter,
+    marginRight: reflow.gutter,
+    headerDistanceFromTop: 0,
+    footerDistanceFromBottom: 0,
+    landscape: false
+  };
+}
+function reflowSection(section, reflow) {
+  if (!section) {
+    return section;
+  }
+  const properties = section.properties || section.Properties || {};
+  const { columns: _columns, Columns: _Columns, lineNumbering: _lineNumbering, LineNumbering: _LineNumbering, ...rest } = properties;
+  return {
+    ...section,
+    pageSettings: reflowPageSettings(section.pageSettings, reflow),
+    properties: rest
+  };
+}
+function fitImageToColumn(width, height, maxWidth) {
+  const w = Math.max(1, Number(width) || 1);
+  const h = Math.max(1, Number(height) || 1);
+  const limit = Math.max(1, Number(maxWidth) || w);
+  if (w <= limit) {
+    return { width: w, height: h };
+  }
+  const ratio = limit / w;
+  return { width: limit, height: Math.max(1, Math.round(h * ratio * 100) / 100) };
+}
+function trimReflowTail(pages, lastPageIndex, endY, reflow) {
+  if (!Array.isArray(pages) || pages.length === 0 || !reflow) {
+    return pages;
+  }
+  const lastIndex = Math.max(0, Math.min(pages.length - 1, Number(lastPageIndex) || 0));
+  pages.length = lastIndex + 1;
+  const page = pages[lastIndex];
+  const height = Math.max(1, Math.min(page.height, Math.max(Math.ceil((Number(endY) || 0) + reflow.bottomInset), Number(reflow.minTailHeight) || 0)));
+  page.height = height;
+  if (page.body) {
+    page.body = { ...page.body, height: Math.max(1, height - page.body.y) };
+  }
+  return pages;
+}
+function clampNumber2(value, min, max, fallback) {
+  const parsed = Number(value);
+  const base = Number.isFinite(parsed) ? parsed : fallback;
+  return Math.max(min, Math.min(max, base));
+}
+var projections = /* @__PURE__ */ new WeakMap();
+function projectReflowModel(model, reflow) {
+  if (!model || typeof model !== "object" || !reflow) {
+    return model;
+  }
+  let bySignature = projections.get(model);
+  if (!bySignature) {
+    bySignature = /* @__PURE__ */ new Map();
+    projections.set(model, bySignature);
+  }
+  if (bySignature.has(reflow.signature)) {
+    return bySignature.get(reflow.signature);
+  }
+  const columnWidth = Math.max(1, reflow.width - 2 * reflow.gutter);
+  let changed = false;
+  const projectBlocks = (blocks) => {
+    if (!Array.isArray(blocks)) {
+      return blocks;
+    }
+    let blocksChanged = false;
+    const next = blocks.map((block) => {
+      const projected2 = projectBlock(block, columnWidth);
+      blocksChanged = blocksChanged || projected2 !== block;
+      return projected2;
+    });
+    changed = changed || blocksChanged;
+    return blocksChanged ? next : blocks;
+  };
+  const body = model.body && typeof model.body === "object" ? model.body : null;
+  const nextBody = body ? { ...body, blocks: projectBlocks(body.blocks) } : null;
+  const sections = Array.isArray(model.sections) ? model.sections.map((section) => {
+    const blocks = projectBlocks(section?.blocks);
+    return blocks === section?.blocks ? section : { ...section, blocks };
+  }) : model.sections;
+  const projected = changed ? { ...model, ...nextBody ? { body: nextBody } : {}, ...Array.isArray(model.sections) ? { sections } : {} } : model;
+  bySignature.set(reflow.signature, projected);
+  return projected;
+}
+function projectBlock(block, columnWidth) {
+  const runs = block?.content?.runs;
+  if (!Array.isArray(runs)) {
+    return block;
+  }
+  let runsChanged = false;
+  const nextRuns = runs.map((run) => {
+    const projected = projectDrawingRun(run, columnWidth);
+    runsChanged = runsChanged || projected !== run;
+    return projected;
+  });
+  return runsChanged ? { ...block, content: { ...block.content, runs: nextRuns } } : block;
+}
+function projectDrawingRun(run, columnWidth) {
+  const drawing = run?.drawing;
+  if (!drawing || typeof drawing !== "object") {
+    return run;
+  }
+  const layout = drawing.layout || drawing.Layout || {};
+  const wrap = layout.wrap || layout.Wrap || {};
+  const transform = layout.transform || layout.Transform || {};
+  const wrapMode = normalizeWrapModeName(layout.wrapMode ?? layout.WrapMode ?? wrap.mode ?? wrap.Mode);
+  const kind = String(layout.kind ?? layout.Kind ?? "").toLowerCase();
+  const floating = !(wrapMode === "Inline" || kind === "inline" || kind === "0");
+  const width = Number(transform.width ?? transform.Width ?? layout.width ?? layout.Width ?? drawing.size?.width ?? drawing.Size?.Width) || 0;
+  const tooWide = width > columnWidth;
+  if (!floating && !tooWide) {
+    return run;
+  }
+  const height = Number(transform.height ?? transform.Height ?? layout.height ?? layout.Height ?? drawing.size?.height ?? drawing.Size?.Height) || 0;
+  const fitted = width > 0 && height > 0 ? fitImageToColumn(width, height, columnWidth) : null;
+  const nextTransform = fitted ? { ...transform, width: fitted.width, height: fitted.height } : transform;
+  return {
+    ...run,
+    drawing: {
+      ...drawing,
+      layout: {
+        ...layout,
+        kind: "Inline",
+        wrapMode: "Inline",
+        wrap: { ...wrap, mode: "Inline" },
+        position: {},
+        transform: nextTransform
+      }
+    }
+  };
 }
 
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/objects/chart-layout.mjs
@@ -6917,7 +7188,7 @@ function buildSeriesLayouts(chart, plot, max, categoryCount) {
 function buildPieLayout(chart, plot) {
   const firstSeries = chart.series[0] || { values: [] };
   const values = firstSeries.values.map((value) => Math.max(0, Number(value) || 0));
-  const total = values.reduce((sum, value) => sum + value, 0) || 1;
+  const total = values.reduce((sum2, value) => sum2 + value, 0) || 1;
   const radius = Math.max(6, Math.min(plot.width, plot.height) / 2 - 4);
   const center = {
     x: round(plot.x + plot.width / 2),
@@ -7166,25 +7437,29 @@ function normalizeCanvasImageObject(context) {
   const run = context?.run || null;
   const body = context?.body || { x: 72, y: 72, width: 480, height: 680 };
   const source = run?.drawing || block?.content?.image || {};
+  const reflow = context?.reflow || null;
   const layout = source.layout || source.Layout || {};
   const transform = layout.transform || layout.Transform || {};
-  const position = layout.position || layout.Position || {};
+  const position = reflow ? {} : layout.position || layout.Position || {};
   const wrap = layout.wrap || layout.Wrap || {};
   const stacking = layout.stacking || layout.Stacking || {};
   const anchor = layout.anchor || layout.Anchor || {};
   const sourceSize = source.size || source.Size || {};
   const naturalSize = source.naturalSize || source.NaturalSize || {};
-  const width = Math.max(24, Number(
+  const rawWidth = Math.max(24, Number(
     transform.width ?? transform.Width ?? layout.width ?? layout.Width ?? sourceSize.width ?? sourceSize.Width ?? naturalSize.width ?? naturalSize.Width ?? DEFAULT_IMAGE_WIDTH
   ) || DEFAULT_IMAGE_WIDTH);
-  const height = Math.max(24, Number(
+  const rawHeight = Math.max(24, Number(
     transform.height ?? transform.Height ?? layout.height ?? layout.Height ?? sourceSize.height ?? sourceSize.Height ?? naturalSize.height ?? naturalSize.Height ?? DEFAULT_IMAGE_HEIGHT
   ) || DEFAULT_IMAGE_HEIGHT);
+  const fitted = reflow ? fitImageToColumn(rawWidth, rawHeight, body.width) : { width: rawWidth, height: rawHeight };
+  const width = Math.max(reflow ? 1 : 24, fitted.width);
+  const height = Math.max(reflow ? 1 : 24, fitted.height);
   const transformFlip = transform.flip || transform.Flip || {};
-  const wrapMode = normalizeWrapModeName(
+  const wrapMode = reflow ? "Inline" : normalizeWrapModeName(
     layout.wrapMode ?? layout.WrapMode ?? wrap.mode ?? wrap.Mode
   );
-  const layoutKind = layoutKindName(layout.kind ?? layout.Kind, wrapMode);
+  const layoutKind = reflow ? "Inline" : layoutKindName(layout.kind ?? layout.Kind, wrapMode);
   const isInline = layoutKind === "Inline" || wrapMode === "Inline";
   const x = resolveObjectX({
     body,
@@ -9007,7 +9282,7 @@ function layoutMathRun(math, options = {}) {
 function layoutContent(content, context) {
   const elements = normalizeMathContent(content).elements;
   const boxes = elements.map((element) => layoutElement(element, context));
-  const width = boxes.reduce((sum, box) => sum + box.width, 0);
+  const width = boxes.reduce((sum2, box) => sum2 + box.width, 0);
   const ascent = Math.max(...boxes.map((box) => box.ascent), context.fontSize * scaled(context.level) * 0.78);
   const descent = Math.max(...boxes.map((box) => box.descent), context.fontSize * scaled(context.level) * 0.24);
   let cursor = 0;
@@ -9260,8 +9535,8 @@ function layoutMatrix(element, context) {
   const rowHeights = cellBoxes.map((row) => Math.max(1, ...row.map((cell) => cell.height)));
   const gapX = context.fontSize * 0.65;
   const gapY = context.fontSize * 0.28;
-  const width = colWidths.reduce((sum, width2) => sum + width2, 0) + Math.max(0, columnCount - 1) * gapX + context.fontSize * 0.7;
-  const contentHeight = rowHeights.reduce((sum, height) => sum + height, 0) + Math.max(0, rowHeights.length - 1) * gapY;
+  const width = colWidths.reduce((sum2, width2) => sum2 + width2, 0) + Math.max(0, columnCount - 1) * gapX + context.fontSize * 0.7;
+  const contentHeight = rowHeights.reduce((sum2, height) => sum2 + height, 0) + Math.max(0, rowHeights.length - 1) * gapY;
   const ascent = contentHeight / 2 + context.fontSize * 0.32;
   const descent = contentHeight - ascent;
   const children = [];
@@ -9636,19 +9911,27 @@ function layoutThemeProjection(theme) {
 var DEFAULT_BLOCK_GAP = 8;
 var DEFAULT_LIST_LABEL_GAP = 12;
 var DEFAULT_LIST_INDENT_STEP = 24;
+var REFLOW_BREAK_GAP = 16;
 function layoutCanvasDocument(model, options = {}) {
-  const sourceModel = model || {};
+  const reflow = normalizeReflowOptions(options.reflow);
+  const sourceModel = reflow ? projectReflowModel(model || {}, reflow) : model || {};
   const resume = options.resume && options.resume.schema === LAYOUT_RESUME_SCHEMA && options.resume.model === sourceModel ? options.resume : null;
-  const pageSettings = resume ? resume.pageSettings : normalizePageSettings(sourceModel.pageSettings || options.pageSettings || DEFAULT_PAGE_SETUP);
+  const basePageSettings = normalizePageSettings(sourceModel.pageSettings || options.pageSettings || DEFAULT_PAGE_SETUP);
+  const pageSettings = resume ? resume.pageSettings : reflow ? reflowPageSettings(basePageSettings, reflow) : basePageSettings;
   const metrics = ensureMeasurementService(options.fontMetrics || createFontMetricsService(options.fontMetricsOptions));
   const layoutEngine = createCanvasLayoutEngine(sourceModel, metrics, options);
   ensureStyleStore(sourceModel);
-  const layoutEnvironment = layoutEnvironmentSignature(sourceModel, options);
+  const layoutEnvironment = reflow ? `${layoutEnvironmentSignature(sourceModel, options)}|${reflow.signature}` : layoutEnvironmentSignature(sourceModel, options);
   const flows = resume ? resume.flows : buildSectionFlows(sourceModel, pageSettings);
+  if (reflow && !resume) {
+    for (const section of flows.sections) {
+      Object.assign(section, reflowSection(section, reflow));
+    }
+  }
   const orderedBlocks = resume ? resume.orderedBlocks : flows.orderedBlocks();
   const numberingState = resume ? resume.numberingState : resolveNumberingState(sourceModel, orderedBlocks.map((entry) => entry.block));
   let currentSection = resume ? resume.currentSection : flows.first;
-  const pages = resume ? resume.pages : [createCanvasPageLayout(0, currentSection?.pageSettings || pageSettings, currentSection)];
+  const pages = resume ? resume.pages : [createCanvasPageLayout(0, firstPageSettings(currentSection?.pageSettings || pageSettings, reflow), currentSection)];
   const blockLayouts = resume ? resume.blockLayouts : [];
   const objectLayouts = resume ? resume.objectLayouts : [];
   const textRects = resume ? resume.textRects : [];
@@ -9712,6 +9995,26 @@ function layoutCanvasDocument(model, options = {}) {
     if (type === "pagebreak") {
       const breakType = normalizeBreakType(block);
       const nextSection = flows.nextSection(currentSection, nextSectionIdForBreak(block));
+      if (reflow) {
+        const frame = columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex);
+        blockLayouts.push(breakType === "column" ? createColumnBreakLayout(block, ensurePage(currentPageIndex, currentSection), currentColumnIndex, sequence++) : {
+          id: `${block.id || `block-${sequence}`}-page-break`,
+          blockId: block.id || "",
+          type: "pageBreak",
+          pageIndex: currentPageIndex,
+          columnIndex: currentColumnIndex,
+          sectionId: currentSection?.id || "",
+          rect: { x: frame.x, y: cursorY, width: frame.width, height: 0 },
+          lines: [],
+          segments: [],
+          sequence: sequence++
+        });
+        if (breakType !== "column") {
+          currentSection = nextSection || currentSection;
+          cursorY += REFLOW_BREAK_GAP;
+        }
+        continue;
+      }
       if (breakType === "column") {
         const page = ensurePage(currentPageIndex, currentSection);
         blockLayouts.push(createColumnBreakLayout(block, page, currentColumnIndex, sequence++));
@@ -9798,7 +10101,8 @@ function layoutCanvasDocument(model, options = {}) {
         layoutEngine,
         normalizeTextBlock,
         ensurePage: tableEnsurePage,
-        sequence: tableSequence
+        sequence: tableSequence,
+        reflow
       });
       if (cursorY > columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex).y && tableLayout.rect.y + tableLayout.rect.height > columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex).bottom) {
         moveToNextColumnOrPage(currentSection);
@@ -9811,7 +10115,8 @@ function layoutCanvasDocument(model, options = {}) {
           layoutEngine,
           normalizeTextBlock,
           ensurePage: tableEnsurePage,
-          sequence: tableSequence
+          sequence: tableSequence,
+          reflow
         }));
       }
       blockLayouts.push(tableLayout);
@@ -9842,7 +10147,8 @@ function layoutCanvasDocument(model, options = {}) {
         block,
         blockIndex: sequence,
         body: columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex),
-        objectRole: "imageBlock"
+        objectRole: "imageBlock",
+        reflow
       });
       const imageLayout = layoutCanvasImageObject(imageObject, {
         fontMetrics: metrics,
@@ -9880,7 +10186,8 @@ function layoutCanvasDocument(model, options = {}) {
         run: drawingRun.run,
         runIndex: drawingRun.runIndex,
         body: columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex),
-        objectRole: "drawingRun"
+        objectRole: "drawingRun",
+        reflow
       });
       const imageLayout = layoutCanvasImageObject(imageObject, {
         fontMetrics: metrics,
@@ -9994,6 +10301,9 @@ function layoutCanvasDocument(model, options = {}) {
         layoutCache.delete(key);
       }
     }
+  }
+  if (reflow && !partial) {
+    trimReflowTail(pages, currentPageIndex, cursorY, reflow);
   }
   return {
     ok: true,
@@ -10233,6 +10543,9 @@ function measureCanvasMathRun(run, style, metrics) {
     ascent: Math.max(1, Number(layout.ascent || 0) || 1),
     descent: Math.max(0, Number(layout.descent || 0) || 0)
   };
+}
+function firstPageSettings(settings, reflow) {
+  return reflow ? { ...settings, marginTop: reflow.topInset } : settings;
 }
 function createCanvasPageLayout(index, pageSettings, section = null) {
   const page = {
@@ -10778,15 +11091,15 @@ function resolvePageBackground(model = {}, theme = {}) {
       kind: String(watermark.kind ?? watermark.Kind ?? "text").toLowerCase(),
       text: firstString(watermark.text, watermark.Text, ""),
       imageUrl: firstString(watermark.imageUrl, watermark.ImageUrl, ""),
-      opacity: clampNumber2(watermark.opacity ?? watermark.Opacity, 0, 1, 0.16),
-      rotation: clampNumber2(watermark.rotation ?? watermark.Rotation, -90, 90, -36),
+      opacity: clampNumber3(watermark.opacity ?? watermark.Opacity, 0, 1, 0.16),
+      rotation: clampNumber3(watermark.rotation ?? watermark.Rotation, -90, 90, -36),
       color: firstString(watermark.color, watermark.Color, "rgba(71, 85, 105, 0.52)")
     },
     border: {
       enabled: border.enabled === true || border.Enabled === true,
       color: firstString(border.color, border.Color, theme.pageBorderPaint, "#cbd5e1"),
-      width: clampNumber2(border.width ?? border.Width, 0.5, 12, 1),
-      margin: clampNumber2(border.margin ?? border.Margin, 0, 144, 0),
+      width: clampNumber3(border.width ?? border.Width, 0.5, 12, 1),
+      margin: clampNumber3(border.margin ?? border.Margin, 0, 144, 0),
       alignTo: String(border.alignTo ?? border.AlignTo ?? "page").toLowerCase(),
       dash: Array.isArray(border.dash) ? border.dash : Array.isArray(border.Dash) ? border.Dash : []
     }
@@ -10848,7 +11161,7 @@ function firstString(...values) {
   }
   return "";
 }
-function clampNumber2(value, min, max, fallback) {
+function clampNumber3(value, min, max, fallback) {
   const number = Number(value);
   if (!Number.isFinite(number)) {
     return fallback;
@@ -10857,7 +11170,7 @@ function clampNumber2(value, min, max, fallback) {
 }
 
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/page-frame.mjs
-function buildPageFrameCommands(pageLayout, theme = {}, model = {}) {
+function buildPageFrameCommands(pageLayout, theme = {}, model = {}, options = {}) {
   const page = pageLayout || {};
   const body = page.body || { x: 96, y: 96, width: Math.max(1, (page.width || 794) - 192), height: Math.max(1, (page.height || 1123) - 192) };
   const width = Math.max(1, Number(page.width) || 794);
@@ -10865,6 +11178,20 @@ function buildPageFrameCommands(pageLayout, theme = {}, model = {}) {
   const background = resolvePageBackground(model, theme);
   const borderFrame = background.border.alignTo === "margin" ? { x: body.x, y: body.y, width: body.width, height: body.height } : { x: 0, y: 0, width, height };
   const borderMargin = background.border.margin;
+  if (options?.reflow) {
+    return [{
+      id: `page-${page.index || 0}-fill`,
+      type: "pageFill",
+      layer: CANVAS_RENDER_LAYERS.pageBackground,
+      pageIndex: Number(page.index) || 0,
+      x: 0,
+      y: 0,
+      width,
+      height,
+      fill: background.pageFill || readThemeValue(theme, "pageBackgroundPaint", "#ffffff")
+    }];
+  }
+  const hideGuides = options?.hideGuides === true;
   const commands = [
     {
       id: `page-${page.index || 0}-fill`,
@@ -10916,6 +11243,9 @@ function buildPageFrameCommands(pageLayout, theme = {}, model = {}) {
       dash: [6, 5]
     }
   ];
+  if (hideGuides) {
+    return commands.filter((command) => command.type !== "bodyArea" && command.type !== "marginGuide");
+  }
   if (page.columnSeparatorLine === true && Array.isArray(page.columns) && page.columns.length > 1) {
     for (let index = 0; index < page.columns.length - 1; index += 1) {
       const column = page.columns[index];
@@ -11571,7 +11901,10 @@ function createDisplayListPageCache() {
 }
 function buildDisplayList(model, layout, options = {}) {
   const documentModel = model || {};
+  const reflow = normalizeReflowOptions(options.reflow);
+  const hideGuides = options.hidePageGuides === true;
   const textLayout = layoutCanvasDocument(documentModel, {
+    reflow,
     pageSettings: layout?.pageSettings,
     fontMetrics: options.fontMetrics,
     fontMetricsOptions: options.fontMetricsOptions,
@@ -11588,7 +11921,7 @@ function buildDisplayList(model, layout, options = {}) {
   const useCache = !!options.pageCache && options.pageCache.pages instanceof Map;
   const pageCache = useCache ? options.pageCache : createDisplayListPageCache();
   if (useCache) {
-    const context = displayCacheContext(options, contentControlRenderMode, signingRoles);
+    const context = displayCacheContext(options, contentControlRenderMode, signingRoles, reflow, hideGuides);
     if (pageCache.context !== context) {
       pageCache.pages.clear();
       pageCache.context = context;
@@ -11606,14 +11939,14 @@ function buildDisplayList(model, layout, options = {}) {
   }
   const labelsByPage = groupByPage(buildListLabelCommands(textLayout));
   const lineNumbersByPage = groupByPage(buildLineNumberCommands(textLayout));
-  const notes = Array.isArray(documentModel.notes) && documentModel.notes.length > 0 ? buildNotesLayout(documentModel, textLayout, { fontMetrics: options.fontMetrics }) : { regions: [], commands: [] };
+  const notes = !reflow && Array.isArray(documentModel.notes) && documentModel.notes.length > 0 ? buildNotesLayout(documentModel, textLayout, { fontMetrics: options.fontMetrics }) : { regions: [], commands: [] };
   const notesByPage = groupByPage(notes.commands);
   const headerFooterPages = /* @__PURE__ */ new Map();
   for (const page of textLayout.pages) {
     headerFooterPages.set(Number(page.index) || 0, page);
   }
-  const headerFooterSignature = useCache && headerFooterPages.size > 0 ? createHeaderFooterSignature(documentModel, Math.max(1, textLayout.pages.length)) : null;
-  const frameContext = useCache ? safeToken("B", documentModel.pageBackground || documentModel.PageBackground || null) : "";
+  const headerFooterSignature = useCache && !reflow && headerFooterPages.size > 0 ? createHeaderFooterSignature(documentModel, Math.max(1, textLayout.pages.length)) : null;
+  const frameContext = useCache ? safeToken("B", [documentModel.pageBackground || documentModel.PageBackground || null, reflow ? reflow.signature : ""]) : "";
   const totalPages = Math.max(1, textLayout.pages.length);
   const pageByIndex = /* @__PURE__ */ new Map();
   for (const page of pages) {
@@ -11680,7 +12013,9 @@ function buildDisplayList(model, layout, options = {}) {
         textLayout,
         totalPages,
         options,
-        signingRoles
+        signingRoles,
+        reflow,
+        hideGuides
       });
       if (useCache) {
         pageCache.pages.set(pageIndex, built);
@@ -11739,7 +12074,7 @@ function assemblePage(input) {
     out.push(withSequence(command, out.length));
   };
   if (page) {
-    for (const command of buildPageFrameCommands(page, options.theme || {}, input.documentModel)) {
+    for (const command of buildPageFrameCommands(page, options.theme || {}, input.documentModel, { reflow: input.reflow, hideGuides: input.hideGuides })) {
       add(command);
     }
   }
@@ -11755,13 +12090,16 @@ function assemblePage(input) {
     add(command);
   }
   let headerFooterRegions = [];
-  if (headerFooterPage && Array.isArray(input.documentModel.headersFooters) && input.documentModel.headersFooters.length > 0) {
+  if (!input.reflow && headerFooterPage && Array.isArray(input.documentModel.headersFooters) && input.documentModel.headersFooters.length > 0) {
     const headerFooter = buildHeaderFooterLayout(input.documentModel, { pages: [headerFooterPage] }, {
       fontMetrics: options.fontMetrics,
       totalPages: input.totalPages
     });
     headerFooterRegions = headerFooter.regions;
     for (const command of headerFooter.commands) {
+      if (input.hideGuides === true && command.type === "headerFooterFrame") {
+        continue;
+      }
       add(command);
     }
   }
@@ -11826,7 +12164,7 @@ function entrySignature(entry) {
   }
   return entry.signature;
 }
-function displayCacheContext(options, contentControlRenderMode, signingRoles) {
+function displayCacheContext(options, contentControlRenderMode, signingRoles, reflow = null, hideGuides = false) {
   const metrics = options.fontMetrics;
   let metricsId = "none";
   if (metrics && (typeof metrics === "object" || typeof metrics === "function")) {
@@ -11841,7 +12179,9 @@ function displayCacheContext(options, contentControlRenderMode, signingRoles) {
     signingRoles,
     options.debug === true,
     metricsId,
-    options.fontMetricsOptions || null
+    options.fontMetricsOptions || null,
+    reflow ? reflow.signature : "",
+    hideGuides
   ]);
 }
 function pushTo(map, key, value) {

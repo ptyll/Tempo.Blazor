@@ -11,6 +11,7 @@ import { contentControlDisplayText, normalizeContentControl, validateContentCont
 import { buildContentControlRenderState, normalizeContentControlRenderMode } from '../controls/sdt-render.mjs';
 import { resolveSigningRoleColor } from '../controls/signing-field-model.mjs';
 import { hashJson } from './signature-hash.mjs';
+import { normalizeReflowOptions } from '../layout/reflow.mjs';
 
 // Phase 24 (plan 146c7e1b, decision DE-DISPLAY-LIST-INCREMENTAL): the display list is assembled and CACHED PER PAGE.
 //
@@ -45,7 +46,12 @@ export function commandsForPage(displayList, pageIndex) {
 
 export function buildDisplayList(model, layout, options = {}) {
     const documentModel = model || {};
+    // Phase 31 (DE-PHONE-READING-REFLOW): the screen of a phone lays the model out at the column width; headers, footers, footnotes and the page
+    // guides are not drawn on the galley. A display list built WITHOUT it is the paged one (print, export, thumbnails).
+    const reflow = normalizeReflowOptions(options.reflow);
+    const hideGuides = options.hidePageGuides === true;
     const textLayout = layoutCanvasDocument(documentModel, {
+        reflow,
         pageSettings: layout?.pageSettings,
         fontMetrics: options.fontMetrics,
         fontMetricsOptions: options.fontMetricsOptions,
@@ -63,7 +69,7 @@ export function buildDisplayList(model, layout, options = {}) {
     const useCache = !!options.pageCache && options.pageCache.pages instanceof Map;
     const pageCache = useCache ? options.pageCache : createDisplayListPageCache();
     if (useCache) {
-        const context = displayCacheContext(options, contentControlRenderMode, signingRoles);
+        const context = displayCacheContext(options, contentControlRenderMode, signingRoles, reflow, hideGuides);
         if (pageCache.context !== context) {
             pageCache.pages.clear();
             pageCache.context = context;
@@ -84,7 +90,7 @@ export function buildDisplayList(model, layout, options = {}) {
 
     const labelsByPage = groupByPage(buildListLabelCommands(textLayout));
     const lineNumbersByPage = groupByPage(buildLineNumberCommands(textLayout));
-    const notes = Array.isArray(documentModel.notes) && documentModel.notes.length > 0
+    const notes = !reflow && Array.isArray(documentModel.notes) && documentModel.notes.length > 0
         ? buildNotesLayout(documentModel, textLayout, { fontMetrics: options.fontMetrics })
         : { regions: [], commands: [] };
     const notesByPage = groupByPage(notes.commands);
@@ -94,10 +100,10 @@ export function buildDisplayList(model, layout, options = {}) {
     for (const page of textLayout.pages) {
         headerFooterPages.set(Number(page.index) || 0, page);
     }
-    const headerFooterSignature = useCache && headerFooterPages.size > 0
+    const headerFooterSignature = useCache && !reflow && headerFooterPages.size > 0
         ? createHeaderFooterSignature(documentModel, Math.max(1, textLayout.pages.length))
         : null;
-    const frameContext = useCache ? safeToken('B', documentModel.pageBackground || documentModel.PageBackground || null) : '';
+    const frameContext = useCache ? safeToken('B', [documentModel.pageBackground || documentModel.PageBackground || null, reflow ? reflow.signature : '']) : '';
     const totalPages = Math.max(1, textLayout.pages.length);
 
     const pageByIndex = new Map();
@@ -176,6 +182,8 @@ export function buildDisplayList(model, layout, options = {}) {
                 totalPages,
                 options,
                 signingRoles,
+                reflow,
+                hideGuides,
             });
             if (useCache) {
                 pageCache.pages.set(pageIndex, built);
@@ -245,7 +253,7 @@ function assemblePage(input) {
     };
 
     if (page) {
-        for (const command of buildPageFrameCommands(page, options.theme || {}, input.documentModel)) {
+        for (const command of buildPageFrameCommands(page, options.theme || {}, input.documentModel, { reflow: input.reflow, hideGuides: input.hideGuides })) {
             add(command);
         }
     }
@@ -265,13 +273,18 @@ function assemblePage(input) {
     }
 
     let headerFooterRegions = [];
-    if (headerFooterPage && Array.isArray(input.documentModel.headersFooters) && input.documentModel.headersFooters.length > 0) {
+    if (!input.reflow && headerFooterPage && Array.isArray(input.documentModel.headersFooters) && input.documentModel.headersFooters.length > 0) {
         const headerFooter = buildHeaderFooterLayout(input.documentModel, { pages: [headerFooterPage] }, {
             fontMetrics: options.fontMetrics,
             totalPages: input.totalPages,
         });
         headerFooterRegions = headerFooter.regions;
         for (const command of headerFooter.commands) {
+            // The empty region outlines are guides too (the header / footer TEXT stays).
+            if (input.hideGuides === true && command.type === 'headerFooterFrame') {
+                continue;
+            }
+
             add(command);
         }
     }
@@ -355,7 +368,7 @@ function entrySignature(entry) {
 }
 
 // Everything that changes every page at once. A value that cannot be serialized disables the reuse (a unique context per build).
-function displayCacheContext(options, contentControlRenderMode, signingRoles) {
+function displayCacheContext(options, contentControlRenderMode, signingRoles, reflow = null, hideGuides = false) {
     const metrics = options.fontMetrics;
     let metricsId = 'none';
     if (metrics && (typeof metrics === 'object' || typeof metrics === 'function')) {
@@ -372,6 +385,8 @@ function displayCacheContext(options, contentControlRenderMode, signingRoles) {
         options.debug === true,
         metricsId,
         options.fontMetricsOptions || null,
+        reflow ? reflow.signature : '',
+        hideGuides,
     ]);
 }
 

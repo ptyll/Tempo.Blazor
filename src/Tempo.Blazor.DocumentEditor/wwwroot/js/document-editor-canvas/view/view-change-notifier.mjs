@@ -6,7 +6,7 @@
 export const VIEW_CHANGE_DEBOUNCE_MS = 150;
 
 export function viewChangeKey(zoom) {
-    return `${Number(zoom?.percent) || 0}|${zoom?.preset || ''}|${zoom?.autoFit || ''}`;
+    return `${Number(zoom?.percent) || 0}|${zoom?.preset || ''}|${zoom?.autoFit || ''}${zoom?.reflow === true ? '|reflow' : ''}`;
 }
 
 export function createViewChangeNotifier(options = {}) {

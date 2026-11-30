@@ -105,7 +105,7 @@ export function mount(hostElement, mountElement, modelJson, optionsJson, dotNetR
             // heavy flows. Collapsed selections fall through to the debounced toolbar-sync as before.
             if (payload && typeof payload === 'object' && isDeliberateSelectionNotification(payload)) {
                 payload.uiState = buildUiState(state);
-                state.viewNotifier?.markNotified(engine.commandRuntime.getViewState().zoom);
+                state.viewNotifier?.markNotified({ ...engine.commandRuntime.getViewState().zoom, reflow: engine.isReflowActive() });
             }
             notifySelectionChanged(state, payload);
         },
@@ -136,10 +136,11 @@ export function mount(hostElement, mountElement, modelJson, optionsJson, dotNetR
         savedVersion: engine.getSnapshot().modelVersion,
         options,
         viewNotifier: createViewChangeNotifier({
-            read: () => engine.commandRuntime.getViewState().zoom,
+            // Phase 31: the reading reflow is part of what the host shows (the zoom pill's checked entry), so it joins the zoom in the change key.
+            read: () => ({ ...engine.commandRuntime.getViewState().zoom, reflow: engine.isReflowActive() }),
             notify: () => notifyDotNet(dotNetRef, 'OnCanvasViewChanged', { uiState: buildUiState(state) }),
             // The ready snapshot below already carries the zoom the engine chose at mount.
-            initial: engine.commandRuntime.getViewState().zoom,
+            initial: { ...engine.commandRuntime.getViewState().zoom, reflow: engine.isReflowActive() },
             setTimeout: (callback, delay) => (mountHost.ownerDocument?.defaultView || globalThis).setTimeout(callback, delay),
             clearTimeout: timer => (mountHost.ownerDocument?.defaultView || globalThis).clearTimeout(timer),
         }),
@@ -447,6 +448,11 @@ function readUndoState(state) {
 // reports), never the pre-pagination lastLayout.pages. The status bar keeps the number of the last pull, so a change
 // notification (a find command, any model change) must not pull a different count than the page metrics.
 function paginatedPageCount(state) {
+    // Phase 31: while the screen is the reading reflow's galley its pages are chunks, not pages - the original page count comes from the cached paged plan (never built here).
+    if (state.engine.isReflowActive?.() === true) {
+        return state.engine.knownPagedPageCount();
+    }
+
     const render = state.engine.lastRender;
     const rendered = Number(render?.pageCount ?? render?.displayList?.pages?.length);
     if (Number.isFinite(rendered) && rendered > 0) {
@@ -645,16 +651,20 @@ export function getNavigationStateJson(handle) {
 export function getPageMetricsJson(handle) {
     const state = getInstance(handle);
     const snapshot = state.engine.getSnapshot();
+    // Phase 31: while the screen is the reading reflow's galley the pages are the ORIGINAL ones - the paged layout (built on demand, cached per model) answers,
+    // and the page the reader is on is the page of the block at the top of the view. Outside the reflow this is the live render itself.
+    const reflowed = state.engine.isReflowActive();
+    const pagedRender = reflowed ? state.engine.getPagedRender() : snapshot.render;
     // The TOTAL page count is the render's allRenderPages (= displayList.pages = data-canvas-page-count), NOT
     // the pre-pagination layout.pages.
-    const renderPages = Array.isArray(snapshot.render?.displayList?.pages) ? snapshot.render.displayList.pages : [];
-    const total = Number(snapshot.render?.pageCount ?? renderPages.length) || renderPages.length;
-    const visible = Array.isArray(snapshot.render?.virtualization?.visiblePageIndexes)
+    const renderPages = Array.isArray(pagedRender?.displayList?.pages) ? pagedRender.displayList.pages : [];
+    const total = Number(pagedRender?.pageCount ?? renderPages.length) || renderPages.length;
+    const visible = !reflowed && Array.isArray(snapshot.render?.virtualization?.visiblePageIndexes)
         ? snapshot.render.virtualization.visiblePageIndexes.map(Number)
         : [];
     // The page the reader is on comes from the virtualizer (the first page that reaches below the top quarter of the view); the first mounted page is only
     // the fallback, because the window of mounted pages starts with an overscan page above the view.
-    const planned = Number(snapshot.render?.virtualization?.activePageIndex);
+    const planned = reflowed ? state.engine.getReflowActivePageIndex() : Number(snapshot.render?.virtualization?.activePageIndex);
     const first = Number.isFinite(planned) ? planned : (visible.length ? visible[0] : 0);
     const activePageIndex = Math.max(0, Math.min(Math.max(0, total - 1), first));
     const indexOf = (page, ordinal) => Number(page?.index ?? ordinal);
@@ -688,11 +698,13 @@ export function getPageMetricsJson(handle) {
 export function getBlockPageMapJson(handle, requestsJson) {
     const state = getInstance(handle);
     const requests = parseJson(requestsJson, []);
-    // The live render, not getSnapshot(): the full snapshot runs the O(document) command-state walk this read does not need.
-    const render = state.engine.lastRender;
+    // The live render, not getSnapshot(): the full snapshot runs the O(document) command-state walk this read does not need. In the reading reflow
+    // (phase 31) the page of a result is its ORIGINAL page: the paged layout answers, built to completion.
+    const reflowed = state.engine.isReflowActive();
+    const render = reflowed ? state.engine.getPagedRender() : state.engine.lastRender;
     return JSON.stringify({
         pages: resolvePagesForRequests(render, requests),
-        layoutComplete: state.engine.progressiveLayout?.complete !== false,
+        layoutComplete: reflowed ? render?.layoutComplete !== false : state.engine.progressiveLayout?.complete !== false,
     });
 }
 
@@ -743,7 +755,8 @@ export function unsubscribeLayoutProgress(handle) {
 // a header/footer field one per page it renders on (all sharing one field uuid).
 export function getSigningFieldsJson(handle) {
     const state = getInstance(handle);
-    const displayList = state.engine.getSnapshot().render?.displayList;
+    // Phase 31: signing areas are PAGE coordinates - the paged layout, also while the screen is the reflow galley.
+    const displayList = state.engine.getPagedRender()?.displayList;
     return JSON.stringify(extractSigningFields(displayList || {}));
 }
 
@@ -754,7 +767,8 @@ export function getSigningFieldsJson(handle) {
 export function exportPageImages(handle, optionsJson) {
     const state = getInstance(handle);
     const options = parseJson(optionsJson, {});
-    const displayList = state.engine.getSnapshot().render?.displayList;
+    // Phase 31: the page images are the PAGED pages whatever the screen shows.
+    const displayList = state.engine.getPagedRender()?.displayList;
     const pages = Array.isArray(displayList?.pages) ? displayList.pages : [];
     const images = pages.map((_, index) => exportPageDescriptor(state, displayList, index, options));
     return JSON.stringify(images);
@@ -766,7 +780,8 @@ export function exportPageImages(handle, optionsJson) {
 export function getLayoutSnapshotJson(handle) {
     const state = getInstance(handle);
     const snapshot = state.engine.getSnapshot();
-    const displayList = snapshot.render?.displayList;
+    // Phase 31: the print snapshot is the PAGED layout (A4 stays A4 - never the reading galley).
+    const displayList = state.engine.getPagedRender()?.displayList;
     return JSON.stringify(translateDisplayListToLayoutSnapshot(displayList || {}, {
         // Redline printing: tracked changes style the PDF exactly like the canvas markup view.
         revisions: snapshot.model?.revisions,
@@ -780,7 +795,7 @@ export function getLayoutSnapshotJson(handle) {
 export function exportPageImage(handle, pageIndex, optionsJson) {
     const state = getInstance(handle);
     const options = parseJson(optionsJson, {});
-    const displayList = state.engine.getSnapshot().render?.displayList;
+    const displayList = state.engine.getPagedRender()?.displayList;
     return JSON.stringify(exportPageDescriptor(state, displayList, Number(pageIndex) || 0, options));
 }
 
@@ -831,7 +846,8 @@ export function attachPageThumbnails(handle, navigatorRoot, optionsJson) {
         root: navigatorRoot,
         document: navigatorRoot.ownerDocument || state.mountHost?.ownerDocument,
         config: options.config || options,
-        getDisplayList: () => engine.lastRender?.displayList || null,
+        // Phase 31: the navigator pictures the ORIGINAL pages (the paged render), also while the screen is the reflow galley.
+        getDisplayList: () => engine.getPagedRender()?.displayList || null,
         subscribe: listener => engine.addRenderListener(listener),
     }));
     return true;
@@ -855,6 +871,11 @@ export function detachPageThumbnails(handle, navigatorRoot) {
     }
 
     sessions.clear();
+}
+
+// TEST-ONLY (no component calls it): the engine behind a handle, for the node tests that assert on its render (the reading reflow tests).
+export function getEngineForTest(handle) {
+    return getInstance(handle).engine;
 }
 
 // TEST-ONLY (no component calls it): the numbers behind the thumbnail budget tests (paints, cache hits, releases, alive canvases) of one navigator root.

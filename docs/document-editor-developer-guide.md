@@ -520,15 +520,15 @@ seam - `CanvasInteropBridge` loads the same `interop.mjs` module the host uses, 
 - and only the buttons of the toolbar, the action bar and the sheet are real taps. No harness API was added to the demo or the library: the seam is the
 module's own public export.
 
-## Readable scale on a phone (decision `DE-PHONE-READABLE-SCALE`)
+## Readable scale on a phone (decision `DE-PHONE-READABLE-SCALE`; its open reflow part is replaced by `DE-PHONE-READING-REFLOW`, see below)
 
 At 390 px the fitted A4 page is about 0.4 (text at 5 - 6 px), at 320 px about 0.33. The automatic fit of `DE-AUTO-FIT-READABLE-FLOOR` cannot help a phone: its
 floor (0.75) is met by moving the inspector out of the way, and a phone has no inspector to move - the column itself is narrower than the page. Options
 weighed: (a) a phone floor (about 0.6) with the document region scrolling sideways, (b) a "fit text column" that crops the page margins (about 0.57, still 8 px
 text) and (c) a reading REFLOW that lays the document out at the column width. Only (c) gives readable text without sideways scrolling (the mockups show it),
-and it is a layout engine change (page settings, pagination, ruler, thumbnails, find rectangles), not a view option. The default stays the fitted page
-(`Phone_PageIsFittedToTheColumnWidth`: no sideways scrolling is a documented phone promise). What changed in the phase 19 fix round is that the readable path is
-REAL and one tap away, as the reader's own zoom:
+and it is a layout engine change (page settings, pagination, ruler, thumbnails, find rectangles), not a view option. **Phase 31 did it** (decision
+`DE-PHONE-READING-REFLOW`, below); the fitted page is now the "Fit page" entry of the zoom pill (and `PhoneReadingMode.FitPage`). Until then the readable path was
+the reader's own zoom, one tap away (still available, and the paged zoom the reflow leaves to):
 
 - **The pinch.** `view/touch-pinch.mjs` binds the shared core `pointer-gesture.js` `attachPinch` (the library has ONE pinch; it is imported across the static-asset
   boundary from `import.meta.url`, `_content/Tempo.Blazor/js/` must be served, as for the other canvases) to the document scroll viewport for touch pointers.
@@ -539,7 +539,25 @@ REAL and one tap away, as the reader's own zoom:
   text column and 100 %. `fitTextColumn` (`view/zoom-controller.mjs`: `computeTextColumnScale`, `computeTextColumnScrollLeft`, metrics `textColumnWidth` /
   `marginLeft` from the first page's body box) scales the page without its margins to the column and `cropToTextColumn` (entry.mjs) scrolls the left margin out of view.
   It is a reader zoom: the automatic fit lets go.
-- **Not done: the reflow.** It stays a remaining task of the plan.
+
+### The reading reflow (phase 31, decision `DE-PHONE-READING-REFLOW`)
+
+A phone's default is the engine laying the SAME model out at the column width - a presentation of the layout, never a change of the model. The contract, read from the
+sources: `layout/reflow.mjs` (`normalizeReflowOptions`, `reflowPageSettings`, `reflowSection`, `projectReflowModel`, `trimReflowTail`, `buildBlockPageMap`), the `reflow`
+option of `layoutCanvasDocument` / `buildDisplayList`, `view/view-modes.mjs` (`view.reflow`, `enterReflow` / `exitReflow` / `setReflow`, the paged zoom commands leave it),
+`view/reflow-anchor.mjs` (the reading place as a block) and in `entry.mjs` the `Reflow` section (`isReflowActive`, `syncReflowLayout`, `getPagedRender`,
+`execReflowTransition`). Rules a change must keep:
+
+- **Never feed the galley to a paged consumer.** Page metrics, the page of a find result, the page thumbnails, the page images, the print snapshot and the signing areas
+  read `engine.getPagedRender()` (interop.mjs does); a new reader of "the pages" does too. The live render is only for what is painted, hit-tested and selected.
+- **The reflow signature joins every cache key** (the block cache environment, the display-list page cache context and frame token); a layout of another geometry never
+  continues a progressive layout (`progressiveLayout.reflowSignature`).
+- **The reader's place is a block anchor**, captured BEFORE and restored AFTER every layout change (`execReflowTransition`, `syncReflowLayout`); never page + fraction.
+- A zoom command that is not a text size leaves the reflow in the DISPATCHER (`PAGED_ZOOM_COMMANDS`), so every caller (pill, View tab, Ctrl+0, a host) gets the same rule.
+- The galley is chunk pages because a canvas cannot be arbitrarily tall; the page virtualizer takes `pageGap` / `paddingBlock` per plan (a zero gap is a real value).
+- Header / footer / footnote text is not drawn on the galley (stated in `docs/document-editor-tablet-mobile.md`); do not "fix" a missing footnote in the reflow by drawing it at a chunk bottom.
+- Host knob: `TmDocumentEditor.PhoneReadingMode`; the engine takes an optional column width (`enterReflow { width }`) for hosts and tests that know it, and measures its scroll
+  viewport otherwise.
 
 ## The `data-priority` contract
 

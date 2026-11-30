@@ -560,6 +560,10 @@
                 @* Phase 19: the way to a readable size is one tap away - the pill shows the zoom and offers Fit page / Fit text column / 100 %. *@
                 <div class="tm-document-editor__zoom-pill-slot" data-testid="@TestId("document-zoom-pill-slot")">
                     <TmDocumentZoomPill ZoomText="@ZoomStatusLabel"
+                                        ShowReflow="true"
+                                        ButtonLabel="@ZoomPillAccessibleName"
+                                        IsReflow="@_zoomReflow"
+                                        OnReflow="SetZoomReflowAsync"
                                         IsFitPage="@ZoomFittedAutomatically"
                                         IsFitTextColumn="@ZoomIsTextColumn"
                                         IsZoom100="@ZoomIsExactly100"
@@ -567,7 +571,7 @@
                                         TestIdPrefix="@TestIdPrefix"
                                         OnFitPage="SetZoomAutomaticAsync"
                                         OnFitTextColumn="SetZoomTextColumnAsync"
-                                        OnZoom100="@(() => SetZoomPercentAsync(100))" />
+                                        OnZoom100="SetZoomHundredFromPillAsync" />
                 </div>
             }
 

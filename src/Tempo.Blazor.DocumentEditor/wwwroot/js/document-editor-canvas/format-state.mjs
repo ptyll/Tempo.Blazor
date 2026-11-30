@@ -56,6 +56,8 @@ export function buildFormattingState(formatting) {
         zoomPercent: Number(view.zoomPercent || view.zoom?.percent || 100) || 100,
         zoomPreset: view.zoomPreset || view.zoom?.preset || 'custom',
         zoomAutoFit: view.zoomAutoFit || view.zoom?.autoFit || 'off',
+        // Phase 31: the phone's reading reflow is on (the text is laid out at the column width instead of the scaled page).
+        zoomReflow: view.zoomReflow === true || view.reflow?.active === true,
         toolbarHidden: view.toolbarHidden === true,
         printPreviewActive: view.printPreview?.active === true,
         image: f.image || null,

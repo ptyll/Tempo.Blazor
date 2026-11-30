@@ -27,6 +27,13 @@
       "description": "How the canvas engine fits the page to the document column. Auto (default) fits the page only when the column is narrower than the page - a desktop container of 1024 - 1400 px next to the docked inspector, a tablet, a phone - and never enlarges it; Off leaves the zoom alone; FitWidth always follows the width. The reader's own zoom wins over the fit until \"Automatic\" (Ctrl+0) or \"Page width\" is chosen. Changing the parameter after mount applies the new mode at once and REPLACES the reader's zoom. A desktop container whose docked inspector would squeeze the fitted page below 75 percent presents the inspector as the overlay sheet instead (decision DE-AUTO-FIT-READABLE-FLOOR)."
     },
     {
+      "name": "PhoneReadingMode",
+      "type": "DocumentPhoneReadingMode",
+      "isRequired": false,
+      "default": "DocumentPhoneReadingMode.Reflow",
+      "description": "How the document is shown by default on a PHONE layout (decision DE-PHONE-READING-REFLOW). Reflow (default) lays the text out at the width of the column - the body text at least 16 CSS px (a scale of at most 1.25 over the document's own size when its body is smaller), no sideways scrolling - while the model, its page settings, the export and the print stay the paged A4 page; FitPage keeps the A4 page fitted to the column. Tablet and desktop layouts are not affected. The reader can switch with the zoom pill at any time; a change of this parameter applies at once on a phone. A host that used the fitted A4 page as its phone view (for example with PageFitMode.Off) sets FitPage. Canvas engine only."
+    },
+    {
       "name": "PageThumbnailMode",
       "type": "DocumentPageThumbnailMode",
       "isRequired": false,

@@ -28,13 +28,19 @@ import { normalizeSigningFieldRun } from '../controls/signing-field-model.mjs';
 import { hashJson } from '../render/signature-hash.mjs';
 import { ensureStyleStore } from '../styles/style-store.mjs';
 import { layoutThemeProjection } from './layout-theme.mjs';
+import { normalizeReflowOptions, projectReflowModel, reflowPageSettings, reflowSection, trimReflowTail } from './reflow.mjs';
 
 const DEFAULT_BLOCK_GAP = 8;
 const DEFAULT_LIST_LABEL_GAP = 12;
 const DEFAULT_LIST_INDENT_STEP = 24;
+// Phase 31: the breathing room a hard page / section break leaves in the galley (a reflow has no page to end).
+const REFLOW_BREAK_GAP = 16;
 
 export function layoutCanvasDocument(model, options = {}) {
-    const sourceModel = model || {};
+    // Phase 31 (DE-PHONE-READING-REFLOW): `options.reflow` lays the model out at the width of a phone column (see layout/reflow.mjs). The model itself is
+    // never changed - a floating drawing RUN is rewritten in a memoized projection, everything else is decided here from the options.
+    const reflow = normalizeReflowOptions(options.reflow);
+    const sourceModel = reflow ? projectReflowModel(model || {}, reflow) : (model || {});
     // Perf plan N11.1: a resume token from a previous partial (budgeted) layout of the SAME model
     // continues the layout loop exactly where it stopped. The token carries every piece of loop
     // state — including the derived structures (flows/orderedBlocks/numbering) and the accumulator
@@ -44,7 +50,8 @@ export function layoutCanvasDocument(model, options = {}) {
     const resume = options.resume && options.resume.schema === LAYOUT_RESUME_SCHEMA && options.resume.model === sourceModel
         ? options.resume
         : null;
-    const pageSettings = resume ? resume.pageSettings : normalizePageSettings(sourceModel.pageSettings || options.pageSettings || DEFAULT_PAGE_SETUP);
+    const basePageSettings = normalizePageSettings(sourceModel.pageSettings || options.pageSettings || DEFAULT_PAGE_SETUP);
+    const pageSettings = resume ? resume.pageSettings : (reflow ? reflowPageSettings(basePageSettings, reflow) : basePageSettings);
     const metrics = ensureMeasurementService(options.fontMetrics || createFontMetricsService(options.fontMetricsOptions));
     const layoutEngine = createCanvasLayoutEngine(sourceModel, metrics, options);
     // Everything a paragraph/table layout reads from the MODEL besides the block itself (the theme without its paint-only keys, the style store,
@@ -52,12 +59,20 @@ export function layoutCanvasDocument(model, options = {}) {
     // stale ones; a paint-only theme key (page background, shadow, guides - layout/layout-theme.mjs) keeps the cache warm.
     // (The style store is materialized first, exactly as the layout does on its first style lookup, so the signature is stable across calls.)
     ensureStyleStore(sourceModel);
-    const layoutEnvironment = layoutEnvironmentSignature(sourceModel, options);
+    const layoutEnvironment = reflow
+        ? `${layoutEnvironmentSignature(sourceModel, options)}|${reflow.signature}`
+        : layoutEnvironmentSignature(sourceModel, options);
     const flows = resume ? resume.flows : buildSectionFlows(sourceModel, pageSettings);
+    if (reflow && !resume) {
+        // Every section takes the column as its page (one column, no line numbers); the section objects belong to this layout call.
+        for (const section of flows.sections) {
+            Object.assign(section, reflowSection(section, reflow));
+        }
+    }
     const orderedBlocks = resume ? resume.orderedBlocks : flows.orderedBlocks();
     const numberingState = resume ? resume.numberingState : resolveNumberingState(sourceModel, orderedBlocks.map(entry => entry.block));
     let currentSection = resume ? resume.currentSection : flows.first;
-    const pages = resume ? resume.pages : [createCanvasPageLayout(0, currentSection?.pageSettings || pageSettings, currentSection)];
+    const pages = resume ? resume.pages : [createCanvasPageLayout(0, firstPageSettings(currentSection?.pageSettings || pageSettings, reflow), currentSection)];
     const blockLayouts = resume ? resume.blockLayouts : [];
     const objectLayouts = resume ? resume.objectLayouts : [];
     const textRects = resume ? resume.textRects : [];
@@ -143,6 +158,32 @@ export function layoutCanvasDocument(model, options = {}) {
         if (type === 'pagebreak') {
             const breakType = normalizeBreakType(block);
             const nextSection = flows.nextSection(currentSection, nextSectionIdForBreak(block));
+            if (reflow) {
+                // The galley has no page to end and no second column to move to: the break is a zero-height marker (the caret still lands on it)
+                // plus a small gap, and a section break only changes the section the following blocks belong to.
+                const frame = columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex);
+                blockLayouts.push(breakType === 'column'
+                    ? createColumnBreakLayout(block, ensurePage(currentPageIndex, currentSection), currentColumnIndex, sequence++)
+                    : {
+                        id: `${block.id || `block-${sequence}`}-page-break`,
+                        blockId: block.id || '',
+                        type: 'pageBreak',
+                        pageIndex: currentPageIndex,
+                        columnIndex: currentColumnIndex,
+                        sectionId: currentSection?.id || '',
+                        rect: { x: frame.x, y: cursorY, width: frame.width, height: 0 },
+                        lines: [],
+                        segments: [],
+                        sequence: sequence++,
+                    });
+                if (breakType !== 'column') {
+                    currentSection = nextSection || currentSection;
+                    cursorY += REFLOW_BREAK_GAP;
+                }
+
+                continue;
+            }
+
             if (breakType === 'column') {
                 const page = ensurePage(currentPageIndex, currentSection);
                 blockLayouts.push(createColumnBreakLayout(block, page, currentColumnIndex, sequence++));
@@ -239,6 +280,7 @@ export function layoutCanvasDocument(model, options = {}) {
                 normalizeTextBlock,
                 ensurePage: tableEnsurePage,
                 sequence: tableSequence,
+                reflow,
             });
             if (cursorY > columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex).y && tableLayout.rect.y + tableLayout.rect.height > columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex).bottom) {
                 moveToNextColumnOrPage(currentSection);
@@ -252,6 +294,7 @@ export function layoutCanvasDocument(model, options = {}) {
                     normalizeTextBlock,
                     ensurePage: tableEnsurePage,
                     sequence: tableSequence,
+                    reflow,
                 }));
             }
 
@@ -285,6 +328,7 @@ export function layoutCanvasDocument(model, options = {}) {
                 blockIndex: sequence,
                 body: columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex),
                 objectRole: 'imageBlock',
+                reflow,
             });
             const imageLayout = layoutCanvasImageObject(imageObject, {
                 fontMetrics: metrics,
@@ -331,6 +375,7 @@ export function layoutCanvasDocument(model, options = {}) {
                 runIndex: drawingRun.runIndex,
                 body: columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex),
                 objectRole: 'drawingRun',
+                reflow,
             });
             const imageLayout = layoutCanvasImageObject(imageObject, {
                 fontMetrics: metrics,
@@ -464,6 +509,11 @@ export function layoutCanvasDocument(model, options = {}) {
                 layoutCache.delete(key);
             }
         }
+    }
+
+    if (reflow && !partial) {
+        // The galley ends under its last line (and keeps no empty probe page behind it).
+        trimReflowTail(pages, currentPageIndex, cursorY, reflow);
     }
 
     return {
@@ -775,6 +825,11 @@ function measureCanvasMathRun(run, style, metrics) {
         ascent: Math.max(1, Number(layout.ascent || 0) || 1),
         descent: Math.max(0, Number(layout.descent || 0) || 0),
     };
+}
+
+// The first page of a reflow carries the top inset (every other chunk has no vertical margin, so a seam is invisible).
+function firstPageSettings(settings, reflow) {
+    return reflow ? { ...settings, marginTop: reflow.topInset } : settings;
 }
 
 export function createCanvasPageLayout(index, pageSettings, section = null) {
