@@ -539,6 +539,8 @@
 .tm-document-editor__header-button[data-tm-reason][aria-disabled="true"]:hover {
     cursor: not-allowed;
     background: none;
+    /* the quiet border of a surface, not the control border of a live button (the keyboard focus ring is its own rule and stays) */
+    border-color: var(--tm-border-color);
 }
 
 .tm-document-editor__header-button[data-tm-reason][aria-disabled="true"] > :not(.tm-toolbar-btn-reason) {
@@ -549,6 +551,7 @@
 .tm-document-editor__header-button.tm-btn-primary[data-tm-reason][aria-disabled="true"]:hover {
     background: var(--tm-bg-muted);
     color: var(--tm-text-secondary);
+    border-color: var(--tm-border-color);
 }
 
 /* A header outside the desktop layout keeps the icons and drops the text of the labelled actions (their accessible name stays

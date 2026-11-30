@@ -529,6 +529,12 @@ export function attach(root, dotNetRef, options) {
 
     const onKeyDown = event => {
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+        // A reason proxy is a span that Enter / Space reveal (the component does it): Space must not also scroll the page.
+        if (event.key === ' ' && event.target?.closest?.('.tm-toolbar-reason-proxy')) {
+            event.preventDefault();
+            return;
+        }
+
         if (isTextEntry(event.target)) return;
         const items = rovingItems(root);
         const current = items.indexOf(event.target);

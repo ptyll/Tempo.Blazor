@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Tempo.Blazor.Components.DocumentEditor;
+using Tempo.Blazor.Components.DocumentEditor.Registry;
 using Tempo.Blazor.Tests.Localization;
 
 namespace Tempo.Blazor.Tests.Components.DocumentEditor;
@@ -253,7 +254,7 @@ public class TmDocumentEditorHeaderTests : LocalizationTestBase
             .Add(c => c.CanExportPdf, true)
             .Add(c => c.IsExportingPdf, true));
         capable.Find("[data-testid='document-header-print-preview']").GetAttribute("aria-pressed").Should().Be("true");
-        capable.Find("[data-testid='document-header-export-pdf']").HasAttribute("disabled").Should().BeTrue("an export is in flight");
+        capable.Find("[data-testid='document-header-export-pdf']").IsUnavailable().Should().BeTrue("an export is in flight");
         capable.Find("[data-testid='document-header-export-pdf']").GetAttribute("aria-busy").Should().Be("true");
     }
 
@@ -309,5 +310,133 @@ public class TmDocumentEditorHeaderTests : LocalizationTestBase
         header.GetAttribute("role").Should().Be("group");
         header.GetAttribute("data-focus-region").Should().Be("header");
         header.GetAttribute("aria-label").Should().Be("Document header");
+    }
+
+    // Phase 39 (DE-RIBBON-DISABLED-REASON-ACCESSIBLE widened to Print preview / Export PDF / the kebab; TOOLBAR-DISABLED-REASON-CORE): no quick action of the header is a natively
+    // disabled button with a native title - a disabled one is an aria-disabled stop described by its reason.
+
+    private static DocumentEditorCommandRegistry RegistryWithout(params string[] disabled)
+    {
+        var registry = new DocumentEditorCommandRegistry();
+        foreach (var name in new[] { "save", "undo", "redo", "openPrintPreview", "exportPdf" })
+        {
+            var enabled = !disabled.Contains(name);
+            registry.Register(new FuncDocumentEditorCommandEntry(name, affectsData: false, computeEnabled: _ => enabled, execute: (_, _) => Task.CompletedTask));
+        }
+
+        registry.RefreshAllAsync(new DocumentEditorCommandContext()).GetAwaiter().GetResult();
+        return registry;
+    }
+
+    [Fact]
+    public void ADisabledExportPdf_IsAnAriaDisabledStop_DescribedByWhyItIsBusy()
+    {
+        var cut = Render<TmDocumentEditorHeader>(p => p.Add(c => c.Title, "Aurora").Add(c => c.CanExportPdf, true).Add(c => c.IsExportingPdf, true));
+
+        var export = cut.Find("[data-testid='document-header-export-pdf']");
+        export.GetAttribute("aria-disabled").Should().Be("true");
+        export.HasAttribute("disabled").Should().BeFalse("a native disabled button would leave the Tab order and hide its reason");
+        export.HasAttribute("title").Should().BeFalse("the native title is not the carrier of the reason");
+        export.GetAttribute("aria-label").Should().Be("Print to PDF", "disabled, the name is the plain label");
+        export.AccessibleDescription().Should().Be("Command is already running");
+        export.GetAttribute("aria-busy").Should().Be("true");
+        export.GetAttribute("data-command").Should().Be("exportPdf");
+    }
+
+    [Fact]
+    public void ADisabledPrintPreview_StatesTheRegistryReason_AndStaysPressedWhileTheLayoutIsUp()
+    {
+        var cut = Render<TmDocumentEditorHeader>(p => p
+            .Add(c => c.Title, "Aurora")
+            .Add(c => c.ShowPrintPreview, true)
+            .Add(c => c.PrintPreviewActive, true)
+            .Add(c => c.CommandRegistry, RegistryWithout("openPrintPreview")));
+
+        var preview = cut.Find("[data-testid='document-header-print-preview']");
+        preview.GetAttribute("aria-disabled").Should().Be("true");
+        preview.HasAttribute("disabled").Should().BeFalse();
+        preview.HasAttribute("title").Should().BeFalse();
+        preview.AccessibleDescription().Should().Be("Command is unavailable");
+        preview.GetAttribute("aria-pressed").Should().Be("true");
+        preview.GetAttribute("data-command").Should().Be("openPrintPreview");
+    }
+
+    [Fact]
+    public void AnEnabledPrintPreviewAndExport_AreOrdinaryButtons_WithTheirTitle()
+    {
+        var cut = Render<TmDocumentEditorHeader>(p => p.Add(c => c.Title, "Aurora").Add(c => c.ShowPrintPreview, true).Add(c => c.CanExportPdf, true));
+
+        foreach (var id in new[] { "document-header-print-preview", "document-header-export-pdf" })
+        {
+            var button = cut.Find($"[data-testid='{id}']");
+            button.HasAttribute("aria-disabled").Should().BeFalse(id);
+            button.HasAttribute("disabled").Should().BeFalse(id);
+            button.GetAttribute("title").Should().NotBeNullOrWhiteSpace(id);
+            button.QuerySelector(".tm-toolbar-btn-reason").Should().BeNull(id);
+        }
+    }
+
+    [Fact]
+    public void TheKebabQuickActions_AreAriaDisabledStops_NotNativeDisabledButtons()
+    {
+        var cut = Render<TmDocumentEditorHeader>(p => p
+            .Add(c => c.Title, "Service agreement")
+            .Add(c => c.Compact, true)
+            .Add(c => c.Dense, true)
+            .Add(c => c.CanExportPdf, true)
+            .Add(c => c.IsExportingPdf, true));
+        cut.Find("[data-testid='document-header-kebab']").Click();
+
+        var panel = cut.Find("[data-testid='document-header-kebab-panel']");
+        foreach (var (id, reason) in new[] { ("document-undo", "Nothing to undo"), ("document-redo", "Nothing to redo"), ("document-header-export-pdf", "Command is already running") })
+        {
+            var item = panel.QuerySelector($"[data-testid='{id}']")!;
+            item.GetAttribute("aria-disabled").Should().Be("true", id);
+            item.HasAttribute("disabled").Should().BeFalse($"{id}: a native disabled button leaves the Tab order");
+            item.HasAttribute("title").Should().BeFalse(id);
+            item.AccessibleDescription().Should().Be(reason, id);
+        }
+    }
+
+    [Fact]
+    public void ADisabledKebabItem_RunsNothing_AndAnEnabledOneRunsItsCommandAndClosesTheKebab()
+    {
+        var exported = 0;
+        var cut = Render<TmDocumentEditorHeader>(p => p
+            .Add(c => c.Title, "Service agreement")
+            .Add(c => c.Compact, true)
+            .Add(c => c.CanExportPdf, true)
+            .Add(c => c.OnExportPdf, () => { exported++; }));
+        cut.Find("[data-testid='document-header-kebab']").Click();
+        cut.Find("[data-testid='document-header-kebab-panel'] [data-testid='document-header-export-pdf']").Click();
+
+        exported.Should().Be(1);
+        cut.FindAll("[data-testid='document-header-kebab-panel']").Should().BeEmpty("running an item closes the kebab");
+
+        var busy = Render<TmDocumentEditorHeader>(p => p
+            .Add(c => c.Title, "Service agreement")
+            .Add(c => c.Compact, true)
+            .Add(c => c.CanExportPdf, true)
+            .Add(c => c.IsExportingPdf, true)
+            .Add(c => c.OnExportPdf, () => { exported++; }));
+        busy.Find("[data-testid='document-header-kebab']").Click();
+        busy.Find("[data-testid='document-header-kebab-panel'] [data-testid='document-header-export-pdf']").Click();
+
+        exported.Should().Be(1, "a disabled item runs nothing");
+        busy.FindAll("[data-testid='document-header-kebab-panel']").Should().HaveCount(1, "and keeps the kebab open so the reason can be read");
+    }
+
+    [Fact]
+    public void NoQuickActionOfTheHeader_IsANativeDisabledButtonWithATitle()
+    {
+        var cut = Render<TmDocumentEditorHeader>(p => p
+            .Add(c => c.Title, "Aurora")
+            .Add(c => c.ReadOnly, true)
+            .Add(c => c.ShowPrintPreview, true)
+            .Add(c => c.CanExportPdf, true)
+            .Add(c => c.IsExportingPdf, true)
+            .Add(c => c.CommandRegistry, RegistryWithout("openPrintPreview", "exportPdf", "save", "undo", "redo")));
+
+        cut.FindAll("[data-testid='document-header'] button[disabled]").Should().BeEmpty("a disabled quick action is an aria-disabled stop, never a native disabled button");
     }
 }

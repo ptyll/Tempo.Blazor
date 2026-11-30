@@ -109,33 +109,31 @@
         {
         @if (ShowPrintPreview)
             {
-                <button type="button"
-                        class="tm-btn tm-btn-sm tm-btn-secondary tm-document-editor__header-button tm-document-editor__header-button--labelled"
-                        disabled="@(!IsCommandEnabled("openPrintPreview", true))"
-                        title="@Loc["TmDocumentEditor_PrintPreview"]"
-                        aria-label="@Loc["TmDocumentEditor_PrintPreview"]"
-                        aria-pressed="@(PrintPreviewActive ? "true" : "false")"
-                        @onclick='() => ExecuteAsync("openPrintPreview", OnOpenPrintPreview, true)'
-                        data-command="openPrintPreview"
-                        data-testid="@TestId("document-header-print-preview")">
+                <DocumentReasonButton Class="tm-btn tm-btn-sm tm-btn-secondary tm-document-editor__header-button tm-document-editor__header-button--labelled"
+                                      Command="openPrintPreview"
+                                      TestId="@TestId("document-header-print-preview")"
+                                      Label="@Loc["TmDocumentEditor_PrintPreview"]"
+                                      Disabled="@(!CanOpenPrintPreview)"
+                                      Reason="@PrintPreviewReason"
+                                      aria-pressed="@(PrintPreviewActive ? "true" : "false")"
+                                      OnClick='() => ExecuteAsync("openPrintPreview", OnOpenPrintPreview, true)'>
                     <TmIcon Name="book-open" Size="IconSize.Sm" />
                     <span class="tm-document-editor__header-button-label">@Loc["TmDocumentEditor_PrintPreview"]</span>
-                </button>
+                </DocumentReasonButton>
             }
             @if (CanExportPdf)
             {
-                <button type="button"
-                        class="tm-btn tm-btn-sm tm-btn-secondary tm-document-editor__header-button tm-document-editor__header-button--labelled"
-                        disabled="@(!IsCommandEnabled("exportPdf", !IsExportingPdf))"
-                        title="@Loc["TmDocumentEditor_PrintToPdf"]"
-                        aria-label="@Loc["TmDocumentEditor_PrintToPdf"]"
-                        aria-busy="@(IsExportingPdf ? "true" : "false")"
-                        @onclick='() => ExecuteAsync("exportPdf", OnExportPdf, !IsExportingPdf)'
-                        data-command="exportPdf"
-                        data-testid="@TestId("document-header-export-pdf")">
+                <DocumentReasonButton Class="tm-btn tm-btn-sm tm-btn-secondary tm-document-editor__header-button tm-document-editor__header-button--labelled"
+                                      Command="exportPdf"
+                                      TestId="@TestId("document-header-export-pdf")"
+                                      Label="@Loc["TmDocumentEditor_PrintToPdf"]"
+                                      Disabled="@(!CanRunExportPdf)"
+                                      Reason="@ExportPdfReason"
+                                      aria-busy="@(IsExportingPdf ? "true" : "false")"
+                                      OnClick='() => ExecuteAsync("exportPdf", OnExportPdf, !IsExportingPdf)'>
                     <TmIcon Name="file-down" Size="IconSize.Sm" />
                     <span class="tm-document-editor__header-button-label">@Loc["TmDocumentEditor_PrintToPdf"]</span>
-                </button>
+                </DocumentReasonButton>
             }
             <DocumentReasonButton Class="tm-btn tm-btn-sm tm-btn-primary tm-document-editor__header-button tm-document-editor__header-button--labelled"
                                   Command="save"
@@ -193,40 +191,46 @@
                     Class="tm-document-editor__header-kebab-panel"
                     data-testid="@TestId("document-header-kebab-panel")">
         <div class="tm-document-editor__header-kebab-body">
+            @* The kebab's items are the same aria-disabled stops as the row's (a disabled one runs nothing and keeps the panel open, so its reason can be read). *@
             @if (Dense)
             {
-                <button type="button"
-                        class="tm-btn tm-btn-secondary tm-document-editor__header-kebab-item"
-                        disabled="@(!CanExecuteUndo)"
-                        aria-keyshortcuts="Control+Z"
-                        @onclick='() => RunFromKebabAsync("undo", OnUndo, !ReadOnly && CanUndo)'
-                        data-command="undo"
-                        data-testid="@TestId("document-undo")">
+                <DocumentReasonButton Class="tm-btn tm-btn-secondary tm-document-editor__header-kebab-item"
+                                      Command="undo"
+                                      TestId="@TestId("document-undo")"
+                                      Label="@Loc["TmDocumentEditor_Undo"]"
+                                      EnabledTitle="@UndoTitle"
+                                      KeyShortcuts="Control+Z"
+                                      Disabled="@(!CanExecuteUndo)"
+                                      Reason="@UndoReason"
+                                      OnClick='() => RunFromKebabAsync("undo", OnUndo, !ReadOnly && CanUndo)'>
                     <TmIcon Name="undo-2" Size="IconSize.Sm" />
-                    <span>@UndoTitle</span>
-                </button>
-                <button type="button"
-                        class="tm-btn tm-btn-secondary tm-document-editor__header-kebab-item"
-                        disabled="@(!CanExecuteRedo)"
-                        aria-keyshortcuts="Control+Y Control+Shift+Z"
-                        @onclick='() => RunFromKebabAsync("redo", OnRedo, !ReadOnly && CanRedo)'
-                        data-command="redo"
-                        data-testid="@TestId("document-redo")">
+                    <span>@(CanExecuteUndo ? UndoTitle : Loc["TmDocumentEditor_Undo"])</span>
+                </DocumentReasonButton>
+                <DocumentReasonButton Class="tm-btn tm-btn-secondary tm-document-editor__header-kebab-item"
+                                      Command="redo"
+                                      TestId="@TestId("document-redo")"
+                                      Label="@Loc["TmDocumentEditor_Redo"]"
+                                      EnabledTitle="@RedoTitle"
+                                      KeyShortcuts="Control+Y Control+Shift+Z"
+                                      Disabled="@(!CanExecuteRedo)"
+                                      Reason="@RedoReason"
+                                      OnClick='() => RunFromKebabAsync("redo", OnRedo, !ReadOnly && CanRedo)'>
                     <TmIcon Name="redo-2" Size="IconSize.Sm" />
-                    <span>@RedoTitle</span>
-                </button>
+                    <span>@(CanExecuteRedo ? RedoTitle : Loc["TmDocumentEditor_Redo"])</span>
+                </DocumentReasonButton>
             }
             @if (CanExportPdf)
             {
-                <button type="button"
-                        class="tm-btn tm-btn-secondary tm-document-editor__header-kebab-item"
-                        disabled="@(!IsCommandEnabled("exportPdf", !IsExportingPdf))"
-                        @onclick='() => RunFromKebabAsync("exportPdf", OnExportPdf, !IsExportingPdf)'
-                        data-command="exportPdf"
-                        data-testid="@TestId("document-header-export-pdf")">
+                <DocumentReasonButton Class="tm-btn tm-btn-secondary tm-document-editor__header-kebab-item"
+                                      Command="exportPdf"
+                                      TestId="@TestId("document-header-export-pdf")"
+                                      Label="@Loc["TmDocumentEditor_PrintToPdf"]"
+                                      Disabled="@(!CanRunExportPdf)"
+                                      Reason="@ExportPdfReason"
+                                      OnClick='() => RunFromKebabAsync("exportPdf", OnExportPdf, !IsExportingPdf)'>
                     <TmIcon Name="file-down" Size="IconSize.Sm" />
                     <span>@Loc["TmDocumentEditor_PrintToPdf"]</span>
-                </button>
+                </DocumentReasonButton>
             }
             @if (HeaderActions is not null)
             {
@@ -383,6 +387,22 @@
     private string? UndoReason => DocumentQuickActionState.UndoDisabledReason(Loc, ReadOnly, CanExecuteUndo);
 
     private string? RedoReason => DocumentQuickActionState.RedoDisabledReason(Loc, ReadOnly, CanExecuteRedo);
+
+    private bool CanOpenPrintPreview => IsCommandEnabled("openPrintPreview", true);
+
+    private bool CanRunExportPdf => IsCommandEnabled("exportPdf", !IsExportingPdf);
+
+    // Print preview and Export PDF: the registry's own reason when it names one (the same words the command palette shows), else "already running" while an export is in flight, else "unavailable".
+    private string? PrintPreviewReason => CanOpenPrintPreview ? null : RegistryReason("openPrintPreview") ?? Loc["TmDocumentEditor_CommandDisabledUnavailable"];
+
+    private string? ExportPdfReason => CanRunExportPdf
+        ? null
+        : RegistryReason("exportPdf") is { } registryReason && !IsExportingPdf
+            ? registryReason
+            : Loc[IsExportingPdf ? "TmDocumentEditor_CommandDisabledBusy" : "TmDocumentEditor_CommandDisabledUnavailable"];
+
+    private string? RegistryReason(string commandName)
+        => CommandRegistry?.GetState(commandName)?.DisabledReasonKey is { Length: > 0 } key ? Loc[key] : null;
 
     private string SaveTitle => DocumentQuickActionState.SaveTitle(Loc, ReadOnly, IsSaving, CanExecuteSave);
 

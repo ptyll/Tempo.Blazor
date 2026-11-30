@@ -274,6 +274,52 @@
     justify-content: center;
 }
 
+/* A disabled kebab item (decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE, widened to the header) is an aria-disabled stop like the row's. In this column its reason is a STATIC second
+   line under the label - always visible (a touch reader has no hover, and the sheet would clip a floating card) and the aria-describedby target - so the row grows to hold it
+   instead of the card floating over the row below. The "Label: " prefix of the tooltip card is redundant next to the label itself and is not shown. The specificity beats the core
+   hover card on purpose. */
+.tm-document-editor__header-kebab-body .tm-document-editor__header-kebab-item[data-tm-reason][aria-disabled="true"],
+.tm-document-editor__header-kebab-body .tm-document-editor__header-kebab-item[data-tm-reason][aria-disabled="true"]:hover {
+    /* the base button has a fixed height: with a second line the row grows instead of overflowing it */
+    height: auto;
+    padding-block: var(--tm-space-2);
+    flex-wrap: wrap;
+    row-gap: var(--tm-space-1);
+    cursor: not-allowed;
+    background: none;
+    border-color: var(--tm-border-color);
+}
+
+.tm-document-editor__header-kebab-body .tm-document-editor__header-kebab-item[data-tm-reason][aria-disabled="true"] > :not(.tm-toolbar-btn-reason) {
+    opacity: var(--tm-opacity-disabled);
+}
+
+.tm-document-editor__header-kebab-body .tm-document-editor__header-kebab-item[data-tm-reason][aria-disabled="true"][data-tm-reason] > .tm-toolbar-btn-reason {
+    position: static;
+    inline-size: 100%;
+    block-size: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background-color: transparent;
+    color: var(--tm-text-secondary);
+    font-size: var(--tm-font-size-xs);
+    font-weight: var(--tm-font-weight-normal);
+    line-height: var(--tm-line-height-tight);
+    text-align: center;
+    pointer-events: none;
+}
+
+.tm-document-editor__header-kebab-body .tm-document-editor__header-kebab-item[data-tm-reason][aria-disabled="true"][data-tm-reason] > .tm-toolbar-btn-reason > [aria-hidden="true"],
+.tm-document-editor__header-kebab-body .tm-document-editor__header-kebab-item[data-tm-reason][aria-disabled="true"][data-tm-reason] > .tm-toolbar-btn-reason::before {
+    display: none;
+}
+
 /* ── Phone: the sheets ──────────────────────────────────────────────────────────────────────────── */
 /* Find and the inspector are FULL-HEIGHT sheets (their lists are the screen); the object sheet (an image, a table) keeps the content
    height of the core sheet - a short set of light edits. The kind rides data-floating-kind on the frame. */

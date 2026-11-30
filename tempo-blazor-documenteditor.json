@@ -10691,6 +10691,10 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/objects/__tests__/image-inline-alignment.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/objects/__tests__/image-move-snap.test.mjs",
       "kind": "JavaScript"
     },

@@ -11,7 +11,7 @@
    is kept from the host's own Escape handler while the card shows). Enabled it is an ordinary button with its title hint. Infrastructure of the editor header: not public surface. *@
 <button type="button"
         class="@Class"
-        title="@(Disabled ? null : EnabledTitle)"
+        title="@(Disabled ? null : EnabledTitle ?? Label)"
         aria-label="@(Disabled ? Label : EnabledTitle ?? Label)"
         aria-keyshortcuts="@KeyShortcuts"
         aria-disabled="@(Disabled ? "true" : null)"

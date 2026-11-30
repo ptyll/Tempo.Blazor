@@ -31,6 +31,9 @@ buttons can show their text next to or under the icon.
 | `TmToolbarButton` | `PressedMixed` | renders a `false` toggle as `aria-pressed="mixed"` | `false` |
 | `TmToolbarButton` | `PreserveFocus` | a pointer press does not move focus to the button (an editor selection survives) | `false` |
 | `TmToolbarButton` | `DisabledReason` | the words behind a disabled button: it renders `aria-disabled="true"` instead of `disabled` (still a roving stop), with the reason as its description and a tooltip — see "A disabled command that states why" | `null` (today's native `disabled`) |
+| `TmToolbarReasonProxy` | `Disabled` / `Label` / `Reason` | the opt-in stop over a DISABLED non-button control (a select, a picker, a dropdown): renders nothing while `Disabled` is `false`, else one focusable, `aria-disabled` stop named `Label` and described by `Reason` — see "A disabled command that states why" | `false` / — / localized "Not available" |
+| `TmToolbarReasonProxy` | `Kind` / `PopupKind` | `Select` (a `combobox`, `aria-expanded="false"`) · `Picker` (a `button` with `aria-haspopup` = `PopupKind`, default `true`; `dialog` for a colour picker) | `Select` / `null` |
+| `TmToolbarReasonProxy` | `OnReasonRevealed` / `OnReasonDismissed` | a tap revealed the card / Escape dismissed it (the proxy never swallows a key) — the same pair as `TmToolbarButton` | — |
 | `TmToolbarFileButton` | `Text` / `Icon` / `Tooltip` / `Class` | the visible button (a `TmToolbarButton` underneath) | — |
 | `TmToolbarFileButton` | `Variant` / `LabelPosition` / `PreserveFocus` | passed through to the inner `TmToolbarButton` (same values as above) | `Ghost` / `Inline` / `false` |
 | `TmToolbarFileButton` | `Accept` / `Multiple` | the `accept` / `multiple` of the hidden file input | `null` / `false` |
@@ -190,7 +193,26 @@ A natively `disabled` button leaves the Tab order, so the reason it is unavailab
   `aria-describedby` points at, activation does nothing and keeps the menu open, and the More trigger stays enabled while an entry states a reason (only natively disabled entries have nothing to offer).
   A group of entries that are ALL disabled for the SAME reason (a disabled `TmToolbarItem` with `MenuItems`) states it ONCE under the group header; the group and its entries are described by that line;
 - `TmToolbarItem.DisabledReason` gives the same to the disabled "More" entries of a non-button item. The bar control inside the item stays the host's: a host that wants a focusable disabled
-  control (a select, a picker) covers it with its own proxy marked `data-tm-reason` + `data-tm-toolbar-control` (the DocumentEditor's `DocumentRibbonReasonProxy`).
+  control (a select, a picker, a dropdown) covers it with **`TmToolbarReasonProxy`** (decision `TOOLBAR-DISABLED-REASON-CORE`, below).
+
+### `TmToolbarReasonProxy` — the stop over a disabled select, picker or dropdown
+
+A natively disabled non-button control is out of the Tab order, so its reason is as unreachable as a button's was. `<TmToolbarReasonProxy Disabled Label Reason />` is the opt-in answer; put it inside the
+`TmToolbarItem` next to the control and hide the natively disabled control from assistive technology (`aria-hidden="true"`, `tabindex="-1"`) while it is disabled:
+
+- it **renders nothing while `Disabled` is `false`**, so a toolbar that never uses it (or whose controls are enabled) has exactly the markup it had before (pinned by `WithoutTheOptIn_ATmToolbar_HasIdenticalMarkup`);
+- while disabled it is **one `tabindex="0"` stop** that mirrors the role of the control it covers: `role="combobox"` + `aria-expanded="false"` for `Kind=Select`, `role="button"` + the real trigger's `aria-haspopup`
+  (`PopupKind`) for `Kind=Picker`; named by `Label`, `aria-disabled="true"`, described by the reason (`aria-describedby` → a `.tm-toolbar-btn-reason` `role="tooltip"` child), no native `title`;
+- the tooltip behaves exactly like the one of `TmToolbarButton.DisabledReason` (focus, hover, tap ~4 s, Escape dismisses without swallowing the key, `OnReasonRevealed` / `OnReasonDismissed`), and **one tapped card
+  is open at a time across the buttons and the proxies of one toolbar** (both implement the toolbar's `IToolbarReasonCard`);
+- it carries **`data-tm-reason`** (the reason text, which the toolbar compares for its one-stop-per-group rule) and **`data-tm-toolbar-control`** (the roving control of its toolbar item), and
+  `.tm-toolbar-reason-proxy` covers the control (`position: absolute; inset: 0` inside the item, which is its positioning box);
+- **Enter and Space reveal the reason** like a tap (the proxy is a span, so the keys have no native click to stand in for: keyboard-activation convention); `tm-toolbar.js` cancels the default of Space on a proxy so the page does not scroll (outside a `TmToolbar` there is no such module and a host cancels it itself). A chord (Ctrl / Alt / Meta / Shift) reveals nothing;
+- **`PopupKind`** (Picker only) is validated against the `aria-haspopup` tokens `true`, `menu`, `listbox`, `tree`, `grid`, `dialog` (case and spaces ignored); anything else, `false` included, renders `true`. `ToolbarReasonProxyKind.Picker` means any popup trigger;
+- **the proxy owns its attributes**: `AdditionalAttributes` adds others (`data-command`, ...) but never replaces `class`, `role`, `tabindex`, `id`, `data-testid`, any `aria-*` / `data-tm-*` or its events - use `Class`, `Label`, `DataTestId` (the test id is `RootTestId()`: `DataTestId`, never prefixed);
+- when `Disabled` turns `false` the proxy forgets its tapped / dismissed / focused / hovered state and its timer and lets the toolbar go (the next disabled period starts with a closed card);
+- the tooltip state is the internal `ToolbarReasonTooltipState`, shared with `TmToolbarButton`, so the two cannot drift;
+- a blank `Reason` falls back to the localized `TmToolbarReasonProxy_Unavailable` ("Not available"). `DocumentRibbonReasonProxy` of the DocumentEditor is now a thin `[EditorBrowsable(Never)]` wrapper over it.
 
 ## Non-button items (`TmToolbarItem`)
 

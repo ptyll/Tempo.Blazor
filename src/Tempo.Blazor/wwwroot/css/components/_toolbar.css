@@ -40,13 +40,13 @@
    (H5): a standalone .tm-toolbar-btn (TmDiagramEditor, TmModelingDiagramPreview) keeps the pre-F4 flex behaviour. */
 .tm-toolbar .tm-toolbar-btn { flex-shrink: 0; }
 .tm-toolbar-btn:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--tm-bg-muted); color: var(--tm-text-primary); }
-.tm-toolbar-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.tm-toolbar-btn:disabled { opacity: var(--tm-opacity-disabled); cursor: not-allowed; }
 /* A disabled button that states its reason (TmToolbarButton.DisabledReason) is aria-disabled, not :disabled, so it stays in the Tab
    order. The hover rules of an enabled button exclude it (below), and the dimming is scoped to the reason stop: the base look of a
    Primary / Danger button must not light up on hover while it is disabled. */
 .tm-toolbar-btn[data-tm-reason][aria-disabled="true"] { cursor: not-allowed; }
 /* The icon and the label dim, not the button: the reason tooltip is a child and must stay fully opaque. */
-.tm-toolbar-btn[data-tm-reason][aria-disabled="true"] > :not(.tm-toolbar-btn-reason) { opacity: 0.5; }
+.tm-toolbar-btn[data-tm-reason][aria-disabled="true"] > :not(.tm-toolbar-btn-reason) { opacity: var(--tm-opacity-disabled); }
 /* A filled button cannot dim only its content: it drops to the muted surface with the secondary ink. */
 .tm-toolbar-btn--primary[data-tm-reason][aria-disabled="true"],
 .tm-toolbar-btn--primary[data-tm-reason][aria-disabled="true"]:hover { background: var(--tm-bg-muted); color: var(--tm-text-secondary); filter: none; }
@@ -136,6 +136,21 @@
 [data-tm-reason][data-tm-reason-placed][data-tm-reason-above][data-tm-reason-open]:not([data-tm-reason-dismissed]) > .tm-toolbar-btn-reason::before {
   inset-block-start: auto;
   inset-block-end: calc(-1 * var(--tm-space-1));
+}
+/* The reason proxy (TmToolbarReasonProxy, decision TOOLBAR-DISABLED-REASON-CORE): ONE focusable stop over a disabled select / colour picker / dropdown. It covers the control; its tooltip is
+   the .tm-toolbar-btn-reason above. The toolbar item is its positioning box (zero specificity: a collapsed item keeps position: fixed). */
+:where(.tm-toolbar-item:has(> .tm-toolbar-reason-proxy)) {
+  position: relative;
+}
+.tm-toolbar-reason-proxy {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--tm-radius-control);
+  cursor: not-allowed;
+}
+.tm-toolbar-reason-proxy:focus-visible {
+  outline: 2px solid var(--tm-color-primary);
+  outline-offset: -2px;
 }
 .tm-toolbar-btn--outlineprimary,
 .tm-toolbar-btn--outline-primary {
@@ -322,7 +337,7 @@
   transition: background var(--tm-transition-fast), color var(--tm-transition-fast);
 }
 .tm-toolbar-more:hover:not(:disabled) { background: var(--tm-bg-muted); color: var(--tm-text-primary); }
-.tm-toolbar-more:disabled { opacity: 0.5; cursor: not-allowed; }
+.tm-toolbar-more:disabled { opacity: var(--tm-opacity-disabled); cursor: not-allowed; }
 
 /* The popover-mode menu paints a real surface (the zero-specificity panel reset leaves it transparent). */
 .tm-toolbar-more__panel {
@@ -360,11 +375,11 @@
 @media (hover: hover) {
   .tm-toolbar-more__item:hover:not(:disabled) { background: var(--tm-bg-muted); }
 }
-.tm-toolbar-more__item:disabled { opacity: 0.5; cursor: not-allowed; }
+.tm-toolbar-more__item:disabled { opacity: var(--tm-opacity-disabled); cursor: not-allowed; }
 /* An entry that states why it is disabled (TmActionItem.DisabledReason) is aria-disabled: it stays in the roving order, dimmed, with the
    reason as a second line under the label. */
 .tm-toolbar-more__item[aria-disabled="true"] { flex-wrap: wrap; cursor: not-allowed; }
-.tm-toolbar-more__item[aria-disabled="true"] > :not(.tm-toolbar-more__reason) { opacity: 0.5; }
+.tm-toolbar-more__item[aria-disabled="true"] > :not(.tm-toolbar-more__reason) { opacity: var(--tm-opacity-disabled); }
 .tm-toolbar-more__item[aria-disabled="true"]:hover { background: transparent; }
 .tm-toolbar-more__reason {
   flex: 1 0 100%;

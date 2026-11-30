@@ -44,6 +44,8 @@ public sealed class TmDocumentImageInspectorTests : LocalizationTestBase
             {
                 drawing.Source = DocumentImageSource.Url;
                 drawing.Url = "https://example.test/evidence.png";
+                // a floating picture: an inline one has no offset, anchor paragraph or anchor lock (see InlinePicture_*)
+                drawing.Layout = new DocumentObjectLayout { Kind = DocumentObjectLayoutKind.Anchored, Wrap = new DocumentObjectWrap { Mode = DocumentWrapMode.Square } };
             }))
             .Add(p => p.UrlChanged, _ => { })
             .Add(p => p.AltTextChanged, _ => { })
@@ -173,6 +175,7 @@ public sealed class TmDocumentImageInspectorTests : LocalizationTestBase
                 drawing.Layout = new DocumentObjectLayout
                 {
                     Kind = DocumentObjectLayoutKind.Anchored,
+                    Wrap = new DocumentObjectWrap { Mode = DocumentWrapMode.Square },
                     Anchor = new DocumentObjectAnchor { BlockId = "block-7f3a9c" }
                 };
             }))
@@ -193,6 +196,7 @@ public sealed class TmDocumentImageInspectorTests : LocalizationTestBase
                 drawing.Layout = new DocumentObjectLayout
                 {
                     Kind = DocumentObjectLayoutKind.Anchored,
+                    Wrap = new DocumentObjectWrap { Mode = DocumentWrapMode.Square },
                     Anchor = new DocumentObjectAnchor { BlockId = "block-7f3a9c" }
                 };
             }))
@@ -206,7 +210,7 @@ public sealed class TmDocumentImageInspectorTests : LocalizationTestBase
     public void Inspector_NumericFields_CarryTheirUnitAsASuffix()
     {
         var cut = Render<TmDocumentImageInspector>(parameters => parameters
-            .Add(p => p.Image, ActiveDrawingImage())
+            .Add(p => p.Image, ActiveDrawingImage(FloatingLayout))
             .Add(p => p.SizeChanged, _ => { })
             .Add(p => p.PositionChanged, _ => { }));
 
@@ -225,7 +229,7 @@ public sealed class TmDocumentImageInspectorTests : LocalizationTestBase
     public void Inspector_UnitSuffixes_AreTiedToTheirInputs_NotHiddenFromTheAccessibilityTree()
     {
         var cut = Render<TmDocumentImageInspector>(parameters => parameters
-            .Add(p => p.Image, ActiveDrawingImage())
+            .Add(p => p.Image, ActiveDrawingImage(FloatingLayout))
             .Add(p => p.SizeChanged, _ => { })
             .Add(p => p.PositionChanged, _ => { }));
 
@@ -473,6 +477,64 @@ public sealed class TmDocumentImageInspectorTests : LocalizationTestBase
             await Task.Delay(20);
         }
     }
+
+    // Phase 39 fix round: an inline picture sits in its paragraph - no offset, no anchor paragraph, no anchor lock - and its alignment is the paragraph's.
+    [Fact]
+    public void InlinePicture_OffersNoOffsetAnchorOrLock_ButKeepsTheAlignment_AndExplainsIt()
+    {
+        var cut = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage())
+            .Add(p => p.AlignmentChanged, _ => { })
+            .Add(p => p.PositionChanged, _ => { })
+            .Add(p => p.LockAnchorChanged, _ => { }));
+
+        foreach (var testId in new[] { "document-image-inspector-position-x", "document-image-inspector-position-y", "document-image-inspector-anchor-paragraph", "document-image-inspector-lock-anchor" })
+        {
+            cut.FindAll($"[data-testid='{testId}']").Should().BeEmpty($"{testId}: not offered for an inline picture (hidden, not disabled)");
+        }
+
+        cut.Find("[data-testid='document-image-inspector-align-end']").Should().NotBeNull("the alignment stays");
+        var group = cut.Find("[role='radiogroup'][aria-labelledby]:has([data-testid='document-image-inspector-align-start'])");
+        var hint = cut.Find("[data-testid='document-image-inspector-align-hint']");
+        hint.TextContent.Should().Be("Aligns the paragraph the picture sits in");
+        group.GetAttribute("aria-describedby").Should().Be(hint.Id, "the radiogroup is described by the hint");
+    }
+
+    [Fact]
+    public void FloatingPicture_OffersTheOffsetAnchorAndLock_AndNoInlineHint()
+    {
+        var cut = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage(FloatingLayout))
+            .Add(p => p.AlignmentChanged, _ => { })
+            .Add(p => p.PositionChanged, _ => { })
+            .Add(p => p.LockAnchorChanged, _ => { }));
+
+        foreach (var testId in new[] { "document-image-inspector-position-x", "document-image-inspector-position-y", "document-image-inspector-anchor-paragraph", "document-image-inspector-lock-anchor" })
+        {
+            cut.Find($"[data-testid='{testId}']").Should().NotBeNull(testId);
+        }
+
+        cut.FindAll("[data-testid='document-image-inspector-align-hint']").Should().BeEmpty();
+        cut.Find("[role='radiogroup'][aria-labelledby]:has([data-testid='document-image-inspector-align-start'])").HasAttribute("aria-describedby").Should().BeFalse();
+    }
+
+    [Fact]
+    public void TheRoot_HasNoExplicitRole_AndIsNamedOnlyWhenItStandsAlone()
+    {
+        var standalone = Render<TmDocumentImageInspector>(parameters => parameters.Add(p => p.Image, ActiveDrawingImage()));
+        var root = standalone.Find("[data-testid='document-image-inspector']");
+        root.TagName.Should().Be("SECTION");
+        root.HasAttribute("role").Should().BeFalse("a named <section> is the region landmark; no explicit role");
+        root.GetAttribute("aria-label").Should().NotBeNullOrWhiteSpace("standing alone it is a named region");
+
+        var hosted = Render<TmDocumentImageInspector>(parameters => parameters.Add(p => p.Image, ActiveDrawingImage()).Add(p => p.ShowHeader, false));
+        var hostedRoot = hosted.Find("[data-testid='document-image-inspector']");
+        hostedRoot.HasAttribute("role").Should().BeFalse();
+        hostedRoot.HasAttribute("aria-label").Should().BeFalse("hosted in the side panel (the landmark) it is an unnamed box: no region inside a region");
+    }
+
+    private static void FloatingLayout(DocumentDrawingRun drawing)
+        => drawing.Layout = new DocumentObjectLayout { Kind = DocumentObjectLayoutKind.Anchored, Wrap = new DocumentObjectWrap { Mode = DocumentWrapMode.Square } };
 
     private static ImageBlockContent ActiveDrawingImage(Action<DocumentDrawingRun>? configure = null)
     {

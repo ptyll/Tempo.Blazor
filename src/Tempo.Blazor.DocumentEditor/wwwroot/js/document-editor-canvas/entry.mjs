@@ -3374,9 +3374,15 @@ export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = 
                 : placement === 'side'
                     ? Math.max(clip.top + OBJECT_CARD_GAP, Math.min(objectTop, clip.bottom - objectPanelHeight - OBJECT_CARD_GAP))
                     : pulledUp;
+            // Above / below / overlap the card is centred on the object but kept inside the PAGE (the body) as well as the clip: a picture at the right edge of the page
+            // (End aligned) used to push its 360 px card out past the page's edge. A page narrower than the card leaves the clip alone.
+            const pageMin = pageBounds.left + OBJECT_CARD_GAP;
+            const pageMax = pageBounds.left + pageBounds.width - width - OBJECT_CARD_GAP;
+            const minLeft = pageMax >= pageMin ? Math.max(clip.left + OBJECT_CARD_GAP, pageMin) : clip.left + OBJECT_CARD_GAP;
+            const maxLeft = pageMax >= pageMin ? Math.min(clip.right - width - OBJECT_CARD_GAP, pageMax) : clip.right - width - OBJECT_CARD_GAP;
             const left = placement === 'side'
                 ? (spaceRight >= width ? objectRight + OBJECT_CARD_GAP : objectLeft - OBJECT_CARD_GAP - width)
-                : Math.max(clip.left + OBJECT_CARD_GAP, Math.min(clip.right - width - OBJECT_CARD_GAP, centerX - width / 2));
+                : Math.max(minLeft, Math.min(maxLeft, centerX - width / 2));
             return {
                 isVisible: true,
                 left,

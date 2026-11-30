@@ -597,3 +597,32 @@ test('when the inspector region is replaced, the observer and the transitionend 
     parentObserver.callback();
     assert.equal(fake.inspectorSheetObserver.targets.length, 1, 'an unchanged region is not rebound');
 });
+
+// Phase 39: an end-aligned picture sits at the right edge of the page; the card (360 wide) centred on it used to stick out past the page's edge (and, with a docked
+// inspector, nearly onto it). The card is kept inside the PAGE (the body rect) as well as inside the clip.
+test('the object card of a picture at the right edge of the page stays inside the page', () => {
+    const state = objectState(300);
+    state.object.rect = { x: 400, y: 300, width: 200, height: 120 };
+    const payload = buildMiniToolbarPayload(stack(150), state, { left: 50, top: 100, right: 900, bottom: 780 });
+    assert.equal(payload.isVisible, true);
+    // page: left 100, width 600 -> right 700
+    assert.ok(payload.left + payload.width <= 700 - 8 + 0.001, `the card ends inside the page (left ${payload.left}, width ${payload.width})`);
+    assert.ok(payload.left >= 100 + 8 - 0.001, 'and starts inside it');
+});
+
+test('the object card of a picture at the left edge of the page stays inside the page', () => {
+    const state = objectState(300);
+    state.object.rect = { x: 0, y: 300, width: 100, height: 120 };
+    const payload = buildMiniToolbarPayload(stack(150, 300), state, { left: 50, top: 100, right: 1100, bottom: 780 });
+    assert.ok(payload.left >= 300 + 8 - 0.001, `the card starts inside the page (left ${payload.left})`);
+});
+
+test('a page narrower than the card falls back to the clip', () => {
+    const narrowPage = {
+        pages: new Map([['0', { pageElement: { getBoundingClientRect: () => ({ left: 100, top: 150, width: 300, height: 800 }), getAttribute: () => null } }]]),
+    };
+    const state = objectState(300);
+    const payload = buildMiniToolbarPayload(narrowPage, state, { left: 50, top: 100, right: 900, bottom: 780 });
+    assert.equal(payload.isVisible, true);
+    assert.ok(payload.left >= 50 + 8 && payload.left + payload.width <= 900 - 8);
+});

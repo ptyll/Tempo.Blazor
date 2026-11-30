@@ -38,9 +38,8 @@ public sealed class DocumentEditorRedesignPhase6E2ETests : WasmTestBase
         var box = await tile.BoundingBoxAsync();
         Assert.IsTrue(box is { Width: > 8, Height: > 6 }, "the wrap label is rendered, not clipped screen-reader text");
 
-        // The anchor reads as text of the paragraph, never as a block id.
-        var anchor = await page.GetByTestId("document-image-inspector-anchor-paragraph").InnerTextAsync();
-        Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(anchor, "[0-9a-f]{8}-[0-9a-f]{4}|block-[0-9a-f]{6,}"), $"the anchor is no id: '{anchor}'");
+        // An inline picture sits in its paragraph: it has no anchor paragraph row (phase 39; the floating picture's is asserted below, after the wrap changes).
+        Assert.AreEqual(0, await page.GetByTestId("document-image-inspector-anchor-paragraph").CountAsync(), "an inline picture has no anchor paragraph row");
 
         // Every number has its unit.
         Assert.AreEqual("px", (await page.GetByTestId("document-image-inspector-width").Locator("xpath=following-sibling::span[contains(@class,'suffix')]").InnerTextAsync()).Trim());
@@ -50,6 +49,10 @@ public sealed class DocumentEditorRedesignPhase6E2ETests : WasmTestBase
         await page.GetByTestId("document-image-inspector-wrap-tight").ClickAsync();
         await Assertions.Expect(page.GetByTestId("document-image-inspector-wrap-tight")).ToHaveAttributeAsync("aria-checked", "true", new() { Timeout = 10_000 });
         await Assertions.Expect(panel).ToHaveAttributeAsync("data-context", "image");
+
+        // The anchor of a FLOATING picture reads as text of the paragraph, never as a block id.
+        var anchor = await page.GetByTestId("document-image-inspector-anchor-paragraph").InnerTextAsync();
+        Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(anchor, "[0-9a-f]{8}-[0-9a-f]{4}|block-[0-9a-f]{6,}"), $"the anchor is no id: '{anchor}'");
 
         await page.GetByTestId("document-side-panel-context-back").ClickAsync();
         await Assertions.Expect(panel.Locator("[role='tablist']")).ToBeVisibleAsync(new() { Timeout = 10_000 });

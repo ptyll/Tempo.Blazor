@@ -77,7 +77,7 @@ public sealed class DocumentEditorRedesignPhase9E2ETests : WasmTestBase
     }
 
     [TestMethod]
-    [Description("The header kebab sheet is a column of full-width rows of one touch height - the built-in export and the host's action alike")]
+    [Description("The header kebab sheet is a column of full-width rows of one width; the rows of one STATE share one touch height - the enabled ones (the built-in export and the host's action) among themselves, the disabled ones (Undo / Redo with their static reason line, phase 39) among themselves")]
     public async Task Phone_KebabSheet_RowsAreEqual()
     {
         foreach (var (width, height) in new[] { (390, 844), (320, 640) })
@@ -87,11 +87,18 @@ public sealed class DocumentEditorRedesignPhase9E2ETests : WasmTestBase
             await Assertions.Expect(page.GetByTestId("document-header-kebab")).ToBeVisibleAsync(new() { Timeout = 10_000 });
             await page.GetByTestId("document-header-kebab").ClickAsync();
             var rows = await page.Locator("[data-testid='document-header-kebab-panel'] .tm-btn").EvaluateAllAsync<double[][]>(
-                "els => els.map(e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; })");
+                "els => els.map(e => { const r = e.getBoundingClientRect(); return [r.width, r.height, e.getAttribute('aria-disabled') === 'true' ? 1 : 0]; })");
             Assert.IsTrue(rows.Length >= 2, $"{width}: the export and the host action");
-            Assert.IsTrue(rows.All(r => Math.Abs(r[1] - rows[0][1]) < 1), $"{width}: equal heights ({string.Join(", ", rows.Select(r => r[1]))})");
             Assert.IsTrue(rows.All(r => Math.Abs(r[0] - rows[0][0]) < 1), $"{width}: equal widths ({string.Join(", ", rows.Select(r => r[0]))})");
-            Assert.IsTrue(rows.All(r => r[1] >= 43.5), $"{width}: touch height");
+            foreach (var state in new[] { 0.0, 1.0 })
+            {
+                var group = rows.Where(r => r[2] == state).ToArray();
+                Assert.IsTrue(group.All(r => Math.Abs(r[1] - group[0][1]) < 1), $"{width}: one height per state {(state == 1 ? "disabled" : "enabled")} ({string.Join(", ", group.Select(r => r[1]))})");
+            }
+
+            var enabled = rows.Where(r => r[2] == 0).ToArray();
+            Assert.IsTrue(enabled.Length >= 2 && enabled.All(r => r[1] >= 43.5), $"{width}: touch height of the enabled rows ({string.Join(", ", enabled.Select(r => r[1]))})");
+            Assert.IsTrue(rows.All(r => r[1] >= 43.5), $"{width}: every row is at least a touch target");
             await page.Context.CloseAsync();
         }
     }

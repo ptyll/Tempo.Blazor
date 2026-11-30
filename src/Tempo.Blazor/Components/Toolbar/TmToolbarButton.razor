@@ -4,6 +4,7 @@
 @using Tempo.Blazor.Components.Icons
 @implements IDisposable
 @implements IToolbarOverflowItem
+@implements IToolbarReasonCard
 
 @* Inside a TmToolbar the button registers with it: Overflow=Menu moves it into the More menu by
    Priority (rendered collapsed - out of flow, invisible, inert - so its width stays measurable),
@@ -27,8 +28,8 @@ else
             aria-disabled="@(ReasonMode ? "true" : null)"
             aria-describedby="@(ReasonMode ? _reasonId : null)"
             data-tm-reason="@(ReasonMode ? DisabledReason : null)"
-            data-tm-reason-open="@(ReasonMode && _reasonOpen ? "true" : null)"
-            data-tm-reason-dismissed="@(ReasonMode && _reasonDismissed ? "true" : null)"
+            data-tm-reason-open="@(ReasonMode && _reason.Open ? "true" : null)"
+            data-tm-reason-dismissed="@(ReasonMode && _reason.Dismissed ? "true" : null)"
             inert="@Collapsed"
             aria-hidden="@(Collapsed ? "true" : null)"
             data-tm-toolbar-item="@(Registered ? MenuId : null)"
@@ -70,25 +71,17 @@ else
     private TmToolbar? _registeredWith;
     private (string?, string?, string?, ToolbarButtonPriority, bool, ButtonVariant, ToolbarLabelPosition, bool?, bool, string?)? _snapshot;
     private readonly string _reasonId = $"tm-tb-reason-{Guid.NewGuid():N}";
-    private bool _reasonOpen;
-    private bool _reasonDismissed;
-    private bool _reasonFocused;
-    private bool _reasonHovered;
-    private CancellationTokenSource? _reasonTimer;
+    private ToolbarReasonTooltipState _reason = default!;
     private EventCallback<KeyboardEventArgs>? _keyDown;
     private EventCallback? _focus;
     private EventCallback? _blur;
     private EventCallback? _enter;
     private EventCallback? _leave;
 
-    /// <summary>How long a tapped reason stays open (a touch has no hover or focus to hold it).</summary>
-    private static readonly TimeSpan ReasonTapDuration = TimeSpan.FromSeconds(4);
+    protected override void OnInitialized() => _reason = new ToolbarReasonTooltipState(() => _ = InvokeAsync(StateHasChanged));
 
     /// <summary>A disabled button that states its reason: aria-disabled, focusable, described.</summary>
     private bool ReasonMode => Disabled && !string.IsNullOrWhiteSpace(DisabledReason);
-
-    /// <summary>Whether the reason tooltip is showing right now: on focus, on hover or after a tap, until Escape dismisses it.</summary>
-    private bool ReasonVisible => ReasonMode && !_reasonDismissed && (_reasonOpen || _reasonFocused || _reasonHovered);
 
     /// <summary>The accessible name in reason mode: the button's own label (an explicit aria-label, else the tooltip / text), never the reason that sits inside it - the aria-label is set explicitly, so the name is never computed from the content.</summary>
     private string? ReasonAriaLabel => ReasonMode ? EffectiveAriaLabel ?? Text : EffectiveAriaLabel;
@@ -105,10 +98,10 @@ else
             }
 
             _keyDown ??= EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleReasonKeyDown);
-            _focus ??= EventCallback.Factory.Create(this, () => { _reasonFocused = true; });
-            _blur ??= EventCallback.Factory.Create(this, () => { _reasonFocused = false; ResetReasonState(); });
-            _enter ??= EventCallback.Factory.Create(this, () => { _reasonHovered = true; });
-            _leave ??= EventCallback.Factory.Create(this, () => { _reasonHovered = false; ResetReasonState(); });
+            _focus ??= EventCallback.Factory.Create(this, _reason.OnFocus);
+            _blur ??= EventCallback.Factory.Create(this, _reason.OnBlur);
+            _enter ??= EventCallback.Factory.Create(this, _reason.OnEnter);
+            _leave ??= EventCallback.Factory.Create(this, _reason.OnLeave);
             var attributes = new Dictionary<string, object>
             {
                 ["onkeydown"] = _keyDown.Value,
@@ -400,12 +393,8 @@ else
             return;
         }
 
-        _reasonTimer?.Cancel();
-        _reasonTimer?.Dispose();
-        _reasonTimer = null;
-        if (_reasonOpen)
+        if (_reason.Close())
         {
-            _reasonOpen = false;
             _ = InvokeAsync(StateHasChanged);
         }
     }
@@ -417,45 +406,16 @@ else
         // One tapped card at a time: the toolbar closes the previous one.
         Toolbar?.ActivateReason(this);
         _ = OnReasonRevealed.InvokeAsync();
-        _reasonDismissed = false;
-        _reasonOpen = true;
-        _reasonTimer?.Cancel();
-        _reasonTimer?.Dispose();
-        var timer = _reasonTimer = new CancellationTokenSource();
-        _ = HideReasonLaterAsync(timer.Token);
-    }
-
-    private async Task HideReasonLaterAsync(CancellationToken token)
-    {
-        try
-        {
-            await Task.Delay(ReasonTapDuration, token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        _reasonOpen = false;
-        await InvokeAsync(StateHasChanged);
+        _reason.Reveal();
     }
 
     private void HandleReasonKeyDown(KeyboardEventArgs args)
     {
         // WCAG 1.4.13 (dismissible): Escape hides the tooltip without moving the focus; it comes back on the next focus / hover.
-        if (args.Key == "Escape" && !args.CtrlKey && !args.AltKey && !args.MetaKey && ReasonVisible)
+        if (_reason.OnKeyDown(args))
         {
-            _reasonOpen = false;
-            _reasonDismissed = true;
             _ = OnReasonDismissed.InvokeAsync();
         }
-    }
-
-    // Leaving (blur / mouseleave) re-arms a dismissed card; a TAPPED card keeps its own ~4 s: a touch fires compatibility mouse events (a synthetic mouseleave) right after the tap,
-    // and those must not close the card the tap just opened.
-    private void ResetReasonState()
-    {
-        _reasonDismissed = false;
     }
 
     /// <inheritdoc />
@@ -463,9 +423,7 @@ else
     {
         _disposed = true;
         Toolbar?.ReleaseReason(this);
-        _reasonTimer?.Cancel();
-        _reasonTimer?.Dispose();
-        _reasonTimer = null;
+        _reason.Dispose();
         _registeredWith?.Unregister(this);
         _registeredWith = null;
     }

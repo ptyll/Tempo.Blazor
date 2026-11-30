@@ -241,6 +241,12 @@ public partial class TmDocumentCanvasEngineHost
         /// <summary>Canonical wrap mode name.</summary>
         public string WrapMode { get; set; } = "Inline";
 
+        /// <summary>
+        /// The horizontal alignment the picture has on the page (<c>Start</c>, <c>Center</c> or <c>End</c>): its paragraph's for an inline picture, its own for a floating one. Empty
+        /// when the engine reports none (an older engine state), which keeps the inspector's default.
+        /// </summary>
+        public string HorizontalAlignment { get; set; } = string.Empty;
+
         /// <summary>Stacking order value.</summary>
         public double ZIndex { get; set; }
 

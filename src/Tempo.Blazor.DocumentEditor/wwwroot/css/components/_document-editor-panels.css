@@ -210,6 +210,14 @@
     font-size: var(--tm-font-size-sm);
 }
 
+/* The one-line explanation under a control (the image alignment of an inline picture); the control it belongs to points at it with aria-describedby. */
+.tm-document-inspector-form__hint {
+    flex: 1 1 100%;
+    min-width: 0;
+    color: var(--tm-color-text-secondary);
+    font-size: var(--tm-font-size-xs);
+}
+
 .tm-document-inspector-form__control {
     display: flex;
     flex: 1 1 12rem;

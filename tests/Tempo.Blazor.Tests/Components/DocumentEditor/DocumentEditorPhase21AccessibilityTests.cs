@@ -82,7 +82,7 @@ public sealed class DocumentEditorPhase21AccessibilityTests : LocalizationTestBa
     }
 
     [Fact]
-    public void ImageInspector_ExposesComplementaryLandmarkLabelsAndLiveWarning()
+    public void ImageInspector_IsANamedSectionWhenStandingAlone_AndExposesLabelsAndLiveWarning()
     {
         var cut = Render<TmDocumentImageInspector>(parameters => parameters
             .Add(p => p.Image, new ImageBlockContent { Source = DocumentImageSource.Url, Url = "https://example.test/evidence.png" })
@@ -92,7 +92,9 @@ public sealed class DocumentEditorPhase21AccessibilityTests : LocalizationTestBa
             .Add(p => p.AlignmentChanged, _ => { }));
 
         var inspector = cut.Find("[data-testid='document-image-inspector']");
-        inspector.GetAttribute("role").Should().Be("complementary");
+        // Phase 39: no explicit role. Standing alone (ShowHeader) the <section> is named, which makes it the region landmark; hosted in the side panel it is an unnamed box
+        // (the side panel is the landmark, and a second one inside it is an axe finding).
+        inspector.HasAttribute("role").Should().BeFalse();
         inspector.GetAttribute("aria-label").Should().NotBeNullOrWhiteSpace();
 
         cut.Find("[data-testid='document-image-inspector-alt']").ParentElement!.TextContent.Should().Contain("Alt");

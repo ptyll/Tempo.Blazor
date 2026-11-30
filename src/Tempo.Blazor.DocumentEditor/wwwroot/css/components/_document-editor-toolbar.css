@@ -189,24 +189,6 @@
     opacity: 1;
 }
 
-/* The reason proxy: ONE focusable stop over a disabled select / colour picker / dropdown (DocumentRibbonReasonProxy). It covers the control; its tooltip is the
-   core .tm-toolbar-btn-reason. The ribbon item is its positioning box (zero specificity: a collapsed item keeps position: fixed). */
-:where(.tm-toolbar-item:has(> .tm-document-editor__ribbon-reason-proxy)) {
-    position: relative;
-}
-
-.tm-document-editor__ribbon-reason-proxy {
-    position: absolute;
-    inset: 0;
-    border-radius: var(--tm-radius-control);
-    cursor: not-allowed;
-}
-
-.tm-document-editor__ribbon-reason-proxy:focus-visible {
-    outline: 2px solid var(--tm-color-primary);
-    outline-offset: -2px;
-}
-
 /* The primary calls to action (Link, Comment, Image, Table, the zoom readout) carry their label next to the icon. */
 .tm-document-editor__ribbon-toolbar .tm-toolbar-btn[data-large="true"] {
     gap: var(--tm-space-2);

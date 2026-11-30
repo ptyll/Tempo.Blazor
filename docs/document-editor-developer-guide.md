@@ -574,6 +574,15 @@ measured by the core `tm-toolbar.js` (lowest rank leaves first, the later of equ
 - The command palette is keyed on `data-layout` and is fullscreen for a pinned phone layout.
 - With `LayoutMode.Auto` the editor's own container decides the layout, but the modal dialogs and the sheets of the floating root resolve the viewport
   (see "Auto layout caveat" below); pin `LayoutMode` to make them follow the editor.
+- **Phone reading reflow stops at the text** (decision `DE-PHONE-READING-REFLOW`, phase 31): the galley draws the body text, lists and tables at the
+  column width, but the footnote / endnote TEXT and the header / footer are not drawn on it (only the reference mark; "Fit page" shows them). An
+  end-of-document notes block or a per-reference popover is a design item, not a bug. The text column on a 320 px desktop-Chromium frame starts about 12 px
+  further in than the mockup (stage padding plus a classic scrollbar); a real device with overlay scrollbars has not been measured.
+- **Disabled-command reasons are DocumentEditor infrastructure** (phase 29): `DocumentRibbonReasonProxy` (the focusable reason stop over a disabled select,
+  colour picker or dropdown) is `[EditorBrowsable(Never)]` and lives in this package; promoting it to a core `TmToolbarItem.DisabledReason` is a backlog item.
+- **Floating-panel cosmetics that stay** (phase 32): the page-layout panel has no scroll cue, the image panel tabs wrap at 390 px, the form-field popover's
+  initial focus follows the frame-first focus of `TmDocumentFloatingPanel`, and the link sheet shows the core sheet Done next to the panel's own Apply / Cancel.
+- **Tablet-only commands stay hidden on a phone** (G2, phase 19): protect, merge / split and the long image / table sets are offered on tablet and desktop only.
 
 ## Dialogs, sheets and the keyboard (phase 13)
 
@@ -728,8 +737,15 @@ source = the plain list of page buttons). The demo `/document-editor` has a "Pag
 
 ## What the redesign did not do
 
-Share / "back" / the application shell, transactional footers (G8: every change applies at once and is undoable), a formatted diff, a Blocks tab
+Share / "back" / the application shell, transactional footers (G8: every change applies at once and is undoable), a Blocks tab
 and the Word features of the background of the references (DE-1.9 / DE-2.8 stay in the backlog).
+
+What the later phases (10-38 of plan 146c7e1b) DID add, so it is not listed as missing any more: an automatic fit-width (`PageFitMode`, default narrow-column
+fit with a readable floor of 0.75) and a viewport-bounded frame (`Height`, one doc-region scroller, a pinned status bar); real page thumbnails; find / replace
+with result page numbers; the phone reading reflow, zoom pill and short image / table sets; accessible disabled-command reasons; a formatted (format-revision)
+diff with whitespace-faithful joins and DOCX `w:delText`; the per-page display-list cache; the headless export parity and the browser-captured layout fixture.
+Still open: footnote / header-footer text in the phone reflow and the real-device tuning
+listed under "Responsive limits that stay".
 
 ## Accessibility Expectations
 

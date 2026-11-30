@@ -450,6 +450,19 @@ test('vertical arrows, modifiers, text entry and non-controls are not intercepte
     assert.equal(env.active, controls[0]);
 });
 
+test('Space on a reason proxy is not a page scroll (the proxy is a span: the key has no native action to stand in for)', () => {
+    const controls = [tbControl('a'), tbControl('b')];
+    const e = installToolbar(controls);
+    const proxy = { tagName: 'SPAN', isContentEditable: false, closest: selector => (/tm-toolbar-reason-proxy/.test(selector) ? proxy : null) };
+
+    assert.equal(e.root.press(' ', { target: proxy }).defaultPrevented, true, 'Space on the proxy never scrolls the page');
+    assert.equal(e.root.press(' ', { target: proxy, ctrlKey: true }).defaultPrevented, false, 'a chord is not ours');
+    assert.equal(e.root.press('Enter', { target: proxy }).defaultPrevented, false, 'Enter has no default to cancel');
+    const other = { tagName: 'DIV', isContentEditable: false, closest: () => null };
+    assert.equal(e.root.press(' ', { target: other }).defaultPrevented, false, 'Space elsewhere in the toolbar is left alone');
+    assert.equal(e.root.press(' ', { target: controls[0] }).defaultPrevented, false, 'a button keeps its own Space');
+});
+
 test('focusing a control (click, programmatic) moves the tab stop to it', () => {
     const controls = [tbControl('a'), tbControl('b')];
     const e = installToolbar(controls);

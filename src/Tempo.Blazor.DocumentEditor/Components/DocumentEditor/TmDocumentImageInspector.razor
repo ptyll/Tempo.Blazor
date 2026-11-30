@@ -9,10 +9,11 @@
 @* Redesign 146c7e1b, phase 6 (DE-2.2): the image inspector is the shared inspector form - chevron sections without frames, the
    label beside its control, a unit suffix on every number, wrap modes as icon + text tiles and the alignment as a segmented
    control. Hosted in the desktop inspector as the "image" context, whose header names it (ShowHeader=false); standalone and on
-   the tablet / phone Properties tab it carries its own header. *@
+   the tablet / phone Properties tab it carries its own header. No explicit role (phase 39): a <section> is a region landmark ONLY while it is named, so it is named when
+   it stands alone (ShowHeader) and an unnamed generic box when the desktop inspector hosts it - the side panel is the landmark there, and a second one inside it is an axe
+   finding (landmark-complementary-is-top-level / a region inside a region). *@
 <section class="tm-document-image-inspector tm-document-inspector-form tm-document-inspector-form--embedded"
-         role="complementary"
-         aria-label="@Loc["TmDocumentEditor_ImageInspectorLabel"]"
+         aria-label="@(ShowHeader ? Loc["TmDocumentEditor_ImageInspectorLabel"] : null)"
          data-testid="@TestId("document-image-inspector")"
          data-human-testid="document-image-properties-panel">
     @if (ShowHeader)
@@ -188,7 +189,7 @@
             {
                 <div class="tm-document-inspector-form__field">
                     <span class="tm-document-inspector-form__label" id="@_alignLabelId">@Loc["TmDocumentEditor_ImageAlignment"]</span>
-                    <div class="tm-document-inspector-form__segmented" role="radiogroup" aria-labelledby="@_alignLabelId" @ref="_alignRadio.Group">
+                    <div class="tm-document-inspector-form__segmented" role="radiogroup" aria-labelledby="@_alignLabelId" aria-describedby="@(IsInline ? _alignHintId : null)" @ref="_alignRadio.Group">
                         @for (var index = 0; index < AlignmentOptions.Length; index++)
                         {
                             var option = AlignmentOptions[index];
@@ -206,9 +207,15 @@
                             </button>
                         }
                     </div>
+                    @if (IsInline)
+                    {
+                        @* An inline picture is aligned by its paragraph (the text of the paragraph moves with it): say so, and let the radiogroup describe it. *@
+                        <span class="tm-document-inspector-form__hint" id="@_alignHintId" data-testid="@TestId("document-image-inspector-align-hint")">@Loc["TmDocumentEditor_ImageAlignInlineHint"]</span>
+                    }
                 </div>
             }
-            @if (PositionChanged.HasDelegate && !ShortSet)
+            @* An inline picture has no offset, no anchor paragraph and no anchor lock (it sits in its paragraph): the controls are not offered at all. *@
+            @if (PositionChanged.HasDelegate && !ShortSet && !IsInline)
             {
                 <div class="tm-document-image-inspector__pair">
                     <label class="tm-document-inspector-form__field">
@@ -241,7 +248,7 @@
                     </label>
                 </div>
             }
-            @if (!ShortSet)
+            @if (!ShortSet && !IsInline)
             {
             <div class="tm-document-inspector-form__field tm-document-image-inspector__asset"
                  data-testid="@TestId("document-image-inspector-anchor-paragraph")">
@@ -249,7 +256,7 @@
                 <strong class="tm-document-image-inspector__asset-value">@AnchorParagraphLabel</strong>
             </div>
             }
-            @if (LockAnchorChanged.HasDelegate && !ShortSet)
+            @if (LockAnchorChanged.HasDelegate && !ShortSet && !IsInline)
             {
                 <label class="tm-document-inspector-form__check">
                     <input type="checkbox"
@@ -403,6 +410,7 @@
     private readonly string _yUnitId = $"tm-document-image-y-unit-{Guid.NewGuid():N}";
     private readonly string _wrapLabelId = $"tm-document-image-wrap-{Guid.NewGuid():N}";
     private readonly string _alignLabelId = $"tm-document-image-align-{Guid.NewGuid():N}";
+    private readonly string _alignHintId = $"tm-document-image-align-hint-{Guid.NewGuid():N}";
 
     // The wrap tiles and the alignment are single choices: two radio groups over the shared controller (decision DE-IMAGE-TILES-RADIOGROUP). Each group renders only while its
     // callback is bound, so the controller attaches its key guard at the first render in which the group exists.
@@ -458,6 +466,8 @@
         UrlChanged.HasDelegate && Image?.Source == DocumentImageSource.Url && IsEditableImageUrl(Image.Url);
 
     private DocumentWrapMode CurrentWrapMode => Image?.Layout.Wrap.Mode ?? DocumentWrapMode.Inline;
+
+    private bool IsInline => CurrentWrapMode == DocumentWrapMode.Inline;
 
     private DocumentImageAlignment CurrentAlignment =>
         Image?.Layout.Position.HorizontalAlignment switch

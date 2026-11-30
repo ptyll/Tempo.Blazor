@@ -7467,6 +7467,9 @@ function normalizeCanvasImageObject(context) {
     layoutKind,
     position,
     alignment: source.alignment ?? source.Alignment,
+    // An inline picture in a paragraph takes the alignment of that paragraph (what Word does); only a picture that sits in a paragraph has one.
+    paragraphAlignment: run ? paragraphAlignmentName(block) : null,
+    paragraphIndents: paragraphIndentsOf(block),
     fallbackIndex: Number(context?.blockIndex || 0) || 0
   });
   const y = Number(position.y ?? position.Y ?? layout.y ?? layout.Y);
@@ -8094,7 +8097,18 @@ function findImageAsset(model, assetId) {
   }
   return (Array.isArray(model?.assets) ? model.assets : []).find((asset) => String(asset?.id ?? asset?.Id ?? "") === id) || null;
 }
-function resolveObjectX({ body, width, layoutKind, position, alignment, fallbackIndex }) {
+function resolveObjectX({ body, width, layoutKind, position, alignment, paragraphAlignment, paragraphIndents, fallbackIndex }) {
+  if (layoutKind === "Inline") {
+    const inlineAlign = alignmentName(paragraphAlignment ?? alignment ?? position.horizontalAlignment ?? position.HorizontalAlignment);
+    const left = Math.max(0, Number(paragraphIndents?.left) || 0);
+    const right = Math.max(0, Number(paragraphIndents?.right) || 0);
+    const columnX = body.x + Math.min(left, Math.max(0, body.width - 1));
+    const columnWidth = Math.max(1, body.width - left - right);
+    if (inlineAlign === "End") {
+      return columnX + Math.max(0, columnWidth - width);
+    }
+    return inlineAlign === "Start" ? columnX : columnX + Math.max(0, (columnWidth - width) / 2);
+  }
   const explicitX = Number(position.x ?? position.X);
   if (Number.isFinite(explicitX)) {
     return body.x + explicitX;
@@ -8103,10 +8117,32 @@ function resolveObjectX({ body, width, layoutKind, position, alignment, fallback
   if (align === "End" || align === "Right") {
     return body.x + body.width - width;
   }
-  if (align === "Center" || layoutKind === "Inline") {
+  if (align === "Center") {
     return body.x + Math.max(0, (body.width - width) / 2);
   }
   return body.x + Math.min(24, Math.max(0, fallbackIndex * 6));
+}
+function paragraphIndentsOf(block) {
+  const properties = block?.paragraphProperties || block?.ParagraphProperties || null;
+  const toPixels = (value) => (Number(value) || 0) * (96 / 72);
+  return {
+    left: toPixels(properties?.leftIndent ?? properties?.LeftIndent),
+    right: toPixels(properties?.rightIndent ?? properties?.RightIndent)
+  };
+}
+function paragraphAlignmentName(block) {
+  const properties = block?.paragraphProperties || block?.ParagraphProperties || null;
+  const raw = properties?.alignment ?? properties?.Alignment;
+  if (raw == null || raw === "") {
+    return null;
+  }
+  if (typeof raw === "number") {
+    return ["Start", "Center", "End", "Start"][Math.max(0, Math.min(3, Math.trunc(raw)))];
+  }
+  const normalized = String(raw).toLowerCase();
+  if (normalized === "center" || normalized === "middle") return "Center";
+  if (normalized === "right" || normalized === "end") return "End";
+  return "Start";
 }
 function resolveObjectY(object, page, body, fallbackY) {
   const flowY = Number.isFinite(Number(fallbackY)) ? Number(fallbackY) : body.y;

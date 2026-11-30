@@ -588,13 +588,43 @@ public sealed class TmDocumentEditorInspectorContextTests : LocalizationTestBase
         var sync = typeof(TmDocumentEditor).GetMethod("SyncCanvasActiveImage", Instance)!;
         await cut.InvokeAsync(() => sync.Invoke(cut.Instance, [new TmDocumentCanvasEngineHost.CanvasEngineImageState
         {
-            ObjectId = "drawing-1", BlockId = paragraph.Id, RunId = "run-1", Url = "https://example.test/a.png", Width = 10, Height = 10
+            ObjectId = "drawing-1", BlockId = paragraph.Id, RunId = "run-1", Url = "https://example.test/a.png", Width = 10, Height = 10, WrapMode = "square"
         }]));
         cut.Render();
 
         var anchor = cut.Find("[data-testid='document-image-inspector-anchor-paragraph']");
         anchor.TextContent.Should().NotContain(paragraph.Id);
         anchor.TextContent.Should().Contain("This agreement is made with", "the seeded paragraph starts like that");
+    }
+
+    // Phase 39: the alignment radio group reads what the PICTURE has - the engine reports it with the image state (it did not: the inspector always showed the
+    // default, so a click on Start / End "changed nothing").
+    [Theory]
+    [InlineData("Start", "document-image-inspector-align-start")]
+    [InlineData("Center", "document-image-inspector-align-center")]
+    [InlineData("End", "document-image-inspector-align-end")]
+    public async Task Desktop_ImageAlignment_ChecksTheAlignmentTheEngineReports(string reported, string checkedTestId)
+    {
+        var cut = RenderEditor(TmLayoutMode.Desktop);
+        var sync = typeof(TmDocumentEditor).GetMethod("SyncCanvasActiveImage", Instance)!;
+        await cut.InvokeAsync(() => sync.Invoke(cut.Instance, [new TmDocumentCanvasEngineHost.CanvasEngineImageState
+        {
+            ObjectId = "drawing-1", BlockId = "block-1", RunId = "run-1", Url = "https://example.test/a.png", Width = 10, Height = 10, HorizontalAlignment = reported
+        }]));
+        cut.Render();
+
+        var group = cut.Find($"[data-testid='{checkedTestId}']").ParentElement!;
+        group.QuerySelectorAll("[role='radio'][aria-checked='true']").Should().HaveCount(1);
+        cut.Find($"[data-testid='{checkedTestId}']").GetAttribute("aria-checked").Should().Be("true");
+    }
+
+    [Fact]
+    public async Task Desktop_ImageAlignment_WithoutAReport_KeepsTheDefaultCenter()
+    {
+        var cut = RenderEditor(TmLayoutMode.Desktop);
+        await SelectImageAsync(cut);
+
+        cut.Find("[data-testid='document-image-inspector-align-center']").GetAttribute("aria-checked").Should().Be("true", "an older engine state without the field changes nothing");
     }
 
     // ── table ──────────────────────────────────────────────────────────────

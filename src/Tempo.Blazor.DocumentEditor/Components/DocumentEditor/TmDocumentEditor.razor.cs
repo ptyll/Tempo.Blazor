@@ -3710,6 +3710,14 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         await InvokeAsync(StateHasChanged);
     }
 
+    private static DocumentImageAlignment? ParseEngineAlignment(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        "start" or "left" => DocumentImageAlignment.Start,
+        "center" => DocumentImageAlignment.Center,
+        "end" or "right" => DocumentImageAlignment.End,
+        _ => null,
+    };
+
     private static DocumentImageHorizontalPosition ToHorizontalPosition(DocumentImageAlignment alignment) =>
         alignment switch
         {
@@ -9034,11 +9042,13 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             Caption = image.Caption,
             IsDecorative = image.IsDecorative,
             Size = new DocumentImageSize { Width = image.Width, Height = image.Height, LockAspectRatio = true },
+            // What the picture has on the page, as the engine reports it: the alignment radio group of the inspector checks it (without a report the inspector keeps its default).
+            Alignment = ParseEngineAlignment(image.HorizontalAlignment) ?? DocumentImageAlignment.Center,
             Layout = new DocumentObjectLayout
             {
                 Wrap = new DocumentObjectWrap { Mode = ParseEngineWrapMode(image.WrapMode) },
                 Transform = new DocumentObjectTransform { Width = image.Width, Height = image.Height },
-                Position = new DocumentObjectPosition { X = image.X, Y = image.Y },
+                Position = new DocumentObjectPosition { X = image.X, Y = image.Y, HorizontalAlignment = ParseEngineAlignment(image.HorizontalAlignment) is { } reported ? ToHorizontalPosition(reported) : null },
                 Stacking = new DocumentObjectStacking { ZIndex = (int)Math.Round(image.ZIndex) }
             }
         };
