@@ -27,6 +27,20 @@
     --tm-document-canvas-workspace-background: var(--tm-bg-workspace);
 }
 
+/* The side margin of the phone's reading reflow (phase 40, decision DE-PHONE-READING-REFLOW): the text column of the galley keeps this many CSS px from the screen
+   edge at any text scale. The engine reads the resolved value through a probe (entry.mjs, measureReflowVerticalMetrics) and lays the column out with it - the galley
+   is edge to edge, so this margin is the whole inset of the text. The phone layout (a container under the 640 px phone step) takes the narrower step - the margin the
+   mockup's mobile reading view gives the text - while a larger container keeps 16 px; a host overrides the token on the editor or any ancestor. */
+.tm-document-canvas-engine-host {
+    --tm-document-reflow-gutter: var(--tm-space-4);
+}
+
+@container tm-doc-editor (width < 640px) {
+    .tm-document-canvas-engine-host {
+        --tm-document-reflow-gutter: var(--tm-space-3);
+    }
+}
+
 /* The gutter of the slot mirrors the padding of the stage (.tm-document-canvas-engine-host__mount) so the ruler is centred on the SAME axis as the page.
    flow-root: the negative bottom margin of the shell (it pulls the page up under the ruler) counts in the height of the slot instead of collapsing through it. */
 .tm-document-canvas-ruler-slot {

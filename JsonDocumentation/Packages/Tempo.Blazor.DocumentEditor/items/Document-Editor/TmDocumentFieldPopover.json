@@ -42,6 +42,12 @@
       "description": "Raised when the popover asks to close, with the reason: the X and the footer Close are Button, Escape is Escape, a press outside (or a canvas scroll) is Outside, the sheet's Done is Done. The host gives focus back to its canvas only for Button, Escape and Done."
     },
     {
+      "name": "OnRestoreFocus",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised when the popover closes through Escape or its X / Close button, so the host can give the keyboard back to the canvas (the popover is anchored to a non-focusable span: without it a phone sheet leaves the focus on the page body)."
+    },
+    {
       "name": "OnComboTextChanged",
       "type": "EventCallback<string>",
       "isRequired": false,

@@ -60,12 +60,15 @@
                 {
                     <h2 id="@_sheetTitleId" class="tm-overlay-panel-sheet__title">@EffectiveSheetTitle</h2>
                 }
-                <button type="button"
-                        class="tm-overlay-panel-sheet__done"
-                        disabled="@(!SheetDoneEnabled)"
-                        @onclick="CloseSheetAsync">
-                    @Loc["Tm_Done"]
-                </button>
+                @if (ShowSheetDone)
+                {
+                    <button type="button"
+                            class="tm-overlay-panel-sheet__done"
+                            disabled="@(!SheetDoneEnabled)"
+                            @onclick="CloseSheetAsync">
+                        @Loc["Tm_Done"]
+                    </button>
+                }
             </HeaderContent>
             <ChildContent>
                 <div @ref="_sheetContentRef"
@@ -259,6 +262,17 @@
     /// click and the swipe still close and keep the partial selection, as on the popover).
     /// </summary>
     [Parameter] public bool SheetDoneEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Whether the sheet header renders its Done action. Default true. A consumer whose body carries its own confirmation (an Apply / Cancel footer) passes false so the sheet has
+    /// ONE set of actions; the title stays, and Escape, the backdrop click and the swipe still close it. Notes for a consumer that turns it off:
+    /// <list type="bullet">
+    /// <item>give the sheet a title (<see cref="SheetTitle"/> / <see cref="Title"/>) - it is the header's only content then;</item>
+    /// <item>the sheet's initial focus falls to the first focusable element, which was the Done button - pass <see cref="SheetInitialFocusSelector"/> to name the control that should take it;</item>
+    /// <item><see cref="SheetDoneEnabled"/> and <see cref="OnSheetDone"/> are inert while Done is not rendered.</item>
+    /// </list>
+    /// </summary>
+    [Parameter] public bool ShowSheetDone { get; set; } = true;
 
     /// <summary>ARIA role of the panel — typically <c>menu</c>, <c>listbox</c>, <c>dialog</c> or <c>tooltip</c>.</summary>
     [Parameter] public string? Role { get; set; }
@@ -571,13 +585,24 @@
     private Task HandleSheetOpenChanged(bool open) => open ? Task.CompletedTask : ApplyOpenAsync(false, dismissed: false, reason: null);
 
     /// <summary>
-    /// Escape inside the sheet raises <see cref="OnDismissed"/> with <c>"escape"</c> — parity
-    /// with the popover's keyboard dismissal. Done, the backdrop click and the swipe close
-    /// through <see cref="HandleSheetOpenChanged"/> without a reason, like a programmatic close.
+    /// Escape inside the sheet raises <see cref="OnDismissed"/> with <c>"escape"</c> - parity with the popover's keyboard dismissal - and THEN closes the sheet, once (the
+    /// same order <see cref="ApplyOpenAsync"/> never had: a consumer restores focus while the sheet still holds it). Done, the backdrop click and the swipe close through
+    /// <see cref="HandleSheetOpenChanged"/> without a reason, like a programmatic close.
     /// </summary>
-    private Task HandleSheetEscape() => CloseOnEscape
-        ? ApplyOpenAsync(false, dismissed: true, reason: "escape")
-        : Task.CompletedTask;
+    private async Task HandleSheetEscape()
+    {
+        if (!CloseOnEscape || _disposed)
+        {
+            return;
+        }
+
+        if (OnDismissed.HasDelegate)
+        {
+            await OnDismissed.InvokeAsync("escape");
+        }
+
+        await ApplyOpenAsync(false, dismissed: false, reason: null);
+    }
 
     /// <summary>
     /// The Done action closes the sheet and raises <see cref="OnSheetDone"/> when bound. Backdrop,

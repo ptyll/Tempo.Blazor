@@ -25836,6 +25836,12 @@
               "description": "Whether the drawer is modal. A non-modal drawer renders inside its container with no overlay and no inert background, so the page behind it stays usable."
             },
             {
+              "name": "OnEscape",
+              "type": "EventCallback",
+              "isRequired": false,
+              "description": "Raised when Escape is pressed and CloseOnEscape is true. When it is bound the consumer takes the key itself and decides when to close (the drawer does not close on its own); unbound, Escape closes the drawer. The TmOverlayPanel sheet uses it to report OnDismissed(\"escape\") before it closes."
+            },
+            {
               "name": "Position",
               "type": "DrawerPosition",
               "isRequired": false,
@@ -28748,6 +28754,13 @@
               "isRequired": false,
               "default": "true",
               "description": "Slide the panel along the cross axis so it stays inside the viewport. Default true."
+            },
+            {
+              "name": "ShowSheetDone",
+              "type": "bool",
+              "isRequired": false,
+              "default": "true",
+              "description": "Whether the sheet header renders its Done action. A consumer whose body carries its own Apply / Cancel footer passes false so the sheet has ONE set of actions; the title stays, and Escape, the backdrop click and the swipe still close it. Sheet mode only (DocumentEditor link and image insert sheets)."
             },
             {
               "name": "Title",
@@ -65505,6 +65518,16 @@
           "documentationStatus": "merged"
         },
         {
+          "itemName": "DocumentFloatingInitialFocus",
+          "kind": "Enum",
+          "category": "Components",
+          "namespace": "Tempo.Blazor.Components.DocumentEditor",
+          "description": "Where focus lands when a TmDocumentFloatingPanel opens (decision DE-FLOATING-PANEL-INITIAL-FOCUS): Frame (the default), FirstControl (the first enabled form control of the body, the frame when there is none) or FirstControlUnlessKeyboard (FirstControl unless the last input was the keyboard; no focus in a phone layout or on a bottom sheet).",
+          "packageId": "Tempo.Blazor.DocumentEditor",
+          "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentFloatingPanelEnums.cs",
+          "documentationStatus": "merged"
+        },
+        {
           "itemName": "DocumentFloatingPanelWidth",
           "kind": "Enum",
           "category": "Components",
@@ -71648,6 +71671,12 @@
               "description": "Raised with the chosen asset id of a picture control."
             },
             {
+              "name": "OnRestoreFocus",
+              "type": "EventCallback",
+              "isRequired": false,
+              "description": "Raised when the popover closes through Escape or its X / Close button, so the host can give the keyboard back to the canvas (the popover is anchored to a non-focusable span: without it a phone sheet leaves the focus on the page body)."
+            },
+            {
               "name": "OnSigningLabelChanged",
               "type": "EventCallback<string>",
               "isRequired": false,
@@ -71834,6 +71863,13 @@
               "description": "Optional footer; immediate-apply panels have none."
             },
             {
+              "name": "FooterConfirmsInSheet",
+              "type": "bool",
+              "isRequired": false,
+              "description": "The Footer carries the panel's own confirmation (Apply / Cancel): while the panel is a bottom sheet the core header Done is not rendered, so the sheet has ONE set of actions (decision DE-SHEET-SINGLE-CONFIRM). A popover is unchanged.",
+              "default": "false"
+            },
+            {
               "name": "HideFooterInSheet",
               "type": "bool",
               "isRequired": false,
@@ -71844,6 +71880,13 @@
               "type": "string?",
               "isRequired": false,
               "description": "Optional leading icon of the header."
+            },
+            {
+              "name": "InitialFocus",
+              "type": "DocumentFloatingInitialFocus",
+              "isRequired": false,
+              "default": "DocumentFloatingInitialFocus.Frame",
+              "description": "Where focus lands when the panel opens and FocusOnOpen is on: the Frame (default), the FirstControl (the first enabled form control of the body, the frame when there is none; a bottom sheet gets it as its initial focus selector) or FirstControlUnlessKeyboard (FirstControl, but the focus is left alone when the last input of the editor was the keyboard, and in a phone layout (the editor's resolved layout) or on a bottom sheet no focus is taken at all - the sheet keeps its default). It runs before OnOpened, so a host no longer focuses a field itself (decision DE-FLOATING-PANEL-INITIAL-FOCUS)."
             },
             {
               "name": "IsOpen",
@@ -71913,6 +71956,13 @@
               "isRequired": false,
               "default": "\"dialog\"",
               "description": "ARIA role of the panel. Defaults to dialog."
+            },
+            {
+              "name": "ScrollCue",
+              "type": "bool",
+              "isRequired": false,
+              "description": "Fade the edge of the scrolling body that still hides content (data-scroll-start / data-scroll-end, styled by the stylesheet). Opt-in for a tall form such as the page layout; popover mode only.",
+              "default": "false"
             },
             {
               "name": "Subtitle",
@@ -75109,6 +75159,10 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/interop/floating-panel.mjs",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/interop/menu-keys.mjs",
           "kind": "JavaScript"
         },
@@ -75130,6 +75184,10 @@
         },
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/interop/__tests__/find-panel-keys.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/interop/__tests__/floating-panel.test.mjs",
           "kind": "JavaScript"
         },
         {
@@ -75346,12 +75404,12 @@
         }
       ],
       "summary": {
-        "itemCount": 249,
-        "manualItemCount": 249,
-        "generatedItemCount": 246,
+        "itemCount": 250,
+        "manualItemCount": 250,
+        "generatedItemCount": 247,
         "generatedOnlyItemCount": 0,
         "componentCount": 51,
-        "publicApiTypeCount": 195
+        "publicApiTypeCount": 196
       }
     },
     {
@@ -151935,10 +151993,10 @@
   ],
   "summary": {
     "packageCount": 29,
-    "itemCount": 3802,
-    "manualItemCount": 3802,
+    "itemCount": 3803,
+    "manualItemCount": 3803,
     "generatedOnlyItemCount": 0,
     "componentCount": 584,
-    "publicApiTypeCount": 3166
+    "publicApiTypeCount": 3167
   }
 }

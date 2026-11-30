@@ -95,6 +95,15 @@ panel, the token panel and the form-field popover (`TmDocumentFieldPopover`: con
   `DocumentPaletteGrid` buttons with a roving tab stop (arrow keys follow the columns - `SheetColumns` in a bottom sheet). Select a panel by its
   test id, never by its position inside the ribbon. `DocumentPaletteGrid<TItem>` is public and generic on purpose: it is a candidate to move
   into the core package once a second host needs a titled grid of choices.
+- **Initial focus, scroll cue and the single sheet confirmation (phase 40).** `InitialFocus` (`Frame` default | `FirstControl` | `FirstControlUnlessKeyboard`, decision `DE-FLOATING-PANEL-INITIAL-FOCUS`) is
+  the ONE place the initial focus is decided: `FirstControl` asks `floating-panel.mjs` for the first enabled form control of the body (a button, a link and the header X are
+  never "the first control"), falls back to the frame, and runs BEFORE `OnOpened` - a host does not focus a field from `OnOpened` any more. `FocusOnOpen=false` still means
+  "do not move the focus", which the form-field popover uses for a field with no editor to land on (it opens whenever the caret is in a field, so it must not steal typing).
+  The form-field popover also uses `FirstControlUnlessKeyboard`: while the reader walks the fields with Tab or the arrows (`data-last-input="keyboard"` on the canvas host, from
+  `focus-modality.mjs`) the popover opens WITHOUT taking the focus, so the next Tab still reaches the next field; a click into the field puts the keyboard on its editor.
+  `ScrollCue` publishes `data-scroll-start` / `data-scroll-end` on the body of a popover (the page layout) and the stylesheet fades that edge with a token `mask-image`; a sheet
+  scrolls in the core drawer body and has its own cue. `FooterConfirmsInSheet` (decision `DE-SHEET-SINGLE-CONFIRM`; the footer order is the PRIMARY first and Cancel last - a quiet ghost button - in the popover and in the sheet, where the buttons stack full width) drops the core Done of a sheet (`TmOverlayPanel.ShowSheetDone`)
+  and keeps the footer as the one set of actions - the link and the image insert panels use it, so their `Done` close reason no longer exists on a phone.
 - **Close reasons.** `OnClose(DocumentFloatingCloseReason)`: `Button` (X / footer Close), `Escape`, `Outside` (a press elsewhere - the host must NOT take
   the focus back) and `Done` (the bottom sheet's confirm: a form panel applies what is valid, a panel that applies at once treats it like Button).
   A host numbers every open of a panel and ignores a report from an earlier open (the core overlay reports an outside press asynchronously).
@@ -577,11 +586,14 @@ measured by the core `tm-toolbar.js` (lowest rank leaves first, the later of equ
 - **Phone reading reflow stops at the text** (decision `DE-PHONE-READING-REFLOW`, phase 31): the galley draws the body text, lists and tables at the
   column width, but the footnote / endnote TEXT and the header / footer are not drawn on it (only the reference mark; "Fit page" shows them). An
   end-of-document notes block or a per-reference popover is a design item, not a bug. The text column on a 320 px desktop-Chromium frame starts about 12 px
-  further in than the mockup (stage padding plus a classic scrollbar); a real device with overlay scrollbars has not been measured.
+  further in than the mockup (stage padding plus a classic scrollbar); a real device with overlay scrollbars has not been measured. Phase 40 made the side margin of the
+  text column the token `--tm-document-reflow-gutter` (12 px in a phone container, 16 px above 640) that the engine reads through a probe when the reflow starts and when the column width changes (a token of 0 is honoured, the probe reads the physical left padding so a right-to-left editor gets the same margin), and the E2E measures it with
+  overlay scrollbars emulated; the real-device steps are the checklist in [document-editor-device-checklist.md](document-editor-device-checklist.md).
 - **Disabled-command reasons are DocumentEditor infrastructure** (phase 29): `DocumentRibbonReasonProxy` (the focusable reason stop over a disabled select,
   colour picker or dropdown) is `[EditorBrowsable(Never)]` and lives in this package; promoting it to a core `TmToolbarItem.DisabledReason` is a backlog item.
-- **Floating-panel cosmetics that stay** (phase 32): the page-layout panel has no scroll cue, the image panel tabs wrap at 390 px, the form-field popover's
-  initial focus follows the frame-first focus of `TmDocumentFloatingPanel`, and the link sheet shows the core sheet Done next to the panel's own Apply / Cancel.
+- **Floating-panel cosmetics (phase 32, closed in phase 40)**: the page-layout panel fades the edge of its scrolling body (`ScrollCue`), the image panel tabs are short words that never
+  wrap, the form-field popover, the link panel and the image insert panel focus their first control through `InitialFocus`, and the link / image sheets have one footer and no core Done
+  (`FooterConfirmsInSheet`). A phone sheet of the form-field popover takes no automatic focus (`FirstControlUnlessKeyboard`: the soft keyboard must not open under a field the caret merely arrived at), its resize guard ignores the viewport resize of the soft keyboard while the focus is inside the popover, and Escape reaches the host as `Escape` (a core sheet raises `OnDismissed("escape")` before it closes) so the editor puts the keyboard back on the canvas through `TmDocumentFieldPopover.OnRestoreFocus`.
 - **Tablet-only commands stay hidden on a phone** (G2, phase 19): protect, merge / split and the long image / table sets are offered on tablet and desktop only.
 
 ## Dialogs, sheets and the keyboard (phase 13)

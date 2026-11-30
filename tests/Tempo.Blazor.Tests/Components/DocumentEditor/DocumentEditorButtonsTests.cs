@@ -87,7 +87,7 @@ public sealed class DocumentEditorButtonsTests : LocalizationTestBase
         var root = FindRepositoryRoot();
         var editor = File.ReadAllText(Path.Combine(root, "src", "Tempo.Blazor.DocumentEditor", "Components", "DocumentEditor", "TmDocumentEditor.razor"));
 
-        editor.Should().Contain("class=\"tm-btn tm-btn-sm tm-btn-secondary\"", "the cancel action of the image URL dialog");
+        editor.Should().Contain("class=\"tm-btn tm-btn-sm tm-btn-ghost\"", "the cancel action of the image URL dialog (phase 40: the primary leads, Cancel is the quiet last action)");
         editor.Should().Contain("class=\"tm-btn tm-btn-sm tm-btn-primary\"", "the insert action of the image URL dialog");
     }
 

@@ -16,15 +16,26 @@ export function attachFocusModality({ document: doc, host, input } = {}) {
     let modality = null;
     let destroyed = false;
 
+    // Phase 40: the modality of the last input is also published on the host (data-last-input), written only when it CHANGES - typing is not a DOM write per key. A floating
+    // panel that opens while the reader walks the fields with Tab reads it before it moves the focus (floating-panel.mjs, decision DE-FLOATING-PANEL-INITIAL-FOCUS).
+    const setModality = next => {
+        if (modality === next) {
+            return;
+        }
+
+        modality = next;
+        host.setAttribute('data-last-input', next);
+    };
+
     const onKeyDown = event => {
         if (MODIFIER_KEYS.has(String(event?.key || ''))) {
             return;
         }
 
-        modality = 'keyboard';
+        setModality('keyboard');
     };
     const onPointerDown = event => {
-        modality = 'pointer';
+        setModality('pointer');
         // A click into the page while the textarea already has the focus fires no focus event, so the marker of an earlier keyboard focus would stay: the
         // reader switched to the mouse, the ring goes.
         if (event?.target && typeof host.contains === 'function' && host.contains(event.target)) {
@@ -57,6 +68,7 @@ export function attachFocusModality({ document: doc, host, input } = {}) {
             input.removeEventListener('focus', onFocus);
             input.removeEventListener('blur', onBlur);
             host.removeAttribute('data-focus-visible');
+            host.removeAttribute('data-last-input');
         },
     };
 }

@@ -15,7 +15,7 @@
          data-testid="@(string.IsNullOrEmpty(SectionTestId) ? null : TestId(SectionTestId))">
     @if (!string.IsNullOrWhiteSpace(Heading))
     {
-        <h4 id="@_headingId" class="tm-document-palette-grid__heading">@Heading</h4>
+        <h3 id="@_headingId" class="tm-document-palette-grid__heading">@Heading</h3>
     }
     <div class="tm-document-palette-grid__grid" role="group" aria-labelledby="@_headingId" style="@GridStyle">
         @for (var i = 0; i < Items.Count; i++)

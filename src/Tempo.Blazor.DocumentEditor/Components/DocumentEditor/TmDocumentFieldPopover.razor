@@ -37,9 +37,11 @@
                              TestIdPrefix="@TestIdPrefix"
                              Placement="OverlayPlacement.Bottom"
                              Align="OverlayAlign.Start"
-                             FocusOnOpen="false"
+                             FocusOnOpen="@HasEditableControl"
+                             InitialFocus="DocumentFloatingInitialFocus.FirstControlUnlessKeyboard"
                              HideFooterInSheet="true"
                              OnClose="HandleCloseAsync"
+                             OnRestoreFocus="OnRestoreFocus"
                              data-control-id="@ContentControl?.ControlId"
                              data-control-kind="@ContentControl?.Kind.ToString()"
                              data-signing-field-id="@SigningField?.Uuid">
@@ -240,6 +242,12 @@
     /// </summary>
     [Parameter] public EventCallback<DocumentFloatingCloseReason> OnClose { get; set; }
 
+    /// <summary>
+    /// Raised when the popover closes through Escape or its X / Close button, so the host can give the keyboard back to the canvas (the popover is anchored to an invisible span, which
+    /// is not focusable: without this a phone's sheet leaves the focus on the page body).
+    /// </summary>
+    [Parameter] public EventCallback OnRestoreFocus { get; set; }
+
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -300,6 +308,20 @@
             // The JS runtime may already be disconnected during teardown.
         }
     }
+
+    // Decision DE-FLOATING-PANEL-INITIAL-FOCUS: the popover opens WHENEVER the caret is in a field, so it takes the focus only when there is an editor to land
+    // on (the first enabled control of the body) AND the field was not reached with the keyboard (Tab / arrows walk the fields: the next key must still reach the canvas).
+    // A locked control, an empty choice list or a plain text field has no editor: the caret keeps typing in the canvas.
+    private bool HasEditableControl => SigningField is not null
+        || ContentControl switch
+        {
+            { Kind: DocumentContentControlKind.Date } c => !c.LockContent,
+            // a drop-down with no item has a disabled select; a combo box still has its free-text field
+            { Kind: DocumentContentControlKind.DropDown } c => !c.LockContent && c.Items.Count > 0,
+            { Kind: DocumentContentControlKind.ComboBox } c => !c.LockContent,
+            { Kind: DocumentContentControlKind.Picture } c => !c.LockContent && ImageAssets.Count > 0,
+            _ => false,
+        };
 
     private string PopoverTitle => ContentControl?.Title
         ?? (string.IsNullOrWhiteSpace(SigningField?.Label) ? SigningField?.FieldType : SigningField!.Label)

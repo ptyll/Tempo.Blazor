@@ -89,9 +89,42 @@
     border-top: 1px solid var(--tm-color-border-subtle);
 }
 
+/* The scroll cue (phase 40, the page layout panel): a body that still hides content fades the edge that hides it. mask-image uses the ALPHA of the gradient only, so the
+   opaque mask token stands for "kept" and transparent for "faded" - no colour is painted. The module publishes data-scroll-start / data-scroll-end (floating-panel.mjs).
+   scroll-padding keeps a focused control out of the fade: the browser scrolls it fully into the clear part of the body. */
+.tm-document-floating-panel__body:is([data-scroll-start="true"], [data-scroll-end="true"]) {
+    scroll-padding-block: var(--tm-space-8);
+}
+
+.tm-document-floating-panel__body[data-scroll-end="true"] {
+    mask-image: linear-gradient(to bottom, var(--tm-mask-opaque) calc(100% - var(--tm-space-8)), transparent);
+}
+
+.tm-document-floating-panel__body[data-scroll-start="true"] {
+    mask-image: linear-gradient(to bottom, transparent, var(--tm-mask-opaque) var(--tm-space-8));
+}
+
+.tm-document-floating-panel__body[data-scroll-start="true"][data-scroll-end="true"] {
+    mask-image: linear-gradient(to bottom, transparent, var(--tm-mask-opaque) var(--tm-space-8), var(--tm-mask-opaque) calc(100% - var(--tm-space-8)), transparent);
+}
+
 /* The sheet (a mobile layout) has its own header with the title and Done: the frame fills it and drops the card chrome. */
 .tm-overlay-panel-sheet__content .tm-document-floating-panel__frame {
     max-block-size: none;
+}
+
+/* A footer that CARRIES the confirmation of a sheet (FooterConfirmsInSheet, decision DE-SHEET-SINGLE-CONFIRM): the core header has no Done, so the footer is the one set of
+   actions - stacked, full width, the primary first, as in the mockup - and clears the home indicator. It sits in the sheet's own inset, so it adds none. */
+.tm-overlay-panel-sheet__content .tm-document-floating-panel__frame[data-footer-confirms="true"] .tm-document-floating-panel__footer {
+    flex-direction: column;
+    align-items: stretch;
+    padding: var(--tm-space-3) 0 max(var(--tm-space-3), env(safe-area-inset-bottom, 0px));
+    border-block-start: 0;
+}
+
+.tm-overlay-panel-sheet__content .tm-document-floating-panel__frame[data-footer-confirms="true"] .tm-document-floating-panel__footer > .tm-btn {
+    inline-size: 100%;
+    justify-content: center;
 }
 
 /* The core sheet content already insets its children: the body keeps only the vertical rhythm (no double inset). */
@@ -567,20 +600,20 @@
     box-shadow: none;
 }
 
-.tm-document-link-form__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--tm-space-2);
-}
-
 .tm-document-editor__link-error {
     color: var(--tm-color-danger);
     font-size: var(--tm-font-size-xs);
 }
 
 /* ── Image panel ───────────────────────────────────────────────────────────── */
+/* The tabs are ONE row that never wraps (phase 40): the labels are short words and a row that still does not fit scrolls sideways
+   instead of breaking a label onto a second line. */
 .tm-document-image-panel__tabs {
     display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
     gap: var(--tm-space-1);
     margin-block-end: calc(var(--tm-space-2) * -1);
     border-block-end: 1px solid var(--tm-color-border-subtle);
@@ -588,7 +621,9 @@
 
 .tm-document-image-panel__tab {
     display: inline-flex;
+    flex: 0 0 auto;
     align-items: center;
+    white-space: nowrap;
     gap: var(--tm-space-1);
     min-block-size: 2.25rem;
     padding: 0 var(--tm-space-3);
@@ -599,6 +634,12 @@
     font: inherit;
     font-size: var(--tm-font-size-sm);
     cursor: pointer;
+}
+
+/* A phone: the tabs give up their icon (the label names the tab) so three labels of three languages (Téléverser, Ressources, ...) fit a 320 px sheet. Keyed on the layout the
+   editor resolved - never on a viewport width query (a forced phone layout on a wide screen must look the same) - and the container constants have no 360 px step. */
+.tm-document-editor[data-layout="mobile"] .tm-document-image-panel__tab > svg {
+    display: none;
 }
 
 .tm-document-image-panel__tab:hover {
@@ -1005,6 +1046,12 @@
     .tm-document-editor:not([data-layout="mobile"]) .tm-document-page-layout {
         grid-template-columns: minmax(7rem, 9rem) minmax(0, 1fr);
         align-items: start;
+    }
+
+    /* The miniature stays in view while the form beside it scrolls (the page layout is the tallest panel), so the reader sees the effect of a margin as they type it. */
+    .tm-document-editor:not([data-layout="mobile"]) .tm-document-page-layout__preview-card {
+        position: sticky;
+        inset-block-start: 0;
     }
 
     .tm-document-editor:not([data-layout="mobile"]) .tm-document-page-layout__grid--four {

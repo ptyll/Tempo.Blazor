@@ -60,7 +60,11 @@ never copies sheet, gesture or focus logic. The sheet header shows `Title` (fall
 without selecting; a consumer mid-task can keep Done disabled through
 `TmOverlayPanel.SheetDoneEnabled` — the date-range picker disables it until BOTH dates are
 picked, while Escape, the backdrop click and the swipe keep closing with the partial selection
-(cancel semantics). Additive `OnSheetDone` (2.13.0) fires only from the header Done, so a picker
+(cancel semantics). A panel whose body carries its own Apply / Cancel footer passes `ShowSheetDone="false"` (additive, default `true`) so the sheet has ONE set of
+actions - the title stays and Escape, the backdrop and the swipe still close (DocumentEditor link and image insert sheets, decision `DE-SHEET-SINGLE-CONFIRM`). With Done off: give the
+sheet a title (it is the header's only content), pass `SheetInitialFocusSelector` (the initial focus falls to the first focusable element, which was Done), and know that
+`SheetDoneEnabled` and `OnSheetDone` are inert. A sheet's Escape now raises `OnDismissed("escape")` BEFORE the close (the same reason the popover reports), so a consumer can restore
+focus while the sheet still holds it; `TmDrawer.OnEscape` (additive) is the hook: bound, the consumer closes the drawer itself. Additive `OnSheetDone` (2.13.0) fires only from the header Done, so a picker
 in OnConfirm mode can commit a draft from Done and discard it from backdrop/swipe/Escape;
 unbound Done still closes and does not raise `OnDismissed`. The sheet renders **in place** — a sheet opened inside a `TmModal` stays in
 the modal's DOM, stacks above the modal content, and nests inside the modal's focus trap — and

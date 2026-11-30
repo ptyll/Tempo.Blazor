@@ -758,6 +758,9 @@
   --tm-shadow-popover:         var(--tm-shadow-lg);
   /* WCAG 2.5.5 target size. A minimum, not a height: a control may be taller. */
   --tm-touch-target:           2.75rem;
+  /* The "kept" stop of a mask-image gradient. A mask reads only the ALPHA of its color, so this is not painted anywhere and is NOT themed - it must stay opaque in light and dark
+     (a themed text color would not, in a theme with an alpha text token). Used by fades such as the DocumentEditor panel scroll cue. */
+  --tm-mask-opaque:            #000;
   /* The gap an on-screen keyboard covers at the bottom of the layout viewport: 0 until tm-visual-viewport.js (TmModal.TrackVirtualKeyboard, the
      DocumentEditor's bounded phone frame) writes the measured length INLINE on the tracked element, which beats this inherited default. */
   --tm-visual-viewport-inset-block-end: 0px;

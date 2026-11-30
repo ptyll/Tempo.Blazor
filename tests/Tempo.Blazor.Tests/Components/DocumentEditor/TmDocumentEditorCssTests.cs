@@ -224,7 +224,9 @@ public partial class TmDocumentEditorCssTests
         var css = ReadComponentCss("_document-editor-floating.css");
         var rules = CssRules.Parse(css);
 
-        css.Should().NotMatchRegex(@"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|linear-gradient|radial-gradient", "tokens only, no decorative gradient");
+        // Phase 40: the scroll cue fades the edge of a scrolling body with a mask-image - a FUNCTIONAL gradient (alpha only, painted colour none), the one the rule allows.
+        var painted = System.Text.RegularExpressions.Regex.Replace(css, @"mask-image:[^;]*;", string.Empty);
+        painted.Should().NotMatchRegex(@"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|linear-gradient|radial-gradient", "tokens only, no decorative gradient");
         CssRules.Body(rules, ".tm-document-floating-panel").Should().Contain("var(--tm-color-surface-elevated)").And.Contain("var(--tm-shadow-lg)");
         css.Should().NotContain("position: fixed", "the core overlay positions the panel; the frame never positions itself");
         css.Should().NotContain("position: absolute;\n    inline-size: min", "no hand-rolled popup anchoring");

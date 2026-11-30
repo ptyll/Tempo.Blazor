@@ -212,6 +212,24 @@ public class TmDrawerTests : LocalizationTestBase
         isOpen.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task Drawer_EscapeKey_WithAnOnEscapeHandler_RaisesIt_AndLeavesTheClosingToTheConsumer()
+    {
+        // Phase 40 fix round: a consumer that must report the Escape BEFORE it closes (the core sheet raises OnDismissed("escape") first) takes the key itself.
+        var escapes = 0;
+        var closes = 0;
+        var cut = Render<TmDrawer>(p => p
+            .Add(x => x.IsOpen, true)
+            .Add(x => x.OnEscape, EventCallback.Factory.Create(this, () => escapes++))
+            .Add(x => x.IsOpenChanged, EventCallback.Factory.Create<bool>(this, _ => closes++))
+            .AddChildContent("Content"));
+
+        await cut.InvokeAsync(() => cut.FindComponent<Tempo.Blazor.Components.Feedback.TmFocusScope>().Instance.HandleFocusTrapEscapeAsync());
+
+        escapes.Should().Be(1);
+        closes.Should().Be(0, "the handler decides when the drawer closes");
+    }
+
     // ── Header / Footer slots ──────────────────────────────
 
     [Fact]

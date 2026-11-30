@@ -2861,13 +2861,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             return;
         }
 
-        // The sheet's Done confirms the URL tab: a non-empty address is inserted, anything else closes like a cancel.
-        if (reason == DocumentFloatingCloseReason.Done && _imagePanelTab == DocumentImagePanelTab.Url && !string.IsNullOrWhiteSpace(_canvasImageUrl))
-        {
-            await InsertCanvasImageFromDialogAsync();
-            return;
-        }
-
+        // The sheet has no core Done (decision DE-SHEET-SINGLE-CONFIRM): the footer's Insert is the confirmation, so a close that reaches here is a cancel.
         CancelCanvasImageDialog();
     }
 
@@ -2880,7 +2874,6 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private bool CanUploadImagePanel => ImageProvider is not null;
 
-    private ElementReference _imageUrlInput;
     private string _imagePreviewUrl = string.Empty;
     private readonly string _imagePanelIdPrefix = $"tm-document-image-panel-{Guid.NewGuid():N}";
 
@@ -2946,23 +2939,6 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     private ElementReference _imageTabUrl;
     private ElementReference _imageTabUpload;
     private ElementReference _imageTabLibrary;
-
-    private async Task FocusImagePanelInputAsync()
-    {
-        if (_imagePanelTab != DocumentImagePanelTab.Url)
-        {
-            return;
-        }
-
-        try
-        {
-            await _imageUrlInput.FocusAsync(preventScroll: true);
-        }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
-        {
-            // The panel closed before the focus move ran.
-        }
-    }
 
     // The preview is requested only when the field is committed (blur / Enter), never per keystroke: typing must not fire a request
     // for every prefix of the address, and only an http(s) address is previewed at all.

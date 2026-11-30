@@ -74,6 +74,12 @@
       "description": "Close the drawer when pressing Escape."
     },
     {
+      "name": "OnEscape",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised when Escape is pressed and CloseOnEscape is true. When it is bound the consumer takes the key itself and decides when to close (the drawer does not close on its own); unbound, Escape closes the drawer. The TmOverlayPanel sheet uses it to report OnDismissed(\"escape\") before it closes."
+    },
+    {
       "name": "ShowCloseButton",
       "type": "bool",
       "isRequired": false,

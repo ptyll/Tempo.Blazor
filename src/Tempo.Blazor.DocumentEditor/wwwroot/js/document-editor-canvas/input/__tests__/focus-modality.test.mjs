@@ -113,3 +113,34 @@ test('a pointerdown OUTSIDE the host leaves the marker alone (the focus is leavi
 
     assert.equal(host.getAttribute('data-focus-visible'), 'true');
 });
+
+// Phase 40 (DE-FLOATING-PANEL-INITIAL-FOCUS): a popover that opens while the reader walks the fields with Tab must not take the keyboard away, so the modality of the
+// last input is ALSO published, on every change, as data-last-input on the host (floating-panel.mjs reads it before it moves the focus).
+test('the modality of the last input is published as data-last-input, and only written when it changes', () => {
+    const { doc, host } = setup();
+    assert.equal(host.getAttribute('data-last-input'), null, 'no input seen yet');
+
+    doc.emit('keydown', { key: 'Tab' });
+    assert.equal(host.getAttribute('data-last-input'), 'keyboard');
+
+    let writes = 0;
+    const setAttribute = host.setAttribute.bind(host);
+    host.setAttribute = (name, value) => { if (name === 'data-last-input') { writes += 1; } setAttribute(name, value); };
+    doc.emit('keydown', { key: 'ArrowRight' });
+    doc.emit('keydown', { key: 'a' });
+    assert.equal(writes, 0, 'typing keeps the same value: no DOM write per key');
+
+    doc.emit('pointerdown', { pointerType: 'mouse' });
+    assert.equal(host.getAttribute('data-last-input'), 'pointer');
+    assert.equal(writes, 1);
+});
+
+test('a bare modifier key does not turn the modality into keyboard, and destroy removes the marker', () => {
+    const { doc, host, modality } = setup();
+    doc.emit('pointerdown', { pointerType: 'mouse' });
+    doc.emit('keydown', { key: 'Shift' });
+    assert.equal(host.getAttribute('data-last-input'), 'pointer');
+
+    modality.destroy();
+    assert.equal(host.getAttribute('data-last-input'), null);
+});

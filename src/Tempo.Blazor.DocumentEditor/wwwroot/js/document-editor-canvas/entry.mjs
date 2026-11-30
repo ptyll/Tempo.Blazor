@@ -628,8 +628,11 @@ export class CanvasDocumentEngine {
             this.reflowMetrics = this.measureReflowVerticalMetrics(viewState);
         }
 
-        const metrics = this.reflowMetrics || { bottomInset: undefined, minTailHeight: 0 };
-        return normalizeReflowOptions({ width: this.reflowLayoutWidth, gutter: this.reflowGutter, bottomInset: metrics.bottomInset, minTailHeight: metrics.minTailHeight });
+        const metrics = this.reflowMetrics || { bottomInset: undefined, minTailHeight: 0, gutterPx: null };
+        // The side margin: the host's explicit option, else the CSS token in css px (a constant margin on the screen at any text scale), else the layout's own default.
+        const scale = Number(viewState?.zoom?.scale) > 0 ? Number(viewState.zoom.scale) : 1;
+        const gutter = this.reflowGutter ?? ((metrics.gutterPx ?? null) !== null ? Math.round((metrics.gutterPx / scale) * 100) / 100 : undefined);
+        return normalizeReflowOptions({ width: this.reflowLayoutWidth, gutter, bottomInset: metrics.bottomInset, minTailHeight: metrics.minTailHeight });
     }
 
     // The two vertical sizes of the galley that depend on the screen, in layout units (css px / text scale): the room under the last line - it must clear the zoom pill that floats
@@ -638,15 +641,22 @@ export class CanvasDocumentEngine {
     measureReflowVerticalMetrics(viewState) {
         const scale = Number(viewState?.zoom?.scale) > 0 ? Number(viewState.zoom.scale) : 1;
         let clearance = 0;
+        let gutterPx = null;
         let viewportHeight = 0;
         try {
             const view = this.document?.defaultView || globalThis;
             const probe = this.document?.createElement?.('div');
             if (probe && typeof view.getComputedStyle === 'function' && this.host?.appendChild) {
                 probe.setAttribute?.('aria-hidden', 'true');
-                probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;block-size:0;padding-block-end:calc(var(--tm-touch-target, 44px) + var(--tm-space-2, 8px) + var(--tm-space-4, 16px));';
+                // One probe, two tokens: the room under the last line (padding-block-end) and the side margin of the text column (the PHYSICAL padding-left - an inline-start
+                // padding would read the right edge in a right-to-left editor - carrying the CSS token --tm-document-reflow-gutter; no token keeps the layout's own default,
+                // a token of 0 is a real value: the presence is read from the custom property itself).
+                probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;block-size:0;padding-block-end:calc(var(--tm-touch-target, 44px) + var(--tm-space-2, 8px) + var(--tm-space-4, 16px));padding-left:var(--tm-document-reflow-gutter, 0px);';
                 this.host.appendChild(probe);
-                clearance = Number.parseFloat(view.getComputedStyle(probe).paddingBottom) || 0;
+                const style = view.getComputedStyle(probe);
+                clearance = Number.parseFloat(style.paddingBottom) || 0;
+                const tokenValue = typeof style.getPropertyValue === 'function' ? String(style.getPropertyValue('--tm-document-reflow-gutter') || '').trim() : '';
+                gutterPx = tokenValue !== '' ? (Number.parseFloat(style.paddingLeft) || 0) : null;
                 probe.remove?.();
             }
 
@@ -658,6 +668,7 @@ export class CanvasDocumentEngine {
         return {
             bottomInset: Math.ceil(Math.max(24, (clearance || 68) / scale)),
             minTailHeight: Math.floor(Math.max(0, viewportHeight) / scale),
+            gutterPx,
         };
     }
 

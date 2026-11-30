@@ -121,6 +121,13 @@
       "description": "Whether the sheet header's Done action is enabled. A consumer mid-task can keep Done disabled until its input is complete — TmDateRangePicker disables it until BOTH dates are picked, so a half range can never close the sheet silently (Escape, the backdrop click and the swipe still close and keep the partial selection). Sheet mode only (since 2.9.1)."
     },
     {
+      "name": "ShowSheetDone",
+      "type": "bool",
+      "isRequired": false,
+      "default": "true",
+      "description": "Whether the sheet header renders its Done action. A consumer whose body carries its own Apply / Cancel footer passes false so the sheet has ONE set of actions; the title stays, and Escape, the backdrop click and the swipe still close it. Sheet mode only (DocumentEditor link and image insert sheets)."
+    },
+    {
       "name": "OnSheetDone",
       "type": "EventCallback",
       "isRequired": false,

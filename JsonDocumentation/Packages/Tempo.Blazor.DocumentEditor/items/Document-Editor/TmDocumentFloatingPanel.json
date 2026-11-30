@@ -167,6 +167,27 @@
       "type": "bool",
       "isRequired": false,
       "description": "Drop Footer while the panel is a bottom sheet. A footer that only offers a way out (a Close button) duplicates the sheet's Done action; a footer with real actions keeps rendering. Defaults to false."
+    },
+    {
+      "name": "InitialFocus",
+      "type": "DocumentFloatingInitialFocus",
+      "isRequired": false,
+      "default": "DocumentFloatingInitialFocus.Frame",
+      "description": "Where focus lands when the panel opens and FocusOnOpen is on: the Frame (default), the FirstControl (the first enabled form control of the body, the frame when there is none; a bottom sheet gets it as its initial focus selector) or FirstControlUnlessKeyboard (FirstControl, but the focus is left alone when the last input of the editor was the keyboard, and in a phone layout (the editor's resolved layout) or on a bottom sheet no focus is taken at all - the sheet keeps its default). It runs before OnOpened, so a host no longer focuses a field itself (decision DE-FLOATING-PANEL-INITIAL-FOCUS)."
+    },
+    {
+      "name": "ScrollCue",
+      "type": "bool",
+      "isRequired": false,
+      "default": "false",
+      "description": "Fade the edge of the scrolling body that still hides content (data-scroll-start / data-scroll-end, styled by the stylesheet). Opt-in for a tall form such as the page layout; popover mode only."
+    },
+    {
+      "name": "FooterConfirmsInSheet",
+      "type": "bool",
+      "isRequired": false,
+      "default": "false",
+      "description": "The Footer carries the panel's own confirmation (Apply / Cancel): while the panel is a bottom sheet the core header Done is not rendered, so the sheet has ONE set of actions (decision DE-SHEET-SINGLE-CONFIRM). A popover is unchanged."
     }
   ]
 }

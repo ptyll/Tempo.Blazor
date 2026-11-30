@@ -663,7 +663,7 @@
                 var imagePanelSeq = _imagePanelOpenSeq;
                 <TmDocumentFloatingPanel IsOpen="true"
                                          Kind="image"
-                                         Title="@Loc["TmDocumentEditor_ImageInsertMenu"]"
+                                         Title="@Loc["TmDocumentEditor_ImageInsertAction"]"
                                          Icon="image"
                                          Width="DocumentFloatingPanelWidth.Medium"
                                          PanelTestId="document-canvas-image-dialog"
@@ -672,7 +672,8 @@
                                          Anchor="@(_toolbar?.ImagePanelAnchor ?? default)"
                                          Align="@(_toolbar?.ImagePanelAlign ?? Tempo.Blazor.Components.Overlay.OverlayAlign.Start)"
                                          OnClose="@(reason => HandleImagePanelClosedAsync(imagePanelSeq, reason))"
-                                         OnOpened="FocusImagePanelInputAsync"
+                                         InitialFocus="DocumentFloatingInitialFocus.FirstControl"
+                                         FooterConfirmsInSheet="true"
                                          OnRestoreFocus="FocusCanvasAsync">
                     <ChildContent>
                         <div class="tm-document-image-panel__tabs" role="tablist" aria-label="@Loc["TmDocumentEditor_ImageInsertMenu"]" data-testid="@TestId("document-image-insert-menu")">
@@ -685,7 +686,7 @@
                                     @onkeydown="args => HandleImageTabKeyDownAsync(args, DocumentImagePanelTab.Url)"
                                     data-testid="@TestId("document-image-insert-url")">
                                 <TmIcon Name="link" Size="IconSize.Sm" />
-                                <span>@Loc["TmDocumentEditor_ImageInsertUrl"]</span>
+                                <span class="tm-document-image-panel__tab-label">@Loc["TmDocumentEditor_ImageTabUrl"]</span>
                             </button>
                             @if (CanUploadImagePanel)
                             {
@@ -698,7 +699,7 @@
                                         @onkeydown="args => HandleImageTabKeyDownAsync(args, DocumentImagePanelTab.Upload)"
                                         data-testid="@TestId("document-image-insert-upload")">
                                     <TmIcon Name="upload" Size="IconSize.Sm" />
-                                    <span>@Loc["TmDocumentEditor_UploadImage"]</span>
+                                    <span class="tm-document-image-panel__tab-label">@Loc["TmDocumentEditor_ImageTabUpload"]</span>
                                 </button>
                             }
                             @if (CanBrowseImageLibrary)
@@ -712,7 +713,7 @@
                                         @onkeydown="args => HandleImageTabKeyDownAsync(args, DocumentImagePanelTab.Library)"
                                         data-testid="@TestId("document-image-insert-asset")">
                                     <TmIcon Name="images" Size="IconSize.Sm" />
-                                    <span>@Loc["TmDocumentEditor_ImageInsertAsset"]</span>
+                                    <span class="tm-document-image-panel__tab-label">@Loc["TmDocumentEditor_ImageTabAssets"]</span>
                                 </button>
                             }
                         </div>
@@ -757,7 +758,6 @@
                                     <span>@Loc["TmDocumentEditor_ImageUrl"]</span>
                                     <input type="url"
                                            class="tm-input"
-                                           @ref="_imageUrlInput"
                                            inputmode="url"
                                            enterkeyhint="done"
                                            autocomplete="off"
@@ -776,12 +776,6 @@
                         </div>
                     </ChildContent>
                     <Footer>
-                        <button type="button"
-                                class="tm-btn tm-btn-sm tm-btn-secondary"
-                                @onclick="CancelImagePanelAsync"
-                                data-testid="@TestId("document-canvas-image-cancel")">
-                            @Loc["Tm_Cancel"]
-                        </button>
                         @if (_imagePanelTab == DocumentImagePanelTab.Url)
                         {
                             <button type="button"
@@ -792,6 +786,12 @@
                                 @Loc["TmDocumentEditor_ImageInsertAction"]
                             </button>
                         }
+                        <button type="button"
+                                class="tm-btn tm-btn-sm tm-btn-ghost"
+                                @onclick="CancelImagePanelAsync"
+                                data-testid="@TestId("document-canvas-image-cancel")">
+                            @Loc["Tm_Cancel"]
+                        </button>
                     </Footer>
                 </TmDocumentFloatingPanel>
             }
@@ -806,7 +806,8 @@
                                         OnSigningLabelChanged="label => UpdateActiveSigningFieldAsync(label: label)"
                                         OnSigningRequiredChanged="required => UpdateActiveSigningFieldAsync(required: required)"
                                         OnSigningRoleChanged="role => UpdateActiveSigningFieldAsync(submitterUuid: role)"
-                                        OnClose="CloseSigningFieldPopoverAsync" />
+                                        OnClose="CloseSigningFieldPopoverAsync"
+                                        OnRestoreFocus="FocusCanvasAsync" />
             }
 
             @if (CanvasContentControlPopoverVisible)
@@ -820,7 +821,8 @@
                                         OnChoiceChanged="SetCanvasContentControlChoiceAsync"
                                         OnComboTextChanged="SetCanvasContentControlComboTextAsync"
                                         OnPictureChanged="SetCanvasContentControlPictureAsync"
-                                        OnClose="CloseCanvasContentControlPopoverAsync" />
+                                        OnClose="CloseCanvasContentControlPopoverAsync"
+                                        OnRestoreFocus="FocusCanvasAsync" />
             }
 
             @if (_tokenInsertMenuOpen)

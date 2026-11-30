@@ -31,3 +31,19 @@ public enum DocumentFloatingCloseReason
     /// </summary>
     Done,
 }
+
+/// <summary>Where focus lands when a <see cref="TmDocumentFloatingPanel"/> opens (decision <c>DE-FLOATING-PANEL-INITIAL-FOCUS</c>).</summary>
+public enum DocumentFloatingInitialFocus
+{
+    /// <summary>The panel frame: the keyboard lands inside the panel and Tab walks it from the top. The default.</summary>
+    Frame,
+
+    /// <summary>The first enabled form control of the body (a field's editor); the frame when the body has none.</summary>
+    FirstControl,
+
+    /// <summary>
+    /// <see cref="FirstControl"/>, unless the last input of the editor was the keyboard - then the focus is left where it is. A popover that opens whenever the caret enters a
+    /// field (the form-field popover) must not take the keyboard from a reader who walks the fields with Tab or the arrows; a click into the field does.
+    /// </summary>
+    FirstControlUnlessKeyboard,
+}

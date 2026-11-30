@@ -85,3 +85,29 @@ test('watch is idempotent per key and unwatch removes every listener and the pen
     assert.equal((host.listeners.get('window:resize') ?? []).length, 0);
     assert.equal(unwatch('e'), false);
 });
+
+// Phase 40 fix round: the soft keyboard of a phone resizes the visual viewport when a field of the popover takes the focus. That resize is not the canvas moving, so it must not
+// close the popover that owns the focus (it opened and closed in a loop on a phone).
+test('a window or visual-viewport resize while the focus is inside the popover is ignored; a scroll still counts', () => {
+    const host = makeHost();
+    const inside = { closest: (selector) => (selector.includes('.tm-document-floating-panel') ? {} : null) };
+    host.document.activeElement = inside;
+    let t = 1000;
+    let reports = 0;
+    watch('keyboard', () => { reports += 1; }, host, () => t);
+    t += GRACE_MS + 1;
+
+    host.fire('window:resize');
+    assert.equal(host.frames.length, 0, 'the soft keyboard resized the viewport under a focused field');
+
+    host.document.activeElement = { closest: () => null };
+    host.fire('window:resize');
+    assert.equal(host.frames.length, 1, 'with the focus elsewhere a resize moves the anchor: close');
+    host.frames.shift()();
+    assert.equal(reports, 1);
+
+    host.document.activeElement = inside;
+    host.fire('scroll', { target: {} });
+    assert.equal(host.frames.length, 1, 'a scroll of the page is not a keyboard: it still closes the popover');
+    unwatch('keyboard');
+});

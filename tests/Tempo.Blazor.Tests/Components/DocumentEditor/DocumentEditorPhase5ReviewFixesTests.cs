@@ -363,8 +363,9 @@ public sealed class DocumentEditorPhase5ReviewFixesTests : LocalizationTestBase
         existing.FindAll("[data-testid='document-remove-link']").Should().ContainSingle("the selection carried a link when the popover opened");
     }
 
+    // Phase 40 (DE-SHEET-SINGLE-CONFIRM): the sheet has no core Done any more - the footer Apply is the confirm (see DocumentEditorPhase40PanelsTests).
     [Fact]
-    public void Link_SheetDone_AppliesAValidUrl_AndDiscardsAnEmptyOne()
+    public void Link_SheetApply_AppliesAValidUrl()
     {
         var applied = new List<string>();
         var cut = RenderToolbar(
@@ -373,15 +374,9 @@ public sealed class DocumentEditorPhase5ReviewFixesTests : LocalizationTestBase
 
         cut.Find("[data-testid='document-link']").Click();
         cut.Find("[data-testid='document-link-url']").Input("https://example.test/ok");
-        cut.Find(".tm-overlay-panel-sheet__done").Click();
+        cut.Find("[data-testid='document-apply-link']").Click();
 
         applied.Should().Equal("https://example.test/ok");
-        cut.FindAll("[data-testid='document-link-dialog']").Should().BeEmpty();
-
-        cut.Find("[data-testid='document-link']").Click();
-        cut.Find(".tm-overlay-panel-sheet__done").Click();
-
-        applied.Should().HaveCount(1, "an empty draft is a cancel, not an invalid apply");
         cut.FindAll("[data-testid='document-link-dialog']").Should().BeEmpty();
     }
 

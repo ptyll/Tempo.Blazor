@@ -1321,7 +1321,6 @@
     private string? _pendingLinkUrl;
     private string? _pendingLinkTitle;
     private string? _linkError;
-    private ElementReference _linkUrlInput;
     private bool _linkHadExistingHref;
     private ElementReference _ribbonPanel;
     private DocumentRibbonButton? _tableButton;
@@ -2619,7 +2618,7 @@
                     </label>
                 </div>
                 <section class="tm-document-palette-grid tm-document-style-gallery__actions" aria-labelledby="@(_floatingIdPrefix + "-style-actions")">
-                    <h4 id="@(_floatingIdPrefix + "-style-actions")" class="tm-document-palette-grid__heading">@Loc["TmDocumentEditor_StyleActions"]</h4>
+                    <h3 id="@(_floatingIdPrefix + "-style-actions")" class="tm-document-palette-grid__heading">@Loc["TmDocumentEditor_StyleActions"]</h3>
                     <div class="tm-document-style-gallery__action-row" role="group" aria-labelledby="@(_floatingIdPrefix + "-style-actions")">
                         <button type="button"
                                 class="tm-btn tm-btn-sm tm-btn-primary"
@@ -2793,6 +2792,7 @@
         {
             <TmDocumentFloatingPanel IsOpen="true"
                                      Kind="page-layout"
+                                     ScrollCue="true"
                                      Class="tm-document-floating-panel--tall"
                                      Title="@Loc["TmDocumentEditor_PageLayout"]"
                                      Icon="panel-top"
@@ -2862,7 +2862,7 @@
                             </div>
                         </div>
                         <section class="tm-document-page-layout__section" aria-labelledby="@(_floatingIdPrefix + "-margins")">
-                            <h4 id="@(_floatingIdPrefix + "-margins")" class="tm-document-palette-grid__heading">@Loc["TmDocumentEditor_MarginsPreset"]</h4>
+                            <h3 id="@(_floatingIdPrefix + "-margins")" class="tm-document-palette-grid__heading">@Loc["TmDocumentEditor_MarginsPreset"]</h3>
                             <label class="tm-document-inspector-form__field tm-document-inspector-form__field--stacked">
                                 <span class="tm-sr-only">@Loc["TmDocumentEditor_MarginsPreset"]</span>
                                 <select class="tm-input"
@@ -2887,7 +2887,7 @@
                             </div>
                         </section>
                         <section class="tm-document-page-layout__section" aria-labelledby="@(_floatingIdPrefix + "-columns")">
-                            <h4 id="@(_floatingIdPrefix + "-columns")" class="tm-document-palette-grid__heading">@Loc["TmDocumentEditor_Columns"]</h4>
+                            <h3 id="@(_floatingIdPrefix + "-columns")" class="tm-document-palette-grid__heading">@Loc["TmDocumentEditor_Columns"]</h3>
                             <div class="tm-document-page-layout__grid tm-document-page-layout__grid--columns">
                                 <label class="tm-document-inspector-form__field tm-document-inspector-form__field--stacked">
                                     <span class="tm-document-inspector-form__label">@Loc["TmDocumentEditor_ColumnCount"]</span>
@@ -2911,7 +2911,7 @@
                             </div>
                         </section>
                         <section class="tm-document-page-layout__section" aria-labelledby="@(_floatingIdPrefix + "-line-numbers")">
-                            <h4 id="@(_floatingIdPrefix + "-line-numbers")" class="tm-document-palette-grid__heading">@Loc["TmDocumentEditor_LineNumbers"]</h4>
+                            <h3 id="@(_floatingIdPrefix + "-line-numbers")" class="tm-document-palette-grid__heading">@Loc["TmDocumentEditor_LineNumbers"]</h3>
                             <label class="tm-document-page-layout__check">
                                 <input type="checkbox"
                                        checked="@EffectiveLineNumbering.Enabled"
@@ -3049,13 +3049,14 @@
                                      Anchor="@FloatingAnchor(_linkButton)"
                                      Align="@FloatingAlign"
                                      OnClose="@(reason => HandleFloatingClosedAsync(ToolbarFloating.Link, reason))"
-                                     OnOpened="FocusLinkUrlAsync"
+                                     InitialFocus="DocumentFloatingInitialFocus.FirstControl"
+                                     FooterConfirmsInSheet="true"
                                      OnRestoreFocus="OnRestoreFocus">
+                <ChildContent>
                 <div class="tm-document-link-form tm-document-inspector-form tm-document-inspector-form--embedded">
                     <label class="tm-document-inspector-form__field tm-document-inspector-form__field--stacked">
                         <span class="tm-document-inspector-form__label">@Loc["TmDocumentEditor_LinkUrl"]</span>
                         <input class="tm-input"
-                               @ref="_linkUrlInput"
                                type="url"
                                inputmode="url"
                                enterkeyhint="done"
@@ -3082,15 +3083,16 @@
                     {
                         <span id="@FloatingPanelId("link-error")" class="tm-document-editor__link-error" role="alert" data-testid="@TestId("document-link-error")">@_linkError</span>
                     }
-                    <div class="tm-document-link-form__actions">
-                        <button type="button" class="tm-btn tm-btn-sm tm-btn-primary" @onclick="ApplyLinkAsync" data-testid="@TestId("document-apply-link")">@Loc["TmDocumentEditor_ApplyLink"]</button>
-                        @if (_linkHadExistingHref && OnLinkRemoved.HasDelegate)
-                        {
-                            <button type="button" class="tm-btn tm-btn-sm tm-btn-secondary" @onclick="RemoveLinkAsync" data-testid="@TestId("document-remove-link")">@Loc["TmDocumentEditor_RemoveLink"]</button>
-                        }
-                        <button type="button" class="tm-btn tm-btn-sm tm-btn-ghost" @onclick="CloseLinkDialog" data-testid="@TestId("document-link-cancel")">@Loc["TmDocumentEditor_Cancel"]</button>
-                    </div>
                 </div>
+                </ChildContent>
+                <Footer>
+                    <button type="button" class="tm-btn tm-btn-sm tm-btn-primary" @onclick="ApplyLinkAsync" data-testid="@TestId("document-apply-link")">@Loc["TmDocumentEditor_ApplyLink"]</button>
+                    @if (_linkHadExistingHref && OnLinkRemoved.HasDelegate)
+                    {
+                        <button type="button" class="tm-btn tm-btn-sm tm-btn-secondary" @onclick="RemoveLinkAsync" data-testid="@TestId("document-remove-link")">@Loc["TmDocumentEditor_RemoveLink"]</button>
+                    }
+                    <button type="button" class="tm-btn tm-btn-sm tm-btn-ghost" @onclick="CloseLinkDialog" data-testid="@TestId("document-link-cancel")">@Loc["TmDocumentEditor_Cancel"]</button>
+                </Footer>
             </TmDocumentFloatingPanel>
         }
     </text>;
@@ -4213,16 +4215,8 @@
             return;
         }
 
-        // The sheet's Done is the form's confirm: a link panel applies the URL when there is a valid one, then closes (an empty or unsafe
-        // draft is discarded like a cancel - the sheet has no Apply button to leave open).
-        if (kind == ToolbarFloating.Link && reason == DocumentFloatingCloseReason.Done
-            && !string.IsNullOrWhiteSpace(_pendingLinkUrl)
-            && DocumentLinkUtility.IsSafeHref(DocumentLinkUtility.NormalizeHref(_pendingLinkUrl)))
-        {
-            await ApplyLinkAsync();
-            return;
-        }
-
+        // The link sheet has no core Done (decision DE-SHEET-SINGLE-CONFIRM): its footer Apply is the one confirmation, so every close that reaches
+        // here (Cancel, Escape, the backdrop, the X) discards the draft.
         // The link panel keeps its draft only while it is open; every other panel is stateless.
         if (kind == ToolbarFloating.Link)
         {
@@ -4459,18 +4453,6 @@
         _linkHadExistingHref = !string.IsNullOrWhiteSpace(info?.Href);
         OpenFloating(ToolbarFloating.Link, fromMenu);
         await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task FocusLinkUrlAsync()
-    {
-        try
-        {
-            await _linkUrlInput.FocusAsync(preventScroll: true);
-        }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
-        {
-            // The popover closed before the focus move ran.
-        }
     }
 
     private void ResetLinkDraft()

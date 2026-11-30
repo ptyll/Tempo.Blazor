@@ -46,13 +46,21 @@ export function watch(key, callback, host = globalThis, now = () => Date.now()) 
         }
     };
 
+    // A resize while the focus is INSIDE the popover is the soft keyboard of a phone (a field of the popover took the focus and the visual viewport shrank), not the canvas
+    // moving under the anchor: closing then would open and close the popover in a loop. A scroll of the page still closes it.
+    const onResize = () => {
+        if (!isInsidePanel(host.document?.activeElement)) {
+            schedule();
+        }
+    };
+
     host.document?.addEventListener?.('scroll', onScroll, true);
-    host.addEventListener?.('resize', schedule);
-    host.visualViewport?.addEventListener?.('resize', schedule);
+    host.addEventListener?.('resize', onResize);
+    host.visualViewport?.addEventListener?.('resize', onResize);
     watchers.set(key, () => {
         host.document?.removeEventListener?.('scroll', onScroll, true);
-        host.removeEventListener?.('resize', schedule);
-        host.visualViewport?.removeEventListener?.('resize', schedule);
+        host.removeEventListener?.('resize', onResize);
+        host.visualViewport?.removeEventListener?.('resize', onResize);
         if (frame) {
             (host.cancelAnimationFrame ?? clearTimeout)(frame);
             frame = 0;

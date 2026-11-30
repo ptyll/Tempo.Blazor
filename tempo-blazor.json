@@ -25834,6 +25834,12 @@
           "description": "Whether the drawer is modal. A non-modal drawer renders inside its container with no overlay and no inert background, so the page behind it stays usable."
         },
         {
+          "name": "OnEscape",
+          "type": "EventCallback",
+          "isRequired": false,
+          "description": "Raised when Escape is pressed and CloseOnEscape is true. When it is bound the consumer takes the key itself and decides when to close (the drawer does not close on its own); unbound, Escape closes the drawer. The TmOverlayPanel sheet uses it to report OnDismissed(\"escape\") before it closes."
+        },
+        {
           "name": "Position",
           "type": "DrawerPosition",
           "isRequired": false,
@@ -28746,6 +28752,13 @@
           "isRequired": false,
           "default": "true",
           "description": "Slide the panel along the cross axis so it stays inside the viewport. Default true."
+        },
+        {
+          "name": "ShowSheetDone",
+          "type": "bool",
+          "isRequired": false,
+          "default": "true",
+          "description": "Whether the sheet header renders its Done action. A consumer whose body carries its own Apply / Cancel footer passes false so the sheet has ONE set of actions; the title stays, and Escape, the backdrop click and the swipe still close it. Sheet mode only (DocumentEditor link and image insert sheets)."
         },
         {
           "name": "Title",

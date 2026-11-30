@@ -5082,6 +5082,64 @@ public class TmDocumentEditorTests : LocalizationTestBase
         cut.FindAll("[data-testid='document-image-insert-menu']").Should().ContainSingle("the old ribbon menu and the dialog are one panel");
     }
 
+    // Phase 40: the tabs are short words (they never wrap at 390 px in en / cs / fr); the visible word is the accessible name, so the span carries no title of its own.
+    [Fact]
+    public async Task ImagePanel_Tabs_ShowShortLabels_AndTheSheetTitleIsTheInsertAction()
+    {
+        var cut = await RenderEditorAsync(p => p
+            .Add(x => x.ImageProvider, new InMemoryDocumentImageProvider(new DocumentImageProviderOptions()))
+            .Add(x => x.ImageAssetOptions, [new DocumentImageAsset { Id = "a1", FileName = "logo.png", Url = "https://example.test/logo.png" }]));
+        cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
+        cut.Find("[data-testid='document-toolbar-image']").Click();
+
+        string Label(string testId) => cut.Find($"[data-testid='{testId}'] .tm-document-image-panel__tab-label").TextContent.Trim();
+        Label("document-image-insert-url").Should().Be("URL");
+        Label("document-image-insert-upload").Should().Be("Upload");
+        Label("document-image-insert-asset").Should().Be("Assets");
+        cut.FindAll(".tm-document-image-panel__tab-label[title]").Should().BeEmpty("a title on the span would duplicate the accessible name");
+
+        cut.Find("[data-testid='document-image-insert-menu']").GetAttribute("aria-label").Should().Be("Insert image options", "the tablist keeps the options wording");
+        cut.Find("#" + cut.Find("[data-testid='document-canvas-image-dialog']").GetAttribute("aria-labelledby")).TextContent.Should().Be("Insert image", "the panel is titled by its action, not by the tablist's wording");
+    }
+
+    [Fact]
+    public async Task ImagePanel_Footer_StartsWithThePrimaryInsert_ThenCancel()
+    {
+        var cut = await RenderEditorAsync();
+        cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
+        cut.Find("[data-testid='document-toolbar-image']").Click();
+
+        cut.FindAll(".tm-document-floating-panel__footer button").Select(b => b.GetAttribute("data-testid"))
+            .Should().Equal("document-canvas-insert-image-url", "document-canvas-image-cancel");
+        cut.Find("[data-testid='document-canvas-image-cancel']").ClassList.Should().Contain("tm-btn-ghost");
+    }
+
+    // The initial focus of the image panel is the panel's own (DE-FLOATING-PANEL-INITIAL-FOCUS): the URL field of the first tab, on a popover and - through the sheet's initial focus
+    // selector - on a phone sheet, where there is no header Done to take it any more.
+    [Fact]
+    public async Task ImagePanel_AsksTheFloatingPanelForItsFirstControl_InsteadOfFocusingFromOnOpened()
+    {
+        var cut = await RenderEditorAsync();
+        cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
+        cut.Find("[data-testid='document-toolbar-image']").Click();
+
+        var panel = cut.FindComponents<TmDocumentFloatingPanel>().Single(p => p.Instance.Kind == "image").Instance;
+        panel.InitialFocus.Should().Be(DocumentFloatingInitialFocus.FirstControl);
+        panel.OnOpened.HasDelegate.Should().BeFalse("the editor no longer focuses the URL field from OnOpened");
+    }
+
+    [Fact]
+    public async Task ImagePanel_OnASheet_HasOneConfirmation_TheFooter()
+    {
+        var cut = await RenderEditorAsync(p => p.Add(x => x.LayoutMode, Tempo.Blazor.Abstractions.Layout.TmLayoutMode.Mobile));
+        cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
+        cut.Find("[data-testid='document-toolbar-image']").Click();
+
+        cut.FindAll(".tm-overlay-panel-sheet__done").Should().BeEmpty("Cancel and Insert are the confirmation of the sheet");
+        cut.Find(".tm-document-floating-panel__footer [data-testid='document-canvas-image-cancel']").Should().NotBeNull();
+        cut.Find(".tm-document-floating-panel__footer [data-testid='document-canvas-insert-image-url']").Should().NotBeNull();
+    }
+
     [Fact]
     public async Task ImagePanel_UploadTabNeedsAnImageProvider_AndLibraryNeedsAssets()
     {
@@ -5228,23 +5286,24 @@ public class TmDocumentEditorTests : LocalizationTestBase
         cut.FindAll("[data-testid='document-token-insert-panel']").Should().ContainSingle("a stale report is ignored");
     }
 
+    // Phase 40 (DE-SHEET-SINGLE-CONFIRM): the sheet has no core Done; the footer's Insert confirms a non-empty URL and Cancel just closes.
     [Fact]
-    public async Task ImagePanel_SheetDone_InsertsANonEmptyUrl_AndOtherwiseJustCloses()
+    public async Task ImagePanel_SheetFooter_InsertsANonEmptyUrl_AndCancelJustCloses()
     {
         var cut = await RenderEditorAsync(p => p.Add(x => x.LayoutMode, Tempo.Blazor.Abstractions.Layout.TmLayoutMode.Mobile));
 
         await cut.InvokeAsync(() => InvokePrivateAsync(cut.Instance, "OpenImagePanelAsync", DocumentImagePanelTab.Url));
         cut.Find(".tm-overlay-panel-sheet[role='dialog']").Should().NotBeNull("a forced mobile layout presents the panel as the core sheet");
         cut.Find("[data-testid='document-canvas-image-url-input']").Input("https://example.test/done.png");
-        cut.Find(".tm-overlay-panel-sheet__done").Click();
+        cut.Find("[data-testid='document-canvas-insert-image-url']").Click();
 
         cut.WaitForAssertion(() => HasCanvasCommandArgument("insertImage", "https://example.test/done.png").Should().BeTrue());
         cut.FindAll("[data-testid='document-canvas-image-dialog']").Should().BeEmpty();
 
         var before = CountCanvasCommand("insertImage");
         await cut.InvokeAsync(() => InvokePrivateAsync(cut.Instance, "OpenImagePanelAsync", DocumentImagePanelTab.Url));
-        cut.Find(".tm-overlay-panel-sheet__done").Click();
-        CountCanvasCommand("insertImage").Should().Be(before, "an empty URL is a cancel");
+        cut.Find("[data-testid='document-canvas-image-cancel']").Click();
+        CountCanvasCommand("insertImage").Should().Be(before, "Cancel inserts nothing");
         cut.FindAll("[data-testid='document-canvas-image-dialog']").Should().BeEmpty();
     }
 

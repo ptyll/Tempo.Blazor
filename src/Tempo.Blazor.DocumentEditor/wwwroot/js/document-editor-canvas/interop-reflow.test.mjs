@@ -102,6 +102,84 @@ test('the galley reserves room under the last line for the zoom pill and a last 
     interop.dispose(handle);
 });
 
+// Phase 40 (DE-PHONE-READING-REFLOW): the side margin of the text column is the CSS token `--tm-document-reflow-gutter` (a narrower one on a 320 px phone),
+// read through a probe like the bottom clearance; no token (a host without the stylesheet) keeps the layout's own 5 % default.
+function withComputedStyle(resolver, run) {
+    const previous = globalThis.getComputedStyle;
+    globalThis.getComputedStyle = resolver;
+    try {
+        return run();
+    } finally {
+        if (previous === undefined) { delete globalThis.getComputedStyle; } else { globalThis.getComputedStyle = previous; }
+    }
+}
+
+// The probe: ONE element whose padding-block-end carries the pill clearance and whose PHYSICAL padding-left carries the token (inline-start would be the right edge in a right-to-left
+// editor). `raw` is the custom property as the cascade resolved it ('' = no stylesheet / no token), read through getPropertyValue so a token of 0 is told from a missing one.
+const tokenStyle = (gutterPx, { rtl = false, raw = gutterPx === null ? '' : `${gutterPx}px` } = {}) => element => {
+    const css = String(element?.style?.cssText || '');
+    const physical = css.includes('padding-left:var(--tm-document-reflow-gutter');
+    const logical = css.includes('padding-inline-start:var(--tm-document-reflow-gutter');
+    return {
+        paddingBottom: '68px',
+        // a logical padding would resolve to the RIGHT edge in rtl, so the left padding would read 0
+        paddingLeft: physical || (logical && !rtl) ? `${gutterPx ?? 0}px` : '0px',
+        getPropertyValue: name => (name === '--tm-document-reflow-gutter' ? raw : ''),
+    };
+};
+
+test('the reflow gutter is the token in css px: the layout margin is that many px at the text scale', () => {
+    withComputedStyle(tokenStyle(12), () => {
+        const { handle } = mountEngine(createModel(3));
+        const engine = engineOf(handle);
+        interop.execCommand(handle, 'enterReflow', JSON.stringify({ width: 320, scale: 1 }));
+        assert.equal(engine.reflowRenderOptions().gutter, 12, 'a 12 px token at scale 1');
+
+        interop.execCommand(handle, 'pinchZoom', JSON.stringify({ scaleDelta: 1.5 }));
+        assert.equal(engine.reflowRenderOptions().gutter, 8, 'the margin stays 12 css px at a text scale of 1.5');
+        interop.dispose(handle);
+    });
+});
+
+test('the probe reads the PHYSICAL left padding, so a right-to-left editor gets the same gutter', () => {
+    withComputedStyle(tokenStyle(12, { rtl: true }), () => {
+        const { handle } = mountEngine(createModel(3));
+        const engine = engineOf(handle);
+        interop.execCommand(handle, 'enterReflow', JSON.stringify({ width: 320, scale: 1 }));
+        assert.equal(engine.reflowRenderOptions().gutter, 12, 'padding-inline-start would have read the right edge (0) in rtl');
+        interop.dispose(handle);
+    });
+});
+
+test('an explicit reflowGutter option wins over the token, and no token keeps the 5 % default', () => {
+    withComputedStyle(tokenStyle(12), () => {
+        const { handle } = mountEngine(createModel(3));
+        const engine = engineOf(handle);
+        engine.reflowGutter = 30;
+        interop.execCommand(handle, 'enterReflow', JSON.stringify({ width: 320, scale: 1 }));
+        assert.equal(engine.reflowRenderOptions().gutter, 30);
+        interop.dispose(handle);
+    });
+
+    withComputedStyle(tokenStyle(null), () => {
+        const { handle } = mountEngine(createModel(3));
+        const engine = engineOf(handle);
+        interop.execCommand(handle, 'enterReflow', JSON.stringify({ width: 320, scale: 1 }));
+        assert.equal(engine.reflowRenderOptions().gutter, 16, 'a 320 px column: 5 % between 12 and 20');
+        interop.dispose(handle);
+    });
+});
+
+test('a token of 0 is honoured (a host that wants an edge-to-edge column), unlike a missing token', () => {
+    withComputedStyle(tokenStyle(0, { raw: '0px' }), () => {
+        const { handle } = mountEngine(createModel(3));
+        const engine = engineOf(handle);
+        interop.execCommand(handle, 'enterReflow', JSON.stringify({ width: 320, scale: 1 }));
+        assert.equal(engine.reflowRenderOptions().gutter, 0);
+        interop.dispose(handle);
+    });
+});
+
 test('the model is byte-identical after a round trip through the reflow', () => {
     const { handle } = mountEngine(createModel(40));
     const before = interop.getModelJson(handle);
