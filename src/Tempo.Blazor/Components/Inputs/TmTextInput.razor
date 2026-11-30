@@ -263,11 +263,21 @@
         }
     }
 
+    // A browser fires neither input nor change on a readonly or disabled control (typing, paste and drop
+    // included); the guard keeps a stray or synthetic event from raising ValueChanged anyway.
+    private bool IsLocked => ReadOnly || Disabled;
+
     private async Task HandleInputAsync(ChangeEventArgs e)
-        => await ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+    {
+        if (IsLocked) return;
+        await ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+    }
 
     private async Task HandleChangeAsync(ChangeEventArgs e)
-        => await ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+    {
+        if (IsLocked) return;
+        await ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+    }
 
     private async Task HandleKeyDownAsync(KeyboardEventArgs e)
         => await OnKeyDown.InvokeAsync(e);

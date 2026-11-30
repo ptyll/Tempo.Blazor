@@ -274,4 +274,76 @@ public class TmNumberInputTests : LocalizationTestBase
 
         Render<TmNumberInput>(p => p.Add(x => x.Value, 1)).Instance.Id.Should().NotBe(first);
     }
+
+    // ── ReadOnly (plan 146c7e1b, phase 35; additive) ──────────────────────────────────────
+
+    [Fact]
+    public void NumberInput_ReadOnly_RendersReadonlyAttribute_NotDisabled_AndTheReadableSurface()
+    {
+        var cut = Render<TmNumberInput>(p => p
+            .Add(x => x.Value, 12)
+            .Add(x => x.ReadOnly, true));
+
+        var input = cut.Find("input[type='number']");
+        input.HasAttribute("readonly").Should().BeTrue();
+        input.HasAttribute("disabled").Should().BeFalse("a readonly value stays focusable and readable");
+        cut.Find(".tm-number-input").ClassList.Should().Contain("tm-number-input--readonly");
+        input.GetAttribute("value").Should().Be("12");
+    }
+
+    [Fact]
+    public void NumberInput_NotReadOnly_HasNoReadonlyState()
+    {
+        var cut = Render<TmNumberInput>(p => p.Add(x => x.Value, 12));
+
+        cut.Find("input[type='number']").HasAttribute("readonly").Should().BeFalse();
+        cut.Find(".tm-number-input").ClassList.Should().NotContain("tm-number-input--readonly");
+    }
+
+    [Fact]
+    public void NumberInput_ReadOnly_DisablesTheStepperButtons()
+    {
+        var cut = Render<TmNumberInput>(p => p
+            .Add(x => x.Value, 5)
+            .Add(x => x.ReadOnly, true));
+
+        cut.Find(".tm-number-input__increment").HasAttribute("disabled").Should().BeTrue();
+        cut.Find(".tm-number-input__decrement").HasAttribute("disabled").Should().BeTrue();
+    }
+
+    [Fact]
+    public void NumberInput_ReadOnly_RaisesNoValueChanged_FromAnyPath()
+    {
+        var raised = 0;
+        var cut = Render<TmNumberInput>(p => p
+            .Add(x => x.Value, 5)
+            .Add(x => x.ReadOnly, true)
+            .Add(x => x.ValueChanged, EventCallback.Factory.Create<int?>(this, _ => raised++)));
+
+        // bUnit dispatches the handlers even on a disabled button / readonly input, as a stray event would.
+        cut.Find(".tm-number-input__increment").Click();
+        cut.Find(".tm-number-input__decrement").Click();
+        cut.Find("input[type='number']").Change("9");
+        cut.Find("input[type='number']").Change("");
+
+        raised.Should().Be(0);
+    }
+
+    [Fact]
+    public void NumberInput_ReadOnly_Toggled_BackToEditable_WorksAgain()
+    {
+        int? value = 5;
+        var cut = Render<TmNumberInput>(p => p
+            .Add(x => x.Value, value)
+            .Add(x => x.ReadOnly, true)
+            .Add(x => x.ValueChanged, EventCallback.Factory.Create<int?>(this, v => value = v)));
+
+        cut.Render(p => p
+            .Add(x => x.Value, value)
+            .Add(x => x.ReadOnly, false)
+            .Add(x => x.ValueChanged, EventCallback.Factory.Create<int?>(this, v => value = v)));
+        cut.Find(".tm-number-input__increment").Click();
+
+        value.Should().Be(6);
+    }
 }

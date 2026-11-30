@@ -77,25 +77,25 @@
             <TmNumberInput Label="@Loc["TmSigningFieldEditorPanel_GeometryX"]"
                            Value="@GeometryX"
                            ValueChanged="OnGeometryXChanged"
-                           Disabled="@ReadOnly"
+                           ReadOnly="@ReadOnly"
                            ShowButtons="false"
                            AdditionalAttributes="@GeometryXAttributes" />
             <TmNumberInput Label="@Loc["TmSigningFieldEditorPanel_GeometryY"]"
                            Value="@GeometryY"
                            ValueChanged="OnGeometryYChanged"
-                           Disabled="@ReadOnly"
+                           ReadOnly="@ReadOnly"
                            ShowButtons="false"
                            AdditionalAttributes="@GeometryYAttributes" />
             <TmNumberInput Label="@Loc["TmSigningFieldEditorPanel_GeometryWidth"]"
                            Value="@GeometryWidth"
                            ValueChanged="OnGeometryWidthChanged"
-                           Disabled="@ReadOnly"
+                           ReadOnly="@ReadOnly"
                            ShowButtons="false"
                            AdditionalAttributes="@GeometryWidthAttributes" />
             <TmNumberInput Label="@Loc["TmSigningFieldEditorPanel_GeometryHeight"]"
                            Value="@GeometryHeight"
                            ValueChanged="OnGeometryHeightChanged"
-                           Disabled="@ReadOnly"
+                           ReadOnly="@ReadOnly"
                            ShowButtons="false"
                            AdditionalAttributes="@GeometryHeightAttributes" />
         </div>
@@ -103,7 +103,7 @@
 }
 
 @code {
-    /// <summary>Whether the inspector is read-only. Geometry stays editable to read; actions disable.</summary>
+    /// <summary>Whether the inspector is locked. The geometry inputs turn readonly (readable, in the Tab order); the actions disable.</summary>
     [Parameter] public bool ReadOnly { get; set; }
 
     /// <summary>Whether the clipboard has a field the Paste action can place.</summary>

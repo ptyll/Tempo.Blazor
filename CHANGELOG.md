@@ -9,6 +9,31 @@
 > The other two reported defects (completion announcements piling up, disabled follow-up chips looking enabled)
 > never had a workaround on their side — after the upgrade they are simply fixed.
 
+### Changed — signing field editor: named option rows, a lock note, a readable lock (`Tempo.Blazor.Signing`, `Tempo.Blazor`)
+
+- **Every option row is named.** The option-value input of `TmSigningFieldEditorPanel` (Select / Radio / Multiple) had no accessible name at all (an axe `label` violation); it now carries `aria-label` "Option {n} value" (new key `TmSigningFieldEditorPanel_OptionValue`), and the move-up, move-down and remove buttons name the option they act on.
+- **The locked panel explains itself.** The root `<aside>` is named by the panel title (`aria-labelledby`, left out when the host passes its own `aria-label` / `aria-labelledby`) and, while `ReadOnly`, described by a new visible lock note (`TmSigningFieldEditorPanel_LockNote`, class `tm-signing-field-editor-panel__lock-note`, an info status from tokens) through `aria-describedby`;
+  both go before the attribute splat, so a host can still override them, and the empty state renders neither. The ids are unique per panel instance. The field's own Read-only checkbox has a description (`TmSigningFieldEditorPanel_ReadOnlyHelp`).
+- **A locked panel is readable and still reachable.** The text inputs, text areas and number inputs of a `ReadOnly` panel render `readonly`, the selects `aria-readonly` (the core `TmSelect.ReadOnly` mode): the value reads at the full primary ink and the field stays a Tab stop, so a keyboard user can still read and select it.
+  A dashed edge tells a locked field from an editable one in both themes (the quiet fill alone barely differs in dark) and a locked text area no longer resizes. Only what has no read-only mode - the checkboxes (the field's own Read-only flag included: it is part of the lock now), the signature-format radio group and the colour input - stays `disabled`.
+  Editing-only actions are not rendered while locked: Add option, move / remove / map option, Condition, Formula and Copy to all pages; a locked panel shows the Rules section only when the field carries conditions (then read-only). The section toggles and the localization culture select stay enabled: they change what is shown, not the field.
+  The stable `tm-signing-field-editor-panel--readonly` root class is unchanged. (plan 146c7e1b, phase 35), decision `SIGNING-LOCKED-FIELDS-READONLY`; closes the remaining items of the earlier signing accessibility pass (plan b75365fb, phase 4g).
+- **Narrow panels and touch.** Below 768 px of the panel's own width an option row keeps the value and its three icon buttons on one row (the buttons keep their square size, no full-width buttons) and the map button takes the row under them; on a coarse pointer the buttons reach the touch target.
+  The toggles are one checkbox per line (a checkbox with a help text no longer pushes its siblings out of line) and the type badge no longer stretches in the narrow header. The description text areas keep the core `tm-input tm-textarea` classes next to the hook class.
+
+### Added — core `TmNumberInput.ReadOnly`; `TmTextInput` / `TmTextArea` raise no `ValueChanged` while locked (`Tempo.Blazor`)
+
+- **New `TmNumberInput.ReadOnly` (additive, default `false`).** The input carries `readonly` (not `disabled`: it stays focusable and in the Tab order at full contrast), the wrapper the `tm-number-input--readonly` state, the +/- buttons are disabled, and `Increment`, `Decrement` and the change handler return early, so no path raises `ValueChanged`. Used by the signing field editor for the font size and the geometry inputs.
+- **Fix:** `TmTextInput` and `TmTextArea` raised `ValueChanged` from an input / change event even while `ReadOnly` or `Disabled` - a browser never fires those events on such a control, but a stray or synthetic one reached the host. Both handlers now return early.
+
+### Breaking / Migration — signing field editor lock (`Tempo.Blazor.Signing`)
+
+- **Locked text editors no longer match `:disabled`.** A host stylesheet or test keyed off `.tm-signing-field-editor-panel input:disabled` (or `[disabled]`) for a locked panel must use `[readonly]` (text, text area, number) / `[aria-readonly="true"]` (select) or the stable `tm-signing-field-editor-panel--readonly` root class. The locked editors are now Tab stops (they used to be skipped).
+- **The root carries `aria-labelledby` and, while locked, `aria-describedby`.** A host that already names the root passes its own `aria-label` / `aria-labelledby` and keeps its name (nothing is rendered over it); a host `aria-describedby` still overrides the lock note.
+- **Three wording keys take the option position.** `TmSigningFieldEditorPanel_MoveOptionUp`, `_MoveOptionDown` and `_RemoveOption` now contain `{0}` in en / cs / sk / fr. A host override of these keys WITHOUT the placeholder does not throw, but every row then shares one accessible name - add `{0}` to the override.
+- **Number inputs of a locked panel are now readonly** (the font size and the geometry X / Y / W / H) through the new core `TmNumberInput.ReadOnly`; they were `disabled`.
+- **Locked panels no longer render the editing buttons** (Add option, move / remove / map option, Condition, Formula, Copy to all pages); they used to render disabled. Host tests that looked for a disabled button should assert its absence.
+
 ### Added — core `TokenAutocomplete`: an `Inline` mode (`Tempo.Blazor`, `Tempo.Blazor.DocumentEditor`)
 
 - **New `TokenAutocomplete.Inline` (additive, default `false`).** The list renders in flow - as wide as its container, no absolute popup, no card chrome (`.tm-rte-token-dropdown--inline`, in the core `_token-autocomplete.css`) - for a host that already provides the surface and the scrolling (a panel, a sheet).

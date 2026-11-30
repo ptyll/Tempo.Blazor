@@ -15,12 +15,12 @@
     {
         <label for="@Id" class="tm-input-label @(Required ? "tm-input-label-required" : "")">@Label</label>
     }
-    <div class="tm-number-input @(Disabled ? "tm-number-input--disabled" : "") @(HasError ? "tm-number-input--error" : "")">
+    <div class="tm-number-input @(Disabled ? "tm-number-input--disabled" : "") @(ReadOnly ? "tm-number-input--readonly" : "") @(HasError ? "tm-number-input--error" : "")">
         @if (ShowButtons)
         {
             <button type="button"
                     class="tm-number-input__decrement"
-                    disabled="@(Disabled || IsAtMin)"
+                    disabled="@(Disabled || ReadOnly || IsAtMin)"
                     aria-label="@Loc["TmNumberInput_Decrease"]"
                     @onclick="Decrement">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
@@ -39,6 +39,7 @@
                value="@Value"
                placeholder="@Placeholder"
                disabled="@Disabled"
+               readonly="@ReadOnly"
                min="@Min"
                max="@Max"
                step="@Step"
@@ -60,7 +61,7 @@
         {
             <button type="button"
                     class="tm-number-input__increment"
-                    disabled="@(Disabled || IsAtMax)"
+                    disabled="@(Disabled || ReadOnly || IsAtMax)"
                     aria-label="@Loc["TmNumberInput_Increase"]"
                     @onclick="Increment">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
@@ -158,6 +159,14 @@
     /// <summary>Disable the input.</summary>
     [Parameter] public bool Disabled { get; set; }
 
+    /// <summary>
+    /// Locks the value against changes while keeping it readable: the input carries <c>readonly</c> (not
+    /// <c>disabled</c>) so it stays focusable and in the Tab order at full contrast, the +/- buttons are
+    /// disabled, and no path raises <see cref="ValueChanged"/> - typing, paste, the buttons and a stray
+    /// change event are all refused. Defaults to <c>false</c>; additive.
+    /// </summary>
+    [Parameter] public bool ReadOnly { get; set; }
+
     /// <summary>Show +/- buttons (default true).</summary>
     [Parameter] public bool ShowButtons { get; set; } = true;
 
@@ -225,6 +234,7 @@
 
     private async Task Increment()
     {
+        if (ReadOnly || Disabled) return;
         var newValue = (Value ?? 0) + Step;
         if (Max.HasValue && newValue > Max.Value)
             newValue = Max.Value;
@@ -233,6 +243,7 @@
 
     private async Task Decrement()
     {
+        if (ReadOnly || Disabled) return;
         var newValue = (Value ?? 0) - Step;
         if (Min.HasValue && newValue < Min.Value)
             newValue = Min.Value;
@@ -241,6 +252,7 @@
 
     private async Task HandleChange(ChangeEventArgs e)
     {
+        if (ReadOnly || Disabled) return;
         if (int.TryParse(e.Value?.ToString(), out var parsed))
         {
             if (Min.HasValue && parsed < Min.Value) parsed = Min.Value;

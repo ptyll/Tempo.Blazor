@@ -243,7 +243,8 @@ public class ProvenanceComparisonTests
         // Fáze 10 Whole layout overflow stop) — two more excluded files.
         // tm-visual-viewport.test.mjs (plan 146c7e1b phase 13: the visual-viewport keyboard tracker) — one more excluded file.
         // overlay-open-flush.test.mjs (plan 146c7e1b phase 32: the stale-box flush after an overlay opens) — one more excluded file (csproj: wwwroot\js\**\__tests__\** is Pack=false).
-        denominator.PackExcludedFiles.Should().Be(43);
+        // tm-active-option.test.mjs (plan 146c7e1b phase 34: the active-option scroll module) — one more excluded file.
+        denominator.PackExcludedFiles.Should().Be(44);
     }
 
     /// <summary>

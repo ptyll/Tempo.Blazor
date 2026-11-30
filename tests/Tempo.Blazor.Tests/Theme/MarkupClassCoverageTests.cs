@@ -312,6 +312,7 @@ public sealed class MarkupClassCoverageTests
         // ancestor compound ".tm-signing-external-step .tm-signing-step-shell__header", and the
         // sweep reads an ancestor compound as coverage.
         "tm-signing-field-editor-panel--empty",
+        "tm-signing-field-editor-panel__font-size",
         "tm-signing-field-editor-panel__geometry",
         "tm-signing-field-editor-panel__geometry-height",
         "tm-signing-field-editor-panel__geometry-width",

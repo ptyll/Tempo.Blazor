@@ -749,6 +749,8 @@ a.tm-btn[disabled],a.tm-btn[aria-disabled="true"]{pointer-events:none;}
 .tm-number-input--error:focus-within{box-shadow:var(--tm-focus-ring-danger);}
 .tm-number-input--disabled{opacity:0.6;background-color:var(--tm-bg-muted);cursor:not-allowed;}
 .tm-number-input--disabled .tm-number-input__input{cursor:not-allowed;}
+.tm-number-input--readonly{background-color:var(--tm-bg-surface-secondary);}
+.tm-number-input--readonly .tm-number-input__input{cursor:default;}
 [data-theme="dark"] .tm-number-input--error,.tm-dark .tm-number-input--error{border-color:var(--tm-color-danger);}
 .tm-otp-input{max-width:100%;contain:inline-size;}
 .tm-otp-input__row{display:flex;align-items:center;flex-wrap:wrap;gap:var(--tm-space-2);}

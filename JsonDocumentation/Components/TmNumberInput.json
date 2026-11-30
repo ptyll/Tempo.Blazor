@@ -101,6 +101,12 @@
       "description": "Disable the input."
     },
     {
+      "name": "ReadOnly",
+      "type": "bool",
+      "isRequired": false,
+      "description": "Locks the value while keeping it readable: the input renders readonly (not disabled) so it stays focusable at full contrast, the +/- buttons are disabled, and no path (typing, paste, the buttons, a stray change event) raises ValueChanged."
+    },
+    {
       "name": "ShowButtons",
       "type": "bool",
       "isRequired": false,

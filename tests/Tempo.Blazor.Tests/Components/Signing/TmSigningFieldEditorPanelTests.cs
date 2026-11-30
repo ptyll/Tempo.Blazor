@@ -78,7 +78,9 @@ public class TmSigningFieldEditorPanelTests : LocalizationTestBase
     /// Fáze 4g (plan b75365fb): the panel root is an <c>&lt;aside&gt;</c> (implicit role
     /// complementary) and ARIA 1.2 does NOT support <c>aria-readonly</c> on complementary —
     /// the attribute used to sit on the root and told a screen reader nothing. The lock is
-    /// announced where it applies: every inner editor renders <c>disabled</c>. Hosts that need
+    /// announced where it applies: the text editors render <c>readonly</c>, the selects
+    /// <c>aria-readonly</c> (phase 35, <c>SIGNING-LOCKED-FIELDS-READONLY</c>) and only the controls
+    /// that have no read-only mode (checkboxes, radios, the colour input) render <c>disabled</c>. Hosts that need
     /// the locked panel key off the stable <c>tm-signing-field-editor-panel--readonly</c> root
     /// class (kept byte-identical).
     /// </summary>
@@ -95,9 +97,9 @@ public class TmSigningFieldEditorPanelTests : LocalizationTestBase
         aside.ClassList.Should().Contain("tm-signing-field-editor-panel--readonly",
             "the stable root class is the host hook for the locked panel");
 
-        // The lock is announced on the controls themselves — the inner editors are disabled.
-        cut.Find(".tm-signing-field-editor-panel__name").HasAttribute("disabled").Should().BeTrue();
-        cut.Find(".tm-signing-field-editor-panel__type").HasAttribute("disabled").Should().BeTrue();
+        // The lock is announced on the controls themselves — a text editor is readonly, a select is aria-readonly.
+        cut.Find(".tm-signing-field-editor-panel__name").HasAttribute("readonly").Should().BeTrue();
+        cut.Find(".tm-signing-field-editor-panel__type").GetAttribute("aria-readonly").Should().Be("true");
     }
 
     [Fact]
@@ -113,14 +115,18 @@ public class TmSigningFieldEditorPanelTests : LocalizationTestBase
     }
 
     [Fact]
-    public void ReadOnly_DisablesControls()
+    public void ReadOnly_LocksControls_TextReadonly_SelectAriaReadonly()
     {
         var cut = Render<TmSigningFieldEditorPanel>(parameters =>
             parameters.Add(p => p.Field, CreateField())
                       .Add(p => p.ReadOnly, true));
 
-        cut.Find(".tm-signing-field-editor-panel__name").HasAttribute("disabled").Should().BeTrue();
-        cut.Find(".tm-signing-field-editor-panel__type").HasAttribute("disabled").Should().BeTrue();
+        var name = cut.Find(".tm-signing-field-editor-panel__name");
+        name.HasAttribute("readonly").Should().BeTrue();
+        name.HasAttribute("disabled").Should().BeFalse("a readonly text value stays readable at full contrast and in the Tab order");
+        var type = cut.Find(".tm-signing-field-editor-panel__type");
+        type.GetAttribute("aria-readonly").Should().Be("true");
+        type.HasAttribute("disabled").Should().BeFalse("a readonly select stays focusable and readable");
     }
 
     [Fact]
@@ -743,6 +749,12 @@ public class TmSigningFieldEditorPanelTests : LocalizationTestBase
         return field;
     }
 
+    private static SigningField WithArea(SigningField field)
+    {
+        field.Areas = [new SigningFieldArea { Uuid = "area-1", Page = 0, X = 0.1, Y = 0.2, Width = 0.3, Height = 0.4 }];
+        return field;
+    }
+
     private static IReadOnlyList<SigningSubmitterRole> CreateRoles()
     {
         return
@@ -914,10 +926,10 @@ public class TmSigningFieldEditorPanelTests : LocalizationTestBase
     }
 
     [Fact]
-    public void FieldEditor_ReadOnly_DisablesAll()
+    public void FieldEditor_ReadOnly_LocksEveryEditor()
     {
         var cut = Render<TmSigningFieldEditorPanel>(parameters =>
-            parameters.Add(p => p.Field, CreateField(SigningFieldType.Signature))
+            parameters.Add(p => p.Field, WithArea(CreateField(SigningFieldType.Signature)))
                       .Add(p => p.ShowGeometry, true)
                       .Add(p => p.PageWidth, 1000)
                       .Add(p => p.PageHeight, 1000)
@@ -925,11 +937,31 @@ public class TmSigningFieldEditorPanelTests : LocalizationTestBase
                       .Add(p => p.OnCopyRequested, EventCallback.Factory.Create<SigningField>(this, _ => { }))
                       .Add(p => p.OnDeleteRequested, EventCallback.Factory.Create<SigningField>(this, _ => { })));
 
-        cut.FindAll(".tm-signing-field-editor-panel input, .tm-signing-field-editor-panel select, .tm-signing-field-editor-panel textarea, .tm-signing-field-editor-panel button")
-            .Where(element => element.ClassList.Contains("tm-signing-field-editor-panel__readonly") is false)
-            .Should().OnlyContain(element => element.HasAttribute("disabled"));
-        cut.Find(".tm-signing-field-editor-panel__readonly").HasAttribute("disabled").Should().BeFalse(
-            "the ReadOnly checkbox is the control that changes the flag, so the panel lock must not disable it");
+        // Phase 35 (SIGNING-LOCKED-FIELDS-READONLY): a text input / textarea / number input locks through
+        // `readonly` (readable at full contrast, stays in the Tab order), a select through `aria-readonly`;
+        // only a control with no read-only mode (checkbox, radio, colour input) and the action buttons are
+        // disabled. The section toggles are view state and stay enabled (nothing to edit in expanding one).
+        var controls = cut.FindAll(".tm-signing-field-editor-panel input, .tm-signing-field-editor-panel select, .tm-signing-field-editor-panel textarea, .tm-signing-field-editor-panel button")
+            .Where(element => !element.ClassList.Contains("tm-signing-field-editor-panel__section-toggle"))
+            .ToList();
+        static bool IsTextEditor(AngleSharp.Dom.IElement element)
+            => element.TagName.Equals("TEXTAREA", StringComparison.OrdinalIgnoreCase)
+               || (element.TagName.Equals("INPUT", StringComparison.OrdinalIgnoreCase)
+                   && (element.GetAttribute("type") is null or "text" or "number"));
+        static bool IsSelect(AngleSharp.Dom.IElement element)
+            => element.TagName.Equals("SELECT", StringComparison.OrdinalIgnoreCase);
+        controls.Where(IsTextEditor).Should().NotBeEmpty().And.OnlyContain(element =>
+            element.HasAttribute("readonly") && !element.HasAttribute("disabled"));
+        controls.Where(IsSelect).Should().NotBeEmpty().And.OnlyContain(element =>
+            element.GetAttribute("aria-readonly") == "true" && !element.HasAttribute("disabled"));
+        var others = controls.Where(element => !IsTextEditor(element) && !IsSelect(element)).ToList();
+        others.Should().NotBeEmpty();
+        others.Where(element => !element.HasAttribute("disabled")).Select(element => element.OuterHtml[..Math.Min(160, element.OuterHtml.Length)])
+            .Should().BeEmpty("only controls with no read-only mode remain, and they are disabled");
+        cut.Find(".tm-signing-field-editor-panel__readonly").HasAttribute("disabled").Should().BeTrue(
+            "the field's own Read-only checkbox is part of the lock: a locked panel does not change the flag");
+        cut.FindAll(".tm-signing-field-editor-panel__section-toggle").Should().NotBeEmpty()
+            .And.OnlyContain(toggle => !toggle.HasAttribute("disabled"));
     }
 
     [Fact]

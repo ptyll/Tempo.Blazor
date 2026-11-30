@@ -208,6 +208,25 @@ public class TmPdfTemplateDesignerTests : LocalizationTestBase
     }
 
     [Fact]
+    public void Inspector_WhenDisabled_LocksTheReadOnlyFlagToo()
+    {
+        var changes = 0;
+        var cut = Render<TmPdfTemplateDesigner>(parameters =>
+            parameters.Add(p => p.Documents, CreatePages())
+                      .Add(p => p.Fields, CreateFields())
+                      .Add(p => p.Disabled, true)
+                      .Add(p => p.FieldsChanged, EventCallback.Factory.Create<IReadOnlyList<SigningField>>(this, _ => changes++)));
+
+        cut.Find("[data-field-uuid='field-1']").Click();
+        var toggle = cut.Find(".tm-signing-field-editor-panel__readonly");
+        toggle.HasAttribute("disabled").Should().BeTrue("a locked designer does not let the Read-only flag change");
+
+        toggle.Change(true);
+
+        changes.Should().Be(0);
+    }
+
+    [Fact]
     public void Palette_RendersAllowedFieldTypesAndCanBeFiltered()
     {
         var cut = Render<TmPdfTemplateDesigner>(parameters =>

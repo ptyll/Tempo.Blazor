@@ -184,14 +184,20 @@
     private string InputCssClass =>
         $"tm-input tm-textarea{(string.IsNullOrEmpty(Error) ? "" : " tm-input-error")}{(Disabled ? " tm-input-disabled" : "")}{(ReadOnly ? " tm-input-readonly" : "")}";
 
+    // A browser fires neither input nor change on a readonly or disabled control (typing, paste and drop
+    // included); the guard keeps a stray or synthetic event from raising ValueChanged anyway.
+    private bool IsLocked => ReadOnly || Disabled;
+
     private async Task HandleOnChange(ChangeEventArgs e)
     {
+        if (IsLocked) return;
         if (!Immediate)
             await ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
     }
 
     private async Task HandleOnInput(ChangeEventArgs e)
     {
+        if (IsLocked) return;
         if (Immediate)
             await ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
     }

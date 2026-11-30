@@ -67,6 +67,30 @@ it wires the callbacks and completes the step only after its own provider answer
 - Numeric geometry — the field inspector always shows X / Y / W / H. A standalone panel defaults `ShowGeometry` to false.
 - Comments — `TmDocumentCommentThreadPanel` is a `TmDrawer` sheet on a mobile layout.
 
+## Locked field editor (`TmSigningFieldEditorPanel.ReadOnly`)
+
+Decision `SIGNING-LOCKED-FIELDS-READONLY`. A locked panel shows a visible lock note that describes
+the root (`aria-describedby`), and the root is named by the panel title (`aria-labelledby`, omitted
+when the host passes its own `aria-label` / `aria-labelledby`).
+
+- Text inputs, text areas and number inputs (the font size, the geometry) are `readonly`; selects
+  are `aria-readonly` (the core `TmSelect.ReadOnly` mode). The value reads at full contrast, the
+  field stays a Tab stop, and a browser takes no typing, paste or drop into it. A dashed edge tells
+  it from an editable field in both themes.
+- Only what has no read-only mode stays `disabled`: the checkboxes (**including the field's own
+  Read-only flag - it is part of the lock**), the signature-format radio group and the colour input.
+- Editing-only actions are not rendered while locked: Add option, move / remove / map option,
+  Condition, Formula and Copy to all pages. The Rules section appears only when the field carries
+  conditions, and then read-only.
+- The section toggles and the localization culture select stay enabled: they change what is shown,
+  not the field.
+- The component refuses every edit while locked, so no event can change the field. The core
+  `TmTextInput` / `TmTextArea` / `TmNumberInput` also raise no `ValueChanged` while `ReadOnly` or
+  `Disabled`.
+- Option rows are named by position: the value input "Option {n} value" and the move / remove
+  buttons. A host that overrides those keys keeps `{0}` in the text, or the rows share one name.
+- Hosts key off the stable root class `tm-signing-field-editor-panel--readonly`, never `:disabled`.
+
 ## JavaScript
 
 Signing ES modules need no `<script>` tag. The signature step is the exception: it needs

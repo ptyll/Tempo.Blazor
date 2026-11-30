@@ -22,6 +22,54 @@
     color: var(--tm-text-secondary);
 }
 
+/* The visible lock note: the root's accessible description while the panel is locked. An info status
+   (tokens only: the info surface, border and ink - dark values come from tokens-dark.css) with an
+   inline-start accent. */
+.tm-signing-field-editor-panel__lock-note {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--tm-space-2);
+    margin: 0;
+    padding: var(--tm-space-2) var(--tm-space-3);
+    border: 1px solid var(--tm-color-info-soft-border);
+    border-inline-start: var(--tm-space-1) solid var(--tm-color-info);
+    border-radius: var(--tm-radius-sm);
+    background: var(--tm-color-info-subtle);
+    color: var(--tm-color-info-text);
+    font-size: var(--tm-font-size-sm);
+}
+
+.tm-signing-field-editor-panel__lock-note-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    margin-block-start: 0.2em;
+}
+
+/* The font size is a core TmNumberInput: its hook class is only a test / host selector. The wrapper owns the
+   border and the fill (the readonly fill included), so the inner input must not paint a surface and an edge
+   of its own on top of them. */
+
+/* A locked value reads at the full primary ink and is told apart from an editable field by a dashed edge
+   (SIGNING-LOCKED-FIELDS-READONLY), which survives dark mode where the quiet fill alone barely differs.
+   The surface and the cursor come from the core .tm-input-readonly / .tm-select-readonly /
+   .tm-number-input--readonly states; only what the panel's own hook blocks override is restated here. */
+.tm-signing-field-editor-panel--readonly input[readonly]:not(.tm-number-input__input),
+.tm-signing-field-editor-panel--readonly textarea[readonly],
+.tm-signing-field-editor-panel--readonly select[aria-readonly="true"],
+.tm-signing-field-editor-panel--readonly .tm-number-input--readonly {
+    border-style: dashed;
+}
+
+.tm-signing-field-editor-panel--readonly input[readonly],
+.tm-signing-field-editor-panel--readonly textarea[readonly],
+.tm-signing-field-editor-panel--readonly select[aria-readonly="true"] {
+    color: var(--tm-text-primary);
+}
+
+.tm-signing-field-editor-panel--readonly textarea[readonly] {
+    resize: none;
+}
+
 .tm-signing-field-editor-panel__empty {
     display: grid;
     gap: var(--tm-space-2);
@@ -107,7 +155,6 @@
 .tm-signing-field-editor-panel__localized-option-label,
 .tm-signing-field-editor-panel__signature-format,
 .tm-signing-field-editor-panel__font-family,
-.tm-signing-field-editor-panel__font-size,
 .tm-signing-field-editor-panel__align {
     width: 100%;
     box-sizing: border-box;
@@ -188,23 +235,28 @@
     gap: var(--tm-space-3);
 }
 
+/* One checkbox per line: a checkbox with a help text no longer pushes its siblings out of line. */
 .tm-signing-field-editor-panel__toggles {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--tm-space-3);
+    display: grid;
+    justify-items: start;
+    gap: var(--tm-space-2);
 }
 
 .tm-signing-field-editor-panel__check {
     display: inline-flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--tm-space-2);
     color: var(--tm-text-primary);
     font-size: var(--tm-font-size-sm);
 }
 
+/* The value takes the free width; the icon buttons (and the map button) follow as auto columns, so a locked
+   row (the value alone) keeps no empty tracks. */
 .tm-signing-field-editor-panel__option-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: auto;
     gap: var(--tm-space-2);
     align-items: center;
 }
@@ -287,14 +339,75 @@
         flex-direction: column;
     }
 
-    .tm-signing-field-editor-panel__grid,
-    .tm-signing-field-editor-panel__option-row {
+    .tm-signing-field-editor-panel__type-badge {
+        align-self: flex-start;
+    }
+
+    .tm-signing-field-editor-panel__grid {
         grid-template-columns: 1fr;
     }
 
+    /* The value and its three icon buttons stay on ONE row (the buttons keep their square size); the
+       map button, a text button, takes the row under them, aligned to the end. */
+    .tm-signing-field-editor-panel__option-row {
+        grid-template-columns: minmax(0, 1fr) repeat(3, var(--tm-input-height-sm));
+        grid-auto-flow: row;
+    }
+
+    .tm-signing-field-editor-panel--readonly .tm-signing-field-editor-panel__option-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .tm-signing-field-editor-panel__map-option {
+        grid-column: 1 / -1;
+        justify-self: end;
+    }
+}
+
+/* Touch: the icon buttons and the text buttons reach the touch target. */
+@media (pointer: coarse) {
     .tm-signing-field-editor-panel__move-option-up,
     .tm-signing-field-editor-panel__move-option-down,
     .tm-signing-field-editor-panel__remove-option {
-        width: 100%;
+        width: var(--tm-touch-target);
+        min-height: var(--tm-touch-target);
+    }
+
+    .tm-signing-field-editor-panel__add-option,
+    .tm-signing-field-editor-panel__map-option,
+    .tm-signing-field-editor-panel__copy-to-pages,
+    .tm-signing-field-editor-panel__open-conditions,
+    .tm-signing-field-editor-panel__open-formula {
+        min-height: var(--tm-touch-target);
+    }
+}
+
+/* Narrow AND touch: three touch-target buttons would leave the value a sliver, so the value takes its own row
+   and the buttons sit in one row under it, aligned to the end. */
+@container tm-signing-field-editor-panel (width < 768px) {
+    @media (pointer: coarse) {
+        .tm-signing-field-editor-panel__option-row {
+            grid-template-columns: minmax(0, 1fr) repeat(3, var(--tm-touch-target));
+        }
+
+        .tm-signing-field-editor-panel__option-row > :first-child {
+            grid-column: 1 / -1;
+        }
+
+        .tm-signing-field-editor-panel__move-option-up {
+            grid-column: 2;
+        }
+
+        .tm-signing-field-editor-panel__move-option-down {
+            grid-column: 3;
+        }
+
+        .tm-signing-field-editor-panel__remove-option {
+            grid-column: 4;
+        }
+
+        .tm-signing-field-editor-panel--readonly .tm-signing-field-editor-panel__option-row {
+            grid-template-columns: minmax(0, 1fr);
+        }
     }
 }

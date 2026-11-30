@@ -343,4 +343,40 @@ public class TmTextAreaTests : LocalizationTestBase
         html.Should().Contain(">prerender draft</textarea>",
             "the prerendered textarea must already show the bound value");
     }
+
+    // ── A locked textarea raises no ValueChanged (plan 146c7e1b, phase 35) ───────────────
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    public void TmTextArea_ReadOnlyOrDisabled_RaisesNoValueChanged(bool readOnly, bool disabled, bool immediate)
+    {
+        var raised = new List<string>();
+        var cut = Render<TmTextArea>(p => p
+            .Add(c => c.Value, "locked")
+            .Add(c => c.ReadOnly, readOnly)
+            .Add(c => c.Disabled, disabled)
+            .Add(c => c.Immediate, immediate)
+            .Add(c => c.ValueChanged, EventCallback.Factory.Create<string>(this, v => raised.Add(v))));
+
+        cut.Find("textarea").Input("typed");
+        cut.Find("textarea").Change("pasted");
+
+        raised.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void TmTextArea_Editable_StillRaisesValueChanged()
+    {
+        var raised = new List<string>();
+        var cut = Render<TmTextArea>(p => p
+            .Add(c => c.Immediate, true)
+            .Add(c => c.ValueChanged, EventCallback.Factory.Create<string>(this, v => raised.Add(v))));
+
+        cut.Find("textarea").Input("a");
+
+        raised.Should().Equal("a");
+    }
 }
