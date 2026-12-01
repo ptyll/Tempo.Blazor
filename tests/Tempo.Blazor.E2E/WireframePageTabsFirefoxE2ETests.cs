@@ -34,8 +34,8 @@ public sealed class WireframePageTabsFirefoxE2ETests : WasmTestBase
             await page.AddInitScriptAsync("document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = 'aside.fixed.inset-y-0.left-0.z-30 { display: none !important; } main { margin-left: 0 !important; width: 100vw !important; max-width: 100vw !important; }'; document.head.appendChild(s); });");
             await GotoAppReadyAsync(page, $"{BaseUrl}{WireframeEditorUrl}", WaitUntilState.DOMContentLoaded);
 
-            // the third demo editor keeps the default PageNavigation=Tabs
-            var editor = page.Locator(".tm-wd-editor").Nth(2);
+            // the "custom" demo section holds the editor that keeps the default PageNavigation=Tabs
+            var editor = page.GetByTestId("wf-demo-custom").Locator(".tm-wd-editor");
             var tabs = editor.Locator(Tab);
             await tabs.First.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
             await tabs.First.ScrollIntoViewIfNeededAsync();

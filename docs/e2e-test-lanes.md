@@ -241,6 +241,13 @@ turn the setup that used to live in a remaining-task note into one reproducible 
   `locale -a` lists that locale - otherwise `LC_ALL` / `LC_MESSAGES` / `LC_CTYPE` are unset, so an ambient value cannot win over `LANG` (and bash does not warn
   per process). Leftover demo hosts on the fixed ports (found with `lsof`, else `ss`, else `fuser`; one warning when none is installed) are reaped before every round
   (TERM, 1 s, KILL); the load is stopped after every round, and a signal (INT -> exit 130, TERM -> exit 143) ends the round in flight, stops the load and reaps the hosts.
+  The test run starts through `setsid`, so `dotnet test`, the testhost, the demo hosts and every Playwright browser share ONE process group (and a terminal Ctrl+C no
+  longer reaches them by itself). The group id is the pid of the launched job (a background job of a non-interactive shell is never a group leader, so `setsid` execs in
+  place) and is recorded when the round starts, never looked up afterwards: the INT/TERM trap, the end of every round and the final cleanup send TERM and then KILL to
+  that group, so no browser is orphaned (`pgrep -f ms-playwright` is empty afterwards). The `.ps1` does the same on Linux (`setsid` + a group kill, `Stop-TestTree`, also from
+  `finally`). On Windows it can only run `taskkill /T` from the launcher pid, which walks the tree while `dotnet test` is alive (Ctrl+C, a terminating error); once the
+  launcher has exited its children are re-parented and no tree is left to find, so a browser leaked by a round that ended on its own is not killed by this script -
+  `Clear-Hosts` reaps only the demo hosts on the fixed ports.
 - **The report:** `-Rounds` (default 10) rounds; `artifacts/e2e-loaded/<timestamp>/round-<n>.trx` + `round-<n>.log` (the `.ps1` also `round-<n>.err.log`) + `summary.json` + `summary.txt`
   (git-ignored). A round is green only when `dotnet test` exits 0, the TRX has 0 failed and at least 1 passed (a filter that matches nothing is not green).
   The run stops at the first red round (`-KeepGoing` / `-k` continues) and reports the rounds run, green/red counts, the **consecutive green streak at the end**

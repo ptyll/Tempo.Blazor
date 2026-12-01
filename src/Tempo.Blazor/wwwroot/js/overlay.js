@@ -233,13 +233,16 @@ export function positionFloating(panel, options = {}, win) {
     }
 
     const anchorRect = anchorEl.getBoundingClientRect();
+    const view = readViewport(win);
 
-    // N318: drop the previous pass's inline height cap BEFORE measuring. Left in place it would
-    // shrink offsetHeight (the flip decision would then reason about the capped size) — and it is
-    // also the value getComputedStyle would resolve again below, which is exactly why a shrunk
-    // cap used to never regrow. The stylesheet's own max-height still applies to the measurement.
-    panel.style.maxHeight = '';
-    panel.style.overflowY = '';
+    // A transient degenerate viewport — the 1×1 metrics emulation Chromium applies during a
+    // full-page screenshot capture, or a mid-animation mobile keyboard collapse — must not
+    // park or dismiss anything: the placement math is meaningless at that size, and the next
+    // real resize pass re-runs place() anyway. It is decided BEFORE any inline style is touched,
+    // so the skipped pass leaves the panel exactly as the previous real pass left it.
+    if (view.width < 2 || view.height < 2) {
+        return null;
+    }
 
     // matchAnchorWidth must write BEFORE measuring (N324): the panel's own min-width can exceed
     // the anchor width (TmMultiColumnComboBox's 320px panel under a 240px trigger) and only a
@@ -258,16 +261,24 @@ export function positionFloating(panel, options = {}, win) {
     // runs at t≈0 — the mis-measurement would then stick for the panel's whole open life.
     // offsetWidth/offsetHeight ignore transforms. translate-only openers (tm-fade-in) never
     // touched the measurement, but they don't mind the switch either.
-    const size = { width: panel.offsetWidth, height: panel.offsetHeight };
-    const view = readViewport(win);
-
-    // A transient degenerate viewport — the 1×1 metrics emulation Chromium applies during a
-    // full-page screenshot capture, or a mid-animation mobile keyboard collapse — must not
-    // park or dismiss anything: the placement math is meaningless at that size, and the next
-    // real resize pass re-runs place() anyway.
-    if (view.width < 2 || view.height < 2) {
-        return null;
+    //
+    // N318: the height must be the NATURAL one, not the one our own previous inline cap left (a
+    // shrunk cap would never regrow, and the flip decision would reason about the capped size).
+    // The cap is NOT cleared to measure it: clearing max-height makes a scrolled panel as tall as its
+    // content, the browser clamps its scrollTop to 0, and since the panel's own scroll event schedules
+    // the next pass a tall capped menu could never be scrolled (Import JSON, the last entry of the
+    // Wireframe "More" menu, stayed below the fold). A box capped by our inline max-height reports its content through
+    // scrollHeight, so the natural height is that plus the border/scrollbar chrome, limited by the
+    // STYLESHEET cap the entry captured at open() (cssMaxHeight) — the same ceiling the cap itself
+    // is clamped to.
+    let height = panel.offsetHeight;
+    if (panel.style.maxHeight !== '' && panel.scrollHeight > panel.clientHeight) {
+        const natural = panel.scrollHeight + (panel.offsetHeight - panel.clientHeight);
+        height = Number.isNaN(options.cssMaxHeight) || options.cssMaxHeight === undefined
+            ? natural
+            : Math.max(height, Math.min(natural, options.cssMaxHeight));
     }
+    const size = { width: panel.offsetWidth, height };
 
     // Anchor rects are LAYOUT-viewport coordinates (getBoundingClientRect); the visible
     // viewport can be panned away from the layout viewport (visualViewport.offsetLeft/Top,
@@ -337,6 +348,7 @@ function place(entry) {
         constrainHeight: options.constrainHeight,
         flipMinRoom: options.flipMinRoom,
         matchAnchorWidth: options.matchAnchorWidth,
+        cssMaxHeight: entry.cssMaxHeight,
         originLeft: block ? block.left : 0,
         originTop: block ? block.top : 0,
     });
@@ -755,6 +767,9 @@ export function open(key, panel, anchor, dotNetRef, options) {
         tracked.delete(key);
         tracked.set(key, existing);
         showPanel(existing);
+        // A fresh open starts at the top: placement passes keep the scroll offset of a capped panel, so a reused element must not
+        // reappear scrolled to wherever the previous open left it.
+        panel.scrollTop = 0;
         place(existing);
         return;
     }
@@ -782,6 +797,7 @@ export function open(key, panel, anchor, dotNetRef, options) {
     ensureResizeObserver();
     resizeObserver?.observe(panel);
     showPanel(entry);
+    panel.scrollTop = 0;
     place(entry);
 }
 

@@ -119,6 +119,32 @@ function Clear-Hosts {
     }
 }
 
+# The test run's whole process tree (dotnet test, testhost, the demo hosts, every Playwright browser). Killing only the dotnet pid orphans the
+# browsers, so a Ctrl+C / terminating error / finished-but-leaky round ends the whole tree. Linux: the run starts through setsid, so it leads its
+# own process group (a child started by pwsh is never a group leader, setsid execs in place, the group id IS the pid) - the id is recorded at
+# launch and the group is killed with `kill -- -pgid`, never looked up later. Windows: `taskkill /T` walks the tree from the launcher pid, which
+# only works while the launcher is alive - once dotnet test has exited its children are re-parented and the tree is gone, so a leaky finished
+# round is cleaned by Clear-Hosts (the fixed ports) and e2e-lane-common.ps1, not by this function. Never throws (it also runs from `finally`).
+$script:testProc = $null
+$script:testPgid = $null
+function Stop-TestTree {
+    $p = $script:testProc
+    if (-not $p) { return }
+    $ErrorActionPreference = 'Continue'
+    try {
+        if ($isWin) {
+            & taskkill /T /F /PID $p.Id 2>&1 | Out-Null
+        } else {
+            $pgid = $script:testPgid
+            & kill -TERM -- "-$pgid" 2>$null
+            if (-not $p.HasExited) { [void]$p.WaitForExit(5000) }
+            & kill -KILL -- "-$pgid" 2>$null
+        }
+    } catch { }
+    $script:testProc = $null
+    $script:testPgid = $null
+}
+
 if (-not $isWin -and -not (Get-Command taskset -ErrorAction SilentlyContinue)) { throw 'taskset is required on Linux' }
 
 try {
@@ -144,10 +170,15 @@ try {
             $proc = Start-Process -FilePath dotnet -ArgumentList $dotnetArgs -RedirectStandardOutput $log -RedirectStandardError $errLog -NoNewWindow -PassThru
             $proc.ProcessorAffinity = [IntPtr](Get-AffinityMask $Cores)
         } else {
-            $proc = Start-Process -FilePath taskset -ArgumentList (@("-c", $Cores, "dotnet") + $dotnetArgs) -RedirectStandardOutput $log -RedirectStandardError $errLog -PassThru
+            # setsid: the run leads its own process group, which Stop-TestTree kills as a whole (no orphaned Playwright browsers).
+            $proc = Start-Process -FilePath setsid -ArgumentList (@("taskset", "-c", $Cores, "dotnet") + $dotnetArgs) -RedirectStandardOutput $log -RedirectStandardError $errLog -PassThru
         }
+        $script:testProc = $proc
+        $script:testPgid = $proc.Id
         $proc.WaitForExit()
         $code = $proc.ExitCode
+        # A finished run can still leave browsers / demo hosts behind (a crashed testhost): end its tree before the next round.
+        Stop-TestTree
         $loadEnd = Get-LoadAvg 1
         Stop-Load
         $trx = Join-Path $out "round-$round.trx"
@@ -180,6 +211,7 @@ try {
     exit ($(if ($accepted) { 0 } else { 1 }))
 }
 finally {
+    Stop-TestTree
     Stop-Load
     Clear-Hosts
 }

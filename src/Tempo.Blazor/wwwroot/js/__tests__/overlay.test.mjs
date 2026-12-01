@@ -284,6 +284,31 @@ test('positionFloating: clamps the panel inside the visible viewport (shift)', (
     assert.equal(panel.style.left, `${390 - 8 - 200}px`);
 });
 
+test('positionFloating: a capped panel is measured at its natural height (content, limited by cssMaxHeight) without clearing the cap', () => {
+    // A box capped to 120px by our own inline max-height, content 600px + 2px of border.
+    const capped = () => Object.assign(stubPanel({ height: 120 }), { scrollHeight: 600, clientHeight: 118, style: { maxHeight: '120px', overflowY: 'auto' } });
+    const anchorEl = stubAnchor({ top: 460, left: 100, right: 220, bottom: 500, width: 120, height: 40 });
+
+    // Room below = 800 - 500 - 12 = 288, above = 448. Natural 602 limited by a 400px stylesheet cap: does not fit below, opposite is better.
+    const tall = capped();
+    assert.equal(positionFloating(tall, floatOpts({ anchor: anchorEl, cssMaxHeight: 400 }), stubWindow()).side, 'top');
+    assert.equal(tall.style.maxHeight, '120px', 'the inline cap is left alone');
+    assert.equal(tall.style.overflowY, 'auto');
+
+    // A 200px stylesheet cap fits below, so the panel stays there (the capped 120px measurement alone could not tell the difference).
+    assert.equal(positionFloating(capped(), floatOpts({ anchor: anchorEl, cssMaxHeight: 200 }), stubWindow()).side, 'bottom');
+
+    // No stylesheet cap (NaN, like getComputedStyle 'none'): the whole content counts.
+    assert.equal(positionFloating(capped(), floatOpts({ anchor: anchorEl, cssMaxHeight: NaN }), stubWindow()).side, 'top');
+});
+
+test('positionFloating: a degenerate viewport returns before any inline style is touched', () => {
+    const panel = Object.assign(stubPanel(), { style: { maxHeight: '120px', overflowY: 'auto', width: '300px' } });
+    const win = stubWindow({ innerWidth: 1, innerHeight: 1 });
+    assert.equal(positionFloating(panel, floatOpts({ matchAnchorWidth: false }), win), null);
+    assert.deepEqual(panel.style, { maxHeight: '120px', overflowY: 'auto', width: '300px' });
+});
+
 test('positionFloating: matchAnchorWidth stretches the panel to the anchor before measuring', () => {
     const panel = stubPanel();
     positionFloating(panel, floatOpts({ matchAnchorWidth: true }), stubWindow());

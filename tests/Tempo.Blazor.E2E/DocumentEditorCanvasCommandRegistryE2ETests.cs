@@ -282,9 +282,40 @@ public sealed class DocumentEditorCanvasCommandRegistryE2ETests : WasmTestBase
             var delta = point is null ? 900 : Math.Clamp(point.Y - 500, -800, 800);
             await page.Mouse.MoveAsync(700, 500);
             await page.Mouse.WheelAsync(0, (float)delta);
-            await page.WaitForTimeoutAsync(200);
+            await WaitForCanvasScrollToSettleAsync(page);
         }
     }
+
+    /// <summary>
+    /// Waits until the canvas stopped moving after a wheel scroll: a snapshot of the rendered hit rects (how many there are, where the first one
+    /// sits on screen) plus the window scroll offset is unchanged for eight consecutive animation frames. A wheel scroll is applied
+    /// asynchronously (and on a loaded machine the visible pages re-render a few frames later), so a point read - or a click - straight after
+    /// it can land on a layout that is still moving. This replaces a fixed 200 ms pause with the state it was guessing at. It gives up after
+    /// 180 frames and answers false: the caller re-reads the point and decides, so a layer that never settles cannot hang the spec.
+    /// </summary>
+    private static Task<bool> WaitForCanvasScrollToSettleAsync(IPage page)
+        => page.EvaluateAsync<bool>(
+            """
+            () => new Promise(resolve => {
+                const snapshot = () => {
+                    const rects = document.querySelectorAll('[data-canvas-text-rect], [data-canvas-table-cell], [data-canvas-object]');
+                    const first = rects[0]?.getBoundingClientRect();
+                    return rects.length + ':' + (first ? Math.round(first.top) + ',' + Math.round(first.left) : '-') + ':' + Math.round(window.scrollY);
+                };
+                let last = snapshot();
+                let stable = 0;
+                let frames = 0;
+                const tick = () => {
+                    const now = snapshot();
+                    stable = now === last ? stable + 1 : 0;
+                    last = now;
+                    if (stable >= 8) resolve(true);
+                    else if (++frames >= 180) resolve(false);
+                    else requestAnimationFrame(tick);
+                };
+                requestAnimationFrame(tick);
+            })
+            """);
 
     private async Task OpenDocumentAsync(IPage page)
     {

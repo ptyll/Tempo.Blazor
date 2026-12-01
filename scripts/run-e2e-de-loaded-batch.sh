@@ -106,12 +106,25 @@ reap_hosts() {
     done
   done
 }
-CHILD=""
+CHILD=""      # pid of the setsid launcher while a round is in flight
+TEST_PGID=""  # the process group of that round, captured at launch
+# The test run is started through setsid, so it leads its OWN process group (and session): dotnet test, the testhost, the demo hosts it
+# spawns and every Playwright browser share that group. Killing the group is the only way to leave no orphaned browser behind; a plain
+# `kill` of the dotnet pid ends the launcher and leaves the browsers running. It also means a terminal Ctrl+C no longer reaches the test
+# by itself - the INT/TERM trap below forwards it to the group. A background job of this non-interactive shell is never a process group
+# leader, so setsid execs in place instead of forking and the group id IS the pid of the job: it is recorded when the round starts and
+# never looked up later (a lookup after the leader exited would find nothing, while its browsers still run).
+kill_test_group() {
+  [ -n "$TEST_PGID" ] || return 0
+  kill "-$1" -- "-$TEST_PGID" 2>/dev/null
+}
 cleanup() {
   trap - EXIT INT TERM
   # A signal ends the round in flight too (it runs in the background so the trap fires at once, not after the test run).
-  if [ -n "$CHILD" ] && kill -0 "$CHILD" 2>/dev/null; then
-    pkill -TERM -P "$CHILD" 2>/dev/null; kill -TERM "$CHILD" 2>/dev/null; sleep 1; kill -KILL "$CHILD" 2>/dev/null
+  if [ -n "$TEST_PGID" ]; then
+    kill_test_group TERM
+    for _ in 1 2 3 4 5; do kill -0 -- "-$TEST_PGID" 2>/dev/null || break; sleep 1; done
+    kill_test_group KILL
   fi
   stop_load
   reap_hosts
@@ -135,13 +148,16 @@ for round in $(seq 1 "$ROUNDS"); do
   start_load
   sleep 2
   START=$(date +%s)
-  taskset -c "$CORES" dotnet test "$PROJECT" --no-build --filter "$FILTER" \
+  setsid taskset -c "$CORES" dotnet test "$PROJECT" --no-build --filter "$FILTER" \
     --logger "trx;LogFileName=round-$round.trx" --results-directory "$OUT" \
     --logger "console;verbosity=normal" > "$OUT/round-$round.log" 2>&1 &
   CHILD=$!
+  TEST_PGID=$CHILD
   wait "$CHILD"
   CODE=$?
-  CHILD=""
+  # A finished run can still leave browsers / demo hosts behind (a crashed testhost): sweep its group before the next round.
+  kill_test_group KILL
+  CHILD=""; TEST_PGID=""
   LOAD="$(cut -d' ' -f1 /proc/loadavg)"
   stop_load
   ELAPSED=$(( $(date +%s) - START ))
