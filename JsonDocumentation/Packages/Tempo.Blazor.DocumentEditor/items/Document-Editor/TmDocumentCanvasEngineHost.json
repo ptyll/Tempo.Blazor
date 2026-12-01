@@ -66,6 +66,12 @@
       "description": "Raised when a canvas comment or revision marker is selected."
     },
     {
+      "name": "OnNoteActivated",
+      "type": "EventCallback<CanvasEngineNoteActivation>",
+      "isRequired": false,
+      "description": "Raised when the reader taps a footnote / endnote reference of the phone's reading reflow (or presses Ctrl+Enter with the caret next to one): the host shows the note in a popover (a sheet on a phone). Decision DE-REFLOW-NOTES-BLOCK."
+    },
+    {
       "name": "OnChanged",
       "type": "Func<CanvasEngineChangedState, Task>?",
       "isRequired": false,

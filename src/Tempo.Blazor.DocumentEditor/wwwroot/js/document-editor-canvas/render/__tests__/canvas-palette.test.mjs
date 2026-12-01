@@ -17,7 +17,7 @@ import {
 test('the palette names every colour the engine paints, each with a --tm-document-canvas-* token and a literal fallback', () => {
     assert.deepEqual([...CANVAS_PALETTE_KEYS].sort(), [
         'caret', 'compositionUnderline', 'headerFooterDim', 'headerFooterFrame', 'headerFooterLabelFill', 'headerFooterLabelInk',
-        'objectHandleFill', 'objectHandleStroke', 'objectSelectionStroke',
+        'noteInk', 'objectHandleFill', 'objectHandleStroke', 'objectSelectionStroke',
         'selectionFill', 'squiggleSpelling', 'tableRangeFill', 'tableRangeStroke', 'tableResizeStroke',
     ]);
     for (const key of CANVAS_PALETTE_KEYS) {

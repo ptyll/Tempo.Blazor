@@ -114,6 +114,9 @@ export function mount(hostElement, mountElement, modelJson, optionsJson, dotNetR
         onVersionsPanelRequested: () => notifyDotNet(dotNetRef, 'OnCanvasVersionsPanelRequested', {}),
         onFindStepRequested: direction => notifyDotNet(dotNetRef, 'OnCanvasFindStepRequested', { direction }),
         onAnnotationSelected: payload => notifyDotNet(dotNetRef, 'OnCanvasAnnotationSelected', payload),
+        // Phase 41 (DE-REFLOW-NOTES-BLOCK): a tap / Ctrl+Enter on a note reference of the reading reflow; the host shows the note in a popover / sheet.
+        onNoteActivated: payload => notifyDotNet(dotNetRef, 'OnCanvasNoteActivated', payload),
+        reflowNotes: options.reflowNotes,
         onModelChanged: () => {
             if (!state) {
                 return;

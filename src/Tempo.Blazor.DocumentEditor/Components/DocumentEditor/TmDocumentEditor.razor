@@ -496,6 +496,7 @@
                                                     OnUiStateChanged="HandleCanvasUiStateChangedAsync"
                                                     OnLayoutProgress="HandleCanvasLayoutProgressAsync"
                                                     OnAnnotationSelected="HandleCanvasAnnotationSelectedAsync"
+                                                    OnNoteActivated="HandleCanvasNoteActivatedAsync"
                                                     OnCommandPaletteRequested="OpenCommandPaletteAsync"
                                                     OnRibbonFocusRequested="ActivateRibbonKeyboardModeAsync"
                                                     OnVersionsPanelRequested="OpenVersionsPanelAsync"
@@ -807,7 +808,7 @@
                                         OnSigningRequiredChanged="required => UpdateActiveSigningFieldAsync(required: required)"
                                         OnSigningRoleChanged="role => UpdateActiveSigningFieldAsync(submitterUuid: role)"
                                         OnClose="CloseSigningFieldPopoverAsync"
-                                        OnRestoreFocus="FocusCanvasAsync" />
+                                        OnRestoreFocus="RestoreCanvasFocusAfterCloseAsync" />
             }
 
             @if (CanvasContentControlPopoverVisible)
@@ -822,7 +823,17 @@
                                         OnComboTextChanged="SetCanvasContentControlComboTextAsync"
                                         OnPictureChanged="SetCanvasContentControlPictureAsync"
                                         OnClose="CloseCanvasContentControlPopoverAsync"
-                                        OnRestoreFocus="FocusCanvasAsync" />
+                                        OnRestoreFocus="RestoreCanvasFocusAfterCloseAsync" />
+            }
+
+            @* Phase 41 (DE-REFLOW-NOTES-BLOCK): the note behind a reference marker of the reading reflow - a popover, a sheet on a phone. *@
+            @if (CanvasNotePopoverVisible)
+            {
+                <TmDocumentNotePopover @key='"note-" + _noteOpenSeq + "-" + _fieldPopoverEpoch'
+                                       Note="@_activeNote"
+                                       TestIdPrefix="@TestIdPrefix"
+                                       OnClose="CloseNotePopoverAsync"
+                                       OnRestoreFocus="RestoreCanvasFocusAfterCloseAsync" />
             }
 
             @if (_tokenInsertMenuOpen)

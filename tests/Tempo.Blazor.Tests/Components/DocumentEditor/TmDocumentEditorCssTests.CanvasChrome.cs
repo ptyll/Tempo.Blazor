@@ -297,7 +297,7 @@ public partial class TmDocumentEditorCssTests
     [
         "selection-fill", "table-range-fill", "table-range-stroke", "table-resize-stroke", "object-handle-stroke", "object-handle-fill",
         "object-selection-stroke", "caret", "composition-underline", "squiggle-spelling",
-        "header-footer-dim", "header-footer-frame", "header-footer-label-ink", "header-footer-label-fill",
+        "header-footer-dim", "header-footer-frame", "header-footer-label-ink", "header-footer-label-fill", "note-ink",
     ];
 
     [Fact]

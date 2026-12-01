@@ -208,6 +208,12 @@
     /// <summary>Raised when a canvas comment or revision marker is selected.</summary>
     [Parameter] public EventCallback<CanvasEngineAnnotationSelection> OnAnnotationSelected { get; set; }
 
+    /// <summary>
+    /// Raised when the reader taps a footnote / endnote reference of the phone's reading reflow (or presses Ctrl+Enter with the caret next to one): the host shows the note
+    /// in a popover (a sheet on a phone). Decision <c>DE-REFLOW-NOTES-BLOCK</c>.
+    /// </summary>
+    [Parameter] public EventCallback<CanvasEngineNoteActivation> OnNoteActivated { get; set; }
+
     /// <summary>Raised when a canvas keyboard shortcut requests the command palette.</summary>
     [Parameter] public EventCallback OnCommandPaletteRequested { get; set; }
 
@@ -1169,6 +1175,14 @@
         return OnContextMenu.HasDelegate ? OnContextMenu.InvokeAsync(request) : Task.CompletedTask;
     }
 
+    /// <summary>JavaScript callback for a tap (or Ctrl+Enter) on a note reference of the reading reflow.</summary>
+    [JSInvokable]
+    public Task OnCanvasNoteActivated(string? stateJson)
+    {
+        var request = DeserializeState<CanvasEngineNoteActivation?>(stateJson, null);
+        return !_disposed && request is not null && OnNoteActivated.HasDelegate ? OnNoteActivated.InvokeAsync(request) : Task.CompletedTask;
+    }
+
     /// <summary>JavaScript callback for canvas mini toolbar placement changes.</summary>
     [JSInvokable]
     public Task OnCanvasMiniToolbarChanged(string? stateJson)
@@ -1521,6 +1535,15 @@
             ariaLabel = EffectiveAriaLabel,
             inputAriaLabel = EffectiveInputAriaLabel,
             rulerLabels = new { tabType = Loc["TmDocumentEditor_RulerTabType"], tabLeader = Loc["TmDocumentEditor_RulerTabLeader"] },
+            // The closing notes block of the reading reflow and the accessible names of the note references (decision DE-REFLOW-NOTES-BLOCK).
+            reflowNotes = new
+            {
+                footnotes = Loc["TmDocumentEditor_ReflowNotesFootnotes"],
+                endnotes = Loc["TmDocumentEditor_ReflowNotesEndnotes"],
+                referenceFootnote = Loc["TmDocumentEditor_NoteReferenceFootnote"],
+                referenceEndnote = Loc["TmDocumentEditor_NoteReferenceEndnote"],
+                referenceHint = Loc["TmDocumentEditor_NoteReferenceHint"]
+            },
             inputId = InputId,
             readOnly = ReadOnly,
             canEdit = EffectiveCanEdit,

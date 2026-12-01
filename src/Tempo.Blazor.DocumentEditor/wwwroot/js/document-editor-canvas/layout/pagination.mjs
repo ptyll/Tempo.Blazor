@@ -28,7 +28,7 @@ import { normalizeSigningFieldRun } from '../controls/signing-field-model.mjs';
 import { hashJson } from '../render/signature-hash.mjs';
 import { ensureStyleStore } from '../styles/style-store.mjs';
 import { layoutThemeProjection } from './layout-theme.mjs';
-import { normalizeReflowOptions, projectReflowModel, reflowPageSettings, reflowSection, trimReflowTail } from './reflow.mjs';
+import { normalizeReflowOptions, projectReflowModel, reflowNotesOf, reflowPageSettings, reflowSection, trimReflowTail } from './reflow.mjs';
 
 const DEFAULT_BLOCK_GAP = 8;
 const DEFAULT_LIST_LABEL_GAP = 12;
@@ -526,6 +526,8 @@ export function layoutCanvasDocument(model, options = {}) {
         textRects,
         listLabels,
         lineNumbers,
+        // Phase 41 (DE-REFLOW-NOTES-BLOCK): the closing notes block of the galley (null outside the reflow and for a document without notes).
+        reflowNotes: reflow ? reflowNotesOf(sourceModel) : null,
         measurementStats: typeof metrics.getStats === 'function' ? metrics.getStats() : null,
         cacheStats,
         partial,

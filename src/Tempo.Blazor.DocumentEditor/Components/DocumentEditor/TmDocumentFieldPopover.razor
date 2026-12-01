@@ -280,10 +280,20 @@
         }
     }
 
-    /// <summary>Called by the viewport guard when the canvas scrolled or the window resized: the anchor is stale, so the popover closes.</summary>
+    /// <summary>
+    /// Called by the viewport guard when the canvas scrolled or the window resized: the anchor is stale, so the popover closes. <paramref name="focusInside"/> says the keyboard was inside the
+    /// panel - it is about to vanish with the popover, so the host gets the focus back to the canvas.
+    /// </summary>
     [JSInvokable]
-    public Task HandleViewportMovedAsync()
-        => _disposed ? Task.CompletedTask : InvokeAsync(() => OnClose.InvokeAsync(DocumentFloatingCloseReason.Outside));
+    public Task HandleViewportMovedAsync(bool focusInside = false)
+        => _disposed ? Task.CompletedTask : InvokeAsync(async () =>
+        {
+            await OnClose.InvokeAsync(DocumentFloatingCloseReason.Viewport);
+            if (focusInside)
+            {
+                await OnRestoreFocus.InvokeAsync();
+            }
+        });
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()

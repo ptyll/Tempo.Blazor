@@ -85,7 +85,8 @@ fixed zoom, or asserted the fitted percent) sets `PhoneReadingMode="FitPage"`: t
 | Galley: one endless page or pages? | A galley of **seamless chunk pages** (3000 px, zero vertical margin, no gap, no frame or guides - only the paper fill); the first has a top inset, the last is trimmed to its last line plus an inset | A canvas has a hard backing-store size (an iOS canvas is limited to about 16 M pixels), so one endless page cannot be painted; a line never straddles a seam, a block that does not fit at a seam (a tall picture, a table row) starts the next chunk. The engine's page virtualizer paints only the visible chunks |
 | Tables wider than the column | The table is clamped to the text column; the columns keep their proportions but **never shrink below their longest word** (+ padding), so a word is never broken in the middle of a cell. When the words only fit with less padding the cell padding is halved (never below 2 px). A table whose longest words cannot fit even then keeps the proportional fit (and breaks the word). **No inner horizontal scroll** | A canvas has no scrollable element; sideways scrolling inside a table would also break the hit test and the caret. "propertie / s" is unreadable; a halved padding costs nothing |
 | Pictures and drawings | Always inline, never wider than the text column, the aspect ratio kept, never enlarged, centred. A floating picture BLOCK and a floating drawing RUN inside a paragraph (a memoized projection of the model, never a change of it) both become inline | Square / Tight wrapping needs a page; beside-text floats would squeeze a 330 px column |
-| Header, footer, footnotes, page guides, ruler | Not drawn in the reflow (they are page furniture); the ruler is hidden. Footnote and endnote TEXT is therefore not shown in the reflow - the reference mark is; Fit page shows them | A footnote area belongs to the bottom of a page; a galley has none |
+| Header, footer, page guides, ruler | Not drawn in the reflow (they are page furniture, **neither repeated nor drawn once** - phase 41, `DE-REFLOW-NOTES-BLOCK`); the ruler is hidden. Fit page shows them | A header is a per-page device and a galley has no pages; one copy at the top and one at the bottom would only be noise the reader has to scroll past |
+| Footnotes and endnotes | Shown twice, see "Notes in the reflow" below: a closing **Footnotes / Endnotes block** at the end of the galley and the text of a note in a popover (a sheet on a phone) on its reference marker | A footnote area belongs to the bottom of a page; a galley has none, but the reader must still be able to read the note |
 | Page breaks and section breaks | A hard break is a zero-height marker (the caret still lands on it) plus a 16 px gap; a section break only switches the section the following blocks belong to; a column break is a marker | There is no page to end |
 | Pinch | **The pinch is the reader's text size**, not off: the text scale (0.75 - 3) is applied by relaying the column out at `column / scale`, so the page is always as wide as the column and nothing scrolls sideways. During the gesture the canvas is only repainted; one relayout runs when it settles (120 ms debounce) | Turning the pinch off would take the only way to enlarge text away from a reader who needs it |
 | Where is the reader after a relayout? | A BLOCK anchor (the block at the top of the view and the fraction of that block's whole height, `view/reflow-anchor.mjs`), captured before and restored after every layout change: entering / leaving the reflow, a resize or rotation, the text size. A block the progressive layout has not reached yet completes the layout once | Page + fraction (what the paged fit uses) means nothing across a change that moves a paragraph to another page |
@@ -120,8 +121,51 @@ a reader's page zoom; a pinch to another page scale checks none. One tab stop (t
 Captions and other styled text follow their own style times the reading scale (a 9 pt caption is about 13 px) - they are not enlarged separately. On a phone the FITTED page (Fit page) hides
 the body outline, the margin guide and the empty header / footer outlines (they are noise at 0.4) and draws its edge with the strong border token; the header / footer text stays.
 
-Not covered by the reflow (stated, not hidden): footnote / endnote text and headers / footers are not drawn on the galley (Fit page shows them); a reader who wants the page
-furniture on a phone uses Fit page.
+Not covered by the reflow (stated, not hidden): headers / footers are not drawn on the galley (Fit page shows them); a reader who wants the page furniture on a phone uses Fit page.
+
+### Notes in the reflow (phase 41, decision `DE-REFLOW-NOTES-BLOCK`, an extension of `DE-PHONE-READING-REFLOW`)
+
+The paged page prints a footnote under the text of its page, the endnotes on the last page. The galley has no page to put them under, so before phase 41 the reflow drew the reference
+marker and nothing else - a reader of a phone never saw a note. The notes now come back in two ways, both read-only (a note is edited in the paged page, G2):
+
+1. **A closing block at the end of the galley.** A "Footnotes" heading (footnotes in document order), then an "Endnotes" heading (only the kinds the document has get a heading), then one
+   numbered paragraph per note block: the marker, the text, a back link arrow (the return arrow, in the ink). It is laid out by the SAME paragraph pipeline as the body (it wraps, breaks across the seams of the galley,
+   and the galley ends under its last line), as a **projection of the layout input** exactly like the floating drawings (`layout/reflow-notes.mjs`, `projectReflowModel`): the model is never
+   touched and a paged layout (Fit page, export, print, the thumbnails) never contains it. The blocks carry the reserved id prefix `reflow-notes:`, are memoized by the notes collection (a
+   keystroke in the body keeps the very same objects, so the layout cache and the typing budget of phase 24 stay warm) and are **dropped from the selection layout**: they are painted, but
+   no click, arrow key, find or caret can land in them. The reference marker of the body is drawn as a bold superscript in the galley (the model keeps its plain marker). Headings come from
+   the engine option `reflowNotes` (localized by the host, part of the reflow signature - a heading is canvas text) and default to English.
+2. **A tap on a reference marker opens the note.** The engine keeps tap targets - the box of every reference marker of the body (also inside a table cell) and of every back link - next to
+   the selection layout (`reflowNoteTargets`). A click that lands within 12 layout units of a marker (a finger on a 10 px superscript) raises `OnNoteActivated` /
+   `CanvasEngineNoteActivation { NoteId, NoteType, Marker, Text, Source, Anchor }` - the note text and the marker's viewport rectangle travel with the event, so the host reads no model. The
+   editor shows `TmDocumentNotePopover` on the shared floating frame (a popover anchored to the marker; a bottom sheet on a phone - the core `TmOverlayPanel` decides): title "Footnote 1" /
+   "Endnote i", the text as plain encoded text (line breaks kept), a line for a note without text, a visible Close. A tap on the back link of the closing block scrolls to the block of the
+   reference (`scrollToBlockInReflow`). A drag or a double click that ends on a marker selects text, it does not open a note.
+
+**Keyboard path.** With the caret just AFTER a reference marker (never before it: a caret before the marker belongs to the word that follows) in the reflow, **Ctrl+Enter** (Cmd+Enter), the **context-menu key** or **Shift+F10**
+opens the same popover (`openNoteAtCaret`, `source: Keyboard`); the popover takes the focus, Escape / Close / Done hand it back to the canvas (once, through the panel's `OnRestoreFocus`). The engine answers "handled"
+only for a collapsed caret that has just passed a reference while the galley is on screen - everywhere else Ctrl+Enter is the plain Enter, Shift+F10 is the ribbon key and the context-menu key is the browser's. Ctrl+Enter is
+only the reflow alias: it is reserved for a future page break outside the reflow, which is why the context-menu key / Shift+F10 are the lasting path. A popover closes when the canvas scrolls or resizes or the zoom changes (its anchor
+moved) and gives the focus back when it was inside the panel; a bottom sheet is anchored to the screen, so it stays (`TmDocumentFloatingPanel.IsSheetChanged`). **Screen readers**: the dialog and its frame are described by the
+note text (`TmDocumentFloatingPanel.DescribedById` -> `aria-describedby`), and the accessibility mirror (all layouts, not only the reflow) reads a reference as "Footnote 1" with `aria-details` pointing at its note, plus -
+while the reflow is on - `aria-keyshortcuts="Control+Enter"` and an `aria-description` hint; the notes follow the body as two `<section aria-labelledby>` regions, each with an `<h2>` and an `<ol>` whose items have ids.
+
+**Touch area, ink, typography.** A reference marker is a 10 px superscript, so the hit area is sized in CSS px whatever the text scale: at least 24 px per axis around the marker plus 12 px of slop (`findNoteTarget`, scale-aware),
+and the slop never steals a tap from the text of another run (the marker itself always wins). A press on a marker, a back link or anywhere in the closing block is cancelled on `mousedown` (no caret placement, the hidden input takes no
+focus, so no soft keyboard opens under the note); the click opens the note. The markers and back links are painted in the canvas accent token (`--tm-document-canvas-note-ink`, the palette entry `noteInk`), darkened until it reads at
+4.5:1 against the paper (`noteInkOnPaper`). A heading is bold at about 1.15 x the body with 24 pt above it; the paragraph pipeline has no borders, so there is no rule over the block (stated, not hidden). The back link is the return
+arrow and puts the caret right after the marker. A line never breaks at a marker: the line breaker keeps the word before it, the marker and the characters after it together (a `noBreakGlue` mark on the galley's reference run).
+
+**Headers and footers** are not part of the galley; the zoom pill's "Fit text to screen" entry carries the localized hint `TmDocumentEditor_ReflowHeadersHint` ("Headers and footers are shown in Fit page") as its title and
+`aria-description`. **Find** does not match the text of a note while the galley is on screen: the notes block is a presentation of the layout, not text of the model the search walks (Fit page keeps finding it in the page areas of the
+paged layout). Note FORMATTING (bold, links inside a note) is shown as plain text in the popover and the block keeps only the note's own marks - a richer note view is not part of this phase.
+
+**Device checklist (manual).** On a real phone: a tap on a marker opens the sheet without the soft keyboard; the 24 px touch area finds a 10 px marker without catching the word beside it; the back link lands the reader right after the
+marker; the sheet's text is readable at the largest system text size.
+
+Localization keys: `TmDocumentEditor_ReflowNotesFootnotes`, `_ReflowNotesEndnotes`, `_NoteReferenceFootnote`, `_NoteReferenceEndnote` (`{0}` = the marker), `_NoteEmpty`, `_NoteReferenceHint`, `_ReflowHeadersHint`. Node tests:
+`layout/__tests__/reflow-notes.test.mjs`, `interop-reflow.test.mjs`, `a11y/__tests__/mirror.test.mjs`; bUnit `TmDocumentNotePopoverTests`; E2E `DocumentEditorRedesignPhase41E2ETests`.
+Fit page is unchanged (the notes stay on their pages); headers and footers stay out of the galley by the same decision.
 
 ## One side sheet (tablet)
 

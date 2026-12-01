@@ -176,6 +176,18 @@
       "description": "Where focus lands when the panel opens and FocusOnOpen is on: the Frame (default), the FirstControl (the first enabled form control of the body, the frame when there is none; a bottom sheet gets it as its initial focus selector) or FirstControlUnlessKeyboard (FirstControl, but the focus is left alone when the last input of the editor was the keyboard, and in a phone layout (the editor's resolved layout) or on a bottom sheet no focus is taken at all - the sheet keeps its default). It runs before OnOpened, so a host no longer focuses a field itself (decision DE-FLOATING-PANEL-INITIAL-FOCUS)."
     },
     {
+      "name": "DescribedById",
+      "type": "string?",
+      "isRequired": false,
+      "description": "Id of the element inside the panel that describes it (a read-only note's text): emitted as aria-describedby on the dialog (popover and bottom sheet) and on the focusable frame. Null emits nothing."
+    },
+    {
+      "name": "IsSheetChanged",
+      "type": "EventCallback<bool>",
+      "isRequired": false,
+      "description": "Raised with the sheet-versus-popover answer of the core panel: the first resolution and every later change, so a host never re-derives it (a popover anchored to a viewport rectangle closes on a canvas scroll, a sheet does not)."
+    },
+    {
       "name": "ScrollCue",
       "type": "bool",
       "isRequired": false,

@@ -30,6 +30,11 @@ public enum DocumentFloatingCloseReason
     /// treats it as "apply what is valid, then close"; a panel that applies immediately treats it like <see cref="Button"/>.
     /// </summary>
     Done,
+
+    /// <summary>
+    /// The canvas scrolled or the window resized, so the viewport rectangle the popover was anchored to no longer sits on its subject. Not a decision of the reader: a host must not remember it as a dismissal.
+    /// </summary>
+    Viewport,
 }
 
 /// <summary>Where focus lands when a <see cref="TmDocumentFloatingPanel"/> opens (decision <c>DE-FLOATING-PANEL-INITIAL-FOCUS</c>).</summary>

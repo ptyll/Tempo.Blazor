@@ -221,6 +221,10 @@ public sealed class DocumentEditorRedesignPhase40E2ETests : WasmTestBase
                     Assert.Fail($"{name}/{(dark ? "dark" : "light")}: Escape did not close the popover: {state}");
                 }
 
+                // A dismissed popover STAYS dismissed (decision DE-FIELD-POPOVER-DISMISSED-KEY): the debounced selection sync that follows the close still reports the caret in the same
+                // field and used to open the popover again. Two dozen presented frames (the sync debounce is shorter) must pass with the popover still gone.
+                await CanvasInteropBridge.WaitForFramesAsync(page, 30);
+                Assert.AreEqual(0, await page.GetByTestId("document-canvas-content-control-popover").CountAsync(), $"{name}/{(dark ? "dark" : "light")}: the dismissed popover did not come back");
                 await Assertions.Expect(page.GetByTestId("document-canvas-hidden-input")).ToBeFocusedAsync(new() { Timeout = 10_000 });
                 if (name == "390" && !dark)
                 {

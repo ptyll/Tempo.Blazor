@@ -1,3 +1,4 @@
+import { findNoteTarget, pointInNotesBlock } from '../layout/reflow-notes.mjs';
 import { blockMaxOffset, caretRect, moveCaretByKey } from '../../document-editor/core-engine/caret.mjs';
 import { caretStopAt, collectCaretStops, hitTestPoint } from '../../document-editor/core-engine/hit-test.mjs';
 import { selectionRectsForRange } from '../../document-editor/core-engine/selection-overlay.mjs';
@@ -107,6 +108,13 @@ export function createCanvasSelectionController(options = {}) {
 
         const pageElement = findPageElementForEvent(event);
         const point = normalizePointerPoint(event, pageElement);
+        // Phase 41 (DE-REFLOW-NOTES-BLOCK): a press on a note target of the reading reflow (a reference marker, a back link, the closing notes block) is the engine's click, not a caret placement:
+        // the selection stays, and the press is cancelled so the hidden input takes no focus (no soft keyboard under the note that opens).
+        if (point && isNoteTargetPress(layout, pageElement, point)) {
+            event.preventDefault?.();
+            return;
+        }
+
         const objectHandle = point ? objectResizeHandleAt(layout, objectSelection, point.pageIndex, point.x, point.y) : null;
         const objectHit = point ? imageObjectAtPoint(layout, point.pageIndex, point.x, point.y) : null;
         const resizeHandle = point ? tableResizeHandleAt(layout, point.pageIndex, point.x, point.y) : null;
@@ -2251,6 +2259,19 @@ function clonePoint(point) {
     }
 
     return { x, y };
+}
+
+function isNoteTargetPress(selectionLayout, pageElement, point) {
+    if (!selectionLayout || (!selectionLayout.reflowNoteTargets?.length && !selectionLayout.reflowNoteBlocks?.length)) {
+        return false;
+    }
+
+    const scale = Math.max(0.01, Number(pageElement?.getAttribute?.('data-canvas-page-zoom-scale') || 1) || 1);
+    return pointInNotesBlock(selectionLayout.reflowNoteBlocks, point.pageIndex, point.x, point.y)
+        || findNoteTarget(selectionLayout.reflowNoteTargets, point.pageIndex, point.x, point.y, {
+            scale,
+            textRects: [...(selectionLayout.textRects || []), ...(selectionLayout.reflowNoteTextRects || [])],
+        }) !== null;
 }
 
 export function normalizeSelectionLayout(layout) {

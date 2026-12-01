@@ -628,6 +628,14 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // A floating panel that closed asked for the keyboard back (RestoreCanvasFocusAfterCloseAsync): the render that removed it has been applied now, so a bottom sheet's own focus return
+        // (core drawer) can no longer land AFTER the canvas took the focus.
+        if (_restoreCanvasFocusAfterRender)
+        {
+            _restoreCanvasFocusAfterRender = false;
+            await FocusCanvasAsync();
+        }
+
         if (firstRender)
         {
             try
@@ -2866,6 +2874,16 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     }
 
     private Task FocusCanvasAsync() => _canvasHost?.FocusAsync() ?? Task.CompletedTask;
+
+    // The popovers and sheets that hand the keyboard back (the field popover, the note popover) do it ONCE, after the render that removes them: a bottom sheet returns the focus to where it came
+    // from when it is torn down, and a canvas focus made before that render would be taken away again.
+    private bool _restoreCanvasFocusAfterRender;
+
+    private Task RestoreCanvasFocusAfterCloseAsync()
+    {
+        _restoreCanvasFocusAfterRender = true;
+        return InvokeAsync(StateHasChanged);
+    }
 
     // Where focus goes when a dialog closes: the canvas input (null until the canvas host exists, which keeps the core restore).
     private string? CanvasInputId => _canvasHost?.InputId;
@@ -7066,7 +7084,30 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     {
         _activeCanvasContentControl = null;
         _activeCanvasSigningField = null;
+        // The note popover is anchored to a viewport rectangle too (phase 41).
+        _activeNote = null;
         _fieldPopoverEpoch++;
+    }
+
+    // Phase 41 (DE-REFLOW-NOTES-BLOCK): the note the reader activated in the phone's reading reflow (a tap on its marker, or Ctrl+Enter with the caret next to it). Read-only text, so it opens in a
+    // read-only editor too. Every activation is a fresh popover (the sequence is part of its key), so the same marker tapped again anchors at its new place.
+    private TmDocumentCanvasEngineHost.CanvasEngineNoteActivation? _activeNote;
+    private int _noteOpenSeq;
+
+    private bool CanvasNotePopoverVisible => _activeNote is not null && UsingCanvasEngine;
+
+    private Task HandleCanvasNoteActivatedAsync(TmDocumentCanvasEngineHost.CanvasEngineNoteActivation note)
+    {
+        _activeNote = note;
+        _noteOpenSeq++;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    // The canvas takes the keyboard back through the panel's OnRestoreFocus (Escape, X / Close, the sheet's Done) - once; an outside press leaves the focus to the click.
+    private Task CloseNotePopoverAsync(DocumentFloatingCloseReason reason)
+    {
+        _activeNote = null;
+        return Task.CompletedTask;
     }
 
     // The reader's zoom range is 50 - 200 percent; the AUTOMATIC fit may show a smaller page on a narrow phone (the engine's own floor is 25), and the
@@ -9058,16 +9099,35 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         if (string.IsNullOrWhiteSpace(selection.FocusBlockId))
         {
             _activeCanvasContentControl = null;
+            _dismissedFieldKey = null;
             return;
         }
 
-        _activeCanvasSigningField = selection.SigningFieldSelected ? selection.SigningField : null;
+        var signingField = selection.SigningFieldSelected ? selection.SigningField : null;
 
         // Perf plan N2: the engine locates the control over the focused block only and ships it with
         // the selection state — no more RequestDocumentAsync (full marshal) per settled edit.
-        _activeCanvasContentControl = selection.ContentControlSelected
+        var contentControl = selection.ContentControlSelected
             ? DocumentFieldPopoverControl.From(selection.ContentControl)
             : null;
+
+        // Decision DE-FIELD-POPOVER-DISMISSED-KEY: a popover the reader dismissed (Escape, Close, a press outside) stays dismissed while the caret is still in THAT field - the next
+        // sync reports the same field and would open it again. The memory ends when the selection reports another field, or none.
+        // The memory is the field AND the caret (anchor and focus) the sync last saw: a click or a caret move inside the same field is the reader asking for it again.
+        _lastSyncedCaret = $"{selection.AnchorBlockId}:{selection.AnchorOffset}|{selection.FocusBlockId}:{selection.FocusOffset}";
+        var reportedKey = FieldKey(contentControl, signingField) is { } fieldKey ? $"{fieldKey}@{_lastSyncedCaret}" : null;
+        if (reportedKey is not null && reportedKey == _dismissedFieldKey)
+        {
+            contentControl = null;
+            signingField = null;
+        }
+        else
+        {
+            _dismissedFieldKey = null;
+        }
+
+        _activeCanvasSigningField = signingField;
+        _activeCanvasContentControl = contentControl;
         // Where the field is in the viewport: the popover anchors to it (null leaves the anchor where it was).
         _activeFieldAnchor = (_activeCanvasContentControl is not null || _activeCanvasSigningField is not null)
             ? selection.FieldAnchor ?? _activeFieldAnchor
@@ -9075,6 +9135,30 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     }
 
     private TmDocumentCanvasEngineHost.CanvasEngineSigningFieldSelection? _activeCanvasSigningField;
+
+    // The field (content control or signing field) whose popover the reader dismissed; see SyncCanvasContentControlPopoverAsync.
+    private string? _dismissedFieldKey;
+
+    // anchor and focus (block:offset) of the selection the last field sync reported
+    private string _lastSyncedCaret = string.Empty;
+
+    private static string? FieldKey(DocumentFieldPopoverControl? contentControl, TmDocumentCanvasEngineHost.CanvasEngineSigningFieldSelection? signingField)
+        => contentControl is not null ? $"cc:{contentControl.ControlId}" : signingField is not null ? $"sf:{signingField.Uuid}" : null;
+
+    // Closes whichever field popover is open and remembers it as dismissed. The version bump drops the answer of a read-back that was already in flight (it was asked before the
+    // dismissal and would open the popover again).
+    private void DismissFieldPopovers(DocumentFloatingCloseReason reason)
+    {
+        // A viewport close (scroll / resize) is not the reader's decision: nothing is remembered, the next sync reopens the field the caret is in.
+        if (reason != DocumentFloatingCloseReason.Viewport && FieldKey(_activeCanvasContentControl, _activeCanvasSigningField) is { } fieldKey)
+        {
+            _dismissedFieldKey = $"{fieldKey}@{_lastSyncedCaret}";
+        }
+
+        _activeCanvasContentControl = null;
+        _activeCanvasSigningField = null;
+        _contentControlSyncVersion++;
+    }
 
     private bool CanvasSigningFieldPopoverVisible
         => _activeCanvasSigningField is not null && UsingCanvasEngine && !EffectiveReadOnly;
@@ -9112,21 +9196,17 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         StateHasChanged();
     }
 
+    // The canvas takes the keyboard back through the panel's OnRestoreFocus (Escape, X / Close, the sheet's Done) - once; an outside press leaves the focus to the click.
     private Task CloseSigningFieldPopoverAsync(DocumentFloatingCloseReason reason)
     {
-        _activeCanvasSigningField = null;
-        return reason == DocumentFloatingCloseReason.Outside ? Task.CompletedTask : _canvasHost?.FocusAsync() ?? Task.CompletedTask;
+        DismissFieldPopovers(reason);
+        return Task.CompletedTask;
     }
 
-    private async Task CloseCanvasContentControlPopoverAsync(DocumentFloatingCloseReason reason)
+    private Task CloseCanvasContentControlPopoverAsync(DocumentFloatingCloseReason reason)
     {
-        _activeCanvasContentControl = null;
-
-        // An outside press means the user clicked somewhere else: that click owns the focus now, the canvas must not take it back.
-        if (reason != DocumentFloatingCloseReason.Outside && _canvasHost is not null)
-        {
-            await _canvasHost.FocusAsync();
-        }
+        DismissFieldPopovers(reason);
+        return Task.CompletedTask;
     }
 
     private Task SetCanvasContentControlDateAsync(string dateIso)

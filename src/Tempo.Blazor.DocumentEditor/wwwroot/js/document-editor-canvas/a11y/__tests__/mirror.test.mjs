@@ -280,6 +280,101 @@ function paragraph(id, order, text) {
     };
 }
 
+// Phase 41 (DE-REFLOW-NOTES-BLOCK): the canvas draws the notes (or, in the reading reflow, the closing notes block), so the mirror is the text alternative.
+function notesModel() {
+    return {
+        body: {
+            blocks: [{
+                id: 'p1',
+                type: 'paragraph',
+                order: 1,
+                content: {
+                    runs: [
+                        { id: 't1', type: 'text', text: 'Recital ', marks: [] },
+                        { id: 'r1', type: 'noteReference', noteReference: { noteId: 'n1', noteType: 0, displayMarker: '1' }, marks: [] },
+                        { id: 'r2', type: 'noteReference', noteReference: { noteId: 'n2', noteType: 1, displayMarker: 'i' }, marks: [] },
+                    ],
+                },
+            }],
+        },
+        notes: [
+            { id: 'n2', type: 1, marker: 'i', blocks: [{ id: 'b2', content: { runs: [{ type: 'text', text: 'Endnote text' }] } }] },
+            { id: 'n1', type: 0, marker: '1', blocks: [{ id: 'b1', content: { runs: [{ type: 'text', text: 'Footnote text' }] } }] },
+        ],
+    };
+}
+
+const CZECH_LABELS = { footnotes: 'Poznámky pod čarou', endnotes: 'Vysvětlivky', referenceFootnote: 'Poznámka pod čarou {0}', referenceEndnote: 'Vysvětlivka {0}', referenceHint: 'Ctrl+Enter otevře poznámku' };
+
+test('the mirror carries the note references as named text and the notes as labelled sections with a heading and a list, footnotes before endnotes', () => {
+    const document = createFakeDocument();
+    const mirror = createAccessibilityMirror({ document, id: 'mirror-1', noteLabels: CZECH_LABELS });
+    mirror.update(notesModel());
+
+    const references = findAll(mirror.root, node => node.getAttribute('data-canvas-a11y-note-reference') === 'true');
+    assert.deepEqual(references.map(node => node.getAttribute('data-note-id')), ['n1', 'n2']);
+    assert.deepEqual(references.map(textOf), ['Poznámka pod čarou 1', 'Vysvětlivka i']);
+
+    const sections = findAll(mirror.root, node => node.getAttribute('data-canvas-a11y-notes') !== null);
+    assert.deepEqual(sections.map(node => node.getAttribute('data-canvas-a11y-notes')), ['footnotes', 'endnotes']);
+    assert.ok(sections.every(node => node.tagName === 'SECTION'), 'a real section landmark');
+    const headings = sections.map(section => findOne(section, node => node.tagName === 'H2'));
+    assert.deepEqual(headings.map(textOf), ['Poznámky pod čarou', 'Vysvětlivky']);
+    sections.forEach((section, index) => assert.equal(section.getAttribute('aria-labelledby'), headings[index].getAttribute('id'), 'named by its own heading'));
+    assert.notEqual(headings[0].getAttribute('id'), headings[1].getAttribute('id'));
+
+    const items = findAll(mirror.root, node => node.tagName === 'LI');
+    assert.deepEqual(items.map(node => node.getAttribute('data-note-id')), ['n1', 'n2']);
+    assert.ok(items.every(node => node.getAttribute('id')), 'every note has an id');
+    assert.match(textOf(items[0]), /1.*Footnote text/);
+    assert.match(textOf(items[1]), /i.*Endnote text/);
+    // the reference points at its note
+    assert.deepEqual(references.map(node => node.getAttribute('aria-details')), items.map(node => node.getAttribute('id')));
+    assert.equal(mirror.root.getAttribute('data-canvas-a11y-note-count'), '2');
+});
+
+test('the shortcut hint is on the references only while the reading reflow is on (the key opens the note there)', () => {
+    const document = createFakeDocument();
+    const mirror = createAccessibilityMirror({ document, noteLabels: CZECH_LABELS });
+    mirror.update(notesModel());
+    const references = () => findAll(mirror.root, node => node.getAttribute('data-canvas-a11y-note-reference') === 'true');
+
+    assert.ok(references().every(node => node.getAttribute('aria-keyshortcuts') === null && node.getAttribute('aria-description') === null), 'Fit page: no hint');
+
+    mirror.setReflow(true);
+    assert.ok(references().every(node => node.getAttribute('aria-keyshortcuts') === 'Control+Enter'));
+    assert.ok(references().every(node => node.getAttribute('aria-description') === 'Ctrl+Enter otevře poznámku'));
+
+    mirror.update(notesModel());
+    assert.ok(references().every(node => node.getAttribute('aria-keyshortcuts') === 'Control+Enter'), 'a rebuilt mirror keeps the mode');
+
+    mirror.setReflow(false);
+    assert.ok(references().every(node => node.getAttribute('aria-keyshortcuts') === null && node.getAttribute('aria-description') === null));
+});
+
+test('a document without notes renders no notes section and an empty note still reads as its marker', () => {
+    const document = createFakeDocument();
+    const mirror = createAccessibilityMirror({ document });
+    mirror.update({ body: { blocks: [paragraph('p', 1, 'Plain')] }, notes: [] });
+    assert.equal(findAll(mirror.root, node => node.getAttribute('data-canvas-a11y-notes') !== null).length, 0);
+    assert.equal(mirror.root.getAttribute('data-canvas-a11y-note-count'), '0');
+
+    mirror.update({ body: { blocks: [paragraph('p', 1, 'Plain')] }, notes: [{ id: 'n', type: 0, marker: '3', blocks: [] }] });
+    const items = findAll(mirror.root, node => node.tagName === 'LI');
+    assert.equal(items.length, 1);
+    assert.match(textOf(items[0]), /3/);
+    const heading = findOne(mirror.root, node => node.tagName === 'H2');
+    assert.equal(textOf(heading), 'Footnotes');
+});
+
+test('a PascalCase model (Notes) is read too', () => {
+    const document = createFakeDocument();
+    const mirror = createAccessibilityMirror({ document });
+    mirror.update({ body: { blocks: [] }, Notes: [{ Id: 'n', Type: 1, Marker: 'ii', Blocks: [] }] });
+    assert.equal(mirror.root.getAttribute('data-canvas-a11y-note-count'), '1');
+    assert.equal(findAll(mirror.root, node => node.getAttribute('data-canvas-a11y-notes') === 'endnotes').length, 1);
+});
+
 function createFakeDocument() {
     return {
         createElement(tagName) {
@@ -322,6 +417,10 @@ class FakeElement {
 
     getAttribute(name) {
         return this.attributes.get(String(name)) ?? null;
+    }
+
+    removeAttribute(name) {
+        this.attributes.delete(String(name));
     }
 
     set textContent(value) {

@@ -1,0 +1,10 @@
+{
+  "kind": "Class",
+  "category": "Components",
+  "namespace": "Tempo.Blazor.Components.DocumentEditor",
+  "description": "A footnote or endnote reference the reader activated in the phone's reading reflow (a tap, or Ctrl+Enter with the caret next to it). Carries the note itself, so the host needs no model read to show it. Decision DE-REFLOW-NOTES-BLOCK.",
+  "packageId": "Tempo.Blazor.DocumentEditor",
+  "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentCanvasEngineHost.razor.cs",
+  "documentationStatus": "generated",
+  "itemName": "TmDocumentCanvasEngineHost.CanvasEngineNoteActivation"
+}

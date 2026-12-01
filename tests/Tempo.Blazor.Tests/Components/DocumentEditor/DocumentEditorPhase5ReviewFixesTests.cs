@@ -325,7 +325,7 @@ public sealed class DocumentEditorPhase5ReviewFixesTests : LocalizationTestBase
         cut.InvokeAsync(() => cut.Instance.HandleViewportMovedAsync());
 
         // A scroll is not a click on the canvas: the host must not steal the focus back.
-        reasons.Should().Equal(DocumentFloatingCloseReason.Outside);
+        reasons.Should().Equal(DocumentFloatingCloseReason.Viewport);
     }
 
     [Fact]

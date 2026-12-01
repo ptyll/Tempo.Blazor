@@ -17,6 +17,7 @@
      .tm-document-page-layout           the two-column page layout form (preview | form)
      .tm-document-image-panel           tabs, library and preview of the image panel
      .tm-document-field-popover         chips and fields of the form-field popover
+     .tm-document-note-popover          the text of a footnote / endnote opened from the reading reflow (phase 41)
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── The frame ─────────────────────────────────────────────────────────────── */
@@ -829,6 +830,22 @@
 
 .tm-document-field-popover__field .tm-input:disabled {
     cursor: not-allowed;
+}
+
+/* ── Note popover (phase 41, DE-REFLOW-NOTES-BLOCK) ────────────────────────── */
+/* The text of the note: the blocks of a note are separated by a line break, a long unbroken word (a URL) wraps instead of widening the panel. */
+.tm-document-note-popover__text {
+    margin: 0;
+    color: var(--tm-color-text);
+    font-size: var(--tm-font-size-md);
+    line-height: var(--tm-line-height-normal);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.tm-document-note-popover__text--empty {
+    color: var(--tm-color-text-secondary);
+    font-style: italic;
 }
 
 /* ── Dialogs (core TmModal bodies) ─────────────────────────────────────────── */

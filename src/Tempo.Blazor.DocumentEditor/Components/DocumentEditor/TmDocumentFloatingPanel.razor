@@ -37,6 +37,7 @@
                 MobilePresentation="PanelPresentation.Auto"
                 LayoutMode="@LayoutMode"
                 IsSheetChanged="HandleIsSheetChanged"
+                aria-describedby="@DescribedById"
                 Class="@PanelClass"
                 data-testid="@(string.IsNullOrEmpty(PanelTestId) ? null : TestId(PanelTestId))"
                 data-floating-kind="@Kind"
@@ -49,6 +50,7 @@
          data-floating-kind="@Kind"
          data-footer-confirms="@(FooterConfirmsTheSheet ? "true" : null)"
          tabindex="-1"
+         aria-describedby="@DescribedById"
          @onclick:stopPropagation="true"
          @onpointerdown:stopPropagation="true"
          @onkeydown:stopPropagation="true">
@@ -198,6 +200,18 @@
     /// <summary>The body.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
+    /// <summary>
+    /// Id of the element inside the panel that describes it (a read-only note's text): emitted as <c>aria-describedby</c> on the dialog (popover and bottom sheet) and on the focusable frame,
+    /// so a screen reader announces the description with the name when the panel takes the focus. Null emits nothing.
+    /// </summary>
+    [Parameter] public string? DescribedById { get; set; }
+
+    /// <summary>
+    /// Raised with the sheet-versus-popover answer of the core panel: the first resolution and every later change (the wrapper reports the core's <c>IsSheetChanged</c>), so a host never
+    /// re-derives it (a popover anchored to a viewport rectangle closes on a canvas scroll, a sheet does not).
+    /// </summary>
+    [Parameter] public EventCallback<bool> IsSheetChanged { get; set; }
+
     /// <summary>Optional footer. Immediate-apply panels (G8) have none; a panel that only needs a way out renders a single close action.</summary>
     [Parameter] public RenderFragment? Footer { get; set; }
 
@@ -345,9 +359,10 @@
     // The sheet-versus-popover answer has ONE source: the core panel. It reports the FIRST resolution (a forced LayoutMode, a viewport
     // scope, the first probe measurement) and every later change through IsSheetChanged, so the wrapper no longer reads the viewport
     // scope or the forced mode itself.
-    private void HandleIsSheetChanged(bool sheet)
+    private async Task HandleIsSheetChanged(bool sheet)
     {
         _sheet = sheet;
+        await IsSheetChanged.InvokeAsync(sheet);
     }
 
     // A popover closes only through OnDismissed (Escape, an outside press): its IsOpenChanged echo is ignored. A sheet also closes through

@@ -111,3 +111,19 @@ test('a window or visual-viewport resize while the focus is inside the popover i
     assert.equal(host.frames.length, 1, 'a scroll of the page is not a keyboard: it still closes the popover');
     unwatch('keyboard');
 });
+
+// Phase 41 review: the report says whether the keyboard was inside the popover, so the host gives the focus back to the canvas when the popover closes under it.
+test('the report carries whether the focus was inside the popover when the canvas moved', () => {
+    for (const [inside, expected] of [[true, true], [false, false]]) {
+        const host = makeHost();
+        host.document.activeElement = { closest: selector => (inside && selector.includes('.tm-overlay-panel-sheet') ? {} : null) };
+        let t = 1000;
+        const seen = [];
+        watch(`focus-${inside}`, focusInside => seen.push(focusInside), host, () => t);
+        t += GRACE_MS + 1;
+        host.fire('scroll', { target: {} });
+        host.frames.shift()();
+        assert.deepEqual(seen, [expected]);
+        unwatch(`focus-${inside}`);
+    }
+});

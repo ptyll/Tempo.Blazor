@@ -35,6 +35,17 @@ export function createCanvasShortcutManager(options = {}) {
     }
 
     function handleKeyDown(event) {
+        // Phase 41 (DE-REFLOW-NOTES-BLOCK): the context-menu key and Shift+F10 open the note whose reference marker the caret has just passed in the reading reflow. The engine answers
+        // "handled" only then; otherwise Shift+F10 is the ribbon key below and the context-menu key reaches the browser.
+        if (isNoteKey(event) && execCommand?.('openNoteAtCaret', { source: 'keyboard', suppressContextMenu: true })?.handled === true) {
+            event.preventDefault?.();
+            event.stopPropagation?.();
+            revision += 1;
+            root?.setAttribute?.('data-canvas-shortcut-last', 'open-note');
+            root?.setAttribute?.('data-canvas-shortcut-revision', String(revision));
+            return;
+        }
+
         if (isRibbonActivation(event)) {
             event.preventDefault?.();
             event.stopPropagation?.();
@@ -111,6 +122,16 @@ function findStepDirection(event) {
     }
 
     return event?.shiftKey === true ? -1 : 1;
+}
+
+// The context-menu key, or Shift+F10 (the keyboard way to the context menu everywhere else): no other modifier.
+function isNoteKey(event) {
+    if (event?.ctrlKey === true || event?.altKey === true || event?.metaKey === true) {
+        return false;
+    }
+
+    const key = String(event?.key || '');
+    return (key === 'ContextMenu' && event?.shiftKey !== true) || (key === 'F10' && event?.shiftKey === true);
 }
 
 function isRibbonActivation(event) {

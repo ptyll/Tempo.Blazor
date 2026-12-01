@@ -321,6 +321,235 @@ test('the view state reports the reflow to the host', () => {
     interop.dispose(handle);
 });
 
+// ── Phase 41 (DE-REFLOW-NOTES-BLOCK): the notes of the reading reflow at the engine boundary ───────────────────────────────────────────────────────────────
+
+function createNotesModel() {
+    const model = createModel(30);
+    const block = model.body.blocks.find(item => item.id === 'paragraph-0');
+    block.content.runs = [
+        { id: 'r-text', type: 'text', text: 'Clause one ', marks: [] },
+        { id: 'r-ref', type: 'noteReference', text: '', marks: [], noteReference: { noteId: 'note-1', noteType: 0, displayMarker: '1' } },
+        { id: 'r-tail', type: 'text', text: ' and more binding text follows here.', marks: [] },
+    ];
+    model.notes = [{
+        id: 'note-1',
+        type: 0,
+        sectionId: 'section-1',
+        marker: '1',
+        referenceIds: ['r-ref'],
+        blocks: [{ id: 'note-1-body', type: 'paragraph', order: 1, content: { type: 'paragraph', runs: [{ id: 'note-1-text', type: 'text', text: 'See annex B for the definitions.', marks: [] }] } }],
+    }, {
+        id: 'note-2',
+        type: 1,
+        sectionId: 'section-1',
+        marker: 'i',
+        referenceIds: [],
+        blocks: [{ id: 'note-2-body', type: 'paragraph', order: 1, content: { type: 'paragraph', runs: [{ id: 'note-2-text', type: 'text', text: 'Endnote text.', marks: [] }] } }],
+    }];
+    return model;
+}
+
+function mountNotesEngine() {
+    const calls = [];
+    const doc = createFakeDocument();
+    const host = doc.createElement('div');
+    const mountElement = doc.createElement('div');
+    const dotNetRef = { invokeMethodAsync(name, json) { calls.push({ name, payload: JSON.parse(json) }); return Promise.resolve(); } };
+    const handle = interop.mount(host, mountElement, JSON.stringify(createNotesModel()), JSON.stringify({
+        reflowNotes: { footnotes: 'Poznámky pod čarou', endnotes: 'Vysvětlivky', referenceFootnote: 'Poznámka pod čarou {0}', referenceEndnote: 'Vysvětlivka {0}' },
+    }), dotNetRef);
+    return { handle, calls, doc };
+}
+
+function tapAt(engine, target, dx = 0, dy = 0) {
+    const page = engine.canvasStack.pages.get(String(target.pageIndex)).pageElement;
+    page.getBoundingClientRect = () => ({ left: 10, top: 20, width: 360, height: 800 });
+    const scale = Number(page.getAttribute('data-canvas-page-zoom-scale') || 1) || 1;
+    let prevented = false;
+    engine.handleClick({
+        target: page,
+        clientX: 10 + (target.x + target.width / 2 + dx) * scale,
+        clientY: 20 + (target.y + target.height / 2 + dy) * scale,
+        preventDefault() { prevented = true; },
+        stopPropagation() {},
+    });
+    return prevented;
+}
+
+test('a tap on a reference marker of the galley tells the host the note, its text and where the marker is; a tap far from it does nothing', () => {
+    const { handle, calls } = mountNotesEngine();
+    const engine = engineOf(handle);
+    interop.execCommand(handle, 'enterReflow', JSON.stringify({ width: COLUMN, scale: 1 }));
+    const targets = engine.lastRender.selectionLayout.reflowNoteTargets;
+    const reference = targets.find(target => target.role === 'reference');
+    assert.equal(reference.noteId, 'note-1');
+    assert.equal(engine.canvasStack.root.getAttribute('data-canvas-reflow'), 'true');
+
+    assert.equal(tapAt(engine, reference, 0, 120), false, 'a tap in the middle of the text is not a note');
+    assert.equal(calls.filter(call => call.name === 'OnCanvasNoteActivated').length, 0);
+
+    assert.equal(tapAt(engine, reference), true, 'the tap on the marker is consumed');
+    const activated = calls.filter(call => call.name === 'OnCanvasNoteActivated');
+    assert.equal(activated.length, 1);
+    assert.equal(activated[0].payload.noteId, 'note-1');
+    assert.equal(activated[0].payload.noteType, 'Footnote');
+    assert.equal(activated[0].payload.marker, '1');
+    assert.equal(activated[0].payload.text, 'See annex B for the definitions.');
+    assert.equal(activated[0].payload.source, 'pointer');
+    assert.ok(activated[0].payload.anchor.width >= 1 && activated[0].payload.anchor.left >= 10, 'the anchor is a viewport rectangle');
+    interop.dispose(handle);
+});
+
+test('a tap on the back link of the notes block scrolls to the block of the reference and opens no note', () => {
+    const { handle, calls } = mountNotesEngine();
+    const engine = engineOf(handle);
+    interop.execCommand(handle, 'enterReflow', JSON.stringify({ width: COLUMN, scale: 1 }));
+    const back = engine.lastRender.selectionLayout.reflowNoteTargets.find(target => target.role === 'back' && target.noteId === 'note-1');
+    assert.ok(back, 'the closing block is laid out');
+    const scrolled = [];
+    engine.scrollToBlockInReflow = blockId => { scrolled.push(blockId); return true; };
+
+    engine.selectionController.setSelection({ anchor: { blockId: 'paragraph-5', offset: 3 }, focus: { blockId: 'paragraph-5', offset: 3 } });
+    assert.equal(tapAt(engine, back), true);
+    assert.deepEqual(scrolled, ['paragraph-0']);
+    assert.equal(calls.filter(call => call.name === 'OnCanvasNoteActivated').length, 0);
+    // the caret resumes right after the marker the note was cited by ('Clause one ' is 11 characters, the marker '1' makes 12)
+    const selection = engine.selectionController.getSelection();
+    assert.deepEqual(selection.focus, { blockId: 'paragraph-0', offset: 12 });
+    assert.deepEqual(selection.anchor, selection.focus, 'collapsed');
+    interop.dispose(handle);
+});
+
+test('a reference inside a table cell: the tap opens its note and the back link returns to the paragraph of the cell', () => {
+    const calls = [];
+    const doc = createFakeDocument();
+    const dotNetRef = { invokeMethodAsync(name, json) { calls.push({ name, payload: JSON.parse(json) }); return Promise.resolve(); } };
+    const model = createNotesModel();
+    model.body.blocks.push({
+        id: 'tbl', sectionId: 'section-1', type: 'table', order: 900,
+        content: { type: 'table', table: { id: 'tbl', rows: [{ id: 'r1', cells: [{ id: 'c1', blocks: [{ id: 'cell-p', sectionId: 'section-1', type: 'paragraph', order: 1, content: { type: 'paragraph', runs: [
+            { id: 'cell-text', type: 'text', text: 'Cell ', marks: [] },
+            { id: 'cell-ref', type: 'noteReference', text: '', marks: [], noteReference: { noteId: 'note-2', noteType: 1, displayMarker: 'i' } },
+        ] } }] }] }] } },
+    });
+    model.notes[1].referenceIds = ['cell-ref'];
+    const handle = interop.mount(doc.createElement('div'), doc.createElement('div'), JSON.stringify(model), JSON.stringify({}), dotNetRef);
+    const engine = engineOf(handle);
+    interop.execCommand(handle, 'enterReflow', JSON.stringify({ width: COLUMN, scale: 1 }));
+    const targets = engine.lastRender.selectionLayout.reflowNoteTargets;
+    const reference = targets.find(target => target.role === 'reference' && target.noteId === 'note-2');
+    assert.equal(reference.blockId, 'cell-p', 'the marker belongs to the paragraph of the cell');
+
+    assert.equal(tapAt(engine, reference), true);
+    assert.equal(calls.filter(call => call.name === 'OnCanvasNoteActivated').at(-1).payload.noteId, 'note-2');
+
+    const scrolled = [];
+    engine.scrollToBlockInReflow = blockId => { scrolled.push(blockId); return true; };
+    tapAt(engine, targets.find(target => target.role === 'back' && target.noteId === 'note-2'));
+    assert.deepEqual(scrolled, ['cell-p']);
+    assert.deepEqual(engine.selectionController.getSelection().focus, { blockId: 'cell-p', offset: 6 });
+
+    // a document that ENDS with a table: leaving the reflow from the notes lands on the last paragraph of that table, not on a block above it
+    assert.equal(engine.lastBodyBlockOfGalley(), 'cell-p');
+    interop.dispose(handle);
+});
+
+test('Fit page: no targets, no closing block, a tap does nothing', () => {
+    const { handle, calls } = mountNotesEngine();
+    const engine = engineOf(handle);
+    assert.equal(engine.isReflowActive(), false);
+    assert.equal(engine.lastRender.selectionLayout.reflowNoteTargets, undefined);
+    assert.equal(engine.lastRender.displayList.layout.reflowNotes, null);
+    assert.equal(engine.handleReflowNoteClick({ target: null }), false);
+    assert.equal(calls.filter(call => call.name === 'OnCanvasNoteActivated').length, 0);
+    interop.dispose(handle);
+});
+
+test('Ctrl+Enter path: openNoteAtCaret opens the note only in the galley and only with the caret next to a reference', () => {
+    const { handle, calls } = mountNotesEngine();
+    const engine = engineOf(handle);
+    const caret = offset => engine.selectionController.setSelection({ anchor: { blockId: 'paragraph-0', offset }, focus: { blockId: 'paragraph-0', offset } });
+
+    caret(12);
+    assert.equal(engine.execCommand('openNoteAtCaret').handled, false, 'Fit page: not handled, Ctrl+Enter stays what it was');
+
+    interop.execCommand(handle, 'enterReflow', JSON.stringify({ width: COLUMN, scale: 1 }));
+    caret(3);
+    assert.equal(engine.execCommand('openNoteAtCaret').handled, false, 'the caret is not next to a marker');
+    assert.equal(calls.filter(call => call.name === 'OnCanvasNoteActivated').length, 0);
+
+    caret(12);
+    const opened = engine.execCommand('openNoteAtCaret');
+    assert.equal(opened.handled, true);
+    const activated = calls.filter(call => call.name === 'OnCanvasNoteActivated');
+    assert.equal(activated.length, 1);
+    assert.equal(activated[0].payload.source, 'keyboard');
+    assert.equal(activated[0].payload.noteId, 'note-1');
+    interop.dispose(handle);
+});
+
+test('while the reader is in the notes block the ORIGINAL page is the last one, and leaving the reflow from there lands at the end of the document', () => {
+    const { handle } = mountNotesEngine();
+    const engine = engineOf(handle);
+    interop.execCommand(handle, 'enterReflow', JSON.stringify({ width: COLUMN, scale: 1 }));
+    const pagedPages = engine.getPagedRender().displayList.pages.length;
+    engine.resolveReadingScroller = () => ({ element: engine.host, isDocument: false });
+    engine.captureReflowAnchor = () => ({ blockId: 'reflow-notes:note-1:0', fraction: 0, leadPx: 0 });
+    assert.equal(engine.getReflowActivePageIndex(), pagedPages - 1, 'not page 1 of N while the reader reads the notes at the end');
+
+    assert.match(engine.lastBodyBlockOfGalley(), /^paragraph-\d+$/, 'the last block of the document, never a block of the notes');
+    let restored = null;
+    engine.finishReflowChange = anchor => { restored = anchor; };
+    interop.execCommand(handle, 'exitReflow', null);
+    assert.match(restored.blockId, /^paragraph-\d+$/);
+    assert.ok(!restored.blockId.startsWith('reflow-notes:'), 'a block the paged layout does not have is never the anchor');
+    assert.equal(restored.fraction, 1);
+    interop.dispose(handle);
+});
+
+test('the note markers and back links are painted in the canvas accent token, contrast-checked against the paper (>= 4.5:1)', () => {
+    const { handle } = mountNotesEngine();
+    const engine = engineOf(handle);
+    interop.execCommand(handle, 'enterReflow', JSON.stringify({ width: COLUMN, scale: 1 }));
+    assert.equal(engine.reflowRenderOptions().noteInk, engine.canvasPalette.get().noteInk, 'the layout gets the resolved token');
+
+    const runs = engine.lastRender.displayList.commands.filter(command => command.type === 'textRun');
+    const marker = runs.find(command => command.text === '1' && /reflow-notes:/.test(String(command.blockId || command.id || '')) ) || runs.find(command => command.text === '\u21a9');
+    assert.ok(marker, 'a marker or a back link is painted');
+    const color = /rgb\((\d+), (\d+), (\d+)\)/.exec(marker.style.color);
+    assert.ok(color, `an rgb() ink: ${marker.style.color}`);
+    const luminance = [color[1], color[2], color[3]].map(Number).map(value => { const unit = value / 255; return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4; });
+    const ratio = 1.05 / (0.2126 * luminance[0] + 0.7152 * luminance[1] + 0.0722 * luminance[2] + 0.05);
+    assert.ok(ratio >= 4.5, `contrast ${ratio.toFixed(2)}`);
+    interop.dispose(handle);
+});
+
+test('the context-menu key: when it opened the note, the contextmenu event the key raises right after is cancelled once; a later real right-click is not', () => {
+    const { handle } = mountNotesEngine();
+    const engine = engineOf(handle);
+    interop.execCommand(handle, 'enterReflow', JSON.stringify({ width: COLUMN, scale: 1 }));
+    engine.selectionController.setSelection({ anchor: { blockId: 'paragraph-0', offset: 12 }, focus: { blockId: 'paragraph-0', offset: 12 } });
+    const contextMenu = () => { const event = { prevented: false, target: null, preventDefault() { this.prevented = true; }, stopPropagation() {} }; engine.handleContextMenu(event); return event; };
+
+    assert.equal(engine.execCommand('openNoteAtCaret', { source: 'keyboard', suppressContextMenu: true }).handled, true);
+    assert.equal(contextMenu().prevented, true, 'the event of the key is swallowed');
+    assert.equal(contextMenu().prevented, false, 'one-shot: the next one is not');
+
+    // not handled (caret far from a marker) arms nothing
+    engine.selectionController.setSelection({ anchor: { blockId: 'paragraph-0', offset: 3 }, focus: { blockId: 'paragraph-0', offset: 3 } });
+    assert.equal(engine.execCommand('openNoteAtCaret', { source: 'keyboard', suppressContextMenu: true }).handled, false);
+    assert.equal(contextMenu().prevented, false);
+
+    // Ctrl+Enter (no flag) arms nothing; a stale flag expires
+    engine.selectionController.setSelection({ anchor: { blockId: 'paragraph-0', offset: 12 }, focus: { blockId: 'paragraph-0', offset: 12 } });
+    engine.execCommand('openNoteAtCaret', { source: 'keyboard' });
+    assert.equal(contextMenu().prevented, false);
+    engine.execCommand('openNoteAtCaret', { source: 'keyboard', suppressContextMenu: true });
+    engine.suppressContextMenuUntil = Date.now() - 1;
+    assert.equal(contextMenu().prevented, false, 'a stale flag never swallows a real right-click');
+    interop.dispose(handle);
+});
+
 function engineOf(handle) {
     return interop.getEngineForTest(handle);
 }

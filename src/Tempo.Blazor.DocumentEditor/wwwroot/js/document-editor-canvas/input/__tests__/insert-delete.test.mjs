@@ -102,6 +102,51 @@ test('input controller routes beforeinput and keydown without contenteditable au
     controller.destroy();
 });
 
+// Phase 41 (DE-REFLOW-NOTES-BLOCK): Ctrl+Enter asks the engine to open the note next to the caret; the engine answers "handled" only for a reference of the reading
+// reflow, otherwise the key is the plain Enter (a new paragraph). Shift / Alt variants never ask.
+test('Ctrl+Enter opens the note at the caret when the engine handles it, and is a plain Enter when it does not', () => {
+    for (const handled of [true, false]) {
+        const input = createFakeInput();
+        const executed = [];
+        let model = createInputModel('HelloWorld');
+        let selection = collapsed('typing-body', 5);
+        const controller = createCanvasInputController({
+            inputBridge: { input, subscribe() { return () => { }; } },
+            selectionController: { getSelection: () => selection, setSelection: next => { selection = next; } },
+            getModel: () => model,
+            commit(change) { model = change.model; selection = change.selection; return { ok: true }; },
+            executeCommand(commandId, payload) {
+                executed.push({ commandId, payload });
+                return commandId === 'openNoteAtCaret' && handled;
+            },
+        }).mount();
+
+        const event = { ...createEvent(), key: 'Enter', ctrlKey: true };
+        assert.ok(controller.handleKeyDown(event));
+        assert.equal(executed[0].commandId, 'openNoteAtCaret');
+        assert.equal(executed[0].payload.source, 'keyboard');
+        assert.equal(model.body.blocks.length, handled ? 1 : 2, handled ? 'the note opened: the text is untouched' : 'not handled: Enter splits the paragraph as before');
+        controller.destroy();
+    }
+
+    for (const modifiers of [{}, { shiftKey: true }, { ctrlKey: true, shiftKey: true }, { ctrlKey: true, altKey: true }]) {
+        const input = createFakeInput();
+        const executed = [];
+        let model = createInputModel('HelloWorld');
+        let selection = collapsed('typing-body', 5);
+        const controller = createCanvasInputController({
+            inputBridge: { input, subscribe() { return () => { }; } },
+            selectionController: { getSelection: () => selection, setSelection: next => { selection = next; } },
+            getModel: () => model,
+            commit(change) { model = change.model; selection = change.selection; return { ok: true }; },
+            executeCommand(commandId) { executed.push(commandId); return true; },
+        }).mount();
+        controller.handleKeyDown({ ...createEvent(), key: 'Enter', ...modifiers });
+        assert.equal(executed.includes('openNoteAtCaret'), false, JSON.stringify(modifiers));
+        controller.destroy();
+    }
+});
+
 test('Tab and Shift Tab route to list nesting commands when form navigation is unavailable', () => {
     const input = createFakeInput();
     const executed = [];

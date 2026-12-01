@@ -400,6 +400,44 @@ public partial class TmDocumentCanvasEngineHost
         public string Id { get; set; } = string.Empty;
     }
 
+    /// <summary>
+    /// A footnote or endnote reference the reader activated in the phone's reading reflow (a tap, or Ctrl+Enter with the caret next to it). Carries the note itself, so the host needs
+    /// no model read to show it. Decision <c>DE-REFLOW-NOTES-BLOCK</c>.
+    /// </summary>
+    public sealed class CanvasEngineNoteActivation
+    {
+        /// <summary>Identifier of the note.</summary>
+        public string NoteId { get; set; } = string.Empty;
+
+        /// <summary>Whether the note is a footnote or an endnote (the shared <see cref="DocumentNoteType"/>; the wire format is the camelCase name).</summary>
+        public DocumentNoteType NoteType { get; set; } = DocumentNoteType.Footnote;
+
+        /// <summary>The marker printed for the note (1, 2, i, ii ...).</summary>
+        public string Marker { get; set; } = string.Empty;
+
+        /// <summary>The plain text of the note; blocks are separated by a line break. Empty for a note without text.</summary>
+        public string Text { get; set; } = string.Empty;
+
+        /// <summary>How the note was activated.</summary>
+        public CanvasEngineNoteActivationSource Source { get; set; } = CanvasEngineNoteActivationSource.Pointer;
+
+        /// <summary>The reference marker in viewport coordinates (the popover anchors to it); null when the page is not mounted.</summary>
+        public CanvasEngineViewportRect? Anchor { get; set; }
+
+        /// <summary>Whether the note is an endnote.</summary>
+        public bool IsEndnote => NoteType == DocumentNoteType.Endnote;
+    }
+
+    /// <summary>How a note reference of the reading reflow was activated (<see cref="CanvasEngineNoteActivation.Source"/>).</summary>
+    public enum CanvasEngineNoteActivationSource
+    {
+        /// <summary>A tap or a click on the marker.</summary>
+        Pointer,
+
+        /// <summary>Ctrl+Enter or the context-menu key with the caret next to the marker.</summary>
+        Keyboard
+    }
+
     /// <summary>Canvas clipboard image upload request received from JavaScript.</summary>
     public sealed class CanvasClipboardImageUploadRequest
     {

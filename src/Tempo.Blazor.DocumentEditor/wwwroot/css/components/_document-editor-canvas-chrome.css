@@ -412,6 +412,8 @@
     --tm-document-canvas-header-footer-frame: color-mix(in srgb, var(--tm-document-canvas-accent) 85%, transparent);
     --tm-document-canvas-header-footer-label-ink: var(--tm-document-canvas-accent);
     --tm-document-canvas-header-footer-label-fill: color-mix(in srgb, var(--tm-color-white) 92%, transparent);
+    /* The ink of the note markers and back links of the reading reflow (phase 41): the accent, which already reads on the paper; the layout re-checks the contrast. */
+    --tm-document-canvas-note-ink: var(--tm-document-canvas-accent);
 }
 
 @supports not (color: oklch(from red l c h)) {
@@ -478,6 +480,7 @@
         --tm-document-canvas-header-footer-frame: Highlight;
         --tm-document-canvas-header-footer-label-ink: CanvasText;
         --tm-document-canvas-header-footer-label-fill: Canvas;
+        --tm-document-canvas-note-ink: var(--tm-color-primary-900);
     }
 
     .tm-document-canvas-ruler {

@@ -30,6 +30,8 @@ export const CANVAS_PALETTE_ENTRIES = Object.freeze({
     headerFooterFrame: ['--tm-document-canvas-header-footer-frame', 'rgba(37, 99, 235, 0.85)'],
     headerFooterLabelInk: ['--tm-document-canvas-header-footer-label-ink', '#2563eb'],
     headerFooterLabelFill: ['--tm-document-canvas-header-footer-label-fill', 'rgba(255, 255, 255, 0.92)'],
+    // The ink of the note markers and back links of the reading reflow (phase 41): the canvas accent (a dark forced-colors step), which the stylesheet already keeps readable on the paper.
+    noteInk: ['--tm-document-canvas-note-ink', '#1d4ed8'],
 });
 
 export const CANVAS_PALETTE_KEYS = Object.freeze(Object.keys(CANVAS_PALETTE_ENTRIES));

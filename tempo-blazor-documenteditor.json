@@ -3566,6 +3566,26 @@
       "documentationStatus": "merged"
     },
     {
+      "itemName": "TmDocumentCanvasEngineHost.CanvasEngineNoteActivation",
+      "kind": "Class",
+      "category": "Components",
+      "namespace": "Tempo.Blazor.Components.DocumentEditor",
+      "description": "A footnote or endnote reference the reader activated in the phone's reading reflow (a tap, or Ctrl+Enter with the caret next to it). Carries the note itself, so the host needs no model read to show it. Decision DE-REFLOW-NOTES-BLOCK.",
+      "packageId": "Tempo.Blazor.DocumentEditor",
+      "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentCanvasEngineHost.razor.cs",
+      "documentationStatus": "merged"
+    },
+    {
+      "itemName": "TmDocumentCanvasEngineHost.CanvasEngineNoteActivationSource",
+      "kind": "Enum",
+      "category": "Components",
+      "namespace": "Tempo.Blazor.Components.DocumentEditor",
+      "description": "How a note reference of the reading reflow was activated (Source).",
+      "packageId": "Tempo.Blazor.DocumentEditor",
+      "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentCanvasEngineHost.razor.cs",
+      "documentationStatus": "merged"
+    },
+    {
       "itemName": "TmDocumentCanvasEngineHost.CanvasEnginePresenceCursor",
       "kind": "Class",
       "category": "Components",
@@ -4565,6 +4585,12 @@
           "type": "Func<WysiwygMiniToolbarRequest?, Task>?",
           "isRequired": false,
           "description": "Raised when the canvas selection changes (mini toolbar show/hide). A plain delegate, NOT an EventCallback, for the same reason as OnChanged: the selection changes on every keystroke (the caret moves), and an EventCallback would auto-render the whole parent editor each time. The parent re-renders itself only when the selection-driven state actually changes."
+        },
+        {
+          "name": "OnNoteActivated",
+          "type": "EventCallback<CanvasEngineNoteActivation>",
+          "isRequired": false,
+          "description": "Raised when the reader taps a footnote / endnote reference of the phone's reading reflow (or presses Ctrl+Enter with the caret next to one): the host shows the note in a popover (a sheet on a phone). Decision DE-REFLOW-NOTES-BLOCK."
         },
         {
           "name": "OnReady",
@@ -7932,6 +7958,12 @@
           "description": "Unprefixed test id of the close (X) button."
         },
         {
+          "name": "DescribedById",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Id of the element inside the panel that describes it (a read-only note's text): emitted as aria-describedby on the dialog (popover and bottom sheet) and on the focusable frame. Null emits nothing."
+        },
+        {
           "name": "FlipMinRoom",
           "type": "int",
           "isRequired": false,
@@ -7982,6 +8014,12 @@
           "type": "bool",
           "isRequired": false,
           "description": "Whether the panel is open; the host owns the state."
+        },
+        {
+          "name": "IsSheetChanged",
+          "type": "EventCallback<bool>",
+          "isRequired": false,
+          "description": "Raised with the sheet-versus-popover answer of the core panel: the first resolution and every later change, so a host never re-derives it (a popover anchored to a viewport rectangle closes on a canvas scroll, a sheet does not)."
         },
         {
           "name": "Kind",
@@ -8716,6 +8754,39 @@
         {
           "title": "Inside the editor (desktop container only)",
           "code": "<nav data-region=\"nav\" data-focus-region=\"nav\" aria-label=\"@Loc[\"TmDocumentEditor_NavigationLabel\"]\">\n    <TmDocumentNavigationPanel Outline=\"@outline\"\n                               Metrics=\"@pageMetrics\"\n                               @bind-Collapsed=\"navCollapsed\"\n                               OnNavigateToBlock=\"NavigateToBlockAsync\"\n                               OnNavigateToPage=\"NavigateToPageAsync\"\n                               OnSearch=\"OpenFindAsync\" />\n</nav>"
+        }
+      ]
+    },
+    {
+      "itemName": "TmDocumentNotePopover",
+      "kind": "Component",
+      "category": "Document Editor",
+      "namespace": "Tempo.Blazor.Components.DocumentEditor",
+      "description": "The note behind a footnote or endnote reference of the phone's reading reflow (phase 41, DE-REFLOW-NOTES-BLOCK), on the shared floating frame: a popover anchored to the reference marker, a bottom sheet on a phone. Read-only text with a localized title (\"Footnote 1\"), a line for a note without text and a visible Close; a scroll or resize of the canvas closes it because the marker it is anchored to has moved. The editor opens it for a tap on the marker or Ctrl+Enter with the caret next to it.",
+      "packageId": "Tempo.Blazor.DocumentEditor",
+      "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentNotePopover.razor",
+      "documentationStatus": "merged",
+      "requiredImports": [
+        "@using Tempo.Blazor.Components.DocumentEditor"
+      ],
+      "parameters": [
+        {
+          "name": "Note",
+          "type": "TmDocumentCanvasEngineHost.CanvasEngineNoteActivation?",
+          "isRequired": false,
+          "description": "The note to show: what the canvas engine reports for the reference the reader activated (its Anchor is the viewport rectangle of the marker the popover anchors to). Null renders nothing."
+        },
+        {
+          "name": "OnClose",
+          "type": "EventCallback<DocumentFloatingCloseReason>",
+          "isRequired": false,
+          "description": "Raised when the popover asks to close, with the reason: the X and the footer Close are Button, Escape is Escape, a press outside (or a canvas scroll) is Outside. The host gives focus back to its canvas only for Button and Escape."
+        },
+        {
+          "name": "OnRestoreFocus",
+          "type": "EventCallback",
+          "isRequired": false,
+          "description": "Raised when the popover closes through Escape or its X / Close button, so the host can give the keyboard back to the canvas (the anchor span is not focusable)."
         }
       ]
     },
@@ -10492,6 +10563,10 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/reflow-notes.mjs",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/reflow.mjs",
       "kind": "JavaScript"
     },
@@ -10573,6 +10648,10 @@
     },
     {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/__tests__/reflow-layout.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/__tests__/reflow-notes.test.mjs",
       "kind": "JavaScript"
     },
     {
@@ -11004,6 +11083,10 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/selection/__tests__/reflow-notes-pointer.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/selection/__tests__/selection-palette.test.mjs",
       "kind": "JavaScript"
     },
@@ -11025,6 +11108,10 @@
     },
     {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/shortcuts/__tests__/shortcut-manager-find.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/shortcuts/__tests__/shortcut-manager-notes.test.mjs",
       "kind": "JavaScript"
     },
     {
@@ -11493,11 +11580,11 @@
     }
   ],
   "summary": {
-    "itemCount": 250,
-    "manualItemCount": 250,
-    "generatedItemCount": 247,
+    "itemCount": 253,
+    "manualItemCount": 253,
+    "generatedItemCount": 250,
     "generatedOnlyItemCount": 0,
-    "componentCount": 51,
-    "publicApiTypeCount": 196
+    "componentCount": 52,
+    "publicApiTypeCount": 198
   }
 }

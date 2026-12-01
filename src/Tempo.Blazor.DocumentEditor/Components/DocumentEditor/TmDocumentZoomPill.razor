@@ -53,7 +53,7 @@
             <div @ref="_menu" class="tm-document-zoom-pill__menu" role="menu" aria-label="@Loc["TmDocumentEditor_ZoomPillTitle"]">
                 @if (ShowReflow)
                 {
-                    <button @ref="_reflowRadio" type="button" role="menuitemradio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-reflow")" aria-checked="@Checked(IsReflow)" tabindex="@TabIndexOf(ReflowIndex)" @onkeydown="e => HandleRadioKeyDownAsync(ReflowIndex, e)" @onclick="() => ChooseAsync(OnReflow)">
+                    <button @ref="_reflowRadio" type="button" role="menuitemradio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-reflow")" aria-checked="@Checked(IsReflow)" title="@Loc["TmDocumentEditor_ReflowHeadersHint"]" aria-description="@Loc["TmDocumentEditor_ReflowHeadersHint"]" tabindex="@TabIndexOf(ReflowIndex)" @onkeydown="e => HandleRadioKeyDownAsync(ReflowIndex, e)" @onclick="() => ChooseAsync(OnReflow)">
                         <TmIcon Name="book-open" Size="IconSize.Sm" />
                         <span>@Loc["TmDocumentEditor_ZoomReflow"]</span>
                         @if (IsReflow) { <span class="tm-document-zoom-pill__check" aria-hidden="true"><TmIcon Name="check" Size="IconSize.Sm" /></span> }

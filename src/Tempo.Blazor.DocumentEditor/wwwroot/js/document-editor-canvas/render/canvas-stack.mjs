@@ -5,6 +5,7 @@ import { ensureStyleStore, findStyle } from '../styles/style-store.mjs';
 import { resolveStyle } from '../styles/style-resolver.mjs';
 import { normalizeFieldType } from '../fields/field-engine.mjs';
 import { normalizeMarkType } from '../layout/canvas-text-style.mjs';
+import { buildNoteTargets, isReflowNotesBlockId } from '../layout/reflow-notes.mjs';
 import { createCanvasViewState, viewPresentation } from '../view/view-modes.mjs';
 import { createPageVirtualizer } from '../perf/page-virtualizer.mjs';
 import { createTileCache } from '../perf/tile-cache.mjs';
@@ -744,7 +745,33 @@ function createIncrementalPlan(displayList, options = {}) {
     return { dirtyBlockIds, repaintPageIndexes: dirtyPageIndexes };
 }
 
-function createSelectionLayout(displayList) {
+export function createSelectionLayout(displayList) {
+    const layout = createSelectionLayoutCore(displayList);
+    const notes = displayList.layout?.reflowNotes;
+    if (!notes || !Array.isArray(layout.blocks)) {
+        return layout;
+    }
+
+    const baseBlocks = Array.isArray(displayList.layout?.blocks) ? displayList.layout.blocks : [];
+
+    // Phase 41 (DE-REFLOW-NOTES-BLOCK): the closing notes block of the galley is painted but it is not text the reader can put a caret into (it is not in the model):
+    // the selection layout drops its blocks and rectangles - no click, arrow key or find can land there - and keeps the tap targets of the reference markers and the back links.
+    return {
+        ...layout,
+        blocks: layout.blocks.filter(block => !isReflowNotesBlockId(block?.blockId)),
+        textRects: Array.isArray(layout.textRects) ? layout.textRects.filter(item => !isReflowNotesBlockId(item?.blockId)) : layout.textRects,
+        reflowNoteTargets: buildNoteTargets(displayList.layout, notes),
+        // The paragraph rectangles of the closing block (a press anywhere in it is the engine's, not a caret) and the text rectangles of its runs (the tap slop never steals them).
+        reflowNoteBlocks: baseBlocks
+            .filter(block => isReflowNotesBlockId(block?.blockId) && block.rect)
+            .map(block => ({ pageIndex: Number(block.pageIndex || 0) || 0, x: block.rect.x, y: block.rect.y, width: block.rect.width, height: block.rect.height })),
+        reflowNoteTextRects: (Array.isArray(displayList.layout?.textRects) ? displayList.layout.textRects : [])
+            .filter(item => isReflowNotesBlockId(item?.blockId) && item.rect)
+            .map(item => ({ pageIndex: Number(item.pageIndex || 0) || 0, runId: String(item.runId || ''), rect: item.rect })),
+    };
+}
+
+function createSelectionLayoutCore(displayList) {
     const baseLayout = displayList.layout || {};
     const baseBlocks = Array.isArray(baseLayout.blocks) ? baseLayout.blocks : [];
     const objectMetadata = canvasObjectCommandMetadata(displayList.commands || []);

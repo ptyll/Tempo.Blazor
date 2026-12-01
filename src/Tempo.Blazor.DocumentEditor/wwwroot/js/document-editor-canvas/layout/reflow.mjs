@@ -15,10 +15,12 @@
 // The rules the layout applies under it (see pagination.mjs): every section takes the reflow page settings and a single column, line numbers are off, a
 // floating image or drawing is laid out inline and never wider than the column, a table keeps its own proportional column fit inside the column
 // (the existing `resolveTableWidth` / `resolveColumnWidths` already clamp it - no inner scroll, the cells wrap), page breaks only end the chunk, headers,
-// footers, the page frame guides and the footnote area are not drawn.
+// footers, the page frame guides and the footnote area are not drawn - the notes come back as a closing block of the galley and a popover on the marker (phase 41,
+// layout/reflow-notes.mjs, decision DE-REFLOW-NOTES-BLOCK).
 
 import { normalizeWrapModeName } from '../../document-editor/objects/wrap-modes.mjs';
 import { createCanvasRunStyle } from './canvas-text-style.mjs';
+import { buildReflowNotes, noteInkOnPaper, normalizeReflowNotesLabels, reflowNotesSignature, styleNoteReferences } from './reflow-notes.mjs';
 
 export const REFLOW_DEFAULTS = Object.freeze({
     gutter: 20,
@@ -77,7 +79,11 @@ export function normalizeReflowOptions(input) {
     const bottomInset = clampNumber(source.bottomInset, 0, 120, REFLOW_DEFAULTS.bottomInset);
     // The last chunk is at least this tall (a short document still fills the screen with paper instead of ending in an island on the workspace).
     const minTailHeight = clampNumber(source.minTailHeight, 0, chunkHeight, 0);
-    const normalized = { active: true, width, gutter: Math.max(0, gutter), chunkHeight, topInset, bottomInset, minTailHeight };
+    // The headings of the closing notes block (phase 41): text on the canvas, so they are part of the layout signature.
+    const notes = normalizeReflowNotesLabels(source.notes);
+    // The ink of the note markers and back links (the canvas accent token, resolved by the engine): canvas text too, so part of the signature.
+    const noteInk = typeof source.noteInk === 'string' ? source.noteInk.trim() : '';
+    const normalized = { active: true, width, gutter: Math.max(0, gutter), chunkHeight, topInset, bottomInset, minTailHeight, notes, noteInk };
     normalized.signature = reflowSignature(normalized);
     return Object.freeze(normalized);
 }
@@ -88,7 +94,7 @@ export function reflowSignature(reflow) {
         return '';
     }
 
-    return `reflow:${reflow.width}:${reflow.gutter}:${reflow.chunkHeight}:${reflow.topInset}:${reflow.bottomInset}:${reflow.minTailHeight || 0}`;
+    return `reflow:${reflow.width}:${reflow.gutter}:${reflow.chunkHeight}:${reflow.topInset}:${reflow.bottomInset}:${reflow.minTailHeight || 0}:${reflowNotesSignature(reflow.notes)}:${reflow.noteInk || ''}`;
 }
 
 /** The page settings of a reflowed section: the column as the page, the gutter as the side margins, no vertical margin (the inset is applied to the first page by the layout). */
@@ -192,6 +198,13 @@ function clampNumber(value, min, max, fallback) {
 // model is never touched; a block without a floating drawing run is shared with it. Memoized per (model, reflow signature) so a resume token (which
 // compares the model by reference) stays valid across the chunks of a progressive layout.
 const projections = new WeakMap();
+// projected model -> the closing notes block meta of its reflow (`reflowNotesOf`), for the layout result and the tap targets.
+const notesOfProjection = new WeakMap();
+
+/** The notes meta (`references`, `backRuns`, `entries`) of a model returned by `projectReflowModel`, or null when the reflow added no notes block. */
+export function reflowNotesOf(projectedModel) {
+    return projectedModel && typeof projectedModel === 'object' ? (notesOfProjection.get(projectedModel) || null) : null;
+}
 
 export function projectReflowModel(model, reflow) {
     if (!model || typeof model !== 'object' || !reflow) {
@@ -209,6 +222,9 @@ export function projectReflowModel(model, reflow) {
     }
 
     const columnWidth = Math.max(1, reflow.width - 2 * reflow.gutter);
+    const hasNotes = (Array.isArray(model.notes) && model.notes.length > 0) || (Array.isArray(model.Notes) && model.Notes.length > 0);
+    // The ink must read on the PAPER of the document (white unless the model names another page colour).
+    const ink = hasNotes ? noteInkOnPaper(reflow.noteInk, model.pageBackground || model.PageBackground || '#ffffff') : '';
     let changed = false;
     const projectBlocks = blocks => {
         if (!Array.isArray(blocks)) {
@@ -218,26 +234,70 @@ export function projectReflowModel(model, reflow) {
         let blocksChanged = false;
         const next = blocks.map(block => {
             const projected = projectBlock(block, columnWidth);
-            blocksChanged = blocksChanged || projected !== block;
-            return projected;
+            const styled = hasNotes ? styleNoteReferences(projected, ink) : projected;
+            blocksChanged = blocksChanged || styled !== block;
+            return styled;
         });
         changed = changed || blocksChanged;
         return blocksChanged ? next : blocks;
     };
 
     const body = model.body && typeof model.body === 'object' ? model.body : null;
-    const nextBody = body ? { ...body, blocks: projectBlocks(body.blocks) } : null;
-    const sections = Array.isArray(model.sections)
+    let nextBody = body ? { ...body, blocks: projectBlocks(body.blocks) } : null;
+    let sections = Array.isArray(model.sections)
         ? model.sections.map(section => {
             const blocks = projectBlocks(section?.blocks);
             return blocks === section?.blocks ? section : { ...section, blocks };
         })
         : model.sections;
+
+    // The closing notes block: appended to the last section that holds its own blocks (the layout reads a section's blocks before the body's), else to the body.
+    let notes = null;
+    if (hasNotes) {
+        const target = notesTarget(sections);
+        notes = buildReflowNotes(model, reflow.notes, target >= 0 ? String(sections[target]?.id ?? sections[target]?.Id ?? '') : String(sections?.[sections.length - 1]?.id ?? ''), { ink });
+        if (notes.blocks.length > 0) {
+            changed = true;
+            if (target >= 0) {
+                sections = sections.map((section, index) => index === target ? { ...section, blocks: [...section.blocks, ...notes.blocks] } : section);
+            } else {
+                nextBody = { ...(nextBody || {}), blocks: [...(Array.isArray(nextBody?.blocks) ? nextBody.blocks : []), ...notes.blocks] };
+            }
+        }
+    }
+
     const projected = changed
         ? { ...model, ...(nextBody ? { body: nextBody } : {}), ...(Array.isArray(model.sections) ? { sections } : {}) }
         : model;
+    if (notes && notes.blocks.length > 0) {
+        notesOfProjection.set(projected, notes);
+    }
+
     bySignature.set(reflow.signature, projected);
     return projected;
+}
+
+// The section the closing notes block joins: the one with the highest `order` among those that hold blocks of their own (-1: none, the body takes them).
+function notesTarget(sections) {
+    if (!Array.isArray(sections)) {
+        return -1;
+    }
+
+    let best = -1;
+    let bestOrder = -Infinity;
+    sections.forEach((section, index) => {
+        if (!Array.isArray(section?.blocks) || section.blocks.length === 0) {
+            return;
+        }
+
+        const order = Number(section.order ?? section.Order);
+        const value = Number.isFinite(order) ? order : index;
+        if (value >= bestOrder) {
+            best = index;
+            bestOrder = value;
+        }
+    });
+    return best;
 }
 
 function projectBlock(block, columnWidth) {

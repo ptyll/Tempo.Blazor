@@ -1,0 +1,185 @@
+@namespace Tempo.Blazor.Components.DocumentEditor
+@inherits Tempo.Blazor.Components.TmComponentBase
+@implements IAsyncDisposable
+@using Microsoft.JSInterop
+@inject IJSRuntime JSRuntime
+@using Tempo.Blazor.Components.Overlay
+
+@* The note behind a footnote / endnote reference of the phone's reading reflow (redesign 146c7e1b, phase 41, decision DE-REFLOW-NOTES-BLOCK). The galley has no page to print the note
+   under, so a tap on the marker (or Ctrl+Enter with the caret next to it) shows the text of the note here: a popover anchored to the marker, a bottom sheet on a phone - the shared
+   floating frame decides, exactly as for the form-field popover (an invisible fixed span at the marker's viewport rectangle is the anchor; the panel renders from the second render on,
+   once the span's reference exists). The note is read-only text: the editor of a note is the page layout, not the reflow (G2). The frame takes the keyboard on open (Escape and the Close
+   button give it back to the canvas), and a scroll or resize of the canvas closes it because the marker it was anchored to has moved. *@
+@if (Note is not null)
+{
+    <span @ref="_anchor"
+          class="tm-document-field-anchor"
+          style="@AnchorStyle"
+          aria-hidden="true"
+          data-testid="@TestId("document-note-popover-anchor")"></span>
+    @if (_anchorReady)
+    {
+        <TmDocumentFloatingPanel IsOpen="true"
+                                 Anchor="@_anchor"
+                                 Kind="note"
+                                 Title="@PopoverTitle"
+                                 Width="DocumentFloatingPanelWidth.Medium"
+                                 PanelTestId="document-note-popover"
+                                 CloseTestId="document-note-popover-close"
+                                 TestIdPrefix="@TestIdPrefix"
+                                 Placement="OverlayPlacement.Bottom"
+                                 Align="OverlayAlign.Start"
+                                 InitialFocus="DocumentFloatingInitialFocus.Frame"
+                                 HideFooterInSheet="true"
+                                 DescribedById="@_textId"
+                                 IsSheetChanged="HandleSheetChanged"
+                                 OnClose="HandleCloseAsync"
+                                 OnRestoreFocus="OnRestoreFocus"
+                                 data-note-id="@Note.NoteId"
+                                 data-note-type="@Note.NoteType"
+                                 data-note-source="@Note.Source.ToString().ToLowerInvariant()">
+            <ChildContent>
+                @if (string.IsNullOrWhiteSpace(Note.Text))
+                {
+                    <p id="@_textId" class="tm-document-note-popover__text tm-document-note-popover__text--empty" data-testid="@TestId("document-note-popover-text")">@Loc["TmDocumentEditor_NoteEmpty"]</p>
+                }
+                else
+                {
+                    <p id="@_textId" class="tm-document-note-popover__text" data-testid="@TestId("document-note-popover-text")">@Note.Text</p>
+                }
+            </ChildContent>
+            <Footer>
+                <button type="button"
+                        class="tm-btn tm-btn-sm tm-btn-secondary"
+                        @onclick="() => HandleCloseAsync(DocumentFloatingCloseReason.Button)"
+                        data-testid="@TestId("document-note-popover-footer-close")">@Loc["TmDocumentEditor_Close"]</button>
+            </Footer>
+        </TmDocumentFloatingPanel>
+    }
+}
+
+@code {
+    private const string GuardModulePath = "./_content/Tempo.Blazor.DocumentEditor/js/document-editor/interop/field-popover-guard.mjs";
+
+    private ElementReference _anchor;
+    private bool _anchorReady;
+    private readonly string _guardKey = $"tm-document-note-popover-{Guid.NewGuid():N}";
+    private IJSObjectReference? _guardModule;
+    private DotNetObjectReference<TmDocumentNotePopover>? _selfRef;
+    private bool _guardAttached;
+    private bool _disposed;
+    private bool _isSheet;
+    // The text is what the dialog is described by (aria-describedby): a screen reader reads the note when the panel takes the focus.
+    private readonly string _textId = $"tm-document-note-text-{Guid.NewGuid():N}";
+
+    /// <summary>
+    /// The note to show: what the canvas engine reports for the reference the reader activated (its <see cref="TmDocumentCanvasEngineHost.CanvasEngineNoteActivation.Anchor"/> is the
+    /// viewport rectangle of the marker the popover anchors to; none anchors it to the top-left of the viewport). Null renders nothing.
+    /// </summary>
+    [Parameter] public TmDocumentCanvasEngineHost.CanvasEngineNoteActivation? Note { get; set; }
+
+    /// <summary>
+    /// Raised when the popover asks to close, with the reason: the X and the footer Close are <see cref="DocumentFloatingCloseReason.Button"/>, Escape is
+    /// <see cref="DocumentFloatingCloseReason.Escape"/>, a press outside is <see cref="DocumentFloatingCloseReason.Outside"/>. The host gives the focus back to the canvas only for a
+    /// button or Escape.
+    /// </summary>
+    [Parameter] public EventCallback<DocumentFloatingCloseReason> OnClose { get; set; }
+
+    /// <summary>Raised when the popover closes through Escape or its X / Close button, so the host can give the keyboard back to the canvas (the anchor span is not focusable).</summary>
+    [Parameter] public EventCallback OnRestoreFocus { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_anchorReady && Note is not null)
+        {
+            _anchorReady = true;
+            StateHasChanged();
+            return;
+        }
+
+        // The popover is anchored to a viewport rectangle: once the canvas scrolls (or the window resizes) the rectangle no longer sits on the marker, so the popover closes (the
+        // module throttles to one report per frame and ignores the engine's own caret scroll).
+        if (_anchorReady && !_guardAttached && !_disposed)
+        {
+            _guardAttached = true;
+            try
+            {
+                _guardModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", GuardModulePath);
+                if (_guardModule is not null)
+                {
+                    _selfRef = DotNetObjectReference.Create(this);
+                    await _guardModule.InvokeVoidAsync("watchViewport", _guardKey, _selfRef, nameof(HandleViewportMovedAsync));
+                }
+            }
+            catch (Exception exception) when (exception is JSException or InvalidOperationException or JSDisconnectedException
+                                                    or TaskCanceledException or ObjectDisposedException)
+            {
+                // Best effort: without the module the popover simply stays until it is closed by hand.
+            }
+        }
+    }
+
+    private void HandleSheetChanged(bool sheet) => _isSheet = sheet;
+
+    /// <summary>
+    /// Called by the viewport guard when the canvas scrolled or the window resized: the anchor is stale, so a POPOVER closes (a bottom sheet is anchored to the screen, not to the marker, and
+    /// stays). <paramref name="focusInside"/> says the keyboard was inside the panel - it is about to vanish with the popover, so the host gets the focus back to the canvas.
+    /// </summary>
+    [JSInvokable]
+    public Task HandleViewportMovedAsync(bool focusInside = false)
+        => _disposed || _isSheet
+            ? Task.CompletedTask
+            : InvokeAsync(async () =>
+            {
+                await OnClose.InvokeAsync(DocumentFloatingCloseReason.Viewport);
+                if (focusInside)
+                {
+                    await OnRestoreFocus.InvokeAsync();
+                }
+            });
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        var module = _guardModule;
+        _guardModule = null;
+        _selfRef?.Dispose();
+        _selfRef = null;
+        if (module is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await module.InvokeVoidAsync("unwatch", _guardKey);
+            await module.DisposeAsync();
+        }
+        catch
+        {
+            // The JS runtime may already be disconnected during teardown.
+        }
+    }
+
+    // "Footnote 1" / "Endnote i": the kind and the marker, as the reader sees them in the text.
+    private string PopoverTitle => Note is null
+        ? string.Empty
+        : Loc[Note.IsEndnote ? "TmDocumentEditor_NoteReferenceEndnote" : "TmDocumentEditor_NoteReferenceFootnote", Note.Marker];
+
+    private string AnchorStyle
+    {
+        get
+        {
+            var rect = Note?.Anchor;
+            return rect is null
+                ? "position: fixed; inset-inline-start: 0; inset-block-start: 0; inline-size: 1px; block-size: 1px;"
+                : string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    $"position: fixed; left: {rect.Left:0.##}px; top: {rect.Top:0.##}px; width: {rect.Width:0.##}px; height: {rect.Height:0.##}px;");
+        }
+    }
+
+    private Task HandleCloseAsync(DocumentFloatingCloseReason reason) => OnClose.InvokeAsync(reason);
+}

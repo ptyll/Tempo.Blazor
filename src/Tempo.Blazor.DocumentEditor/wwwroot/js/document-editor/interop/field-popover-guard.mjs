@@ -31,7 +31,8 @@ export function watch(key, callback, host = globalThis, now = () => Date.now()) 
     let frame = 0;
     const report = () => {
         frame = 0;
-        callback();
+        // Whether the keyboard was INSIDE the popover when the canvas moved: the host gives it back to the canvas when it was (the popover - and the focus with it - is about to vanish).
+        callback(isInsidePanel(host.document?.activeElement));
     };
     const schedule = () => {
         if (frame || now() - started < GRACE_MS) {
@@ -81,7 +82,7 @@ export function unwatch(key) {
     return true;
 }
 
-/** Blazor entry: reports through a DotNetObjectReference. */
+/** Blazor entry: reports through a DotNetObjectReference; the method takes one bool, "the focus was inside the popover". */
 export function watchViewport(key, dotNetRef, method) {
-    return watch(key, () => { dotNetRef.invokeMethodAsync(method).catch(() => {}); });
+    return watch(key, focusInside => { dotNetRef.invokeMethodAsync(method, focusInside === true).catch(() => {}); });
 }

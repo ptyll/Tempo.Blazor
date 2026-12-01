@@ -853,6 +853,16 @@ function createLineBreakerModule(options) {
         });
         return true;
       }
+      const hasGlue = tokens.some(isGlueToken);
+      function glueClusterWidth(list, startIndex, firstWidth) {
+        let total = firstWidth;
+        let glued = isGlueToken(list[startIndex]);
+        for (let next = startIndex + 1; next < list.length && isAdjacentWordToken(list, next - 1, next); next++) {
+          glued = glued || isGlueToken(list[next]);
+          total += measureToken(list[next], list[next].text, list[next].style || {}).width;
+        }
+        return glued ? total : firstWidth;
+      }
       for (let tokenIndex = 0; tokenIndex < tokens.length; tokenIndex++) {
         const token = tokens[tokenIndex];
         if (token.type === "newline") {
@@ -878,6 +888,16 @@ function createLineBreakerModule(options) {
         const tokenStyle = token.style || {};
         const measurement = measureToken(token, tokenText, tokenStyle);
         const width = measurement.width;
+        if (hasGlue && isWordLikeToken(token) && !isAdjacentWordToken(tokens, tokenIndex - 1, tokenIndex)) {
+          const clusterWidth = glueClusterWidth(tokens, tokenIndex, width);
+          const clusterRange = activeRange();
+          if (clusterWidth > width && clusterRange.segments.length > 0 && clusterRange.usedWidth + clusterWidth > clusterRange.width && clusterWidth <= clusterRange.width) {
+            moveToNextRangeOrLine();
+            if (current.invalid) {
+              return buildLineBreakerFallback(paragraph, service, normalizedOptions, "invalid-available-interval");
+            }
+          }
+        }
         const isBreakSpace = token.type === "space";
         const isNonBreakingToken = token.type === "nbsp" || token.type === "nbspSequence";
         let range = activeRange();
@@ -1001,6 +1021,14 @@ function mergeSoftHyphenTokens(tokens) {
 }
 function isWordLikeToken(token) {
   return token?.type === "word" || token?.type === "longToken";
+}
+function isAdjacentWordToken(tokens, leftIndex, rightIndex) {
+  const left = tokens[leftIndex];
+  const right = tokens[rightIndex];
+  return !!left && !!right && isWordLikeToken(left) && isWordLikeToken(right) && Number(left.end) === Number(right.start);
+}
+function isGlueToken(token) {
+  return Array.isArray(token?.marks) && token.marks.some((mark) => String(mark?.type || "").toLowerCase() === "nobreakglue");
 }
 
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/line-breaker-helpers.mjs
@@ -6907,6 +6935,326 @@ function unionRect(current, rect) {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
+// src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/reflow-notes.mjs
+var REFLOW_NOTES_PREFIX = "reflow-notes:";
+var FOOTNOTE = 0;
+var ENDNOTE = 1;
+var NOTES_ORDER_BASE = 1e12;
+var BACK_LINK_TEXT = " \u21A9";
+var REFLOW_NOTES_DEFAULT_LABELS = Object.freeze({
+  footnotes: "Footnotes",
+  endnotes: "Endnotes",
+  referenceFootnote: "Footnote {0}",
+  referenceEndnote: "Endnote {0}",
+  // The hint a screen reader gives for a reference marker while the reading reflow is on (the keys that open its note).
+  referenceHint: "Press Ctrl+Enter, Shift+F10 or the context-menu key to read the note"
+});
+function normalizeReflowNotesLabels(input) {
+  const source = input && typeof input === "object" ? input : {};
+  const pick = (key) => {
+    const value = typeof source[key] === "string" ? source[key].trim() : "";
+    return value || REFLOW_NOTES_DEFAULT_LABELS[key];
+  };
+  return Object.freeze({
+    footnotes: pick("footnotes"),
+    endnotes: pick("endnotes"),
+    referenceFootnote: pick("referenceFootnote"),
+    referenceEndnote: pick("referenceEndnote"),
+    referenceHint: pick("referenceHint")
+  });
+}
+function reflowNotesSignature(labels) {
+  return labels ? `${labels.footnotes}${labels.endnotes}` : "";
+}
+function noteBlocks(note) {
+  return Array.isArray(note?.blocks) ? note.blocks : Array.isArray(note?.Blocks) ? note.Blocks : [];
+}
+function noteTypeOf(note) {
+  const value = note?.type ?? note?.Type;
+  if (typeof value === "number") {
+    return value === ENDNOTE ? ENDNOTE : FOOTNOTE;
+  }
+  return String(value || "").toLowerCase() === "endnote" ? ENDNOTE : FOOTNOTE;
+}
+var noteIdOf = (note) => String(note?.id ?? note?.Id ?? "");
+var noteMarkerOf = (note) => String(note?.marker ?? note?.Marker ?? "");
+var EMPTY = Object.freeze({ blocks: Object.freeze([]), entries: Object.freeze([]), references: Object.freeze(/* @__PURE__ */ new Map()), backRuns: Object.freeze(/* @__PURE__ */ new Map()) });
+var memo = /* @__PURE__ */ new WeakMap();
+var paragraphCache = /* @__PURE__ */ new Map();
+var PARAGRAPH_CACHE_LIMIT = 2e3;
+var blockIdentity = /* @__PURE__ */ new WeakMap();
+var nextBlockIdentity = 1;
+function identityOf(block) {
+  if (!block || typeof block !== "object") {
+    return 0;
+  }
+  let id = blockIdentity.get(block);
+  if (!id) {
+    id = nextBlockIdentity++;
+    blockIdentity.set(block, id);
+  }
+  return id;
+}
+function noteSignature(note) {
+  const references = Array.isArray(note.referenceIds) ? note.referenceIds : Array.isArray(note.ReferenceIds) ? note.ReferenceIds : [];
+  return [noteIdOf(note), noteTypeOf(note), noteMarkerOf(note), references.join(","), noteBlocks(note).map(identityOf).join(",")].join("");
+}
+function buildReflowNotes(model, labelsInput, sectionId = "", options = {}) {
+  const notes = Array.isArray(model?.notes) ? model.notes : Array.isArray(model?.Notes) ? model.Notes : [];
+  if (notes.length === 0) {
+    return EMPTY;
+  }
+  const labels = normalizeReflowNotesLabels(labelsInput);
+  const ink = typeof options?.ink === "string" ? options.ink : "";
+  const bodyPx = bodyFontPx(model);
+  const key = `${reflowNotesSignature(labels)}${sectionId}${ink}${bodyPx}`;
+  let byKey = memo.get(notes);
+  if (!byKey) {
+    byKey = /* @__PURE__ */ new Map();
+    memo.set(notes, byKey);
+  }
+  const cached = byKey.get(key);
+  if (cached) {
+    return cached;
+  }
+  const built = createNotes(notes, labels, String(sectionId || ""), ink, bodyPx);
+  byKey.set(key, built);
+  return built;
+}
+function bodyFontPx(model) {
+  const points = Number(model?.theme?.bodyFontSize ?? model?.theme?.BodyFontSize);
+  return Math.round((Number.isFinite(points) && points > 0 ? points : 11) * 96 / 72 * 100) / 100;
+}
+function createNotes(notes, labels, sectionId, ink, bodyPx) {
+  const blocks = [];
+  const entries = [];
+  const references = /* @__PURE__ */ new Map();
+  const backRuns = /* @__PURE__ */ new Map();
+  if (paragraphCache.size > PARAGRAPH_CACHE_LIMIT) {
+    paragraphCache.clear();
+  }
+  for (const [type, heading, offset] of [[FOOTNOTE, labels.footnotes, 0], [ENDNOTE, labels.endnotes, 1e5]]) {
+    const group = notes.filter((note) => noteIdOf(note) && noteTypeOf(note) === type);
+    if (group.length === 0) {
+      continue;
+    }
+    const kind = type === ENDNOTE ? "endnotes" : "footnotes";
+    const headingKey = `heading${kind}${heading}${sectionId}${bodyPx}`;
+    let headingBlock = paragraphCache.get(headingKey);
+    if (!headingBlock) {
+      headingBlock = createBlock(`${REFLOW_NOTES_PREFIX}heading:${kind}`, sectionId, NOTES_ORDER_BASE + offset, [{
+        id: `${REFLOW_NOTES_PREFIX}heading:${kind}:text`,
+        type: "text",
+        text: heading,
+        marks: [{ type: "bold" }, { type: "fontSize", value: Math.round(bodyPx * 1.15 * 100) / 100 }]
+      }], { alignment: "left", lineSpacing: 1.1, spacingBefore: type === FOOTNOTE ? 24 : 18, spacingAfter: 6 });
+      paragraphCache.set(headingKey, headingBlock);
+    }
+    blocks.push(headingBlock);
+    entries.push({ blockId: headingBlock.id, noteId: "", kind: "heading", noteType: type });
+    group.forEach((note, noteIndex) => {
+      const noteId = noteIdOf(note);
+      for (const referenceId of Array.isArray(note.referenceIds) ? note.referenceIds : Array.isArray(note.ReferenceIds) ? note.ReferenceIds : []) {
+        references.set(String(referenceId), noteId);
+      }
+      const cacheKey = `note${sectionId}${ink}${offset + noteIndex}${noteSignature(note)}`;
+      let built = paragraphCache.get(cacheKey);
+      if (!built) {
+        built = createNoteParagraphs(note, type, sectionId, ink, NOTES_ORDER_BASE + offset + 1 + noteIndex * 20);
+        paragraphCache.set(cacheKey, built);
+      }
+      blocks.push(...built.blocks);
+      entries.push(...built.entries);
+      backRuns.set(built.backId, noteId);
+    });
+  }
+  return Object.freeze({
+    blocks: Object.freeze(blocks),
+    entries: Object.freeze(entries),
+    references,
+    backRuns
+  });
+}
+function createNoteParagraphs(note, type, sectionId, ink, order) {
+  const noteId = noteIdOf(note);
+  const sources = noteBlocks(note).filter((block) => Array.isArray(block?.content?.runs));
+  const paragraphs = sources.length > 0 ? sources : [null];
+  const backId = `${REFLOW_NOTES_PREFIX}${noteId}:back`;
+  const blocks = [];
+  const entries = [];
+  paragraphs.forEach((source, index) => {
+    const blockId = `${REFLOW_NOTES_PREFIX}${noteId}:${index}`;
+    const runs = [];
+    if (index === 0) {
+      runs.push(inkRun(`${blockId}:marker`, `${noteMarkerOf(note)} `, ink));
+    }
+    for (const [runIndex, run] of (source?.content?.runs || []).entries()) {
+      const text = String(run?.type || "").toLowerCase() === "text" ? String(run?.text ?? "") : createCanvasRunText(run);
+      if (text === "") {
+        continue;
+      }
+      runs.push({
+        id: `${blockId}:${String(run?.id || runIndex)}`,
+        type: "text",
+        text,
+        marks: String(run?.type || "").toLowerCase() === "text" && Array.isArray(run?.marks) ? run.marks : []
+      });
+    }
+    if (index === paragraphs.length - 1) {
+      runs.push(inkRun(backId, BACK_LINK_TEXT, ink));
+    }
+    blocks.push(createBlock(blockId, sectionId, order + index, runs, { alignment: "left", lineSpacing: 1.1, spacingAfter: 6 }));
+    entries.push({ blockId, noteId, kind: "note", noteType: type });
+  });
+  return Object.freeze({ blocks: Object.freeze(blocks), entries: Object.freeze(entries), backId });
+}
+function inkRun(id, text, ink) {
+  return { id, type: "text", text, marks: ink ? [{ type: "bold" }, { type: "textColor", value: ink }] : [{ type: "bold" }] };
+}
+function createBlock(id, sectionId, order, runs, paragraphProperties) {
+  return {
+    id,
+    sectionId,
+    type: "paragraph",
+    order,
+    paragraphProperties,
+    content: { type: "paragraph", runs }
+  };
+}
+function styleNoteReferences(block, ink = "") {
+  if (!block || typeof block !== "object") {
+    return block;
+  }
+  if (!Array.isArray(block?.content?.runs)) {
+    return styleBlock(block, ink);
+  }
+  const known = styledBlocks.get(block);
+  if (known && known.ink === ink) {
+    return known.styled;
+  }
+  const styled = styleBlock(block, ink);
+  styledBlocks.set(block, { ink, styled });
+  return styled;
+}
+var styledBlocks = /* @__PURE__ */ new WeakMap();
+function styleBlock(block, ink) {
+  const runs = block?.content?.runs;
+  if (Array.isArray(runs)) {
+    let changed = false;
+    const next = runs.map((run) => {
+      if (String(run?.type || "") !== "noteReference" || !run?.noteReference) {
+        return run;
+      }
+      const marks = Array.isArray(run.marks) ? run.marks : [];
+      const has = (name) => marks.some((mark) => String(mark?.type || "").toLowerCase() === name);
+      const wanted = [
+        ...has("superscript") ? [] : [{ type: "superscript" }],
+        ...has("bold") ? [] : [{ type: "bold" }],
+        // noBreakGlue: the line breaker keeps the marker, the characters before it and the characters after it on ONE line (see line-breaker.mjs, glue clusters)
+        ...has("nobreakglue") ? [] : [{ type: "noBreakGlue" }],
+        ...ink && !has("textcolor") ? [{ type: "textColor", value: ink }] : []
+      ];
+      if (wanted.length === 0) {
+        return run;
+      }
+      changed = true;
+      return { ...run, marks: [...marks, ...wanted] };
+    });
+    return changed ? { ...block, content: { ...block.content, runs: next } } : block;
+  }
+  const rows = block?.content?.table?.rows;
+  if (!Array.isArray(rows)) {
+    return block;
+  }
+  let rowsChanged = false;
+  const nextRows = rows.map((row) => {
+    const cells = Array.isArray(row?.cells) ? row.cells : [];
+    let cellsChanged = false;
+    const nextCells = cells.map((cell) => {
+      const cellBlocks = Array.isArray(cell?.blocks) ? cell.blocks : [];
+      const styled = cellBlocks.map((item) => styleNoteReferences(item, ink));
+      if (styled.some((item, index) => item !== cellBlocks[index])) {
+        cellsChanged = true;
+        return { ...cell, blocks: styled };
+      }
+      return cell;
+    });
+    if (cellsChanged) {
+      rowsChanged = true;
+      return { ...row, cells: nextCells };
+    }
+    return row;
+  });
+  return rowsChanged ? { ...block, content: { ...block.content, table: { ...block.content.table, rows: nextRows } } } : block;
+}
+function parseCssColor(css) {
+  const text = String(css ?? "").trim().toLowerCase();
+  if (!text) {
+    return null;
+  }
+  const clamp = (value) => Math.max(0, Math.min(255, Math.round(value)));
+  let match = /^#([0-9a-f]{3,8})$/.exec(text);
+  if (match) {
+    const hex = match[1];
+    if (hex.length === 3 || hex.length === 4) {
+      return { r: parseInt(hex[0] + hex[0], 16), g: parseInt(hex[1] + hex[1], 16), b: parseInt(hex[2] + hex[2], 16) };
+    }
+    if (hex.length === 6 || hex.length === 8) {
+      return { r: parseInt(hex.slice(0, 2), 16), g: parseInt(hex.slice(2, 4), 16), b: parseInt(hex.slice(4, 6), 16) };
+    }
+    return null;
+  }
+  match = /^rgba?\(\s*([\d.]+)(%?)[\s,]+([\d.]+)(%?)[\s,]+([\d.]+)(%?)/.exec(text);
+  if (match) {
+    const channel = (value, percent) => percent ? Number(value) * 2.55 : Number(value);
+    return { r: clamp(channel(match[1], match[2])), g: clamp(channel(match[3], match[4])), b: clamp(channel(match[5], match[6])) };
+  }
+  match = /^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/.exec(text);
+  if (match) {
+    return { r: clamp(Number(match[1]) * 255), g: clamp(Number(match[2]) * 255), b: clamp(Number(match[3]) * 255) };
+  }
+  match = /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?/.exec(text);
+  if (match) {
+    const lightness = match[2] ? Number(match[1]) / 100 : Number(match[1]);
+    const chroma = Number(match[3]);
+    const hue = Number(match[4]) * Math.PI / 180;
+    const a = chroma * Math.cos(hue);
+    const b = chroma * Math.sin(hue);
+    const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    const linear = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+    const encode = (value) => 255 * (value <= 31308e-7 ? 12.92 * value : 1.055 * Math.max(0, value) ** (1 / 2.4) - 0.055);
+    return { r: clamp(encode(linear[0])), g: clamp(encode(linear[1])), b: clamp(encode(linear[2])) };
+  }
+  return null;
+}
+function relativeLuminance(color) {
+  const channel = (value) => {
+    const unit = value / 255;
+    return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b);
+}
+function contrastRatio(first, second) {
+  const a = relativeLuminance(first);
+  const b = relativeLuminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+function noteInkOnPaper(ink, paper = "#ffffff", minRatio = 4.5) {
+  const color = parseCssColor(ink);
+  const ground = parseCssColor(paper) || { r: 255, g: 255, b: 255 };
+  if (!color) {
+    return "";
+  }
+  let current = color;
+  for (let step = 0; step <= 25 && contrastRatio(current, ground) < minRatio; step += 1) {
+    const factor = Math.max(0, 1 - 0.04 * (step + 1));
+    current = { r: Math.round(color.r * factor), g: Math.round(color.g * factor), b: Math.round(color.b * factor) };
+  }
+  return contrastRatio(current, ground) >= minRatio ? `rgb(${current.r}, ${current.g}, ${current.b})` : "";
+}
+
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/reflow.mjs
 var REFLOW_DEFAULTS = Object.freeze({
   gutter: 20,
@@ -6935,7 +7283,9 @@ function normalizeReflowOptions(input) {
   const topInset = clampNumber2(source.topInset, 0, 120, REFLOW_DEFAULTS.topInset);
   const bottomInset = clampNumber2(source.bottomInset, 0, 120, REFLOW_DEFAULTS.bottomInset);
   const minTailHeight = clampNumber2(source.minTailHeight, 0, chunkHeight, 0);
-  const normalized = { active: true, width, gutter: Math.max(0, gutter), chunkHeight, topInset, bottomInset, minTailHeight };
+  const notes = normalizeReflowNotesLabels(source.notes);
+  const noteInk = typeof source.noteInk === "string" ? source.noteInk.trim() : "";
+  const normalized = { active: true, width, gutter: Math.max(0, gutter), chunkHeight, topInset, bottomInset, minTailHeight, notes, noteInk };
   normalized.signature = reflowSignature(normalized);
   return Object.freeze(normalized);
 }
@@ -6943,7 +7293,7 @@ function reflowSignature(reflow) {
   if (!reflow) {
     return "";
   }
-  return `reflow:${reflow.width}:${reflow.gutter}:${reflow.chunkHeight}:${reflow.topInset}:${reflow.bottomInset}:${reflow.minTailHeight || 0}`;
+  return `reflow:${reflow.width}:${reflow.gutter}:${reflow.chunkHeight}:${reflow.topInset}:${reflow.bottomInset}:${reflow.minTailHeight || 0}:${reflowNotesSignature(reflow.notes)}:${reflow.noteInk || ""}`;
 }
 function reflowPageSettings(pageSettings, reflow) {
   const source = pageSettings && typeof pageSettings === "object" ? pageSettings : {};
@@ -7002,6 +7352,10 @@ function clampNumber2(value, min, max, fallback) {
   return Math.max(min, Math.min(max, base));
 }
 var projections = /* @__PURE__ */ new WeakMap();
+var notesOfProjection = /* @__PURE__ */ new WeakMap();
+function reflowNotesOf(projectedModel) {
+  return projectedModel && typeof projectedModel === "object" ? notesOfProjection.get(projectedModel) || null : null;
+}
 function projectReflowModel(model, reflow) {
   if (!model || typeof model !== "object" || !reflow) {
     return model;
@@ -7015,6 +7369,8 @@ function projectReflowModel(model, reflow) {
     return bySignature.get(reflow.signature);
   }
   const columnWidth = Math.max(1, reflow.width - 2 * reflow.gutter);
+  const hasNotes = Array.isArray(model.notes) && model.notes.length > 0 || Array.isArray(model.Notes) && model.Notes.length > 0;
+  const ink = hasNotes ? noteInkOnPaper(reflow.noteInk, model.pageBackground || model.PageBackground || "#ffffff") : "";
   let changed = false;
   const projectBlocks = (blocks) => {
     if (!Array.isArray(blocks)) {
@@ -7023,21 +7379,57 @@ function projectReflowModel(model, reflow) {
     let blocksChanged = false;
     const next = blocks.map((block) => {
       const projected2 = projectBlock(block, columnWidth);
-      blocksChanged = blocksChanged || projected2 !== block;
-      return projected2;
+      const styled = hasNotes ? styleNoteReferences(projected2, ink) : projected2;
+      blocksChanged = blocksChanged || styled !== block;
+      return styled;
     });
     changed = changed || blocksChanged;
     return blocksChanged ? next : blocks;
   };
   const body = model.body && typeof model.body === "object" ? model.body : null;
-  const nextBody = body ? { ...body, blocks: projectBlocks(body.blocks) } : null;
-  const sections = Array.isArray(model.sections) ? model.sections.map((section) => {
+  let nextBody = body ? { ...body, blocks: projectBlocks(body.blocks) } : null;
+  let sections = Array.isArray(model.sections) ? model.sections.map((section) => {
     const blocks = projectBlocks(section?.blocks);
     return blocks === section?.blocks ? section : { ...section, blocks };
   }) : model.sections;
+  let notes = null;
+  if (hasNotes) {
+    const target = notesTarget(sections);
+    notes = buildReflowNotes(model, reflow.notes, target >= 0 ? String(sections[target]?.id ?? sections[target]?.Id ?? "") : String(sections?.[sections.length - 1]?.id ?? ""), { ink });
+    if (notes.blocks.length > 0) {
+      changed = true;
+      if (target >= 0) {
+        sections = sections.map((section, index) => index === target ? { ...section, blocks: [...section.blocks, ...notes.blocks] } : section);
+      } else {
+        nextBody = { ...nextBody || {}, blocks: [...Array.isArray(nextBody?.blocks) ? nextBody.blocks : [], ...notes.blocks] };
+      }
+    }
+  }
   const projected = changed ? { ...model, ...nextBody ? { body: nextBody } : {}, ...Array.isArray(model.sections) ? { sections } : {} } : model;
+  if (notes && notes.blocks.length > 0) {
+    notesOfProjection.set(projected, notes);
+  }
   bySignature.set(reflow.signature, projected);
   return projected;
+}
+function notesTarget(sections) {
+  if (!Array.isArray(sections)) {
+    return -1;
+  }
+  let best = -1;
+  let bestOrder = -Infinity;
+  sections.forEach((section, index) => {
+    if (!Array.isArray(section?.blocks) || section.blocks.length === 0) {
+      return;
+    }
+    const order = Number(section.order ?? section.Order);
+    const value = Number.isFinite(order) ? order : index;
+    if (value >= bestOrder) {
+      best = index;
+      bestOrder = value;
+    }
+  });
+  return best;
 }
 function projectBlock(block, columnWidth) {
   const runs = block?.content?.runs;
@@ -10351,6 +10743,8 @@ function layoutCanvasDocument(model, options = {}) {
     textRects,
     listLabels,
     lineNumbers,
+    // Phase 41 (DE-REFLOW-NOTES-BLOCK): the closing notes block of the galley (null outside the reflow and for a document without notes).
+    reflowNotes: reflow ? reflowNotesOf(sourceModel) : null,
     measurementStats: typeof metrics.getStats === "function" ? metrics.getStats() : null,
     cacheStats,
     partial,
@@ -10440,9 +10834,9 @@ function layoutEnvironmentSignature(model, options) {
   const styles = model?.styles ?? model?.Styles ?? null;
   const hyphenation = options?.layoutOptions?.hyphenation || model?.hyphenation || model?.Hyphenation || null;
   const memoKey = styles !== null && typeof styles === "object" ? styles : null;
-  const memo = memoKey ? layoutEnvironmentMemo.get(memoKey) : void 0;
-  if (memo && memo.theme === theme && memo.hyphenation === hyphenation) {
-    return memo.signature;
+  const memo2 = memoKey ? layoutEnvironmentMemo.get(memoKey) : void 0;
+  if (memo2 && memo2.theme === theme && memo2.hyphenation === hyphenation) {
+    return memo2.signature;
   }
   const signature = hashJson([layoutThemeProjection(theme), styles, hyphenation]) ?? `!${Math.random()}`;
   if (memoKey) {
@@ -11663,8 +12057,8 @@ function ensureMetrics2(metrics) {
 }
 
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/notes-layout.mjs
-var FOOTNOTE = 0;
-var ENDNOTE = 1;
+var FOOTNOTE2 = 0;
+var ENDNOTE2 = 1;
 function buildNotesLayout(model, textLayout, options = {}) {
   const metrics = options.fontMetrics || createFontMetricsService();
   const pages = Array.isArray(textLayout?.pages) ? textLayout.pages : [];
@@ -11674,13 +12068,13 @@ function buildNotesLayout(model, textLayout, options = {}) {
   const regions = [];
   let sequence = 0;
   for (const page of pages) {
-    const footnotes = notes.filter((note) => normalizeNoteType(note?.type ?? note?.Type) === FOOTNOTE && noteOnPage(note, referencePages, page.index));
+    const footnotes = notes.filter((note) => normalizeNoteType(note?.type ?? note?.Type) === FOOTNOTE2 && noteOnPage(note, referencePages, page.index));
     if (footnotes.length > 0) {
       const layout = layoutNoteGroup({
         model,
         notes: footnotes,
         page,
-        noteType: FOOTNOTE,
+        noteType: FOOTNOTE2,
         metrics,
         totalPages: pages.length,
         sequenceStart: sequence
@@ -11690,14 +12084,14 @@ function buildNotesLayout(model, textLayout, options = {}) {
       sequence += layout.commands.length;
     }
   }
-  const endnotes = notes.filter((note) => normalizeNoteType(note?.type ?? note?.Type) === ENDNOTE);
+  const endnotes = notes.filter((note) => normalizeNoteType(note?.type ?? note?.Type) === ENDNOTE2);
   if (endnotes.length > 0 && pages.length > 0) {
     const page = pages[pages.length - 1];
     const layout = layoutNoteGroup({
       model,
       notes: endnotes,
       page,
-      noteType: ENDNOTE,
+      noteType: ENDNOTE2,
       metrics,
       totalPages: pages.length,
       sequenceStart: sequence
@@ -11712,8 +12106,8 @@ function layoutNoteGroup(context) {
   const requestedHeight = Math.min(112, Math.max(28, 10 + context.notes.length * lineHeight * 1.45));
   const frame = noteFrame(context.page, requestedHeight);
   const region = {
-    id: `${context.noteType === ENDNOTE ? "endnotes" : "footnotes"}-${context.page.index}`,
-    noteType: context.noteType === ENDNOTE ? "Endnote" : "Footnote",
+    id: `${context.noteType === ENDNOTE2 ? "endnotes" : "footnotes"}-${context.page.index}`,
+    noteType: context.noteType === ENDNOTE2 ? "Endnote" : "Footnote",
     pageIndex: Number(context.page.index || 0) || 0,
     x: frame.x,
     y: frame.y,
@@ -11881,9 +12275,9 @@ function runText(run) {
 }
 function normalizeNoteType(value) {
   if (typeof value === "number") {
-    return value === ENDNOTE ? ENDNOTE : FOOTNOTE;
+    return value === ENDNOTE2 ? ENDNOTE2 : FOOTNOTE2;
   }
-  return String(value || "").toLowerCase() === "endnote" ? ENDNOTE : FOOTNOTE;
+  return String(value || "").toLowerCase() === "endnote" ? ENDNOTE2 : FOOTNOTE2;
 }
 
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/controls/sdt-render.mjs

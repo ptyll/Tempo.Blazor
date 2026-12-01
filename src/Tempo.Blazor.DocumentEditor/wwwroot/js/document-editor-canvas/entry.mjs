@@ -36,6 +36,8 @@ import { createAutoFitObserver } from './view/auto-fit-observer.mjs';
 import { computeTextColumnScrollLeft, isZoomCommand, normalizeAutoFitMode } from './view/zoom-controller.mjs';
 import { attachCanvasPinch } from './view/touch-pinch.mjs';
 import { normalizeReflowOptions, readingTextScale } from './layout/reflow.mjs';
+import { findNoteTarget, isReflowNotesBlockId, normalizeReflowNotesLabels, noteReferenceAtOffset, notePlainText, offsetAfterReference } from './layout/reflow-notes.mjs';
+import { findModelBlock } from './selection/selection-restore.mjs';
 import { captureBlockAnchor, firstBlockOfPage, pageOfBlock, resolveBlockAnchor } from './view/reflow-anchor.mjs';
 
 // Perf plan N11.2: page-chunk size for the idle continuation of the progressive first layout.
@@ -291,6 +293,7 @@ export class CanvasDocumentEngine {
         this.accessibilityMirror = createAccessibilityMirror({
             document: doc,
             ariaLabel: options.ariaLabel,
+            noteLabels: options.reflowNotes,
         });
         this.liveRegion = createCanvasLiveRegion({
             document: doc,
@@ -377,7 +380,13 @@ export class CanvasDocumentEngine {
             // The presence ink follows the TEXT colours of the theme, which are not palette tokens: it is re-measured on every theme signal; the squiggle is
             // painted again only when a palette colour really changed.
             onThemeSignal: () => this.presenceOverlay?.refreshTheme?.(),
-            onChange: () => this.proofingOverlay.repaint(),
+            onChange: () => {
+                this.proofingOverlay.repaint();
+                // The note ink of the reading reflow is canvas text colour: a theme flip that changed it lays the galley out again (the layout cache is keyed by the ink).
+                if (this.mounted && this.isReflowActive() && this.reflowNotesInk !== (this.canvasPalette.get().noteInk || '')) {
+                    this.render({});
+                }
+            },
         });
         this.proofingOverlay = createCanvasProofingSquiggleOverlay({
             document: doc,
@@ -418,7 +427,12 @@ export class CanvasDocumentEngine {
         this.onVersionsPanelRequested = typeof options.onVersionsPanelRequested === 'function' ? options.onVersionsPanelRequested : null;
         this.onFindStepRequested = typeof options.onFindStepRequested === 'function' ? options.onFindStepRequested : null;
         this.findStepEnabled = false;
+        // Set for a moment after the context-menu key opened a note: the contextmenu event of that very key press is swallowed (see handleContextMenu).
+        this.suppressContextMenuUntil = 0;
         this.onAnnotationSelected = typeof options.onAnnotationSelected === 'function' ? options.onAnnotationSelected : null;
+        // Phase 41 (DE-REFLOW-NOTES-BLOCK): a tap (or Ctrl+Enter) on a note reference of the galley asks the host to show the note; the labels name the closing notes block.
+        this.onNoteActivated = typeof options.onNoteActivated === 'function' ? options.onNoteActivated : null;
+        this.reflowNotesLabels = normalizeReflowNotesLabels(options.reflowNotes);
         this.contextMenuHandler = event => this.handleContextMenu(event);
         this.clickHandler = event => this.handleClick(event);
         this.wheelHandler = event => this.handleWheel(event);
@@ -632,7 +646,10 @@ export class CanvasDocumentEngine {
         // The side margin: the host's explicit option, else the CSS token in css px (a constant margin on the screen at any text scale), else the layout's own default.
         const scale = Number(viewState?.zoom?.scale) > 0 ? Number(viewState.zoom.scale) : 1;
         const gutter = this.reflowGutter ?? ((metrics.gutterPx ?? null) !== null ? Math.round((metrics.gutterPx / scale) * 100) / 100 : undefined);
-        return normalizeReflowOptions({ width: this.reflowLayoutWidth, gutter, bottomInset: metrics.bottomInset, minTailHeight: metrics.minTailHeight });
+        // The ink of the note markers: the canvas accent token (the palette resolves it once per theme); the layout checks its contrast against the paper.
+        const noteInk = this.canvasPalette?.get?.()?.noteInk || '';
+        this.reflowNotesInk = noteInk;
+        return normalizeReflowOptions({ width: this.reflowLayoutWidth, gutter, bottomInset: metrics.bottomInset, minTailHeight: metrics.minTailHeight, notes: this.reflowNotesLabels, noteInk });
     }
 
     // The two vertical sizes of the galley that depend on the screen, in layout units (css px / text scale): the room under the last line - it must clear the zoom pill that floats
@@ -864,7 +881,13 @@ export class CanvasDocumentEngine {
     // enter / leave the reflow (and Fit page, Fit text column ... while it is on): the layout changes, so the reader's place is a block, never page + fraction.
     execReflowTransition(commandId, argument, normalized) {
         const scroller = this.resolveReadingScroller();
-        const anchor = scroller ? this.captureReflowAnchor(scroller) : null;
+        let anchor = scroller ? this.captureReflowAnchor(scroller) : null;
+        // The closing notes block exists only in the galley (phase 41): a reader who leaves the reflow while reading the notes lands at the end of the document.
+        if (anchor && isReflowNotesBlockId(anchor.blockId) && this.isReflowActive() && !(normalized === 'enterreflow' || normalized === 'setreflow')) {
+            const last = this.lastBodyBlockOfGalley();
+            anchor = last ? { blockId: last, fraction: 1, leadPx: 0 } : null;
+        }
+
         if (normalized === 'enterreflow' || normalized === 'setreflow') {
             const width = Number(argument?.width);
             this.reflowWidthOverride = width > 0 ? width : null;
@@ -943,7 +966,26 @@ export class CanvasDocumentEngine {
             return 0;
         }
 
-        return pageOfBlock(this.getPagedRender()?.displayList?.layout?.blocks, anchor.blockId) ?? 0;
+        const paged = this.getPagedRender()?.displayList;
+        // The closing notes block of the galley belongs to the end of the document: its page is the last original page (phase 41).
+        if (isReflowNotesBlockId(anchor.blockId)) {
+            return Math.max(0, (Array.isArray(paged?.pages) ? paged.pages.length : 1) - 1);
+        }
+
+        return pageOfBlock(paged?.layout?.blocks, anchor.blockId) ?? 0;
+    }
+
+    // The last block of the galley that belongs to the document (not to the closing notes block), or '' when there is none.
+    lastBodyBlockOfGalley() {
+        const blocks = this.lastRender?.displayList?.layout?.blocks;
+        for (let index = (Array.isArray(blocks) ? blocks.length : 0) - 1; index >= 0; index -= 1) {
+            const block = blocks[index];
+            if (block?.blockId && !isReflowNotesBlockId(block.blockId) && block.type !== 'table' && Number(block.rect?.height) > 0) {
+                return block.blockId;
+            }
+        }
+
+        return '';
     }
 
     // Scrolls the galley so that `blockId` is at the top of the view (go-to-page and go-to-result in the reflow). False when the block is not laid out.
@@ -1272,6 +1314,8 @@ export class CanvasDocumentEngine {
             this.lastPagedPageCount = Number(render.pageCount);
         }
         this.selectionController.update(render.selectionLayout, model);
+        // The note references of the accessibility mirror carry the shortcut hint only while the reading reflow is on (it is a no-op when nothing changed).
+        this.accessibilityMirror.setReflow(this.isReflowActive());
         // Proofing analysis and the accessibility DOM mirror are O(document). Re-position the existing
         // squiggles against the new text (cheap, last analysis) here; the expensive re-analysis and
         // mirror rebuild are deferred to a debounced idle pass so typing stays fast (Phase 6).
@@ -1443,6 +1487,8 @@ export class CanvasDocumentEngine {
         }
 
         this.selectionController.update(render.selectionLayout, model);
+        // The note references of the accessibility mirror carry the shortcut hint only while the reading reflow is on (it is a no-op when nothing changed).
+        this.accessibilityMirror.setReflow(this.isReflowActive());
         this.proofingOverlay.update(this.proofingService.snapshot(), render);
         this.searchOverlay.update(this.commandRuntime.getSearchState(), render);
         this.updateAnnotationOverlays(model, render);
@@ -2474,6 +2520,16 @@ export class CanvasDocumentEngine {
     }
 
     handleContextMenu(event) {
+        if (this.suppressContextMenuUntil > 0) {
+            const swallow = Date.now() <= this.suppressContextMenuUntil;
+            this.suppressContextMenuUntil = 0;
+            if (swallow) {
+                event?.preventDefault?.();
+                event?.stopPropagation?.();
+                return;
+            }
+        }
+
         const pageElement = findPageElement(event?.target);
         if (!pageElement) {
             return;
@@ -2563,6 +2619,10 @@ export class CanvasDocumentEngine {
             return;
         }
 
+        if (this.handleReflowNoteClick(event)) {
+            return;
+        }
+
         const tocEntry = closestElement(event?.target, '[data-canvas-toc-target-block-id]');
         if (!tocEntry) {
             return;
@@ -2578,6 +2638,133 @@ export class CanvasDocumentEngine {
         const result = this.execCommand('gotoHeading', { blockId: targetBlockId });
         this.canvasStack.root?.setAttribute?.('data-canvas-toc-last-target-block-id', targetBlockId);
         this.canvasStack.root?.setAttribute?.('data-canvas-toc-last-navigation', String(result?.result?.selectionChanged === true || result?.selectionChanged === true));
+    }
+
+    // ── Phase 41 (DE-REFLOW-NOTES-BLOCK): the notes of the reading reflow ──────────────────────────────────────────────────────────────────────────────────
+    // A tap on a note reference of the galley opens the note in the host's popover / sheet; a tap on the back link of the closing notes block scrolls to the reference.
+    // The tap targets come with the selection layout (layout/reflow-notes.mjs), never from the model: the closing block is not text the reader can put a caret into.
+    handleReflowNoteClick(event) {
+        if (!this.isReflowActive()) {
+            return false;
+        }
+
+        const targets = this.lastRender?.selectionLayout?.reflowNoteTargets;
+        if (!Array.isArray(targets) || targets.length === 0) {
+            return false;
+        }
+
+        // A drag (or a double click) that ends on a marker also raises a click: the range it selected is the result, not a note.
+        const current = this.selectionController?.getSelection?.();
+        const isRange = !!current?.anchor && !!current?.focus
+            && (current.anchor.blockId !== current.focus.blockId || current.anchor.offset !== current.focus.offset);
+        if (isRange) {
+            return false;
+        }
+
+        const pageElement = findPageElement(event?.target);
+        const point = pageElement ? viewportPointToPage(event, pageElement) : null;
+        const layout = this.lastRender.selectionLayout;
+        const scale = Math.max(0.01, Number(pageElement?.getAttribute?.('data-canvas-page-zoom-scale') || 1) || 1);
+        const target = point
+            ? findNoteTarget(targets, point.pageIndex, point.x, point.y, { scale, textRects: [...(layout.textRects || []), ...(layout.reflowNoteTextRects || [])] })
+            : null;
+        if (!target) {
+            return false;
+        }
+
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        if (target.role === 'back') {
+            this.returnToNoteReference(target.noteId, targets);
+            return true;
+        }
+
+        return this.openNoteReference(target, 'pointer');
+    }
+
+    // The back link of the closing notes block: scrolls to the paragraph of the reference (a paragraph inside a table cell is a fragment of the galley of its own) and puts the caret right after
+    // the marker, so the reader resumes where the note was cited. The selection moves without taking the keyboard (no soft keyboard).
+    returnToNoteReference(noteId, targets = this.lastRender?.selectionLayout?.reflowNoteTargets) {
+        const reference = (Array.isArray(targets) ? targets : []).find(item => item.role === 'reference' && item.noteId === noteId);
+        if (!reference) {
+            return false;
+        }
+
+        const scrolled = this.scrollToBlockInReflow(reference.blockId);
+        const block = findModelBlock(this.modelStore.getModel(), reference.blockId);
+        const offset = block ? offsetAfterReference(block, reference.runId) : null;
+        if (offset !== null) {
+            const position = { blockId: reference.blockId, offset };
+            this.selectionController.setSelection({ anchor: position, focus: { ...position } });
+        }
+
+        return scrolled === true;
+    }
+
+    // Tells the host to show the note of a reference target: the note text, its marker and kind, and where the marker is in the viewport (the popover anchors to it).
+    openNoteReference(target, source) {
+        const model = this.modelStore.getModel();
+        const notes = Array.isArray(model?.notes) ? model.notes : (Array.isArray(model?.Notes) ? model.Notes : []);
+        const note = notes.find(item => String(item?.id ?? item?.Id ?? '') === target.noteId);
+        if (!note || !this.onNoteActivated) {
+            return false;
+        }
+
+        const typeValue = note.type ?? note.Type;
+        const isEndnote = typeValue === 1 || String(typeValue || '').toLowerCase() === 'endnote';
+        const page = this.canvasStack.pages.get(String(target.pageIndex));
+        const bounds = page?.pageElement?.getBoundingClientRect?.();
+        const scale = Math.max(0.01, Number(page?.pageElement?.getAttribute?.('data-canvas-page-zoom-scale') || 1) || 1);
+        this.onNoteActivated({
+            noteId: target.noteId,
+            noteType: isEndnote ? 'Endnote' : 'Footnote',
+            marker: String(note.marker ?? note.Marker ?? ''),
+            text: notePlainText(note),
+            source,
+            anchor: bounds
+                ? {
+                    left: bounds.left + target.x * scale,
+                    top: bounds.top + target.y * scale,
+                    width: Math.max(1, target.width * scale),
+                    height: Math.max(1, target.height * scale),
+                }
+                : null,
+        });
+        return true;
+    }
+
+    // Ctrl+Enter, the context-menu key or Shift+F10 with the caret just AFTER a note reference (the keyboard paths of the tap): opens the note. Handled only while the galley is on screen and the
+    // caret really has just passed a reference - everywhere else the keys keep meaning what they meant. (Ctrl+Enter is reserved for a future page break outside the reflow.)
+    execOpenNoteAtCaret(argument = null) {
+        // The keys that ask (Ctrl+Enter, the context-menu key, Shift+F10) mostly find nothing to open: an unhandled answer is cheap, the full command envelope is for the handled one.
+        const result = (handled, extra = {}) => ({
+            handled,
+            commandId: 'opennoteatcaret',
+            result: { changed: false, opened: handled, ...extra },
+            ...(handled ? { formattingState: this.commandRuntime.queryCommandState(), history: this.history.snapshot() } : {}),
+        });
+        const selection = this.selectionController?.getSelection?.();
+        if (!this.isReflowActive() || !selection?.focus || selection.anchor?.blockId !== selection.focus.blockId || selection.anchor?.offset !== selection.focus.offset) {
+            return result(false);
+        }
+
+        const block = findModelBlock(this.modelStore.getModel(), selection.focus.blockId);
+        const reference = block ? noteReferenceAtOffset(block, selection.focus.offset) : null;
+        if (!reference) {
+            return result(false);
+        }
+
+        const targets = this.lastRender?.selectionLayout?.reflowNoteTargets;
+        const target = (Array.isArray(targets) ? targets : []).find(item => item.role === 'reference' && item.runId === reference.runId)
+            || (Array.isArray(targets) ? targets : []).find(item => item.role === 'reference' && item.noteId === reference.noteId);
+        const opened = target ? this.openNoteReference(target, 'keyboard') : false;
+        // The context-menu key (and Shift+F10) raises a `contextmenu` event of its own on Windows / Firefox right after the keydown: it must not open the context menu over the note. One shot, and
+        // short-lived so a real right-click later is never swallowed.
+        if (opened && argument?.suppressContextMenu === true) {
+            this.suppressContextMenuUntil = Date.now() + 600;
+        }
+
+        return result(opened, { noteId: reference.noteId });
     }
 
     handleWheel(event) {
@@ -2629,6 +2816,10 @@ export class CanvasDocumentEngine {
 
     execCommand(commandId, argument = null) {
         const normalized = String(commandId || '').replace(/[\s_-]/g, '').toLowerCase();
+        if (normalized === 'opennoteatcaret') {
+            return this.execOpenNoteAtCaret(argument);
+        }
+
         // Phase 31: entering / leaving the reading reflow (and the paged zoom commands while it is on) switches the layout: the reader's place is a block.
         if (this.mounted && (REFLOW_COMMANDS.has(normalized) || (PAGED_ZOOM_COMMANDS.has(normalized) && this.isReflowActive()))) {
             return this.execReflowTransition(commandId, argument, normalized);
