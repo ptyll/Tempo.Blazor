@@ -20,7 +20,8 @@ import { attachFocusModality } from './input/focus-modality.mjs';
 import { createHiddenInputBridge } from './input/hidden-input-bridge.mjs';
 import { createCanvasInputController } from './input/input-controller.mjs';
 import { createLayoutService } from './layout/page-geometry.mjs';
-import { imageObjectById, ROTATE_HANDLE_CLEARANCE, ROTATE_HANDLE_OFFSET } from './objects/object-handles.mjs';
+import { imageObjectById } from './objects/object-handles.mjs';
+import { rotatedObjectCardClearance } from './objects/object-card-clearance.mjs';
 import { createModelStore } from './model/model-store.mjs';
 import { createRecalcInfo } from './perf/recalc-info.mjs';
 import { createPerformanceMetrics } from './perf/runtime-metrics.mjs';
@@ -3517,17 +3518,20 @@ export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = 
             const viewportWidth = Number(globalThis.innerWidth || pageBounds.width || 1024) || 1024;
             const viewportHeight = Number(globalThis.innerHeight || pageBounds.height || 768) || 768;
             const clip = normalizeClipRect(clipRect, viewportWidth, viewportHeight);
-            const objectTop = pageBounds.top + (Number(object.rect.y || 0) || 0) * scale;
+            // Everything below works on the object as the reader SEES it: the bounding box of the rotated rectangle (all four corners) and, united with it, the target of the rotate
+            // handle (rotatedObjectCardClearance, pure, node-tested at 0 / 45 / 90 / 135 / 180 / 270 degrees).
+            const geometry = rotatedObjectCardClearance(object.rect, object.rotation);
+            const toViewportX = pageX => pageBounds.left + pageX * scale;
+            const toViewportY = pageY => pageBounds.top + pageY * scale;
+            const objectTop = toViewportY(geometry.bounds.top);
             // The caption belongs to the image: the card below it starts under the caption, not on it.
             const captionBottom = object.captionRect
                 ? pageBounds.top + ((Number(object.captionRect.y || 0) || 0) + (Number(object.captionRect.height || 0) || 0)) * scale
                 : 0;
-            const objectBottom = Math.max(
-                pageBounds.top + ((Number(object.rect.y || 0) || 0) + Math.max(1, Number(object.rect.height || 0) || 0)) * scale,
-                captionBottom);
-            const objectLeft = pageBounds.left + (Number(object.rect.x || 0) || 0) * scale;
-            const objectRight = objectLeft + Math.max(1, Number(object.rect.width || 0) || 0) * scale;
-            const centerX = pageBounds.left + ((Number(object.rect.x || 0) || 0) + Math.max(1, Number(object.rect.width || 0) || 0) / 2) * scale;
+            const objectBottom = Math.max(toViewportY(geometry.bounds.bottom), captionBottom);
+            const objectLeft = toViewportX(geometry.bounds.left);
+            const objectRight = toViewportX(geometry.bounds.right);
+            const centerX = (objectLeft + objectRight) / 2;
             if (isOutsideClip(clip, objectLeft, objectTop, objectRight, objectBottom)) {
                 // Scrolled out of the frame's scroller: hidden, but the report keeps the deliberate-selection source so the host still
                 // opens the inspector for the object the reader just chose.
@@ -3556,18 +3560,17 @@ export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = 
             // inside the clip); only with room on no side ('overlap') the card sits below, pulled up so it stays in the clip - the host gives way entirely then while
             // the Image inspector is open, because it lies on the image and repeats the inspector.
             // The card also clears the rotate handle: it floats ROTATE_HANDLE_OFFSET from the object's edge on the object's OWN axis, so a rotated object carries it
-            // round (180 degrees: under the object; 45: up and to the right). ABOVE the card's bottom edge stays over the handle's target, BELOW its top edge stays
-            // under it; a card on the handle made a pointer rotation impossible while the card was up (PhaseE7 rotation spec).
-            const objectCenterY = pageBounds.top + ((Number(object.rect.y || 0) || 0) + Math.max(1, Number(object.rect.height || 0) || 0) / 2) * scale;
-            const handleDistance = (Math.max(1, Number(object.rect.height || 0) || 0) / 2 + ROTATE_HANDLE_OFFSET) * scale;
-            const handleCenterY = objectCenterY - handleDistance * Math.cos((Number(object.rotation || 0) || 0) * Math.PI / 180);
-            const handleReach = (ROTATE_HANDLE_CLEARANCE - ROTATE_HANDLE_OFFSET) * scale;
-            const clearTop = Math.min(objectTop, handleCenterY - handleReach);
-            const clearBottom = Math.max(objectBottom, handleCenterY + handleReach);
+            // round (45 degrees: up and to the right; 90: on the right; 180: under the object; 270: on the left). The card keeps off the united box of the rotated object and
+            // the handle's target on every side: ABOVE ends over it, BELOW starts under it, a SIDE card stands beyond it. A card on the handle made a pointer rotation
+            // impossible while the card was up (PhaseE7 rotation spec).
+            const clearTop = Math.min(objectTop, toViewportY(geometry.clear.top));
+            const clearBottom = Math.max(objectBottom, toViewportY(geometry.clear.bottom));
+            const clearLeft = toViewportX(geometry.clear.left);
+            const clearRight = toViewportX(geometry.clear.right);
             const spaceBelow = clip.bottom - OBJECT_CARD_GAP - (clearBottom + OBJECT_CARD_GAP);
             const spaceAbove = clearTop - OBJECT_CARD_GAP - clip.top - OBJECT_CARD_GAP;
-            const spaceRight = clip.right - OBJECT_CARD_GAP - (objectRight + OBJECT_CARD_GAP);
-            const spaceLeft = objectLeft - OBJECT_CARD_GAP - (clip.left + OBJECT_CARD_GAP);
+            const spaceRight = clip.right - OBJECT_CARD_GAP - (clearRight + OBJECT_CARD_GAP);
+            const spaceLeft = clearLeft - OBJECT_CARD_GAP - (clip.left + OBJECT_CARD_GAP);
             let placement;
             if (spaceAbove >= objectPanelHeight) {
                 placement = 'above';
@@ -3592,7 +3595,7 @@ export function buildMiniToolbarPayload(canvasStack, selectionState, clipRect = 
             const minLeft = pageMax >= pageMin ? Math.max(clip.left + OBJECT_CARD_GAP, pageMin) : clip.left + OBJECT_CARD_GAP;
             const maxLeft = pageMax >= pageMin ? Math.min(clip.right - width - OBJECT_CARD_GAP, pageMax) : clip.right - width - OBJECT_CARD_GAP;
             const left = placement === 'side'
-                ? (spaceRight >= width ? objectRight + OBJECT_CARD_GAP : objectLeft - OBJECT_CARD_GAP - width)
+                ? (spaceRight >= width ? clearRight + OBJECT_CARD_GAP : clearLeft - OBJECT_CARD_GAP - width)
                 : Math.max(minLeft, Math.min(maxLeft, centerX - width / 2));
             return {
                 isVisible: true,

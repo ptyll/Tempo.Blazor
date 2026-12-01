@@ -664,12 +664,72 @@ test('at 180 degrees a card BELOW the object starts under the handle, not on it'
     assert.equal(buildMiniToolbarPayload(stack(0), objectState(100), both).top, 220 + 8, 'an unrotated object keeps the card right under it');
 });
 
-test('at 45 degrees the card above ends over the handle, which has swung down and to the right', () => {
+test('at 45 degrees the card above clears the raised corners of the rotated box and the handle that swung up and to the right', () => {
     const tall = { left: 50, top: 60, right: 750, bottom: 800 };
     const payload = buildMiniToolbarPayload(stack(500), rotatedObjectState(100, 45), tall);
     assert.equal(payload.placement, 'above');
-    const handleTop = 660 - (60 + ROTATE_HANDLE_OFFSET) * Math.cos(Math.PI / 4) - (ROTATE_HANDLE_CLEARANCE - ROTATE_HANDLE_OFFSET);
-    assert.ok(handleTop < 600, 'the turned handle still reaches over the top edge');
-    assert.ok(Math.abs(payload.top - (handleTop - 8)) < 0.001, `the card ends ${payload.top} over the handle at ${handleTop}`);
-    assert.ok(payload.top > 600 - 8 - ROTATE_HANDLE_CLEARANCE, 'lower than at 0 degrees, where the handle is straight over the edge');
+    const cornerTop = 660 - (200 + 120) / 2 * Math.SQRT1_2;
+    const handleTop = 660 - (60 + ROTATE_HANDLE_OFFSET) * Math.cos(Math.PI / 4) - (ROTATE_HANDLE_CLEARANCE - ROTATE_HANDLE_OFFSET) * Math.SQRT2; // the turned square target
+    assert.ok(cornerTop < 600, 'the rotated corner rises over the unrotated top edge');
+    assert.ok(Math.abs(payload.top - (Math.min(cornerTop, handleTop) - 8)) < 0.001, `the card ends ${payload.top} over the corner at ${cornerTop} / handle at ${handleTop}`);
+    assert.ok(payload.top < 600 - 8, 'higher than the card of an object that is not rotated');
+});
+
+test('at 135 degrees a card BELOW starts under the lowered corners and the handle', () => {
+    const both = { left: 50, top: 0, right: 1100, bottom: 1400 };
+    const payload = buildMiniToolbarPayload(stack(0), rotatedObjectState(100, 135), both);
+    assert.equal(payload.placement, 'below');
+    const cornerBottom = 160 + (200 + 120) / 2 * Math.SQRT1_2;
+    const handleBottom = 160 + (60 + ROTATE_HANDLE_OFFSET) * Math.SQRT1_2 + (ROTATE_HANDLE_CLEARANCE - ROTATE_HANDLE_OFFSET) * Math.SQRT2;
+    assert.ok(Math.abs(payload.top - (Math.max(cornerBottom, handleBottom) + 8)) < 0.001);
+});
+
+// Phase 48: a SIDE card is placed from the rotated box and the handle, which at 90 / 270 degrees lies on the right / left of the object.
+// Object x 40 + page left, 200 x 120, centre 140 over the page left; turned 90 degrees it spans 120 high x 200 wide -> 120..? (60 each way in x, 100 in y).
+test('at 90 degrees the handle is on the right and a SIDE card on the right starts beyond its target', () => {
+    const shallow = { left: 50, top: 520, right: 1100, bottom: 800 };
+    const payload = buildMiniToolbarPayload(stack(500), rotatedObjectState(100, 90), shallow);
+    assert.equal(payload.placement, 'side');
+    const handleRight = 100 + 140 + (60 + ROTATE_HANDLE_OFFSET) + (ROTATE_HANDLE_CLEARANCE - ROTATE_HANDLE_OFFSET);
+    assert.equal(payload.left, handleRight + 8);
+    assert.ok(payload.left > 100 + 140 + 60 + 8, 'further right than the rotated edge of the object');
+});
+
+test('at 90 degrees a SIDE card on the LEFT starts at the rotated edge, left of the object (the handle is on the other side)', () => {
+    // page left 500: the turned box spans 580 .. 700, its handle target reaches 730; only 154 px are free on the right, so the card goes to the left.
+    const narrow = buildMiniToolbarPayload(stack(500, 500), rotatedObjectState(100, 90), { left: 50, top: 520, right: 900, bottom: 800 });
+    assert.equal(narrow.placement, 'side');
+    assert.equal(narrow.left, 580 - 8 - 360);
+    assert.ok(narrow.left + narrow.width <= 572, 'the card ends a gap before the rotated edge');
+});
+
+test('at 270 degrees the handle is on the left and a SIDE card on the left ends before its target', () => {
+    const shallow = { left: 50, top: 520, right: 1000, bottom: 800 };
+    const payload = buildMiniToolbarPayload(stack(500, 700), rotatedObjectState(100, 270), shallow);
+    assert.equal(payload.placement, 'side');
+    const handleLeft = 700 + 140 - (60 + ROTATE_HANDLE_OFFSET) - (ROTATE_HANDLE_CLEARANCE - ROTATE_HANDLE_OFFSET);
+    assert.equal(payload.left, handleLeft - 8 - 360);
+    assert.ok(payload.left + payload.width <= handleLeft - 8);
+});
+
+// Object turned by 90 degrees, page top 0: the unrotated rect spans 100 .. 220 high, the turned box 60 .. 260 (centre 160, 100 each way).
+test('a rotated object is judged by its TURNED box: visible while a corner of it reaches into the clip, hidden once the box is above it', () => {
+    const visible = buildMiniToolbarPayload(stack(0), rotatedObjectState(100, 90), { left: 50, top: 230, right: 1100, bottom: 800 });
+    assert.equal(visible.isVisible, true, 'the unrotated rect (bottom 220) is above the clip top 230, the turned box (bottom 260) is not');
+    const hidden = buildMiniToolbarPayload(stack(0), rotatedObjectState(100, 90), { left: 50, top: 261, right: 1100, bottom: 800 });
+    assert.equal(hidden.isVisible, false);
+    assert.equal(hidden.reason, 'canvas-selection-scrolled-out');
+});
+
+test('at 45 degrees a SMALL object puts the card above its handle (the turned square target), not above its box', () => {
+    const tall = { left: 50, top: 60, right: 750, bottom: 800 };
+    const state = objectState(100);
+    const small = { ...state, object: { ...state.object, rect: { x: 40, y: 100, width: 20, height: 20 }, rotation: 45 } };
+    const payload = buildMiniToolbarPayload(stack(500), small, tall);
+    assert.equal(payload.placement, 'above');
+    // centre y 610; the handle centre is 34 px out on the turned axis, its target reaches 6 * (sin + cos) around it.
+    const handleTop = 610 - (10 + ROTATE_HANDLE_OFFSET) * Math.SQRT1_2 - (ROTATE_HANDLE_CLEARANCE - ROTATE_HANDLE_OFFSET) * Math.SQRT2;
+    const boxTop = 610 - 20 * Math.SQRT1_2;
+    assert.ok(handleTop < boxTop, 'the handle decides');
+    assert.ok(Math.abs(payload.top - (handleTop - 8)) < 0.001, `${payload.top} vs ${handleTop - 8}`);
 });

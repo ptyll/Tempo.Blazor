@@ -321,6 +321,11 @@ TM_E2E_REQUIRE_FIREFOX=true dotnet test tests/Tempo.Blazor.E2E --no-build --filt
 
 The loaded-batch scripts export the override themselves on such a host.
 
+**Page-tab drag in Firefox (verified 2026-12-01, phase 48).** `DiagramEditor_Firefox_PageTabDrag_Reorders` (`DiagramEditorPageTabsE2ETests`) and
+`WireframeEditor_Firefox_PageTabDrag_Reorders` (`WireframePageTabsFirefoxE2ETests`, new in phase 48; the third demo editor keeps `PageNavigation=Tabs`) both run
+GREEN on Playwright Firefox with `TM_E2E_REQUIRE_FIREFOX=true`: the HTML5 drag of a `draggable` page tab onto another one reorders them. Alt+Arrow stays the
+keyboard alternative (WCAG 2.5.7), not a Firefox workaround.
+
 ### Timing-masked races (recorded 2026-09-27)
 
 Four more tests (`Phase15_CanvasImages_RenderSelectResizeMoveAndPersist`,
@@ -382,6 +387,13 @@ The fourth, `PhaseE7_CanvasInsertedShapesPointerKeyboardAndDeleteInteractionsHav
 placed ABOVE a selected shape lay on its rotate handle (the card's bottom edge was 8 px over the top edge, the handle floats 24 px over it), so a pointer
 rotation was impossible while the card was up. `buildMiniToolbarPayload` now clears the handle (`ROTATE_HANDLE_CLEARANCE` x zoom + the gap, and the handle turns with the object: under it at 180 degrees,
 up and to the right at 45) and counts that clearance in the room-above and room-below tests.
+
+Phase 48 generalises that to ANY rotation and to the side placements: the pure `rotatedObjectCardClearance(rect, rotation)` (`objects/object-card-clearance.mjs`,
+node-tested at 0 / 45 / 90 / 135 / 180 / 270 degrees) returns the bounding box of the four rotated corners united with the rotate handle's target (the handle sits at
+`centre + (height / 2 + 24) x (sin, -cos)`), and `buildMiniToolbarPayload` keeps the card off that whole box: above ends over it, below starts under it, a side card
+stands beyond its left / right edge (the handle is on the right at 90 degrees, on the left at 270). The E2E spec is `DocumentEditorRedesignPhase48E2ETests`
+(`ObjectCard_ClearsTheRotateHandleAndTheTurnedPicture_AtAnyRotation`, 0 / 45 / 90 / 270 degrees on the contract demo's inline picture, placement `above`; two passes in a 330 px viewport with no room above or below - a START-aligned picture asserts `side` and, at 90 degrees, a card right of the handle, an END-aligned one asserts `side` and, at 270, a card left of it; the picture is aligned first because the document region is only ~780 px wide; captures in
+`__screenshots__/document-editor-redesign/phase-48/` with `TM_WRITE_BASELINES=1`).
 
 `Bounded_FittedPage_VirtualizesInCssPixels_AtTheTabletAndThePhone` assumed the phone's fitted page; the phone's default is the reading reflow since phase 31, so it
 passes `phoneReading=fitpage` (a new query switch of the `/canvas-engine-host` demo page, like `pageFit` and `pageThumbnails`).
