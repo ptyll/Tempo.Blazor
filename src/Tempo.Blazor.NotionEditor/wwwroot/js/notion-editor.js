@@ -843,6 +843,27 @@ window.tmNotionEditor = (function () {
         });
     }
 
+    // The combobox half of the same contract (the page settings menu's Move to dialog): the input drives a listbox with
+    // ArrowUp / ArrowDown, whose browser default is to jump the caret to the start / end of the text. Blazor cannot cancel a
+    // default per key, so the input carries one keydown listener that cancels exactly those two keys (never a modified chord;
+    // Home / End stay the caret's). A key typed during an IME composition (isComposing, or the legacy keyCode 229) is stopped
+    // before it reaches Blazor's delegated handler, so Enter that commits a composition never picks the active option.
+    const _guardedComboboxes = new WeakSet();
+
+    function guardComboboxKeys(el) {
+        if (!el || _guardedComboboxes.has(el)) return;
+        _guardedComboboxes.add(el);
+        el.addEventListener('keydown', (e) => {
+            if (e.isComposing || e.keyCode === 229) {
+                e.stopPropagation();
+                return;
+            }
+            if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+                e.preventDefault();
+            }
+        });
+    }
+
     // Positions a fixed overlay menu at its anchor's viewport rect. The menu is
     // position:fixed (see .tm-notion-ctx) so that scrolling the notion-main column
     // cannot drag it out from under the pointer — an absolute menu inside the
@@ -3673,6 +3694,14 @@ window.tmNotionEditor = (function () {
         return window.location.origin + window.location.pathname + '#' + pageId;
     }
 
+    // Opens the native file chooser of a hidden <input type="file"> from inside the click that asked for it
+    // (the page settings menu's Import formats). A named function instead of an `eval` string keeps a strict CSP.
+    function clickElement(element) {
+        if (element && typeof element.click === 'function') {
+            element.click();
+        }
+    }
+
     // ═══════════════════════════════════════════════════════════════════════════
     // 26.10 — Scroll to first unresolved comment (header badge click)
     // ═══════════════════════════════════════════════════════════════════════════
@@ -3710,7 +3739,7 @@ window.tmNotionEditor = (function () {
         // 26.1
         initBlock, destroyBlock, getHtml, getEditableHtml, getCaretOffset, setCaretOffset, setHtml,
         focus, focusAtEnd, focusAtStart, focusAtOffset,
-        initFocusTrap, destroyFocusTrap, positionContextMenu, emojiGridColumns, focusFirstMenuItem, focusMenuInput, guardListboxKeys, isListboxScrollKey,
+        initFocusTrap, destroyFocusTrap, positionContextMenu, emojiGridColumns, focusFirstMenuItem, focusMenuInput, guardListboxKeys, guardComboboxKeys, isListboxScrollKey,
         initEditorKeyHandler, destroyEditorKeyHandler,
         // 26.2
         getSelectionRange, getSelectionRect, applyFormat,
@@ -3774,7 +3803,7 @@ window.tmNotionEditor = (function () {
         // 87.1
         registerPageSearch, destroyPageSearch,
         // 88.1
-        downloadFileStream, copyToClipboard, getPageUrl,
+        downloadFileStream, copyToClipboard, getPageUrl, clickElement,
         // 26.11
         initMentionClickHandler, destroyMentionClickHandler,
         getMentionDropdownPosition, clampFixedElementToViewport,

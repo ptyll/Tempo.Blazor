@@ -92,7 +92,9 @@ One implementation per choice, one ARIA contract per surface (plan 146c7e1b, pha
   it carries `aria-autocomplete="list"`, `aria-controls` (while the mention listbox is open) and `aria-activedescendant`. A long list scrolls its active row into view through the core `tm-active-option` module
   (`Tempo.Blazor.Helpers.ActiveOptionScrollInterop`).
 - **Mention tabs** (People / Pages / Date) are an APG tablist: `aria-controls` -> ONE `role="tabpanel"` (`aria-labelledby` = the selected tab), a roving tab stop, arrows / Home / End select and focus.
-- **Page settings menu** - Export / Import / Move to expand inline: `aria-expanded` without `aria-haspopup`; the expanded Export / Import children are a named `role="group"` of `menuitem`s (and a `menuitemcheckbox`).
+- **Page settings menu** - Export / Import expand inline: `aria-expanded` without `aria-haspopup`; the expanded children are a named `role="group"` of `menuitem`s (and a `menuitemcheckbox`), all format glyphs share one icon cell (`.tm-npsm__sub-icon`), and the hidden import file input lives OUTSIDE the popup.
+  **Move to is a dialog of its own** (decision `NOTION-SETTINGS-MENU-NO-INPUT-IN-MENU`): the item is a `menuitem` with `aria-haspopup="dialog"`; it closes the menu and opens `.tm-npsm-moveto[role="dialog"]` (popover, or the core sheet on a phone) with a named `role="combobox"` input over a named `role="listbox"` of `div role="option"` rows (`aria-activedescendant`, ArrowUp / ArrowDown / Enter; a loading or empty state is a `role="status"`, never an empty listbox). Escape and a finished move return the focus to the trigger; an outside press does not.
+  A text field or a listbox never goes INSIDE a `role="menu"`.
 - **Page history** (decision `NOTION-HISTORY-COMPARE-PICK-STRUCTURE`): a plain `ul`; a row (`li.tm-nph__version-item`) holds a version button (`.tm-nph__version-btn`, previews, `aria-current`) and a SEPARATE compare checkbox
   (`.tm-nph__pick` inside `label.tm-nph__pick-hit`, FIRST in the DOM, named "Compare version from {time}", `data-testid="notion-history-pick"`). No `role="option"`, nothing interactive inside a button or an option.
 

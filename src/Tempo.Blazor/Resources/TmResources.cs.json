@@ -4396,6 +4396,8 @@
   "TmNotionPageSettingsMenu_MoveTo": "Přesunout do",
   "TmNotionPageSettingsMenu_MoveToLabel": "Přesunout stránku do",
   "TmNotionPageSettingsMenu_MoveToNoResults": "Žádné stránky nenalezeny",
+  "TmNotionPageSettingsMenu_MoveToResultCount": "Výsledků: {0}",
+  "TmNotionPageSettingsMenu_MoveToResults": "Stránky",
   "TmNotionPageSettingsMenu_MoveToSearchPlaceholder": "Hledat stránky…",
   "TmNotionPageSettingsMenu_MoveToSearching": "Hledání…",
   "TmNotionPageSettingsMenu_PageHistory": "Historie stránky",

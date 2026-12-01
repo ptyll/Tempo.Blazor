@@ -130,6 +130,11 @@
     transform: rotate(180deg);
 }
 
+/* An item that opens a dialog points to the side, not down: nothing expands under it. */
+.tm-npsm__item-chevron--side {
+    transform: rotate(-90deg);
+}
+
 /* ── Toggle switch ────────────────────────────────────────────────────────── */
 
 .tm-npsm__toggle {
@@ -183,7 +188,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 6px 14px 6px 40px;
+    padding: 6px 14px 6px var(--tm-space-8);
     cursor: pointer;
     background: transparent;
     border: none;
@@ -201,8 +206,8 @@
 .tm-npsm__sub-toggle {
     display: flex;
     align-items: center;
-    gap: var(--tm-space-2, 8px);
-    padding: var(--tm-space-2, 8px) var(--tm-space-4, 14px) var(--tm-space-2, 8px) 40px;
+    gap: 10px;
+    padding: var(--tm-space-2, 8px) var(--tm-space-4, 14px) var(--tm-space-2, 8px) var(--tm-space-8);
     color: var(--tm-text-secondary);
     cursor: pointer;
     font-size: var(--tm-font-size-xs, 12px);
@@ -219,15 +224,25 @@
     accent-color: var(--tm-color-primary);
 }
 
+/* ONE icon cell for every format glyph (Markdown, HTML, PDF, DOCX, ODT): the cell is wide enough for the
+   three letters of ODT and centres whatever it holds - an svg or the short letter badge - so the icons share
+   one column and the labels one left edge. */
 .tm-npsm__sub-icon {
     flex-shrink: 0;
-    width: 14px;
-    height: 14px;
+    width: var(--tm-space-6);
+    height: var(--tm-space-4);
     display: flex;
     align-items: center;
     justify-content: center;
     color: var(--tm-text-secondary);
-    font-size: 13px;
+    font-size: calc(var(--tm-font-size-xs) * 0.85);
+    font-weight: 600;
+    line-height: 1;
+}
+
+.tm-npsm__sub-icon svg {
+    display: block;
+    flex-shrink: 0;
 }
 
 /* ── Loading indicator inside submenu ────────────────────────────────────── */
@@ -256,13 +271,13 @@
     to { transform: rotate(360deg); }
 }
 
-/* ── Move to — inline page search ────────────────────────────────────────── */
+/* ── Move to — the dialog's own body (a popover/sheet, never a child of the menu) ───────────── */
 
 .tm-npsm__moveto {
-    padding: 8px 10px;
-    border-top: 1px solid var(--tm-border-color);
-    border-bottom: 1px solid var(--tm-border-color);
-    background: var(--tm-bg-surface-secondary);
+    display: flex;
+    flex-direction: column;
+    gap: var(--tm-space-1);
+    padding: var(--tm-space-2);
 }
 
 .tm-npsm__moveto-search {
@@ -273,7 +288,10 @@
     background: var(--tm-bg-elevated);
     border: 1px solid var(--tm-border-color);
     border-radius: 5px;
-    margin-bottom: 4px;
+}
+
+.tm-npsm__moveto-search:focus-within {
+    border-color: var(--tm-color-primary);
 }
 
 .tm-npsm__moveto-icon {
@@ -293,11 +311,11 @@
 }
 
 .tm-npsm__moveto-input::placeholder {
-    color: var(--tm-text-tertiary);
+    color: var(--tm-text-secondary);
 }
 
 .tm-npsm__moveto-list {
-    max-height: 140px;
+    max-height: 9rem;
     overflow-y: auto;
     scrollbar-width: thin;
 }
@@ -311,14 +329,20 @@
     cursor: pointer;
     font-size: 13px;
     background: transparent;
-    border: none;
     width: 100%;
     text-align: left;
     transition: background 0.08s;
 }
 
-.tm-npsm__moveto-page:hover {
+.tm-npsm__moveto-page:hover,
+.tm-npsm__moveto-page--active {
     background: var(--tm-color-surface-hover);
+}
+
+/* A move is running: the rows stay readable but answer nothing (aria-disabled on the option). */
+.tm-npsm__moveto-page--disabled {
+    opacity: var(--tm-opacity-disabled);
+    cursor: not-allowed;
 }
 
 .tm-npsm__moveto-page-icon {
@@ -334,6 +358,10 @@
 }
 
 .tm-npsm__moveto-status {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--tm-space-1);
     padding: 6px;
     font-size: 12px;
     color: var(--tm-text-secondary);

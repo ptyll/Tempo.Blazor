@@ -16,6 +16,7 @@
                 Align="Align"
                 Title="@(IsSheet ? Title : null)"
                 SheetTitle="@Title"
+                ShowSheetDone="ShowSheetDone"
                 Role="@Role"
                 AriaLabel="@(AriaLabel ?? Title)"
                 TrapFocus="TrapFocus"
@@ -40,7 +41,8 @@
         }
         @if (IsSheet)
         {
-            <button type="button" class="tm-notion-floating-menu__close" @onclick="CloseAsync">@Loc["Tm_Close"]</button>
+            @* Inside a role=menu sheet a bare button is an unallowed child (axe aria-required-children): the Close action is a menu item there. *@
+            <button type="button" class="tm-notion-floating-menu__close" role="@(Role == "menu" ? "menuitem" : null)" @onclick="CloseAsync">@Loc["Tm_Close"]</button>
         }
     </div>
 </TmOverlayPanel>

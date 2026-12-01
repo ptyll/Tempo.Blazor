@@ -6607,7 +6607,7 @@
           "name": "OnDismissedReason",
           "type": "EventCallback<string>",
           "isRequired": false,
-          "description": "Raised with the core overlay's dismissal reason (escape, outside, ...) just before OnClose - a consumer that returns the focus only for a keyboard dismissal reads it here."
+          "description": "Raised with the core overlay's dismissal reason (escape, outside, ...). Order: a popover first reports the close through IsOpenChanged (OnClose has already run once), then raises the reason, then OnClose runs a second time; a phone sheet raises a reason only for Escape. Use ReturnFocusTarget when you only need the focus handed back."
         },
         {
           "name": "OnOpened",
@@ -6623,6 +6623,12 @@
           "description": "The edge the popover opens from. The sheet presentation ignores it."
         },
         {
+          "name": "ReturnFocusTarget",
+          "type": "ElementReference?",
+          "isRequired": false,
+          "description": "Opt-in focus return. The user's dismissal hands the focus to this element: Escape always, a phone sheet's close (Close button, backdrop, swipe) always, an outside press on a desktop popover never. A close the host drives itself (IsOpen set to false) does not go through here."
+        },
+        {
           "name": "Role",
           "type": "string",
           "isRequired": false,
@@ -6634,6 +6640,13 @@
           "type": "string?",
           "isRequired": false,
           "description": "CSS selector of the element a mobile sheet focuses first. Null keeps the role default."
+        },
+        {
+          "name": "ShowSheetDone",
+          "type": "bool",
+          "isRequired": false,
+          "default": "true",
+          "description": "Whether the phone sheet shows the core Done button in its header. A menu whose own Close button is already the single way out passes false so the sheet carries one confirmation, not two."
         },
         {
           "name": "Title",

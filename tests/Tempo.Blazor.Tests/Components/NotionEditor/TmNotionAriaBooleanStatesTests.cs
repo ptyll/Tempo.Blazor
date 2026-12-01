@@ -138,9 +138,10 @@ public sealed class TmNotionAriaBooleanStatesTests : LocalizationTestBase
         var cut = RenderSettingsMenu(SettingsPage());
         cut.Find(".tm-npsm-trigger").Click();
 
-        // Export / Import / Move to disclosures, in menu order.
+        // Export / Import disclosures, in menu order. Move to is NOT one (phase 43): it opens its own dialog,
+        // so the item carries aria-haspopup="dialog" and no expanded state.
         var disclosures = cut.FindAll(".tm-npsm__item[aria-expanded]");
-        disclosures.Should().HaveCount(3);
+        disclosures.Should().HaveCount(2);
         disclosures.Should().OnlyContain(item => item.GetAttribute("aria-expanded") == "false",
             "a closed submenu announces the string \"false\"");
 
@@ -154,11 +155,9 @@ public sealed class TmNotionAriaBooleanStatesTests : LocalizationTestBase
         cut.FindAll(".tm-npsm__item[aria-expanded]")[1]
             .GetAttribute("aria-expanded").Should().Be("true");
 
-        cut.FindAll(".tm-npsm__item[aria-expanded]")[2].Click(); // Move to
-        cut.FindAll(".tm-npsm__item[aria-expanded]")[1]
-            .GetAttribute("aria-expanded").Should().Be("false", "opening Move to closes Import");
-        cut.FindAll(".tm-npsm__item[aria-expanded]")[2]
-            .GetAttribute("aria-expanded").Should().Be("true");
+        var moveTo = cut.FindAll(".tm-npsm__item[aria-haspopup]").Should().ContainSingle().Subject;
+        moveTo.GetAttribute("aria-haspopup").Should().Be("dialog");
+        moveTo.HasAttribute("aria-expanded").Should().BeFalse("the dialog is a separate popover - nothing expands inline");
     }
 
     [Fact]

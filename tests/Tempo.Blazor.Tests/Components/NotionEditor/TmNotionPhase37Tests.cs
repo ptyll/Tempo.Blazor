@@ -500,7 +500,7 @@ public sealed class TmNotionPhase37Tests : LocalizationTestBase
         cut.Find(".tm-npsm-trigger").Click();
 
         var disclosures = cut.FindAll("button[role='menuitem'][aria-expanded]");
-        disclosures.Should().NotBeEmpty("Export / Import (and Move to) expand inline");
+        disclosures.Should().NotBeEmpty("Export / Import expand inline (Move to opens its own dialog since phase 43)");
         disclosures.Should().OnlyContain(button => !button.HasAttribute("aria-haspopup"),
             "the submenu opens INLINE — no role=menu popup exists, aria-haspopup would promise one");
         disclosures.Should().OnlyContain(button => button.GetAttribute("aria-expanded") == "false");

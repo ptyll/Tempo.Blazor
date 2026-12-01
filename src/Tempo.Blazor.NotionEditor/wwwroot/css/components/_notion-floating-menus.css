@@ -154,6 +154,38 @@
     overflow: hidden;
 }
 
+/* Move to (phase 43): the dialog body paints the same card as the menu - it is the same trigger's
+   second popover, so it must read as one family. */
+.tm-overlay-panel .tm-npsm-moveto {
+    width: min(18rem, calc(100vw - var(--tm-space-4)));
+    max-height: calc(100vh - var(--tm-space-4));
+    background: var(--tm-bg-elevated);
+    border: 1px solid var(--tm-border-color);
+    border-radius: 8px;
+    box-shadow: var(--tm-shadow-popover);
+    overflow: auto;
+    font-size: 14px;
+    color: var(--tm-text-primary);
+}
+
+.tm-overlay-panel-sheet__content .tm-npsm-moveto {
+    width: 100%;
+    max-height: 100%;
+    overflow: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.tm-overlay-panel-sheet__content .tm-npsm__moveto-search {
+    min-height: var(--tm-touch-target);
+}
+
+/* The sheet is tall: the result list takes the room it has instead of the popover's short window. */
+.tm-overlay-panel-sheet__content .tm-npsm-moveto .tm-npsm__moveto-list {
+    max-height: none;
+}
+
 .tm-overlay-panel-sheet .tm-npsm,
 .tm-overlay-panel-sheet__content .tm-npsm {
     width: 100%;

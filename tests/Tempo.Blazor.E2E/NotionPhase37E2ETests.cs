@@ -257,10 +257,10 @@ public sealed class NotionPhase37E2ETests : NotionE2ETestBase
         HookClientErrors(page);
         var menu = await OpenSettingsMenuAsync(page);
 
-        Assert.AreEqual(0, await menu.Locator(".tm-npsm__item[aria-haspopup]").CountAsync(),
-            "an inline disclosure promises no popup");
+        Assert.AreEqual(0, await menu.Locator(".tm-npsm__item[aria-expanded][aria-haspopup]").CountAsync(),
+            "an inline disclosure promises no popup (Move to, which really opens a dialog, is not one - phase 43)");
         var disclosures = menu.Locator("button[role='menuitem'][aria-expanded]");
-        Assert.IsTrue(await disclosures.CountAsync() >= 2, "Export and Import (and Move to) are disclosures");
+        Assert.IsTrue(await disclosures.CountAsync() >= 2, "Export and Import are disclosures");
         Assert.AreEqual("menu", await page.Locator(".tm-npsm-trigger").First.GetAttributeAsync("aria-haspopup"),
             "the trigger really opens a menu popup");
 

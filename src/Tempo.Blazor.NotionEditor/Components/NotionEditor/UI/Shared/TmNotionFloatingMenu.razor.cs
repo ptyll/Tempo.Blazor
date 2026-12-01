@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using Tempo.Blazor.Abstractions.Layout;
 using Tempo.Blazor.Components;
 using Tempo.Blazor.Components.Overlay;
@@ -31,10 +32,26 @@ public partial class TmNotionFloatingMenu : TmComponentBase
     [Parameter] public EventCallback OnOpened { get; set; }
 
     /// <summary>
-    /// Raised with the core overlay's dismissal reason (<c>escape</c>, <c>outside</c>, ...) just BEFORE
-    /// <see cref="OnClose"/> — a consumer that returns the focus only for a keyboard dismissal reads it here.
+    /// Raised with the core overlay's dismissal reason (<c>escape</c>, <c>outside</c>, ...). The ORDER is the overlay's: a popover first reports the
+    /// close through <c>IsOpenChanged</c> (so <see cref="OnClose"/> has already run once), THEN raises the reason, THEN <see cref="OnClose"/> runs a
+    /// second time. A phone sheet raises a reason only for Escape (before its close); its backdrop, Done and the Close button close without one.
+    /// A consumer that must know HOW the menu closed before reacting to the close reads this; one that only wants the focus handed back uses
+    /// <see cref="ReturnFocusTarget"/> instead.
     /// </summary>
     [Parameter] public EventCallback<string> OnDismissedReason { get; set; }
+
+    /// <summary>
+    /// Opt-in focus return. When set, the user's dismissal hands the focus to this element: Escape always, a phone sheet's close (Close button,
+    /// backdrop, swipe) always, and an outside press on a desktop popover NEVER (the user aimed at something else). A close the host drives itself
+    /// (it sets <see cref="IsOpen"/> to false) does not go through here - the host restores the focus where it knows the reason.
+    /// </summary>
+    [Parameter] public ElementReference? ReturnFocusTarget { get; set; }
+
+    /// <summary>
+    /// Whether the phone sheet shows the core Done button in its header. Default true. A menu whose own Close button already is the single way
+    /// out (a dialog with no pending edit) passes false so the sheet carries one confirmation, not two.
+    /// </summary>
+    [Parameter] public bool ShowSheetDone { get; set; } = true;
 
     /// <summary>The sheet title. A desktop popover renders none.</summary>
     [Parameter] public string? Title { get; set; }
@@ -137,13 +154,21 @@ public partial class TmNotionFloatingMenu : TmComponentBase
     {
         await IsOpenChanged.InvokeAsync(open);
         if (!open)
+        {
             await OnClose.InvokeAsync();
+            // A popover's close arrives here BEFORE its reason is known (see OnDismissedReason): only a sheet, which has no
+            // outside press, can hand the focus back now.
+            if (IsSheet)
+                await ReturnFocusAsync();
+        }
     }
 
     private async Task OnDismissed(string reason)
     {
         await OnDismissedReason.InvokeAsync(reason);
         await OnClose.InvokeAsync();
+        if (reason == "escape" || IsSheet)
+            await ReturnFocusAsync();
     }
 
     private async Task OnKeyDown(KeyboardEventArgs args)
@@ -152,7 +177,20 @@ public partial class TmNotionFloatingMenu : TmComponentBase
             return;
         await IsOpenChanged.InvokeAsync(false);
         await OnClose.InvokeAsync();
+        await ReturnFocusAsync();
     }
 
-    private Task CloseAsync() => OnClose.InvokeAsync();
+    private async Task CloseAsync()
+    {
+        await OnClose.InvokeAsync();
+        await ReturnFocusAsync();
+    }
+
+    private async Task ReturnFocusAsync()
+    {
+        if (ReturnFocusTarget is not { } target)
+            return;
+        try { await target.FocusAsync(); }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException) { }
+    }
 }

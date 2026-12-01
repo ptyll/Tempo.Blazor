@@ -4352,6 +4352,8 @@
   "TmNotionPageSettingsMenu_MoveTo": "Déplacer vers",
   "TmNotionPageSettingsMenu_MoveToLabel": "Déplacer la page vers",
   "TmNotionPageSettingsMenu_MoveToNoResults": "Aucune page trouvée",
+  "TmNotionPageSettingsMenu_MoveToResultCount": "Résultats : {0}",
+  "TmNotionPageSettingsMenu_MoveToResults": "Pages",
   "TmNotionPageSettingsMenu_MoveToSearchPlaceholder": "Rechercher des pages…",
   "TmNotionPageSettingsMenu_MoveToSearching": "Recherche…",
   "TmNotionPageSettingsMenu_PageHistory": "Historique de la page",

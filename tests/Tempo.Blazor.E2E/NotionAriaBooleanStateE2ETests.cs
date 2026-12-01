@@ -148,10 +148,11 @@ public sealed class NotionAriaBooleanStateE2ETests : NotionE2ETestBase
         await Assertions.Expect(menu.Locator("[role='menuitemcheckbox']").Nth(0))
             .ToHaveAttributeAsync("aria-checked", before, new LocatorAssertionsToHaveAttributeOptions { Timeout = 10000 });
 
-        // Export / Import / Move-to disclosures (inline - no aria-haspopup, plan 146c7e1b phase 37) announce the string state and close each other.
+        // Export / Import disclosures (inline - no aria-haspopup, plan 146c7e1b phase 37) announce the string state and close
+        // each other. Move to (phase 43) is not one: it opens its own dialog, so it promises the dialog and carries no state.
         var disclosures = menu.Locator(".tm-npsm__item[aria-expanded]");
-        Assert.AreEqual(3, await disclosures.CountAsync(), "Export, Import and Move to");
-        for (var i = 0; i < 3; i++)
+        Assert.AreEqual(2, await disclosures.CountAsync(), "Export and Import");
+        for (var i = 0; i < 2; i++)
         {
             Assert.AreEqual("false", await disclosures.Nth(i).GetAttributeAsync("aria-expanded"),
                 $"submenu #{i} starts closed — the string \"false\"");
@@ -165,11 +166,9 @@ public sealed class NotionAriaBooleanStateE2ETests : NotionE2ETestBase
             .ToHaveAttributeAsync("aria-expanded", "false");
         await Assertions.Expect(menu.Locator(".tm-npsm__item[aria-expanded]").Nth(1))
             .ToHaveAttributeAsync("aria-expanded", "true");
-        await menu.Locator(".tm-npsm__item[aria-expanded]").Nth(2).ClickAsync(); // Move to
-        await Assertions.Expect(menu.Locator(".tm-npsm__item[aria-expanded]").Nth(1))
-            .ToHaveAttributeAsync("aria-expanded", "false");
-        await Assertions.Expect(menu.Locator(".tm-npsm__item[aria-expanded]").Nth(2))
-            .ToHaveAttributeAsync("aria-expanded", "true");
+        var moveTo = menu.Locator(".tm-npsm__item[aria-haspopup='dialog']");
+        Assert.AreEqual(1, await moveTo.CountAsync(), "Move to promises a dialog");
+        Assert.IsNull(await moveTo.GetAttributeAsync("aria-expanded"), "nothing expands inline under Move to");
 
         // Switch Small text ON for the screenshots — the checked state must be visible
         // (aria-checked="true" + the filled toggle), not just announced.

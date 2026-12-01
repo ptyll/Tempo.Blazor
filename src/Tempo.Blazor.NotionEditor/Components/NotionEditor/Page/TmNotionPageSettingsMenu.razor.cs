@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using Tempo.Blazor.Components.NotionEditor.Services;
+using Tempo.Blazor.Helpers;
 using Tempo.Blazor.NotionEditor.Enums;
 using Tempo.Blazor.NotionEditor.Interfaces;
 using Tempo.Blazor.NotionEditor.Models;
@@ -81,6 +82,11 @@ public partial class TmNotionPageSettingsMenu : TmComponentBase, IAsyncDisposabl
     private string _moveQuery         = string.Empty;
     private IReadOnlyList<INotionPage> _movePages = [];
     private bool _moveSearching;
+    private int _moveActive;
+    private bool _moveScrollPending;
+    private int _moveSearchSeq;
+    private ActiveOptionScrollInterop? _moveScroller;
+    private readonly string _moveListId = $"npsm-moveto-list-{Guid.NewGuid():N}";
     private CancellationTokenSource? _moveDebounceCts;
 
     private string _toastMessage = string.Empty;
@@ -104,32 +110,24 @@ public partial class TmNotionPageSettingsMenu : TmComponentBase, IAsyncDisposabl
         if (ReadOnly && !Page.IsLocked) return Task.CompletedTask;
         if (!_open)
             _open = true;
+        _moveToOpen = false;
         _moveQuery = string.Empty;
         _movePages = [];
         StateHasChanged();
         return Task.CompletedTask;
     }
 
-    private async Task ToggleMenuAsync()
+    private void ToggleMenu()
     {
         _open = !_open;
         if (!_open)
         {
             _exportOpen   = false;
             _importOpen   = false;
-            _moveToOpen   = false;
             _deleteConfirm = false;
             _exportIncludeSubpages = false;
         }
-        else
-        {
-            _moveQuery = string.Empty;
-            _movePages = [];
-        }
         StateHasChanged();
-
-        if (_open && _moveToOpen)
-            await FocusMoveInputAsync();
     }
 
     private Task CloseMenu()
@@ -143,7 +141,6 @@ public partial class TmNotionPageSettingsMenu : TmComponentBase, IAsyncDisposabl
         _open          = false;
         _exportOpen    = false;
         _importOpen    = false;
-        _moveToOpen    = false;
         _deleteConfirm = false;
         _exportIncludeSubpages = false;
         StateHasChanged();
@@ -345,8 +342,8 @@ public partial class TmNotionPageSettingsMenu : TmComponentBase, IAsyncDisposabl
 
     private void TriggerFileInput()
     {
-        _ = JS.InvokeVoidAsync("eval",
-            "document.querySelector('.tm-npsm__file-input')?.click()");
+        if (_importFileRef?.Element is { } element)
+            _ = JS.InvokeVoidAsync("tmNotionEditor.clickElement", element);
     }
 
     private async Task OnFileSelectedAsync(InputFileChangeEventArgs e)
@@ -389,26 +386,111 @@ public partial class TmNotionPageSettingsMenu : TmComponentBase, IAsyncDisposabl
 
     // ── Move to ───────────────────────────────────────────────────────────────
 
+    private bool HasMoveOptions => !_moveSearching && _movePages.Count > 0;
+
+    private string MoveOptionId(int index) => $"{_moveListId}-opt-{index}";
+
+    private string? MoveActiveOptionId
+        => HasMoveOptions && _moveActive >= 0 && _moveActive < _movePages.Count ? MoveOptionId(_moveActive) : null;
+
+    /// <summary>
+    /// The menu hands over to the Move to dialog: a text field and a listbox are not children role=menu
+    /// allows, so the dialog is a popover of its own anchored to the same trigger.
+    /// </summary>
     private async Task OpenMoveToAsync()
     {
-        _moveToOpen = !_moveToOpen;
+        _open = false;
         _exportOpen = false;
         _importOpen = false;
+        _deleteConfirm = false;
+        _exportIncludeSubpages = false;
+        _moveToOpen = true;
         _moveQuery  = string.Empty;
         _movePages  = [];
+        _moveActive = 0;
+        // An error left by an earlier attempt (the dialog's alert shows the shared toast state) must not greet the next one.
+        _toastCts.Cancel();
+        _toastMessage = string.Empty;
+        _toastIsError = false;
+        CancelPendingMoveSearch();
         StateHasChanged();
 
-        if (_moveToOpen)
-        {
-            await SearchMoveTargetsAsync(string.Empty);
-            await FocusMoveInputAsync();
-        }
+        await SearchMoveTargetsAsync(string.Empty);
+        await FocusMoveInputAsync();
+    }
+
+    /// <summary>Cancels the debounce and invalidates every search still in flight - their replies are dropped.</summary>
+    private void CancelPendingMoveSearch()
+    {
+        _moveDebounceCts?.Cancel();
+        _moveSearchSeq++;
+        _moveSearching = false;
+    }
+
+    /// <summary>
+    /// Closes the dialog's state. The user's own dismissals (Escape, a phone sheet's close) hand the focus back to the
+    /// trigger through <c>TmNotionFloatingMenu.ReturnFocusTarget</c>; an outside press on the popover leaves it alone.
+    /// </summary>
+    private Task CloseMoveToAsync()
+    {
+        if (!_moveToOpen)
+            return Task.CompletedTask;
+
+        _moveToOpen = false;
+        _moveQuery = string.Empty;
+        _movePages = [];
+        _moveActive = 0;
+        CancelPendingMoveSearch();
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private async Task FocusTriggerAsync()
+    {
+        try { await _triggerRef.FocusAsync(); }
+        catch { }
     }
 
     private async Task FocusMoveInputAsync()
     {
-        try { await _moveInputRef.FocusAsync(); }
+        try
+        {
+            await _moveInputRef.FocusAsync();
+            // ArrowUp / ArrowDown drive the options, so the input must not also move its caret; an IME composition keeps its Enter.
+            await JS.InvokeVoidAsync("tmNotionEditor.guardComboboxKeys", _moveInputRef);
+        }
         catch { }
+    }
+
+    private async Task HandleMoveKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (!HasMoveOptions || _moveLoading)
+            return;
+
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                _moveActive = (_moveActive + 1) % _movePages.Count;
+                _moveScrollPending = true;
+                break;
+            case "ArrowUp":
+                _moveActive = (_moveActive - 1 + _movePages.Count) % _movePages.Count;
+                _moveScrollPending = true;
+                break;
+            case "Enter" when _moveActive >= 0 && _moveActive < _movePages.Count:
+                await MovePageAsync(_movePages[_moveActive]);
+                break;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_moveScrollPending)
+        {
+            _moveScrollPending = false;
+            if (MoveActiveOptionId is { } active)
+                await (_moveScroller ??= new ActiveOptionScrollInterop(JS)).ScrollAsync(active);
+        }
     }
 
     private async Task HandleMoveQueryAsync(ChangeEventArgs e)
@@ -421,37 +503,50 @@ public partial class TmNotionPageSettingsMenu : TmComponentBase, IAsyncDisposabl
         try
         {
             await Task.Delay(180, token);
-            if (!token.IsCancellationRequested)
+            if (!token.IsCancellationRequested && _moveToOpen)
                 await SearchMoveTargetsAsync(_moveQuery);
         }
         catch (TaskCanceledException) { }
     }
 
+    /// <summary>
+    /// Runs one search. Every await is followed by a sequence check: a reply that is no longer the newest request (an older
+    /// query that answered last, or a dialog that closed meanwhile) is dropped instead of overwriting the list.
+    /// </summary>
     private async Task SearchMoveTargetsAsync(string query)
     {
-        if (Context.SearchProvider is null)
-        {
-            var allPages = (await Context.DataProvider.GetChildPagesAsync(null)).ToList();
-            _movePages = allPages
-                .Where(p => p.Id != Page.Id && (
-                    string.IsNullOrEmpty(query) ||
-                    p.Title.Contains(query, StringComparison.OrdinalIgnoreCase)))
-                .Take(10)
-                .ToList();
-            StateHasChanged();
-            return;
-        }
-
+        var seq = ++_moveSearchSeq;
         _moveSearching = true;
         StateHasChanged();
 
+        IReadOnlyList<INotionPage> found;
         try
         {
-            var pages = await Context.SearchProvider.SearchPagesAsync(query, null);
-            _movePages = pages.Where(p => p.Id != Page.Id).Take(10).ToList();
+            if (Context.SearchProvider is null)
+            {
+                var allPages = (await Context.DataProvider.GetChildPagesAsync(null)).ToList();
+                found = allPages
+                    .Where(p => p.Id != Page.Id && (
+                        string.IsNullOrEmpty(query) ||
+                        p.Title.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                    .Take(10)
+                    .ToList();
+            }
+            else
+            {
+                var pages = await Context.SearchProvider.SearchPagesAsync(query, null);
+                found = pages.Where(p => p.Id != Page.Id).Take(10).ToList();
+            }
         }
-        catch { _movePages = []; }
-        finally { _moveSearching = false; StateHasChanged(); }
+        catch { found = []; }
+
+        if (seq != _moveSearchSeq)
+            return;
+
+        _movePages = found;
+        _moveActive = 0;
+        _moveSearching = false;
+        StateHasChanged();
     }
 
     private async Task MovePageAsync(INotionPage targetParent)
@@ -469,9 +564,11 @@ public partial class TmNotionPageSettingsMenu : TmComponentBase, IAsyncDisposabl
             var updated = MapMutable(Page);
             updated.ParentId = targetParent.Id;
             await OnPageUpdated.InvokeAsync(updated);
-            CloseMenu();
+            await CloseMoveToAsync();
+            await FocusTriggerAsync();
         }
-        catch { await ShowToastErrorAsync(Loc["TmNotionPageSettingsMenu_ErrorMove"]); }
+        // Not awaited: the toast helper waits out its 3 s auto-dismiss, and the options must stop being "busy" the moment the move failed.
+        catch { _ = ShowToastErrorAsync(Loc["TmNotionPageSettingsMenu_ErrorMove"]); }
         finally { _moveLoading = false; StateHasChanged(); }
     }
 
@@ -613,8 +710,9 @@ public partial class TmNotionPageSettingsMenu : TmComponentBase, IAsyncDisposabl
             UiState.SettingsMenuRequested -= OnSettingsMenuRequested;
         _moveDebounceCts?.Cancel();
         _moveDebounceCts?.Dispose();
+        _moveSearchSeq++;
         _toastCts.Cancel();
         _toastCts.Dispose();
-        return ValueTask.CompletedTask;
+        return _moveScroller is null ? ValueTask.CompletedTask : _moveScroller.DisposeAsync();
     }
 }

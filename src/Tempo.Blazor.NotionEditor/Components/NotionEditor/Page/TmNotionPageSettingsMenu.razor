@@ -17,13 +17,25 @@
             aria-haspopup="menu"
             aria-expanded="@BoolText(_open)"
             @ref="_triggerRef"
-            @onclick="ToggleMenuAsync">
+            @onclick="ToggleMenu">
         <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true">
             <circle cx="7.5" cy="2"   r="1.2" fill="currentColor"/>
             <circle cx="7.5" cy="7.5" r="1.2" fill="currentColor"/>
             <circle cx="7.5" cy="13"  r="1.2" fill="currentColor"/>
         </svg>
     </button>
+
+    @* The picker of the Import formats lives OUTSIDE the menu popup: a form control is not a child role=menu
+       allows (axe aria-required-children), and display:none keeps it out of the tab order and the tree. *@
+    @if (Context.ImportExportProvider is not null)
+    {
+        <InputFile @ref="_importFileRef"
+                   class="tm-npsm__file-input"
+                   hidden="hidden"
+                   tabindex="-1"
+                   OnChange="OnFileSelectedAsync"
+                   accept=".md,.markdown,.html,.htm,.docx,.doc" />
+    }
 
     @* ── Menu: an anchored popover on desktop, the core sheet on mobile (ecdd3e79). ──────── *@
     <TmNotionFloatingMenu IsOpen="_open"
@@ -133,12 +145,14 @@
                     {
                         <div class="tm-npsm__sub" role="group" aria-label="@Loc["TmNotionPageSettingsMenu_Export"]" data-testid="@TestId("notion-export-menu")">
                             <label class="tm-npsm__sub-toggle">
-                                <input type="checkbox"
-                                       role="menuitemcheckbox"
-                                       aria-checked="@BoolText(_exportIncludeSubpages)"
-                                       checked="@_exportIncludeSubpages"
-                                       @onchange="HandleExportIncludeSubpagesChanged"
-                                       data-testid="@TestId("notion-export-include-subpages")" />
+                                <span class="tm-npsm__sub-icon">
+                                    <input type="checkbox"
+                                           role="menuitemcheckbox"
+                                           aria-checked="@BoolText(_exportIncludeSubpages)"
+                                           checked="@_exportIncludeSubpages"
+                                           @onchange="HandleExportIncludeSubpagesChanged"
+                                           data-testid="@TestId("notion-export-include-subpages")" />
+                                </span>
                                 <span>@Loc["TmNotionPageSettingsMenu_IncludeSubpages"]</span>
                             </label>
                             <button class="tm-npsm__sub-item" type="button" role="menuitem" data-testid="@TestId("notion-export-markdown")" @onclick="() => ExportAsync(NotionExportFormat.Markdown)">
@@ -226,11 +240,6 @@
                                 @Loc["TmNotionPageSettingsMenu_ImportWord"]
                             </button>
                         </div>
-                        <InputFile class="tm-npsm__file-input"
-                                   OnChange="OnFileSelectedAsync"
-                                   accept=".md,.markdown,.html,.htm,.docx,.doc"
-                                   tabindex="-1"
-                                   aria-hidden="true" />
                     }
 
                 </div>
@@ -336,10 +345,13 @@
                     <span class="tm-npsm__item-label">@Loc["TmNotionPageSettingsMenu_CopyLink"]</span>
                 </button>
 
-                <button class="tm-npsm__item @(_moveToOpen ? "tm-npsm__item--active" : "")"
+                @* Move to opens its OWN dialog (a combobox + listbox): a text field inside role=menu is an
+                   unallowed child, so the item only promises the dialog - no inline panel, no aria-expanded. *@
+                <button class="tm-npsm__item"
                         type="button"
                         role="menuitem"
-                        aria-expanded="@BoolText(_moveToOpen)"
+                        aria-haspopup="dialog"
+                        data-testid="@TestId("notion-move-to")"
                         disabled="@_moveLoading"
                         @onclick="OpenMoveToAsync">
                     <span class="tm-npsm__item-icon" aria-hidden="true">
@@ -354,63 +366,12 @@
                     }
                     else
                     {
-                        <svg class="tm-npsm__item-chevron @(_moveToOpen ? "tm-npsm__item-chevron--open" : "")"
+                        <svg class="tm-npsm__item-chevron tm-npsm__item-chevron--side"
                              width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
                             <path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
                         </svg>
                     }
                 </button>
-
-                @* Move to — inline search ──────────────────────────────────── *@
-                @if (_moveToOpen)
-                {
-                    <div class="tm-npsm__moveto" role="group" aria-label="@Loc["TmNotionPageSettingsMenu_MoveToLabel"]">
-
-                        <div class="tm-npsm__moveto-search">
-                            <svg class="tm-npsm__moveto-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                                <circle cx="5" cy="5" r="3.5" stroke="currentColor" stroke-width="1.1"/>
-                                <path d="M7.5 7.5L10 10" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
-                            </svg>
-                            <input class="tm-npsm__moveto-input"
-                                   type="text"
-                                   placeholder="@Loc["TmNotionPageSettingsMenu_MoveToSearchPlaceholder"]"
-                                   value="@_moveQuery"
-                                   @ref="_moveInputRef"
-                                   @oninput="HandleMoveQueryAsync"
-                                   @onclick:stopPropagation="true" />
-                        </div>
-
-                        <div class="tm-npsm__moveto-list" role="listbox">
-                            @if (_moveSearching)
-                            {
-                                <div class="tm-npsm__moveto-status">
-                                    <span class="tm-npsm__spinner" style="display:inline-block;margin-right:4px" aria-hidden="true"></span>
-                                    @Loc["TmNotionPageSettingsMenu_MoveToSearching"]
-                                </div>
-                            }
-                            else if (_movePages.Count == 0)
-                            {
-                                <div class="tm-npsm__moveto-status">@Loc["TmNotionPageSettingsMenu_MoveToNoResults"]</div>
-                            }
-                            else
-                            {
-                                @foreach (var p in _movePages)
-                                {
-                                    var captured = p;
-                                    <button class="tm-npsm__moveto-page"
-                                            type="button"
-                                            role="option"
-                                            @onclick="() => MovePageAsync(captured)"
-                                            @onclick:stopPropagation="true">
-                                        <span class="tm-npsm__moveto-page-icon" aria-hidden="true">@GetPageIcon(captured)</span>
-                                        <span class="tm-npsm__moveto-page-title">@GetPageTitle(captured)</span>
-                                    </button>
-                                }
-                            }
-                        </div>
-
-                    </div>
-                }
 
                 <button class="tm-npsm__item" type="button" role="menuitemcheckbox"
                         aria-checked="@BoolText(Page.IsFavorite)"
@@ -474,5 +435,98 @@
                 }
 
             </div>
+    </TmNotionFloatingMenu>
+
+    @* ── Move to: a dialog of its own (decision NOTION-SETTINGS-MENU-NO-INPUT-IN-MENU). A named
+       combobox drives a listbox of options (aria-activedescendant); the "no pages" and "searching"
+       lines are a status OUTSIDE the listbox so an empty listbox never exists. ───────────────── *@
+    <TmNotionFloatingMenu IsOpen="_moveToOpen"
+                          AnchorElement="_triggerRef"
+                          ReturnFocusTarget="_triggerRef"
+                          ShowSheetDone="false"
+                          LayoutMode="LayoutMode"
+                          Align="OverlayAlign.End"
+                          Role="dialog"
+                          Title="@Loc["TmNotionPageSettingsMenu_MoveToLabel"]"
+                          AriaLabel="@Loc["TmNotionPageSettingsMenu_MoveToLabel"]"
+                          Class="tm-npsm-moveto"
+                          TrapFocus="true"
+                          InitialFocusSelector=".tm-npsm__moveto-input"
+                          SheetInitialFocusSelector=".tm-npsm__moveto-input"
+                          OnOpened="FocusMoveInputAsync"
+                          OnClose="CloseMoveToAsync">
+        <div class="tm-npsm__moveto">
+            <div class="tm-npsm__moveto-search">
+                <svg class="tm-npsm__moveto-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                    <circle cx="5" cy="5" r="3.5" stroke="currentColor" stroke-width="1.1"/>
+                    <path d="M7.5 7.5L10 10" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+                </svg>
+                <input class="tm-npsm__moveto-input"
+                       type="text"
+                       role="combobox"
+                       aria-label="@Loc["TmNotionPageSettingsMenu_MoveToLabel"]"
+                       aria-autocomplete="list"
+                       aria-haspopup="listbox"
+                       aria-expanded="@BoolText(HasMoveOptions)"
+                       aria-controls="@(HasMoveOptions ? _moveListId : null)"
+                       aria-activedescendant="@MoveActiveOptionId"
+                       autocomplete="off"
+                       placeholder="@Loc["TmNotionPageSettingsMenu_MoveToSearchPlaceholder"]"
+                       value="@_moveQuery"
+                       @ref="_moveInputRef"
+                       @oninput="HandleMoveQueryAsync"
+                       @onkeydown="HandleMoveKeyDownAsync" />
+            </div>
+
+            @* Two PERSISTENT live regions: a region that appears together with its text is not announced by every screen reader,
+               so the status (searching / no pages / a spoken result count) and the alert (a failed move - the menu and its toast
+               are closed while this dialog is up) exist before their content changes. *@
+            <div class="tm-npsm__moveto-status @(HasMoveOptions ? "tm-sr-only" : "")" role="status">
+                @if (_moveSearching)
+                {
+                    <span class="tm-npsm__spinner" aria-hidden="true"></span>
+                    @Loc["TmNotionPageSettingsMenu_MoveToSearching"]
+                }
+                else if (_movePages.Count == 0)
+                {
+                    @Loc["TmNotionPageSettingsMenu_MoveToNoResults"]
+                }
+                else
+                {
+                    @Loc["TmNotionPageSettingsMenu_MoveToResultCount", _movePages.Count]
+                }
+            </div>
+            <div class="@(_toastIsError && !string.IsNullOrEmpty(_toastMessage) ? "tm-npsm__toast tm-npsm__toast--error" : null)" role="alert">
+                @if (_toastIsError)
+                {
+                    @_toastMessage
+                }
+            </div>
+
+            @if (HasMoveOptions)
+            {
+                @* A mouse press on the list must not take the focus from the combobox (the options are not focusable). *@
+                <div class="tm-npsm__moveto-list" id="@_moveListId" role="listbox"
+                     aria-label="@Loc["TmNotionPageSettingsMenu_MoveToResults"]"
+                     aria-busy="@BoolText(_moveLoading)"
+                     @onmousedown:preventDefault="true">
+                    @for (var i = 0; i < _movePages.Count; i++)
+                    {
+                        var index = i;
+                        var captured = _movePages[index];
+                        <div id="@MoveOptionId(index)"
+                             class="tm-npsm__moveto-page @(index == _moveActive ? "tm-npsm__moveto-page--active" : "") @(_moveLoading ? "tm-npsm__moveto-page--disabled" : "")"
+                             role="option"
+                             aria-selected="@BoolText(index == _moveActive)"
+                             aria-disabled="@(_moveLoading ? "true" : null)"
+                             @onclick="() => MovePageAsync(captured)"
+                             @onpointerenter="() => _moveActive = index">
+                            <span class="tm-npsm__moveto-page-icon" aria-hidden="true">@GetPageIcon(captured)</span>
+                            <span class="tm-npsm__moveto-page-title">@GetPageTitle(captured)</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
     </TmNotionFloatingMenu>
 </div>

@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 globalThis.window = { addEventListener() {}, removeEventListener() {} };
 globalThis.document = { addEventListener() {}, removeEventListener() {} };
 
-const { guardListboxKeys, isListboxScrollKey } = await import('../notion-editor.js').then(
+const { guardListboxKeys, guardComboboxKeys, isListboxScrollKey } = await import('../notion-editor.js').then(
     () => globalThis.window.tmNotionEditor);
 
 function fakeContainer() {
@@ -65,4 +65,38 @@ test('guardListboxKeys: attaching twice registers ONE listener, and a missing el
     guardListboxKeys(el);
     assert.equal(el.listeners.length, 1);
     assert.doesNotThrow(() => guardListboxKeys(null));
+});
+
+test('guardComboboxKeys: cancels ArrowUp / ArrowDown on the input, leaves the caret keys and chords alone', () => {
+    const el = fakeContainer();
+    guardComboboxKeys(el);
+    assert.equal(el.press('ArrowDown', {}, { tagName: 'INPUT' }).defaultPrevented, true);
+    assert.equal(el.press('ArrowUp', {}, { tagName: 'INPUT' }).defaultPrevented, true);
+    for (const key of ['Home', 'End', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'a']) {
+        assert.equal(el.press(key, {}, { tagName: 'INPUT' }).defaultPrevented, false, `${key} stays the input's`);
+    }
+    assert.equal(el.press('ArrowDown', { altKey: true }, { tagName: 'INPUT' }).defaultPrevented, false, 'Alt+Arrow is the browser chord');
+    assert.equal(el.press('ArrowDown', { shiftKey: true }, { tagName: 'INPUT' }).defaultPrevented, false, 'Shift+Arrow extends the selection');
+});
+
+test('guardComboboxKeys: a key typed during an IME composition never reaches Blazor and is not cancelled', () => {
+    const el = fakeContainer();
+    guardComboboxKeys(el);
+    for (const extra of [{ isComposing: true }, { keyCode: 229 }]) {
+        let stopped = false;
+        const event = el.press('Enter', { ...extra, stopPropagation() { stopped = true; } }, { tagName: 'INPUT' });
+        assert.equal(stopped, true, JSON.stringify(extra));
+        assert.equal(event.defaultPrevented, false);
+    }
+    let stopped = false;
+    el.press('Enter', { stopPropagation() { stopped = true; } }, { tagName: 'INPUT' });
+    assert.equal(stopped, false, 'a plain Enter is left to the component');
+});
+
+test('guardComboboxKeys: attaching twice registers ONE listener, and a missing element is a no-op', () => {
+    const el = fakeContainer();
+    guardComboboxKeys(el);
+    guardComboboxKeys(el);
+    assert.equal(el.listeners.length, 1);
+    assert.doesNotThrow(() => guardComboboxKeys(null));
 });

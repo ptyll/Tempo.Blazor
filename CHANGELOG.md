@@ -9,6 +9,20 @@
 > The other two reported defects (completion announcements piling up, disabled follow-up chips looking enabled)
 > never had a workaround on their side — after the upgrade they are simply fixed.
 
+### Changed — NotionEditor page settings menu: Move to is a dialog of its own, the ODT glyph sits in the icon column (`Tempo.Blazor.NotionEditor`, `Tempo.Blazor`)
+
+- **Move to no longer expands a text field inside `role="menu"`.** The item is a plain `menuitem` with `aria-haspopup="dialog"` (and no `aria-expanded`: nothing expands under it). Choosing it closes the menu and opens a second `TmNotionFloatingMenu` anchored to the same trigger - a popover on desktop, the core sheet on a phone - that is a named `role="dialog"` (`.tm-npsm-moveto`, "Move page to").
+  Inside it the search box is a real combobox (`role="combobox"`, a name, `aria-autocomplete="list"`, `aria-expanded`, `aria-controls` -> the listbox, `aria-activedescendant` -> the active option) over a named `role="listbox"` of `div role="option"` rows (ids `{listId}-opt-{index}`, `aria-selected`; the option used to be a `button`, a nested interactive control).
+  ArrowDown / ArrowUp move the active option (wrapping, scrolled into view through `ActiveOptionScrollInterop`; Home / End stay the text caret's), Enter moves the page, a click on a row does the same. "Searching" and "No pages found" are a `role="status"` line instead of an empty listbox (an empty listbox fails axe `aria-required-children`), and a failed move reports in a `role="alert"` inside the dialog because the menu - and its toast - are closed.
+  Escape, a finished move and a phone sheet's close (Close button, backdrop, swipe) return the focus to the trigger; an outside press on the desktop popover leaves it where the user clicked. The phone sheet carries ONE way out (its Close button; the core Done is off) and the sheet dialog is named like the popover.
+  The input's ArrowUp / ArrowDown no longer move its text caret (`tmNotionEditor.guardComboboxKeys`, which also keeps an IME composition's Enter from picking an option), an option highlights on `pointerenter` (not on every `pointermove`) and a mouse press on the list keeps the focus in the input.
+  The dialog has two PERSISTENT live regions - a `role="status"` (searching / no pages / a spoken "Results: {n}" while the options are on screen) and an empty `role="alert"` that a failed move fills - and a stale error never greets the next opening. A search reply that is no longer the newest request (an older query answering last, or a dialog that closed meanwhile) is dropped.
+  While a move runs the listbox is `aria-busy` and every option is `aria-disabled` and dimmed. New keys `TmNotionPageSettingsMenu_MoveToResults` (the listbox name) and `TmNotionPageSettingsMenu_MoveToResultCount` (en / cs / sk / fr). (plan 146c7e1b, phase 43), decision `NOTION-SETTINGS-MENU-NO-INPUT-IN-MENU`.
+- **`TmNotionFloatingMenu` gains two opt-in parameters.** `ReturnFocusTarget` (`ElementReference?`, default none) hands the focus to an element when the USER dismisses the menu - Escape always, a phone sheet's close always, an outside press on a desktop popover never - and `ShowSheetDone` (default `true`) hides the core Done button of the phone sheet for a menu whose own Close is the single way out. Existing menus are unchanged. The `OnDismissedReason` documentation now states the real order: a popover reports the close through `IsOpenChanged` first (`OnClose` has already run once), then raises the reason, then runs `OnClose` again; a phone sheet raises a reason only for Escape.
+- **Import's hidden file input lives outside the menu.** The `<input type="file">` (`.tm-npsm__file-input`, `hidden`: the component's scoped CSS never reaches an `InputFile`) is a sibling of the trigger, rendered whenever an import/export provider exists, instead of a form control inside the popup; the format items open it through the new `tmNotionEditor.clickElement(element)` helper instead of an `eval` string, so a strict CSP keeps working.
+  The three Import items were already `menuitem`s in a named group; with the input gone the expanded Import state is axe clean on desktop and in the phone sheet, as are Export and the Move to dialog (the full wcag2a / 2aa / 2.1 + best-practice set, `NotionPhase43E2ETests`).
+- **ODT (and every format glyph) share one icon cell.** `.tm-npsm__sub-icon` is a fixed 24 x 16 px flex cell that centres whatever it holds - an svg or the short letter badge (MD, W, ODT) - so "ODT" no longer spills out of a 14 px box into its label; the sub-items start at the 32 px indent so the cell, not the label, carries the column. The Include subpages checkbox sits in the same cell (and the same indent and gap), so it joins the column instead of floating beside it.
+
 ### Changed — DiagramEditor page tabs follow the WAI-ARIA tabs pattern (`Tempo.Blazor.DiagramEditor`)
 
 - **`TmDiagramEditor` page tabs (`ShowPageTabs`, default `true`, contract unchanged).** The `role="tablist"` now owns ONLY the tab buttons: each tab is a `<button role="tab">` (it was a `div` that held a Duplicate and a Close button, the axe `nested-interactive` violation),
@@ -33,6 +47,28 @@
   - Phone layout with a MOUSE: the page controls reach the 44 px touch target under `[data-editor-layout='mobile']` too, not only on a coarse pointer. The group icons are `IconSize.Sm` and the group buttons are token-sized (`--tm-space-7`); a long tablist has a thin scrollbar and `scroll-padding-inline`; the rename input never shrinks; the tab focus ring is an inset ring that keeps the active underline visible and the rename input has a single ring.
   - HTML5 drag between tabs is a pointer extra; Alt+Arrow is the keyboard alternative. The Firefox E2E leg `DiagramEditor_Firefox_PageTabDrag_Reorders` verifies the drag on a machine with Playwright Firefox installed (it is skipped, not failed, elsewhere).
 - **Fixed on the way.** Deleting a page before the active one used to activate the page that slid into its index; the active page now keeps its identity. Switching, adding, duplicating or deleting a page also leaves the group scope.
+
+### Breaking / Migration — NotionEditor page settings menu: Move to (`Tempo.Blazor.NotionEditor`)
+
+The Move to row stopped being a disclosure. A host stylesheet, a test or an automation that opened it as the third `aria-expanded` row of the settings menu, or that typed into the inline search field, has to follow the dialog.
+
+- **Before:** `button.tm-npsm__item[role="menuitem"][aria-expanded]` (the third disclosure) expanded `.tm-npsm__moveto` INSIDE the menu: a `div role="group"` holding `input.tm-npsm__moveto-input` (no accessible name) and a `div role="listbox"` of `button.tm-npsm__moveto-page[role="option"]`.
+- **After:** `button.tm-npsm__item[role="menuitem"][aria-haspopup="dialog"]` (`data-testid="notion-move-to"`, no `aria-expanded`) closes the menu and opens `.tm-npsm-moveto[role="dialog"]` containing `input.tm-npsm__moveto-input[role="combobox"]` and `div.tm-npsm__moveto-list[role="listbox"]` of `div.tm-npsm__moveto-page[role="option"]` rows.
+
+```csharp
+// before: the third disclosure of the open menu
+await menu.Locator(".tm-npsm__item[aria-expanded]").Nth(2).ClickAsync();
+await menu.Locator(".tm-npsm__moveto-input").FillAsync("Roadmap");
+await menu.Locator("button.tm-npsm__moveto-page").First.ClickAsync();
+
+// after: a menu item that opens a dialog of its own
+await menu.Locator("[aria-haspopup='dialog']").ClickAsync();
+var dialog = page.Locator(".tm-npsm-moveto[role='dialog']").First;
+await dialog.Locator("input[role='combobox']").FillAsync("Roadmap");
+await dialog.Locator("[role='option']").First.ClickAsync();
+```
+
+`.tm-npsm__item[aria-expanded]` now matches only Export and Import (two items, not three). The `<input type="file">` of Import moved out of the popup (it is a sibling of the trigger button inside `.tm-npsm-wrap`), and the Import items open it through `tmNotionEditor.clickElement` (no `eval`). `.tm-npsm__sub-icon` is 24 x 16 px (it was 14 x 14); a host rule that sized it is superseded.
 
 ### Breaking / Migration — DiagramEditor page tabs (`Tempo.Blazor.DiagramEditor`)
 
@@ -190,7 +226,7 @@
   The comment textarea keeps its implicit `textbox` role (a multi-line field is not a combobox): `aria-autocomplete="list"`, `aria-controls` -> the open mention listbox and `aria-activedescendant` -> the highlighted option, so a screen reader announces the option an arrow moved to. The token dropdown's "Create token" row is the last child of its body (inside the card, on the card surface, in the popover and the sheet). The token dropdown's loading and empty states are `role="status"` (the loading text is a `tm-sr-only` span, not an `aria-label` on a generic element) and the listbox renders only while it has options; its active row is scrolled into view
   through the core `tm-active-option` module, which now has a public wrapper, `Tempo.Blazor.Helpers.ActiveOptionScrollInterop` (it was `internal`).
 - **Mention menu tabs follow the APG tabs pattern.** The tablist is named ("Mention"); each tab has an `id` and `aria-controls` -> the ONE `role="tabpanel"` that wraps the result listbox (`aria-labelledby` = the selected tab, `tabindex="0"` only while tabs render), a roving `tabindex`, and ArrowLeft / ArrowRight (wrapping), Home and End select AND focus the neighbour.
-- **Page settings menu.** Export, Import and Move to expand inline, so they keep `aria-expanded` and no longer carry `aria-haspopup="true"` (no popup exists); the trigger button keeps `aria-haspopup="menu"`. The expanded Export / Import children sit in a `role="group"` named by the parent item, the format buttons are `role="menuitem"`
+- **Page settings menu.** Export and Import expand inline, so they keep `aria-expanded` and no longer carry `aria-haspopup="true"` (no popup exists; Move to became a dialog in phase 43, see above); the trigger button keeps `aria-haspopup="menu"`. The expanded Export / Import children sit in a `role="group"` named by the parent item, the format buttons are `role="menuitem"`
   and the include-subpages checkbox is a `menuitemcheckbox` (`aria-checked`), so the menu holds only menu roles (axe `aria-required-children`).
 - **Page history rows (decision `NOTION-HISTORY-COMPARE-PICK-STRUCTURE`).** The compare checkbox no longer lives inside `role="option"` (axe `nested-interactive`): the list is a plain `ul`, a row is `li.tm-nph__version-item` holding a version button (`.tm-nph__version-btn`, previews the version, `aria-current="true"` on the previewed one,
   one roving tab stop, arrows / Home / End move the focus) and the separate checkbox `.tm-nph__pick`, which comes FIRST in the DOM inside a label (`.tm-nph__pick-hit`, the touch hit area; `accent-color` is the primary colour; no CSS `order`) and is named "Compare version from {time}"

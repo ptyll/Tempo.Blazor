@@ -4308,6 +4308,8 @@
   "TmNotionPageSettingsMenu_MoveTo": "Move to",
   "TmNotionPageSettingsMenu_MoveToLabel": "Move page to",
   "TmNotionPageSettingsMenu_MoveToNoResults": "No pages found",
+  "TmNotionPageSettingsMenu_MoveToResultCount": "Results: {0}",
+  "TmNotionPageSettingsMenu_MoveToResults": "Pages",
   "TmNotionPageSettingsMenu_MoveToSearchPlaceholder": "Search pages…",
   "TmNotionPageSettingsMenu_MoveToSearching": "Searching…",
   "TmNotionPageSettingsMenu_PageHistory": "Page history",
