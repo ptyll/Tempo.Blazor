@@ -7,7 +7,7 @@ namespace Tempo.Blazor.Tests.Overlay;
 /// <summary>
 /// Phase 5.1: the core library must not execute script strings through JS interop.
 /// Focus moves through ElementReference.FocusAsync or a named function in an existing module.
-/// TmGantt still measures its timeline through eval; that one file is the only exception.
+/// There is no exception left: TmGantt measures through its named gantt.js functions.
 /// </summary>
 public class NoEvalInCoreLibraryTests
 {
@@ -16,7 +16,7 @@ public class NoEvalInCoreLibraryTests
         RegexOptions.Compiled);
 
     [Fact]
-    public void CoreLibrary_DoesNotInvokeEval_ExceptTmGantt()
+    public void CoreLibrary_DoesNotInvokeEval()
     {
         var root = FindRepoRoot();
         var srcDir = Path.Combine(root.FullName, "src", "Tempo.Blazor");
@@ -33,8 +33,6 @@ public class NoEvalInCoreLibraryTests
             var relative = Path.GetRelativePath(root.FullName, file).Replace('\\', '/');
             if (relative.Contains("/bin/", StringComparison.Ordinal) || relative.Contains("/obj/", StringComparison.Ordinal))
                 continue;
-            if (relative.EndsWith("Components/Scheduler/TmGantt.razor.cs", StringComparison.Ordinal))
-                continue;
 
             var lines = File.ReadAllLines(file);
             for (var i = 0; i < lines.Length; i++)
@@ -45,7 +43,7 @@ public class NoEvalInCoreLibraryTests
         }
 
         offenders.Should().BeEmpty(
-            "core JS interop must call a named function, never eval (TmGantt is the only exception):\n" +
+            "core JS interop must call a named function, never eval:\n" +
             string.Join("\n", offenders));
     }
 

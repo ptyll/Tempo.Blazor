@@ -461,7 +461,9 @@
     private async Task DownloadFileAsync(string fileName, byte[] data)
     {
         var base64 = Convert.ToBase64String(data);
-        var js = "var a=document.createElement('a');a.href='data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," + base64 + "';a.download='" + fileName + "';document.body.appendChild(a);a.click();document.body.removeChild(a);";
-        await JS.InvokeVoidAsync("eval", js);
+        await using var module = await JS.InvokeAsync<IJSObjectReference>(
+            "import", "./_content/Tempo.Blazor.Demo.SharedUI/js/demo-interop.js");
+        await module.InvokeVoidAsync("downloadBase64", fileName, base64,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     }
 }

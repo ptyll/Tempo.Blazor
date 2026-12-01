@@ -1423,7 +1423,9 @@
         if (_focusAmountAfterRender)
         {
             _focusAmountAfterRender = false;
-            await JS.InvokeVoidAsync("eval", "document.getElementById('announce-demo-amount')?.focus();");
+            await using var module = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./_content/Tempo.Blazor.Demo.SharedUI/js/demo-interop.js");
+            await module.InvokeVoidAsync("focusById", "announce-demo-amount");
         }
     }
 

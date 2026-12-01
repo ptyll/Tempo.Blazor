@@ -1165,35 +1165,9 @@
             return;
         }
 
-        var apiBaseJson = System.Text.Json.JsonSerializer.Serialize(apiBase);
-        var methodsJson = System.Text.Json.JsonSerializer.Serialize(E2ESeedMethods);
-        var script = $$"""
-            (() => {
-                const apiBase = {{apiBaseJson}};
-                const methods = {{methodsJson}};
-                const seed = (scenario) => {
-                    // Return the fetch promise. A fire-and-forget POST plus an immediate reload
-                    // aborts the seed (net::ERR_ABORTED) and the next panel opens against the
-                    // pre-seed store — blog lists then render "0 posts".
-                    return fetch(`${apiBase}/api/notion/e2e/seed/${encodeURIComponent(scenario)}`, {
-                        method: 'POST'
-                    }).then(response => {
-                        if (!response.ok) {
-                            throw new Error(`Notion E2E seed '${scenario}' failed with ${response.status}`);
-                        }
-                        window.setTimeout(() => window.location.reload(), 0);
-                        return true;
-                    });
-                };
-                window.tmNotionDemoApiBase = apiBase;
-                window.tmNotionDemo = window.tmNotionDemo || {};
-                for (const method of methods) {
-                    window.tmNotionDemo[method] = () => seed(method);
-                }
-            })();
-            """;
-
-        await JS.InvokeVoidAsync("eval", script);
+        await using var module = await JS.InvokeAsync<Microsoft.JSInterop.IJSObjectReference>(
+            "import", "./_content/Tempo.Blazor.Demo.SharedUI/js/demo-interop.js");
+        await module.InvokeVoidAsync("installNotionSeedMethods", apiBase, E2ESeedMethods);
     }
 
     private async Task LoadEditorDataAsync()

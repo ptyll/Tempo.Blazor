@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using Tempo.Blazor.Abstractions.Layout;
 using System.Globalization;
@@ -18,7 +19,7 @@ namespace Tempo.Blazor.Components.Spreadsheet;
 /// An Excel-like spreadsheet component for viewing and editing tabular data.
 /// Supports cell editing, formulas, styling, multi-sheet workbooks, and XLSX import/export.
 /// </summary>
-public partial class TmSpreadsheet
+public partial class TmSpreadsheet : IAsyncDisposable
 {
     private ISpreadsheetGridController? _grid;
     private TmSpreadsheetFormulaBar? _formulaBar;
@@ -58,6 +59,16 @@ public partial class TmSpreadsheet
     private SpreadsheetHyperlink? _editHyperlink;
     private SpreadsheetNamedRange? _editNamedRange;
     [Inject] private IJSRuntime JS { get; set; } = null!;
+
+    /// <summary>
+    /// The CSP-safe ES module of the package (file chooser + download). Imported on first use through
+    /// <see cref="IJSObjectReference"/>, never through <c>eval</c> (a host CSP without
+    /// <c>unsafe-eval</c> must keep Open / Download working); disposed in <see cref="DisposeAsync"/>.
+    /// </summary>
+    private const string InteropModulePath = "./_content/Tempo.Blazor.Spreadsheet/js/spreadsheet-interop.js";
+    private Task<IJSObjectReference>? _interopModuleTask;
+    private bool _disposed;
+    [Inject] private IServiceProvider Services { get; set; } = null!;
     private System.Threading.CancellationTokenSource? _onChangeDebounceCts;
     private int _formulaOriginSheetIndex = -1;
     private string? _formulaOriginCellRef;
@@ -1614,7 +1625,93 @@ public partial class TmSpreadsheet
     // ── Open / Download ──
     private async Task TriggerFileInput()
     {
-        await JS.InvokeVoidAsync("eval", $"document.getElementById('{FileInputDomId}').click()");
+        var module = await TryGetInteropModuleAsync();
+        if (module is null) return;
+        await SafeInvokeAsync(module, "clickElementById", FileInputDomId);
+    }
+
+    /// <summary>
+    /// Imports the package module (cached). Returns <c>null</c> after <see cref="DisposeAsync"/> and when
+    /// the import fails: a failed import is logged and NOT cached, so the next click retries, and it
+    /// never escapes as an unhandled exception of the click handler.
+    /// </summary>
+    private async Task<IJSObjectReference?> TryGetInteropModuleAsync()
+    {
+        if (_disposed) return null;
+        Task<IJSObjectReference>? task = null;
+        try
+        {
+            task = _interopModuleTask ??= JS.InvokeAsync<IJSObjectReference>("import", InteropModulePath).AsTask();
+            return await task;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+        {
+            // Only forget the task this call awaited: a newer retry may already have replaced it.
+            if (ReferenceEquals(_interopModuleTask, task))
+            {
+                _interopModuleTask = null;
+            }
+
+            LogInteropFailure(ex, "import");
+            return null;
+        }
+    }
+
+    private async Task<bool> SafeInvokeAsync(IJSObjectReference module, string identifier, params object?[] args)
+    {
+        if (_disposed) return false;
+        try
+        {
+            await module.InvokeVoidAsync(identifier, args);
+            return true;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+        {
+            LogInteropFailure(ex, identifier);
+            return false;
+        }
+    }
+
+    private void LogInteropFailure(Exception ex, string what)
+    {
+        (Services.GetService(typeof(ILoggerFactory)) as ILoggerFactory)
+            ?.CreateLogger(nameof(TmSpreadsheet))
+            .LogWarning(ex, "TmSpreadsheet could not run '{Operation}' of {Module}; the action is skipped.", what, InteropModulePath);
+    }
+
+    /// <inheritdoc />
+    protected override void OnAfterRender(bool firstRender)
+    {
+        base.OnAfterRender(firstRender);
+        if (firstRender)
+        {
+            // Prefetch: the first Open click then needs no import round trip, which on Blazor Server could
+            // outlast the user activation the native file chooser requires. Best effort, failure ignored.
+            _ = TryGetInteropModuleAsync();
+        }
+    }
+
+    /// <summary>Releases the package's interop module. Virtual so a subclass can extend the teardown.</summary>
+    public virtual async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        var task = _interopModuleTask;
+        _interopModuleTask = null;
+        if (task is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var module = await task;
+            await module.DisposeAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+        {
+            // The circuit / runtime is gone, or the import never succeeded: nothing left to release.
+        }
+
     }
 
     private async Task HandleFileSelected(InputFileChangeEventArgs e)
@@ -1641,16 +1738,14 @@ public partial class TmSpreadsheet
         var data = XlsxExporter.Export(_workbook);
         var fileName = $"{_workbook.ActiveSheet?.Name ?? "Spreadsheet"}.xlsx";
         var base64 = Convert.ToBase64String(data);
-        var uri = $"data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,{base64}";
-
-        await JS.InvokeVoidAsync("eval", $"""
-            var a = document.createElement('a');
-            a.href = '{uri}';
-            a.download = '{fileName}';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            """);
+        var module = await TryGetInteropModuleAsync();
+        if (module is null
+            || !await SafeInvokeAsync(module, "downloadBase64", fileName, base64,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+        {
+            // The browser never received the file: do not report a download that did not happen.
+            return;
+        }
 
         await OnDownload.InvokeAsync(new SpreadsheetDownloadEventArgs(fileName, data));
     }
