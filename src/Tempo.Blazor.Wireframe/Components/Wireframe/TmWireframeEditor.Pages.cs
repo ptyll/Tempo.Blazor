@@ -201,6 +201,14 @@ public partial class TmWireframeEditor
     private bool _pendingRenameFocus;
     private string? _deletingPageId;
 
+    /// <summary>The polite live-region text of the last Alt+Arrow move ("{page}" moved to position n of m).</summary>
+    private string? _pageAnnouncement;
+
+    /// <summary><c>aria-keyshortcuts</c> of a tab: F2 alone for a single page (nothing to delete or reorder), none while read-only.</summary>
+    private string? PageTabShortcuts => IsReadOnly
+        ? null
+        : _document is { Pages.Count: > 1 } ? "F2 Delete Alt+ArrowLeft Alt+ArrowRight" : "F2";
+
     /// <summary>Per-instance id part, so two editors on one page never share a tab or tabpanel id.</summary>
     private readonly string _pageUid = Guid.NewGuid().ToString("N")[..8];
 
@@ -270,6 +278,12 @@ public partial class TmWireframeEditor
         if (WireframePageOperations.Move(_document, pageId, delta) < 0) return;
 
         _pendingPageTabFocusId = pageId;
+        var moved = _document.Pages.FirstOrDefault(p => p.Id == pageId);
+        if (moved is not null)
+        {
+            _pageAnnouncement = Loc["TmWireframe_PageMoved", moved.Name, _document.Pages.IndexOf(moved) + 1, _document.Pages.Count];
+        }
+
         await OnDocumentChanged(_document);
     }
 
@@ -281,7 +295,11 @@ public partial class TmWireframeEditor
             try
             {
                 // Focus the field and select its text, so typing replaces the name.
-                await JS.InvokeVoidAsync("tmWireframeDesigner.focusSelect", _renameInput);
+                // The renaming tab scrolls into view too (a long tablist can hold it outside the visible part).
+                if (_renamingPageId is { } renaming && _pageTabRefs.TryGetValue(renaming, out var renamingTab) && renamingTab.Context is not null)
+                    await JS.InvokeVoidAsync("tmWireframeDesigner.focusSelect", _renameInput, renamingTab);
+                else
+                    await JS.InvokeVoidAsync("tmWireframeDesigner.focusSelect", _renameInput);
             }
             catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
             {

@@ -396,10 +396,10 @@
                                 id="@PageTabDomId(pageId)"
                                 aria-selected="@(isActive ? "true" : "false")"
                                 aria-controls="@PageTabPanelDomId"
-                                aria-keyshortcuts="@(IsReadOnly ? null : "F2 Delete Alt+ArrowLeft Alt+ArrowRight")"
+                                aria-keyshortcuts="@PageTabShortcuts"
                                 tabindex="@(isActive ? "0" : "-1")"
                                 data-testid="@TestId($"wd-page-tab-{pageId}")"
-                                draggable="true"
+                                draggable="@(IsReadOnly ? "false" : "true")"
                                 @ref="_pageTabRefs[pageId]"
                                 @ondragstart="() => OnPageDragStart(pageId)"
                                 @ondrop="() => OnPageDrop(pageId)"
@@ -412,6 +412,7 @@
                             {
                                 <span class="tm-wd-editor__page-tab-close"
                                       aria-hidden="true"
+                                      title="@Loc["TmWireframe_DeletePageNamed", pg.Name]"
                                       @onclick:stopPropagation
                                       @ondblclick:stopPropagation
                                       @onclick="() => RequestDeletePage(pageId)"><TmIcon Name="@IconNames.X" Size="IconSize.Xs" /></span>
@@ -434,8 +435,7 @@
                 {
                     <div class="tm-wd-editor__page-actions"
                          role="group"
-                         aria-label="@Loc["TmWireframe_PageActionsGroup", _activePage?.Name ?? string.Empty]"
-                         aria-describedby="@(_activePage is null ? null : PageTabDomId(_activePage.Id))">
+                         aria-label="@Loc["TmWireframe_PageActionsGroup", _activePage?.Name ?? string.Empty]">
                         <button type="button"
                                 class="tm-wd-editor__page-tab-add"
                                 aria-label="@Loc["TmWireframe_AddPage"]"
@@ -459,6 +459,8 @@
                         }
                     </div>
                 }
+                @* Alt+Arrow moves a tab without a visible result for a screen reader: the new position is announced (polite, outside the tablist). *@
+                <div class="tm-sr-only" role="status" aria-live="polite" aria-atomic="true">@_pageAnnouncement</div>
             </div>
         }
 

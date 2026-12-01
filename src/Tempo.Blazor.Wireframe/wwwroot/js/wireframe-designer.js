@@ -273,7 +273,7 @@ window.tmWireframeDesigner = {
         inst._onWheel     = (e) => this._onWheel(e, inst);
         inst._onKeyDown   = (e) => this._onKeyDown(e, inst);
         inst._onKeyUp     = (e) => this._onKeyUp(e, inst);
-        inst._onPageTabKeyDownCapture = (e) => this._onPageTabKeyDownCapture(e);
+        inst._onPageTabKeyDownCapture = (e) => this._onPageTabKeyDownCapture(e, inst);
         inst._onContextMenu = (e) => this._onContextMenu(e, inst);
         inst._onDragOver  = (e) => this._onDragOver(e, inst);
         inst._onDrop      = (e) => this._onDrop(e, inst);
@@ -1853,9 +1853,11 @@ window.tmWireframeDesigner = {
      * not ALSO act on them: Arrow / Home / End scroll the overflowing tablist, and Alt+ArrowLeft / Alt+ArrowRight is the browser's
      * Back / Forward. The event still reaches the .NET handler (preventDefault never stops dispatch); a Ctrl / Meta chord is left alone.
      */
-    _onPageTabKeyDownCapture: function (e) {
+    _onPageTabKeyDownCapture: function (e, inst) {
         if (e.ctrlKey || e.metaKey) return;
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+        // Read-only: Alt+Arrow reorders nothing, so it stays the browser's Back / Forward.
+        if (e.altKey && inst && inst.readOnly) return;
         const target = e.target;
         if (!target || !target.closest || !target.closest('.tm-wd-editor__page-tabs')) return;
         if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
@@ -1863,10 +1865,12 @@ window.tmWireframeDesigner = {
     },
 
     /** Focuses a text field and selects its content (the page-tab rename: typing replaces the name). */
-    focusSelect: function (el) {
+    focusSelect: function (el, tab) {
         if (!el || typeof el.focus !== 'function') return false;
         el.focus({ preventScroll: true });
         if (typeof el.select === 'function') el.select();
+        // The renaming tab may sit outside the scrolled part of a long tablist: bring it into view (nearest, no jump when it is visible).
+        if (tab && typeof tab.scrollIntoView === 'function') tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         return true;
     },
 

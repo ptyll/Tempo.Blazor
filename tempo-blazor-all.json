@@ -52449,6 +52449,10 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor.DiagramEditor/wwwroot/js/__tests__/diagram-editor-page-tabs.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor.DiagramEditor/wwwroot/js/__tests__/diagram-editor-touch.test.mjs",
           "kind": "JavaScript"
         },

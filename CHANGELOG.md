@@ -9,6 +9,61 @@
 > The other two reported defects (completion announcements piling up, disabled follow-up chips looking enabled)
 > never had a workaround on their side — after the upgrade they are simply fixed.
 
+### Changed — DiagramEditor page tabs follow the WAI-ARIA tabs pattern (`Tempo.Blazor.DiagramEditor`)
+
+- **`TmDiagramEditor` page tabs (`ShowPageTabs`, default `true`, contract unchanged).** The `role="tablist"` now owns ONLY the tab buttons: each tab is a `<button role="tab">` (it was a `div` that held a Duplicate and a Close button, the axe `nested-interactive` violation),
+  and Add page / Duplicate page / Delete page moved out of the tablist into a sibling `role="group"` after it (`.tm-diagram-editor__page-actions`, inside the new `.tm-diagram-editor__page-bar`), which clears the axe `aria-required-children` violation. Every tab carries `data-testid="diagram-page-tab-{pageId}"`.
+  The tabs gain the keyboard model they never had: a roving tabindex (only the selected tab is a tab stop), Arrow Left / Right (wrapping), Home and End move the focus AND the selection (automatic activation), **F2** renames, **Delete** deletes,
+  **Alt+Arrow Left / Right** reorders (the focus stays on the moved tab, the active page stays active); the tab advertises them through `aria-keyshortcuts`. The canvas wrap is the `role="tabpanel"` every tab controls (per-instance ids), named by the active tab.
+  A page the user deletes hands the focus to the page that is active afterwards (the previous neighbour); Add and Duplicate focus the new tab. Rename (F2 or double-click) shows a named input beside the tablist (never inside it), selects the text and sizes itself to it;
+  Enter commits and returns the focus to the tab, Escape discards, a blur commits.
+  The tab keys never reach the canvas shortcuts or a host surface (the Modeling editor root's Delete shortcut), a capture listener in `diagram-editor.js` cancels the browser default of Arrow / Home / End / Alt+Arrow on a tab (the tablist scroll, the browser Back / Forward),
+  and an Escape typed in the rename field is consumed by the editor, so the open-in-editor dialog stays open. The focus ring of a tab is drawn inside it, so the scrolling tablist no longer clips it.
+  Read-only keeps the tablist (it was a bare, role-less row of clickable divs) and its navigation but renders no actions group and no per-tab X; Delete, F2 and Alt+Arrow do nothing there.
+  The Modeling editor and its viewer embed the same editor and are unaffected beyond the DOM below (the 1-page preview still renders no page bar). (plan 146c7e1b, phase 42), decision `WIREFRAME-PAGE-TAB-ACTIONS-OUTSIDE-TABLIST` (extended to the DiagramEditor).
+- **The two strips stay parallel implementations.** Wireframe and DiagramEditor each own their page model, command stacks, confirmation and rename; a shared core strip was weighed and left out (the markup is 80 lines each, the behaviour is bound to each editor's state). The contract is documented in both `docs/wireframe-editor.md` and `docs/diagram-editor.md`.
+- **Review refinements (same phase, both editors where it says so).**
+  - The per-tab X is visible on EVERY tab (it only appeared on the hovered / active tab) and carries a `title` naming the page it deletes; on a touch screen only the ACTIVE tab's X answers a finger (a tap in the middle of any other tab selects it), with a height-only hit area. (Wireframe editor: same X title and the same touch rule.)
+  - The unsaved-changes dot (`.tm-diagram-editor__page-tab-dot`) is drawn per page from THAT page's own undo stack (it was drawn on every tab while the active page had an undo step), with a visually hidden "Has undoable changes" text (`TmDiagramEditor_PageHasChanges`) for a screen reader.
+  - `aria-keyshortcuts` of a tab is "F2" alone for a single page (nothing to delete or reorder) (both editors). Read-only tabs are `draggable="false"` (both), and a read-only editor leaves Alt+Arrow to the browser's Back / Forward (the capture guard does not cancel it; both).
+  - The group's Delete page name is quoted - `Delete page "{0}"` (`TmDiagramEditor_DeletePageNamed`, `TmWireframe_DeletePageNamed`, all four languages) - and the group no longer repeats the page through `aria-describedby` (its name already carries it; both).
+  - Alt+Arrow announces the move in a visually hidden `role="status"` of the page bar: `"{0}" moved to position {1} of {2}` (`TmDiagramEditor_PageMoved`, `TmWireframe_PageMoved`; both).
+  - A NEW `Document` identity ends everything the page tabs held for the old one: an open delete confirmation, a rename, the pending focus, a drag and the tab references.
+  - An Escape typed in the rename field is consumed before the "⋯" view menu and the search panel (it never closes them) and the rename focus scrolls the renaming tab into view on a long tablist (both editors' `focusSelect`).
+  - Phone layout with a MOUSE: the page controls reach the 44 px touch target under `[data-editor-layout='mobile']` too, not only on a coarse pointer. The group icons are `IconSize.Sm` and the group buttons are token-sized (`--tm-space-7`); a long tablist has a thin scrollbar and `scroll-padding-inline`; the rename input never shrinks; the tab focus ring is an inset ring that keeps the active underline visible and the rename input has a single ring.
+  - HTML5 drag between tabs is a pointer extra; Alt+Arrow is the keyboard alternative. The Firefox E2E leg `DiagramEditor_Firefox_PageTabDrag_Reorders` verifies the drag on a machine with Playwright Firefox installed (it is skipped, not failed, elsewhere).
+- **Fixed on the way.** Deleting a page before the active one used to activate the page that slid into its index; the active page now keeps its identity. Switching, adding, duplicating or deleting a page also leaves the group scope.
+
+### Breaking / Migration — DiagramEditor page tabs (`Tempo.Blazor.DiagramEditor`)
+
+- **Add page and Duplicate page are no longer children of the tablist.** Duplicate is no longer inside a tab at all; both (and the new Delete page button) live in `.tm-diagram-editor__page-actions`, a `role="group"` AFTER the tablist, and act on the ACTIVE page.
+- **The bar chrome moved.** The background, the bottom border and the padding of the old `.tm-diagram-editor__page-tabs` are now on `.tm-diagram-editor__page-bar`; `.tm-diagram-editor__page-tabs` is only the (scrolling) tablist. A host stylesheet keyed off `.tm-diagram-editor__page-tabs` for the bar look must target `.tm-diagram-editor__page-bar`
+  (the Modeling preview CSS never did; `.tm-diagram-editor__page-tabs` still answers `ShowPageTabs`: absent when `false`).
+- **The tab is a `<button role="tab">`** (it was a `div`); `.tm-diagram-editor__page-tab`, `--active`, `--drag-over`, `-name`, `-dot`, `-add`, `-duplicate` and `-input` are unchanged. A tab never contains an interactive child.
+- **Close is now Delete, and it asks.** `.tm-diagram-editor__page-tab-close` stays the per-tab X, but it is a decorative `aria-hidden` `<span>` (a pointer shortcut of Delete), not a button, and it has no `aria-label` any more.
+  The keyboard and screen-reader route is the group button `.tm-diagram-editor__page-close` (trash icon, `aria-label` / `title` `Delete page "{name}"`, new key `TmDiagramEditor_DeletePageNamed`). Every route deletes the page and everything on it: a page that holds nodes or edges first opens a confirmation dialog
+  (`TmDialog`, new keys `TmDiagramEditor_DeletePageTitle` / `_DeletePageConfirm`), an empty page is deleted at once; the last page can never be deleted. There is no undo for a page delete (as before).
+- **Read-only.** The tablist is rendered (it was a role-less row); the actions group and the per-tab X are not.
+- **Keys.** New `TmDiagramEditor_PageTabsLabel` ("Pages", the tablist name), `_PageActionsGroup` ("Actions for {0}"), `_RenamePage` ("Rename page", the rename input name), `_PageHasChanges` and `_PageMoved` in en / cs / sk / fr. In the Wireframe editor `TmWireframe_DeletePageNamed` is now `Delete page "{0}"` (quoted name) and `TmWireframe_PageMoved` is new; a host override of the old wording keeps working but reads without the quotes. The unused `TmDiagramEditor_ClosePage` key is removed from all four tables; a host override of it has no effect any more.
+- **Tests that clicked the per-tab buttons.** `.tm-diagram-editor__page-tab-duplicate` is no longer inside a tab (find it in `.tm-diagram-editor__page-actions`); a tab X still deletes through a click.
+
+  ```html
+  <!-- before -->
+  <div class="tm-diagram-editor__page-tabs" role="tablist">
+    <div role="tab" class="tm-diagram-editor__page-tab">Page 1 <button class="tm-diagram-editor__page-tab-duplicate">copy</button> <button class="tm-diagram-editor__page-tab-close">x</button></div>
+    <button class="tm-diagram-editor__page-tab-add">+</button>
+  </div>
+  <!-- after -->
+  <div class="tm-diagram-editor__page-bar">
+    <div class="tm-diagram-editor__page-tabs" role="tablist" aria-label="Pages">
+      <button role="tab" class="tm-diagram-editor__page-tab" data-testid="diagram-page-tab-p1">Page 1 <span class="tm-diagram-editor__page-tab-close" aria-hidden="true">x</span></button>
+    </div>
+    <div class="tm-diagram-editor__page-actions" role="group" aria-label="Actions for Page 1">
+      <button class="tm-diagram-editor__page-tab-add">+</button> <button class="tm-diagram-editor__page-tab-duplicate">copy</button> <button class="tm-diagram-editor__page-close">trash</button>
+    </div>
+  </div>
+  ```
+
 ### Added — DocumentEditor: footnotes and endnotes in the phone's reading reflow (`Tempo.Blazor.DocumentEditor`)
 
 - **The galley ends with a notes block.** In the reading reflow (`PhoneReadingMode="Reflow"`, the phone default) a document with footnotes / endnotes now shows their text: a closing "Footnotes" and "Endnotes" block (a heading per kind the document has, one numbered paragraph per note with a back link) laid out by the same paragraph pipeline as the body. It is a projection of the layout input (`layout/reflow-notes.mjs`): the model is never touched, Fit page / export / print / thumbnails never contain it, and the blocks are not part of the selection layout (no caret, click, arrow key or find can land in them). Until now the reflow drew only the reference marker. Decision `DE-REFLOW-NOTES-BLOCK` (extends `DE-PHONE-READING-REFLOW`); contract: `docs/document-editor-tablet-mobile.md`, "Notes in the reflow" (plan 146c7e1b, phase 41).

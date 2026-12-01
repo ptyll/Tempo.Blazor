@@ -857,6 +857,31 @@ test('the page tabs\' own keys (Arrow / Home / End, Alt+Arrow) are default-preve
     assert.equal(doc.total(), 0, 'destroy removes the capture listener too');
 });
 
+test('read-only: Alt+Arrow on a page tab is left to the browser (Back / Forward); the plain arrows still cancel the scroll', async () => {
+    const c = await canvas();
+    engine.setReadOnly(c.svg, true);
+    const tab = { tagName: 'BUTTON', closest: (selector) => (selector === '.tm-wd-editor__page-tabs' ? {} : null) };
+    const send = (name, over = {}) => {
+        const e = { key: name, target: tab, preventDefault() { this.defaultPrevented = true; }, ...over };
+        doc.dispatch('keydown', e);
+        return e.defaultPrevented === true;
+    };
+    assert.equal(send('ArrowLeft', { altKey: true }), false, 'Alt+ArrowLeft does nothing in a read-only editor, so it stays the browser Back');
+    assert.equal(send('ArrowRight', { altKey: true }), false);
+    assert.equal(send('ArrowRight'), true, 'the tablist scroll is still cancelled');
+    engine.destroy(c.svg);
+});
+
+test('focusSelect scrolls the renaming tab into view (nearest on both axes)', () => {
+    const calls = [];
+    const el = { focus() {}, select() {} };
+    const tab = { scrollIntoView(o) { calls.push(JSON.stringify(o)); } };
+    assert.equal(engine.focusSelect(el, tab), true);
+    assert.deepEqual(calls, [JSON.stringify({ block: 'nearest', inline: 'nearest' })]);
+    assert.equal(engine.focusSelect(el, null), true);
+    assert.equal(engine.focusSelect(el, {}), true);
+});
+
 test('focusSelect focuses a field and selects its text; a missing element is harmless', () => {
     const calls = [];
     const el = { focus(o) { calls.push(['focus', { ...o }]); }, select() { calls.push(['select']); } };

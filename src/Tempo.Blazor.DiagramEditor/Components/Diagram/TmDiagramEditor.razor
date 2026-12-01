@@ -96,7 +96,10 @@
                 </TmAlert>
             }
 
-            <div class="tm-diagram-editor__canvas-wrap @(_showRulers ? "tm-diagram-editor__canvas-wrap--rulers" : "")">
+            <div class="tm-diagram-editor__canvas-wrap @(_showRulers ? "tm-diagram-editor__canvas-wrap--rulers" : "")"
+                 role="@(ShowPageTabs ? "tabpanel" : null)"
+                 id="@(ShowPageTabs ? PageTabPanelDomId : null)"
+                 aria-labelledby="@(ShowPageTabs && _document?.Pages is not null ? PageTabDomId(_document.ActivePage.Id) : null)">
                 @if (_showRulers)
                 {
                     <div class="tm-diagram-editor__ruler-corner"></div>
@@ -264,6 +267,16 @@
 
 </CascadingValue>
 
+@* Delete page confirmation (only a page that holds nodes or edges asks; an empty page is deleted at once). *@
+<TmDialog Show="@(_deletingPageId is not null)"
+          Title="@Loc["TmDiagramEditor_DeletePageTitle"]"
+          Type="DialogType.Confirm"
+          IsDangerous="true"
+          Message="@Loc["TmDiagramEditor_DeletePageConfirm", DeletingPageName]"
+          OkButtonText="@Loc["Tm_Delete"]"
+          CancelButtonText="@Loc["Tm_Cancel"]"
+          OnResult="OnDeletePageConfirmed" />
+
 @* Hidden download anchor for export *@
 <a @ref="_downloadAnchor" style="display:none"></a>
 
@@ -281,78 +294,103 @@
                ActivePageIndex. *@
             @if (ShowPageTabs)
             {
-            <div class="tm-diagram-editor__page-tabs"
-                 role="@(IsReadOnly ? null : "tablist")"
-                 aria-label="@(IsReadOnly ? null : Loc["TmDiagramEditor_PageName"])"
-                 @ondragover:preventDefault
-                 @ondrop:preventDefault>
-                @if (_document?.Pages is not null)
-                {
-                    @foreach (var pg in _document.Pages)
+            @* WAI-ARIA tabs (decision WIREFRAME-PAGE-TAB-ACTIONS-OUTSIDE-TABLIST, extended to this editor in phase 42): the tablist owns
+               ONLY the tab buttons (roving tabindex, Arrow / Home / End, F2 renames, Delete deletes, Alt+Arrow reorders); nothing
+               interactive sits inside a tab - the per-tab X is a decorative aria-hidden span (a pointer shortcut of the same Delete), the
+               keyboard and screen-reader path is the action group AFTER the tablist. The rename input is rendered beside the tablist,
+               never inside it. Read-only keeps the tablist (navigation) and drops every action. *@
+            <div class="tm-diagram-editor__page-bar">
+                <div class="tm-diagram-editor__page-tabs"
+                     role="tablist"
+                     aria-label="@Loc["TmDiagramEditor_PageTabsLabel"]"
+                     @ondragover:preventDefault
+                     @ondrop:preventDefault>
+                    @if (_document?.Pages is not null)
                     {
-                        var isActive = pg.Id == _document.ActivePage.Id;
-                        var isDragOver = _pageDragOverId == pg.Id;
-                        <div class="tm-diagram-editor__page-tab @(isActive ? "tm-diagram-editor__page-tab--active" : "") @(_pageRenamingId == pg.Id ? "tm-diagram-editor__page-tab--renaming" : "") @(isDragOver ? "tm-diagram-editor__page-tab--drag-over" : "")"
-                             @onclick="() => SelectPage(pg.Id)"
-                             @ondblclick="() => StartRenamePage(pg.Id)"
-                             @ondragstart="() => OnPageTabDragStart(pg.Id)"
-                             @ondragenter="() => OnPageTabDragEnter(pg.Id)"
-                             @ondragleave="OnPageTabDragLeave"
-                             @ondrop="() => OnPageTabDrop(pg.Id)"
-                             draggable="true"
-                             title="@pg.Name"
-                             role="@(IsReadOnly ? null : "tab")"
-                             aria-selected="@(IsReadOnly ? null : isActive.ToString().ToLowerInvariant())">
-                            @if (_pageRenamingId == pg.Id)
-                            {
-                                <input type="text"
-                                       class="tm-diagram-editor__page-tab-input"
-                                       value="@_pageRenameInput"
-                                       @oninput="e => _pageRenameInput = e.Value?.ToString() ?? _pageRenameInput"
-                                       @onkeydown="e => OnRenamePageKeyDown(e, pg.Id)"
-                                       @onblur="() => CommitRenamePage(pg.Id)"
-                                       @ref="_pageRenameInputRef" />
-                            }
-                            else
-                            {
+                        @foreach (var pg in _document.Pages)
+                        {
+                            var pageId = pg.Id;
+                            var isActive = pageId == _document.ActivePage.Id;
+                            <button @key="pageId"
+                                    type="button"
+                                    class="tm-diagram-editor__page-tab @(isActive ? "tm-diagram-editor__page-tab--active" : "") @(_pageRenamingId == pageId ? "tm-diagram-editor__page-tab--renaming" : "") @(_pageDragOverId == pageId ? "tm-diagram-editor__page-tab--drag-over" : "")"
+                                    role="tab"
+                                    id="@PageTabDomId(pageId)"
+                                    aria-selected="@(isActive ? "true" : "false")"
+                                    aria-controls="@PageTabPanelDomId"
+                                    aria-keyshortcuts="@PageTabShortcuts"
+                                    tabindex="@(isActive ? "0" : "-1")"
+                                    title="@pg.Name"
+                                    data-testid="@TestId($"diagram-page-tab-{pageId}")"
+                                    draggable="@(IsReadOnly ? "false" : "true")"
+                                    @ref="_pageTabRefs[pageId]"
+                                    @onclick="() => SelectPage(pageId)"
+                                    @ondblclick="() => StartRenamePage(pageId)"
+                                    @onkeydown="e => OnPageTabKeyDown(e, pageId)"
+                                    @onkeydown:stopPropagation="true"
+                                    @ondragstart="() => OnPageTabDragStart(pageId)"
+                                    @ondragenter="() => OnPageTabDragEnter(pageId)"
+                                    @ondragleave="OnPageTabDragLeave"
+                                    @ondrop="() => OnPageTabDrop(pageId)">
                                 <span class="tm-diagram-editor__page-tab-name">@pg.Name</span>
-                                @if (ActiveCommandStack.CanUndo)
+                                @if (_pageCommandStacks.TryGetValue(pageId, out var pageStack) && pageStack.CanUndo)
                                 {
+                                    @* Per page, from that page's own undo stack: the dot is a visual mark, the text is for a screen reader. *@
                                     <span class="tm-diagram-editor__page-tab-dot" aria-hidden="true"></span>
+                                    <span class="tm-sr-only">@Loc["TmDiagramEditor_PageHasChanges"]</span>
                                 }
-                                @if (!IsReadOnly)
+                                @if (!IsReadOnly && _document.Pages.Count > 1)
                                 {
-                                    <button class="tm-diagram-editor__page-tab-duplicate"
-                                            aria-label="@Loc["TmDiagramEditor_DuplicatePage"]"
-                                            title="@Loc["TmDiagramEditor_DuplicatePage"]"
-                                            @onclick:stopPropagation
-                                            @onclick="() => DuplicatePage(pg.Id)">
-                                        <TmIcon Name="@DiagramEditorIconNames.Duplicate" Size="IconSize.Xs" />
-                                    </button>
-                                    @if (_document.Pages.Count > 1)
-                                    {
-                                        <button class="tm-diagram-editor__page-tab-close"
-                                                aria-label="@Loc["TmDiagramEditor_ClosePage", pg.Name]"
-                                                title="@Loc["TmDiagramEditor_ClosePage", pg.Name]"
-                                                @onclick:stopPropagation
-                                                @onclick="() => RemovePage(pg.Id)">
-                                            <TmIcon Name="@IconNames.X" Size="IconSize.Xs" />
-                                        </button>
-                                    }
+                                    <span class="tm-diagram-editor__page-tab-close"
+                                          aria-hidden="true"
+                                          title="@Loc["TmDiagramEditor_DeletePageNamed", pg.Name]"
+                                          @onclick:stopPropagation
+                                          @ondblclick:stopPropagation
+                                          @onclick="() => RequestDeletePage(pageId)"><TmIcon Name="@IconNames.X" Size="IconSize.Xs" /></span>
                                 }
-                            }
-                        </div>
+                            </button>
+                        }
                     }
-                    @if (!IsReadOnly)
-                    {
-                        <button class="tm-diagram-editor__page-tab-add"
+                </div>
+                @if (_pageRenamingId is { } renamingId && _document?.Pages.Any(p => p.Id == renamingId) == true)
+                {
+                    <input type="text"
+                           class="tm-diagram-editor__page-tab-input"
+                           @ref="_pageRenameInputRef"
+                           value="@_pageRenameInput"
+                           aria-label="@Loc["TmDiagramEditor_RenamePage"]"
+                           @oninput="e => _pageRenameInput = e.Value?.ToString() ?? string.Empty"
+                           @onkeydown="e => OnRenamePageKeyDown(e, renamingId)"
+                           @onkeydown:stopPropagation="true"
+                           @onblur="() => CommitRenamePage(renamingId)" />
+                }
+                @if (!IsReadOnly && _document?.Pages is not null)
+                {
+                    <div class="tm-diagram-editor__page-actions"
+                         role="group"
+                         aria-label="@Loc["TmDiagramEditor_PageActionsGroup", _document.ActivePage.Name]">
+                        <button type="button"
+                                class="tm-diagram-editor__page-tab-add"
                                 aria-label="@Loc["TmDiagramEditor_AddPage"]"
                                 title="@Loc["TmDiagramEditor_AddPage"]"
-                                @onclick="AddPage">
-                            <TmIcon Name="@IconNames.Plus" Size="IconSize.Xs" />
-                        </button>
-                    }
+                                @onclick="AddPage"><TmIcon Name="@IconNames.Plus" Size="IconSize.Sm" /></button>
+                        <button type="button"
+                                class="tm-diagram-editor__page-tab-duplicate"
+                                aria-label="@Loc["TmDiagramEditor_DuplicatePage"]"
+                                title="@Loc["TmDiagramEditor_DuplicatePage"]"
+                                @onclick="() => DuplicatePage(_document.ActivePage.Id)"><TmIcon Name="@DiagramEditorIconNames.Duplicate" Size="IconSize.Sm" /></button>
+                        @if (_document.Pages.Count > 1)
+                        {
+                            <button type="button"
+                                    class="tm-diagram-editor__page-close"
+                                    aria-label="@Loc["TmDiagramEditor_DeletePageNamed", _document.ActivePage.Name]"
+                                    title="@Loc["TmDiagramEditor_DeletePageNamed", _document.ActivePage.Name]"
+                                    @onclick="() => RequestDeletePage(_document.ActivePage.Id)"><TmIcon Name="@IconNames.Trash" Size="IconSize.Sm" /></button>
+                        }
+                    </div>
                 }
+                @* Alt+Arrow moves a tab without a visible result for a screen reader: the new position is announced (polite, outside the tablist). *@
+                <div class="tm-sr-only" role="status" aria-live="polite" aria-atomic="true">@_pageAnnouncement</div>
             </div>
             }
 

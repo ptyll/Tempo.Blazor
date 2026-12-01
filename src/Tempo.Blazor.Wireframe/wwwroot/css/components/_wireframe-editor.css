@@ -2538,6 +2538,11 @@
     margin-inline-end: calc(var(--tm-space-2) * -1);
   }
 
+  /* Only the ACTIVE tab's X answers a finger: a tap in the middle of any other tab must select it, never delete it. */
+  .tm-wd-editor__page-tab:not(.tm-wd-editor__page-tab--active) .tm-wd-editor__page-tab-close {
+    pointer-events: none;
+  }
+
   /* The inspector in the tablet sheet is a finger form: fields, selects, buttons and the toggle / checkbox rows reach the touch target. */
   .tm-editor-shell__overlay .tm-wd-props input:not([type="checkbox"]):not([type="color"]),
   .tm-editor-shell__overlay .tm-wd-props select,

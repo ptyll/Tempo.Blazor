@@ -324,6 +324,7 @@ window.tmDiagramEditor = {
         inst._onDblClick = (e) => this._onDblClick(e, inst);
 
         inst._onSearchEscape = (e) => this._onSearchEscape(e, inst);
+        inst._onPageTabKeyDownCapture = (e) => this._onPageTabKeyDownCapture(e, inst);
         inst.container.addEventListener('mousedown', inst._onMouseDown);
         inst.container.addEventListener('wheel', inst._onWheel, { passive: false });
         inst.container.addEventListener('drop', inst._onDrop);
@@ -339,6 +340,8 @@ window.tmDiagramEditor = {
         // (and any later consumer) skips it. See _onSearchEscape / _onKeyDown.
         document.addEventListener('keydown', inst._onSearchEscape, true);
         document.addEventListener('keydown', inst._onKeyDown, true);
+        // The page tabs' own keys (see _onPageTabKeyDownCapture): CAPTURE, so no later stopPropagation can skip it.
+        document.addEventListener('keydown', inst._onPageTabKeyDownCapture, true);
         document.addEventListener('keyup', inst._onKeyUp);
     },
 
@@ -356,7 +359,42 @@ window.tmDiagramEditor = {
             inst._onSearchEscape = null;
         }
         document.removeEventListener('keydown', inst._onKeyDown, true);
+        if (inst._onPageTabKeyDownCapture) {
+            document.removeEventListener('keydown', inst._onPageTabKeyDownCapture, true);
+            inst._onPageTabKeyDownCapture = null;
+        }
         document.removeEventListener('keyup', inst._onKeyUp);
+    },
+
+    // ── Page tabs (plan 146c7e1b phase 42) ───────────────────────────────────
+
+    /**
+     * The page tabs (.tm-diagram-editor__page-tabs) own Arrow Left / Right, Home, End and their Alt+Arrow reorder. The browser must not
+     * ALSO act on them: Arrow / Home / End scroll the overflowing tablist, and Alt+ArrowLeft / Alt+ArrowRight is the browser's Back /
+     * Forward. The event still reaches the .NET handler (preventDefault never stops dispatch); a Ctrl / Meta chord is left alone, and so
+     * is a key typed in a text field (the rename input is not inside the tablist, but stay explicit).
+     */
+    _onPageTabKeyDownCapture: function (e, inst) {
+        if (!e || e.ctrlKey || e.metaKey) return;
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+        // Read-only: Alt+Arrow reorders nothing, so it stays the browser's Back / Forward.
+        if (e.altKey && inst && inst.readOnly) return;
+        const target = e.target;
+        if (!target || typeof target.closest !== 'function' || !target.closest('.tm-diagram-editor__page-tabs')) return;
+        if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
+        const root = inst && inst.container && inst.container.closest ? inst.container.closest('.tm-diagram-editor') : null;
+        if (root && !root.contains(target)) return;
+        e.preventDefault();
+    },
+
+    /** Focuses a text field and selects its content (the page-tab rename: typing replaces the name); the renaming tab scrolls into view. */
+    focusSelect: function (el, tab) {
+        if (!el || typeof el.focus !== 'function') return false;
+        el.focus({ preventScroll: true });
+        if (typeof el.select === 'function') el.select();
+        // The renaming tab may sit outside the scrolled part of a long tablist: bring it into view (nearest, no jump when it is visible).
+        if (tab && typeof tab.scrollIntoView === 'function') tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        return true;
     },
 
     // ── Order-independent Escape consumers (capture phase) ───────────────────
@@ -385,6 +423,16 @@ window.tmDiagramEditor = {
         const root = inst.container.closest('.tm-diagram-editor');
         if (!root) return;
         if (!root.contains(document.activeElement)) return;
+
+        // Phase 42: an Escape typed into the page-tab RENAME field belongs to the rename: the Blazor handler discards the draft, and the
+        // key is consumed HERE (before the view menu and the search panel, which must stay open) so a host overlay (the open-editor
+        // dialog) does not also close under the caret.
+        const renameField = document.activeElement;
+        if (renameField && typeof renameField.closest === 'function' && renameField.closest('.tm-diagram-editor__page-tab-input')) {
+            e.preventDefault();
+            e.tmEscapeHandled = true;
+            return;
+        }
 
         const viewMenu = root.querySelector('.tm-diagram-editor__view-menu[data-open]');
         if (viewMenu) {
@@ -427,7 +475,9 @@ window.tmDiagramEditor = {
                 inst.container.focus({ preventScroll: true });
             }
             inst.dotNetRef.invokeMethodAsync('OnInlineEditEscape');
+            return;
         }
+
     },
 
     _onDrop: function (e, inst) {

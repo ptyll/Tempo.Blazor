@@ -89,6 +89,8 @@ public class TmWireframeEditorPageTabsStructureTests : LocalizationTestBase
         var xs = cut.FindAll(".tm-wd-editor__page-tab-close");
         xs.Should().HaveCount(2, "one decorative X per tab while there is more than one page");
         xs.Should().OnlyContain(x => x.TagName == "SPAN" && x.GetAttribute("aria-hidden") == "true" && x.Closest("[role='tab']") != null);
+        xs.Select(x => x.GetAttribute("title")).Should().Equal(new[] { "Delete page \"Home\"", "Delete page \"Pricing\"" },
+            "the X is a pointer shortcut of Delete: the tooltip names the page it deletes");
     }
 
     [Fact]
@@ -101,7 +103,7 @@ public class TmWireframeEditorPageTabsStructureTests : LocalizationTestBase
         actions.Closest("[role='tablist']").Should().BeNull();
         actions.GetAttribute("role").Should().Be("group");
         actions.GetAttribute("aria-label").Should().Be("Actions for Home");
-        actions.GetAttribute("aria-describedby").Should().Be(Tab(cut, "p1").Id);
+        actions.HasAttribute("aria-describedby").Should().BeFalse("the group name already carries the page; a description would read it twice");
         bar.Children.Select(c => c.ClassName!).ToList().FindIndex(n => n.Contains("page-actions"))
             .Should().BeGreaterThan(bar.Children.Select(c => c.ClassName!).ToList().FindIndex(n => n.Contains("page-tabs")));
 
@@ -112,10 +114,10 @@ public class TmWireframeEditorPageTabsStructureTests : LocalizationTestBase
 
         Tab(cut, "p2").Click();
         cut.Find(".tm-wd-editor__page-actions").GetAttribute("aria-label").Should().Be("Actions for Pricing");
-        cut.Find(".tm-wd-editor__page-actions").GetAttribute("aria-describedby").Should().Be(Tab(cut, "p2").Id);
+        cut.Find(".tm-wd-editor__page-actions").HasAttribute("aria-describedby").Should().BeFalse();
         var del = cut.Find(".tm-wd-editor__page-close");
-        del.GetAttribute("aria-label").Should().Be("Delete page Pricing");
-        del.GetAttribute("title").Should().Be("Delete page Pricing");
+        del.GetAttribute("aria-label").Should().Be("Delete page \"Pricing\"");
+        del.GetAttribute("title").Should().Be("Delete page \"Pricing\"");
     }
 
     [Fact]
@@ -470,6 +472,51 @@ public class TmWireframeEditorPageTabsStructureTests : LocalizationTestBase
         doc.Pages.Select(p => p.Id).Should().Equal("p1", "p2", "p3");
         cut.FindAll(".tm-wd-editor__page-tab-input").Should().BeEmpty();
         _documentChanged.Should().Be(0);
+    }
+
+    // ── Review fixes (phase 42 findings: parity with the DiagramEditor) ───────────────────────────────
+
+    [Fact]
+    public void ShortcutsAdvertised_F2Alone_ForASinglePage()
+        => Tab(RenderEditor(NewDocument(1)), "p1").GetAttribute("aria-keyshortcuts").Should().Be("F2", "there is nothing to delete or reorder with one page");
+
+    [Fact]
+    public void ShortcutsAdvertised_DeleteAndAltArrows_WithMoreThanOnePage()
+        => Tab(RenderEditor(NewDocument(2)), "p1").GetAttribute("aria-keyshortcuts").Should().Contain("Delete").And.Contain("Alt+ArrowLeft");
+
+    [Fact]
+    public void ReadOnly_TabsAreNotDraggable()
+        => Tab(RenderEditor(readOnly: true), "p1").GetAttribute("draggable").Should().Be("false");
+
+    [Fact]
+    public void Editable_TabsAreDraggable()
+        => Tab(RenderEditor(), "p1").GetAttribute("draggable").Should().Be("true");
+
+    [Fact]
+    public void AltArrow_AnnouncesTheNewPosition_InAVisuallyHiddenStatus()
+    {
+        var cut = RenderEditor(NewDocument(3));
+        var status = cut.Find(".tm-wd-editor__page-bar [role='status']");
+        status.ClassList.Should().Contain("tm-sr-only");
+        status.GetAttribute("aria-live").Should().Be("polite");
+        status.TextContent.Trim().Should().BeEmpty();
+
+        Press(Tab(cut, "p1"), "ArrowRight", alt: true);
+
+        cut.Find(".tm-wd-editor__page-bar [role='status']").TextContent.Trim().Should().Be("\"Home\" moved to position 2 of 3");
+        status.Closest("[role='tablist']").Should().BeNull();
+    }
+
+    [Fact]
+    public void Css_TheTabXIsVisibleOnATouchScreenOnlyOnTheActiveTab()
+    {
+        var dir = new DirectoryInfo(Directory.GetCurrentDirectory());
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "TempoBlazor.slnx"))) dir = dir.Parent;
+        var css = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Tempo.Blazor.Wireframe", "wwwroot", "css", "components", "_wireframe-editor.css"));
+
+        css.Should().Contain(".tm-wd-editor__page-tab:not(.tm-wd-editor__page-tab--active) .tm-wd-editor__page-tab-close");
+        var rule = System.Text.RegularExpressions.Regex.Match(css, @"\.tm-wd-editor__page-tab:not\(\.tm-wd-editor__page-tab--active\) \.tm-wd-editor__page-tab-close\s*\{([^}]*)\}");
+        rule.Groups[1].Value.Should().Contain("pointer-events: none");
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────────

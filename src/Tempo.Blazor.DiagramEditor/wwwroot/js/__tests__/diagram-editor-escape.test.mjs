@@ -82,7 +82,7 @@ test('_attachEvents registers both keydown consumers in the CAPTURE phase', () =
     engine._attachEvents(inst);
 
     const keydowns = doc.added;
-    assert.equal(keydowns.length, 2, 'the search-escape consumer and the canvas shortcut handler register');
+    assert.equal(keydowns.length, 3, 'the search-escape consumer, the canvas shortcut handler and the page-tab key guard register');
     assert.ok(keydowns.every(k => k.capture === true), 'both run before the bubble-phase focus trap');
     assert.ok(keydowns.some(k => k.fn === inst._onSearchEscape), 'the search/view-menu escape consumer is registered');
     assert.ok(keydowns.some(k => k.fn === inst._onKeyDown), 'the canvas shortcut handler is registered');

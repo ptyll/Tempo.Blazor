@@ -22,24 +22,53 @@
 }
 
 /* Mockup: page tabs read as flat labels on the workspace strip; the ACTIVE page is
-   marked by a primary underline instead of a raised boxed tab. */
-.tm-diagram-editor__page-tabs {
+   marked by a primary underline instead of a raised boxed tab.
+   The bar holds the tablist (ONLY the tab buttons) and, after it, the page actions group (Add /
+   Duplicate / Delete page): no control lives inside the tablist or inside a tab
+   (WIREFRAME-PAGE-TAB-ACTIONS-OUTSIDE-TABLIST, phase 42). */
+.tm-diagram-editor__page-bar {
     display: flex;
     align-items: flex-end;
-    gap: 2px;
-    padding: 2px 8px 0;
+    gap: var(--tm-space-0-5);
+    padding: var(--tm-space-0-5) var(--tm-space-2) 0;
     background: var(--tm-bg-workspace);
     border-bottom: 1px solid var(--tm-color-border);
     flex-shrink: 0;
+}
+
+/* The tablist scrolls horizontally. The focus ring of a tab is drawn INSIDE the tab (negative
+   outline offset below), so the scroll box never clips it. */
+.tm-diagram-editor__page-tabs {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--tm-space-0-5);
+    min-inline-size: 0;
     overflow-x: auto;
+    /* Many pages: a thin scrollbar, and an arrow-key focus that scrolls a tab in leaves a little air at the edge. */
+    scrollbar-width: thin;
+    scroll-padding-inline: var(--tm-space-2);
+}
+
+/* The actions group acts on the ACTIVE page: a hairline sets it apart from the tabs it follows. */
+.tm-diagram-editor__page-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--tm-space-0-5);
+    margin-inline-start: var(--tm-space-1);
+    padding-inline-start: var(--tm-space-2);
+    border-inline-start: 1px solid var(--tm-color-border);
 }
 
 .tm-diagram-editor__page-tab {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--tm-space-1-5);
     padding: var(--tm-space-2) var(--tm-space-3);
+    font-family: inherit;
     font-size: var(--tm-font-size-sm, 14px);
+    line-height: inherit;
+    text-align: start;
     color: var(--tm-color-text-muted);
     background: transparent;
     border: none;
@@ -57,6 +86,14 @@
     color: var(--tm-color-text);
 }
 
+/* An INSET ring: it never leaves the tab box (the scrolling tablist would clip it) and it paints inside the 2px bottom border, so
+   the active page's underline stays visible. The transparent outline is what forced-colors mode turns into the visible indicator. */
+.tm-diagram-editor__page-tab:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    box-shadow: inset 0 0 0 2px var(--tm-color-primary);
+}
+
 .tm-diagram-editor__page-tab--drag-over {
     background: var(--tm-color-primary-subtle);
     border-bottom-color: var(--tm-color-primary);
@@ -66,6 +103,14 @@
     background: transparent;
     color: var(--tm-color-text);
     border-bottom-color: var(--tm-color-primary);
+}
+
+/* The tab whose name is being edited: the named input sits beside the tablist, so the tab only steps back. */
+.tm-diagram-editor__page-tab--renaming,
+.tm-diagram-editor__page-tab--renaming:hover {
+    cursor: default;
+    background: transparent;
+    color: var(--tm-color-text-muted);
 }
 
 .tm-diagram-editor__page-tab-name {
@@ -82,6 +127,8 @@
     flex-shrink: 0;
 }
 
+/* The per-tab X: a decorative pointer shortcut of Delete (aria-hidden, never a tab stop), visible on every tab
+   (as in the wireframe editor). */
 .tm-diagram-editor__page-tab-close {
     display: inline-flex;
     align-items: center;
@@ -97,37 +144,7 @@
     border-radius: var(--tm-radius-sm, 4px);
     cursor: pointer;
     flex-shrink: 0;
-    opacity: 0;
-    transition: opacity 120ms, background 120ms;
-}
-
-/* Duplicate-page action — same footprint as the close button, neutral hover (no danger red) */
-.tm-diagram-editor__page-tab-duplicate {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--tm-space-4);
-    height: var(--tm-space-4);
-    padding: 0;
-    line-height: 1;
-    color: var(--tm-color-text-muted);
-    background: transparent;
-    border: none;
-    border-radius: var(--tm-radius-sm);
-    cursor: pointer;
-    flex-shrink: 0;
-    opacity: 0;
-    transition: opacity 120ms, background 120ms;
-}
-
-.tm-diagram-editor__page-tab:hover .tm-diagram-editor__page-tab-duplicate,
-.tm-diagram-editor__page-tab--active .tm-diagram-editor__page-tab-duplicate {
-    opacity: 1;
-}
-
-.tm-diagram-editor__page-tab-duplicate:hover {
-    background: var(--tm-color-surface-hover);
-    color: var(--tm-color-text);
+    transition: background 120ms;
 }
 
 /* Full-width error banner (import/export) rendered through TmAlert */
@@ -138,20 +155,20 @@
     border-top: none;
 }
 
-.tm-diagram-editor__page-tab:hover .tm-diagram-editor__page-tab-close,
-.tm-diagram-editor__page-tab--active .tm-diagram-editor__page-tab-close {
-    opacity: 1;
-}
-
 .tm-diagram-editor__page-tab-close:hover {
     background: var(--tm-color-danger-subtle);
     color: var(--tm-color-danger);
 }
 
+/* The rename field, beside the tablist: it sizes to its content where the browser can, else a token width. */
 .tm-diagram-editor__page-tab-input {
-    width: 100%;
-    min-width: 60px;
+    flex: none;
+    inline-size: calc(var(--tm-space-20) + var(--tm-space-5));
+    min-inline-size: var(--tm-space-16);
+    max-inline-size: calc(var(--tm-space-20) * 3);
+    margin-block-end: var(--tm-space-1);
     padding: 2px 4px;
+    font-family: inherit;
     font-size: var(--tm-font-size-sm, 14px);
     color: var(--tm-color-text);
     background: var(--tm-color-surface);
@@ -160,14 +177,23 @@
     outline: none;
 }
 
-.tm-diagram-editor__page-tab-add {
+@supports (field-sizing: content) {
+    .tm-diagram-editor__page-tab-input {
+        inline-size: auto;
+        field-sizing: content;
+    }
+}
+
+/* The group actions (Add / Duplicate / Delete page): one footprint, neutral hover; Delete reads as a destructive action. */
+.tm-diagram-editor__page-tab-add,
+.tm-diagram-editor__page-tab-duplicate,
+.tm-diagram-editor__page-close {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
+    width: var(--tm-space-7);
+    height: var(--tm-space-7);
     padding: 0;
-    font-size: 18px;
     line-height: 1;
     color: var(--tm-color-text-muted);
     background: transparent;
@@ -175,12 +201,32 @@
     border-radius: var(--tm-radius-md, 6px);
     cursor: pointer;
     transition: background 120ms, color 120ms;
-    margin-bottom: 2px;
+    margin-block-end: var(--tm-space-0-5);
 }
 
-.tm-diagram-editor__page-tab-add:hover {
+.tm-diagram-editor__page-tab-add:hover,
+.tm-diagram-editor__page-tab-duplicate:hover {
     background: var(--tm-color-surface-hover);
     color: var(--tm-color-text);
+}
+
+.tm-diagram-editor__page-close:hover {
+    background: var(--tm-color-danger-subtle);
+    color: var(--tm-color-danger);
+}
+
+.tm-diagram-editor__page-tab-add:focus-visible,
+.tm-diagram-editor__page-tab-duplicate:focus-visible,
+.tm-diagram-editor__page-close:focus-visible {
+    outline: 2px solid var(--tm-color-primary);
+    outline-offset: 1px;
+}
+
+/* The rename field: ONE ring (the token ring), the transparent outline is the forced-colors indicator. */
+.tm-diagram-editor__page-tab-input:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 1px;
+    box-shadow: var(--tm-focus-ring);
 }
 
 /* ── Editor shell integration (phase 4) ──────────────────────────────────── */
@@ -3446,29 +3492,37 @@ line.tm-diagram-rotate-handle-stem {
    44px touch target. The canvas handles use --tm-diagram-handle-hit above. ── */
 
 @media (pointer: coarse) {
-    /* Page tabs: the tab row grows, and the 16px duplicate/close buttons keep
-       their footprint while their hit area expands through the pseudo-element
-       (a 44px button would blow up the tab strip). */
+    /* Page tabs: the tab row grows, and the decorative 16px per-tab X keeps its footprint while its
+       hit area expands through the pseudo-element (a 44px X would blow up the tab strip). The group
+       actions (Add / Duplicate / Delete page) are real buttons and grow to the touch target. */
     .tm-diagram-editor__page-tab {
         min-height: var(--tm-touch-target);
         padding-block: var(--tm-space-2);
     }
 
-    .tm-diagram-editor__page-tab-close,
-    .tm-diagram-editor__page-tab-duplicate {
+    .tm-diagram-editor__page-tab-close {
         position: relative;
     }
 
-    .tm-diagram-editor__page-tab-close::before,
-    .tm-diagram-editor__page-tab-duplicate::before {
+    /* The hit area grows to the touch target in height only: a full 44px square would reach over the
+       middle of a short tab and turn a tap on the tab into a delete. */
+    .tm-diagram-editor__page-tab-close::before {
         content: '';
         position: absolute;
-        inset: calc((var(--tm-touch-target) - 100%) / -2);
+        inset-block: calc((var(--tm-touch-target) - 100%) / -2);
+        inset-inline: calc(var(--tm-space-1) * -1);
+    }
+
+    /* Only the ACTIVE tab's X answers a finger. */
+    .tm-diagram-editor__page-tab:not(.tm-diagram-editor__page-tab--active) .tm-diagram-editor__page-tab-close {
+        pointer-events: none;
     }
 
     .tm-diagram-editor__panel-toggle,
     .tm-diagram-editor__more-btn,
-    .tm-diagram-editor__page-tab-add {
+    .tm-diagram-editor__page-tab-add,
+    .tm-diagram-editor__page-tab-duplicate,
+    .tm-diagram-editor__page-close {
         min-width: var(--tm-touch-target);
         min-height: var(--tm-touch-target);
     }
@@ -3562,7 +3616,32 @@ line.tm-diagram-rotate-handle-stem {
 
 /* ── Page tabs: the strip scrolls horizontally; the tabs keep their footprint
    so the active page stays comfortably tappable. ──────────────────────────── */
+/* A phone layout pinned or resolved with a MOUSE (no coarse pointer) still gets finger-sized page controls: the same rules as the
+   coarse block, keyed on the editor's own layout (the structural rule of this editor, never a viewport @media). */
+.tm-diagram-editor[data-editor-layout='mobile'] .tm-diagram-editor__page-tab-add,
+.tm-diagram-editor[data-editor-layout='mobile'] .tm-diagram-editor__page-tab-duplicate,
+.tm-diagram-editor[data-editor-layout='mobile'] .tm-diagram-editor__page-close {
+    min-width: var(--tm-touch-target);
+    min-height: var(--tm-touch-target);
+}
+
+.tm-diagram-editor[data-editor-layout='mobile'] .tm-diagram-editor__page-tab-close {
+    position: relative;
+}
+
+.tm-diagram-editor[data-editor-layout='mobile'] .tm-diagram-editor__page-tab-close::before {
+    content: '';
+    position: absolute;
+    inset-block: calc((var(--tm-touch-target) - 100%) / -2);
+    inset-inline: calc(var(--tm-space-1) * -1);
+}
+
+.tm-diagram-editor[data-editor-layout='mobile'] .tm-diagram-editor__page-tab:not(.tm-diagram-editor__page-tab--active) .tm-diagram-editor__page-tab-close {
+    pointer-events: none;
+}
+
 .tm-diagram-editor[data-editor-layout='mobile'] .tm-diagram-editor__page-tab {
+    min-height: var(--tm-touch-target);
     flex-shrink: 0;
     min-width: 0;
     max-width: 50vw;
@@ -3665,6 +3744,7 @@ line.tm-diagram-rotate-handle-stem {
   .tm-diagram-edge-virtual-bend,
   .tm-diagram-editor__minimap-overlay-collapse,
   .tm-diagram-editor__more-btn,
+  .tm-diagram-editor__page-close,
   .tm-diagram-editor__page-tab,
   .tm-diagram-editor__page-tab-add,
   .tm-diagram-editor__page-tab-close,
