@@ -1,4 +1,7 @@
 @namespace Tempo.Blazor.Components.DataDisplay
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@using Tempo.Blazor.Helpers
 
 @{ BeginRenderPass(); }
 <div class="tm-accordion @Class" @attributes="AdditionalAttributes">
@@ -19,6 +22,25 @@
     private bool _passOpen;
     private HashSet<string>? _expandedKeySet;
     private bool _wasControllingKeys;
+    private int? _lastHeadingLevel;
+    private bool _parametersSeen;
+    // tm-accordion.js (compareDocumentPosition): imported on the first question, never for a host
+    // that does not read the order (see ReadsOrder).
+    private LazyJsModule? _orderModule;
+    // The registry order may no longer be the DOM order: set when the accordion was re-parameterised by
+    // its host or an item registered / unregistered, cleared only by a VALID browser answer (or by the
+    // first render, whose pass IS the DOM order). A toggle on a fresh order needs no round trip.
+    private bool _orderStale;
+    // Bumped together with _orderStale: an answer that was asked under an older version describes a DOM
+    // that no longer exists and is discarded.
+    private int _orderVersion;
+    // After the first failed import / JSException / empty answer the browser is never asked again — the
+    // render-pass order stays (no import retry on every toggle).
+    private bool _browserOrderUnavailable;
+    private bool _disposed;
+    // Toggles run one at a time: a toggle may await the browser, and a second click (or a host callback)
+    // must not interleave with it.
+    private readonly SemaphoreSlim _toggleGate = new(1, 1);
 
     /// <summary>Allow multiple items open at once.</summary>
     [Parameter] public bool Multiple { get; set; }
@@ -39,9 +61,13 @@
 
     /// <summary>
     /// Raised once per user toggle with the new immutable key snapshot (DOM order of the items —
-    /// an item inserted conditionally after the first render takes its rendered position; a pure
-    /// re-order of retained keyed items is learned on the next render of the accordion). A host
-    /// that does not adopt the snapshot rejects the toggle.
+    /// an item inserted conditionally after the first render, or a pure re-order of retained keyed
+    /// items, takes its rendered position: a host that binds this callback makes the accordion read
+    /// the real DOM order from the browser right after the render that may have moved the items, or
+    /// at the toggle when it is still stale — on Blazor Server the single-mode "first expanded key
+    /// wins" correction therefore lags by one round trip; without JavaScript, or for an item that
+    /// mounted before the host bound a callback, the order learned from the render pass is used).
+    /// A host that does not adopt the snapshot rejects the toggle.
     /// </summary>
     [Parameter] public EventCallback<IReadOnlyCollection<string>> ExpandedKeysChanged { get; set; }
 
@@ -51,6 +77,15 @@
     /// <c>null</c> <see cref="AccordionItemToggleEventArgs.Key"/>.
     /// </summary>
     [Parameter] public EventCallback<AccordionItemToggleEventArgs> OnItemToggled { get; set; }
+
+    /// <summary>
+    /// Default heading level (2-6) of every item: the header button is wrapped in an
+    /// <c>&lt;hN&gt;</c> element (the WAI-ARIA accordion pattern). <c>null</c> (default) renders no
+    /// heading — the DOM is unchanged. An item's own <see cref="TmAccordionItem.HeadingLevel"/>
+    /// wins; a value outside 2-6 is clamped into the range. Items are refreshed when the value
+    /// changes.
+    /// </summary>
+    [Parameter] public int? HeadingLevel { get; set; }
 
     /// <summary>Accordion items.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
@@ -64,8 +99,18 @@
     /// <summary>Whether the accordion owns the expansion state of keyed items.</summary>
     internal bool ControlsKeys => ExpandedKeys is not null;
 
+    /// <summary>
+    /// Whether the host reads the DOM order of the items: <see cref="AccordionItemToggleEventArgs.Index"/>
+    /// and the key snapshot only exist for a host that bound <see cref="OnItemToggled"/> or
+    /// <see cref="ExpandedKeysChanged"/>. Only such a host is worth a browser question.
+    /// </summary>
+    internal bool ReadsOrder => OnItemToggled.HasDelegate || ExpandedKeysChanged.HasDelegate;
+
     protected override void OnParametersSet()
     {
+        // The host re-rendered this accordion: its children may have moved without Blazor reporting it.
+        MarkOrderStale();
+
         // A pass that was rendered but not re-ordered yet (no after-render ran) is settled first,
         // so the group state below reads the DOM order.
         ReconcileDomOrder();
@@ -89,6 +134,17 @@
             }
         }
         _wasControllingKeys = ControlsKeys;
+
+        // An item Blazor does not re-parameterise would keep the old heading: push the change.
+        if (_parametersSeen && HeadingLevel != _lastHeadingLevel)
+        {
+            foreach (var item in _items.ToArray())
+            {
+                item.Refresh();
+            }
+        }
+        _lastHeadingLevel = HeadingLevel;
+        _parametersSeen = true;
     }
 
     internal void RegisterItem(TmAccordionItem item)
@@ -96,17 +152,27 @@
         if (!_items.Contains(item))
         {
             _items.Add(item);
+            MarkOrderStale();
             StateHasChanged();
         }
     }
 
     internal void UnregisterItem(TmAccordionItem item)
     {
-        _items.Remove(item);
+        if (_items.Remove(item))
+        {
+            MarkOrderStale();
+        }
         if (_passSet.Remove(item))
         {
             _passOrder.Remove(item);
         }
+    }
+
+    private void MarkOrderStale()
+    {
+        _orderStale = true;
+        _orderVersion++;
     }
 
     private void BeginRenderPass()
@@ -132,7 +198,101 @@
         _passOrder.Add(item);
     }
 
-    protected override void OnAfterRender(bool firstRender) => ReconcileDomOrder();
+    protected override void OnAfterRender(bool firstRender)
+    {
+        ReconcileDomOrder();
+        if (firstRender)
+        {
+            // Every item was parameterised in DOM order by this very render: the registry IS the DOM order.
+            _orderStale = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // A host that reads the order (Index, the key snapshot, the single-mode "first expanded key wins"
+        // rule) gets the browser's answer right after the render that may have moved the items, so a toggle
+        // normally finds a fresh order and stays synchronous. A render the accordion triggered itself (a
+        // toggle) does not mark the order stale.
+        if (!firstRender && ReadsOrder && _orderStale && _items.Count >= 2)
+        {
+            await ApplyBrowserOrderAsync();
+        }
+    }
+
+    /// <summary>
+    /// Asks the browser for the real DOM order of the items (<c>compareDocumentPosition</c>) and adopts
+    /// it. Blazor reports the order only for the items it parameterises in a render of this accordion,
+    /// so a pure re-order of retained keyed items and an item next to a skipped neighbour are invisible
+    /// to the render pass; the browser always knows. Best effort: without JS (prerender, a closed
+    /// circuit, a failed import) the order learned from the render pass stays, and after the first
+    /// failure the browser is not asked again. An answer asked under an older order version is discarded
+    /// (once retried). Returns true when the order changed.
+    /// </summary>
+    private async Task<bool> ApplyBrowserOrderAsync()
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            if (_disposed || _browserOrderUnavailable || !_orderStale) return false;
+
+            // Only items that captured their root can be asked (an item mounted before the host started
+            // reading the order never captured it): they keep the slots of the render-pass order.
+            var asked = _items.Where(i => i.RootId is not null).ToArray();
+            if (asked.Length < 2) return false;
+
+            var version = _orderVersion;
+            _orderModule ??= new LazyJsModule(JS, "./_content/Tempo.Blazor/js/tm-accordion.js");
+            var elements = asked.Select(i => i.Root).ToArray();
+            var (ok, indexes) = await _orderModule.TryInvokeAsync<int[]>("domOrder", new object[] { elements });
+            if (_disposed) return false;
+            if (!ok || indexes is null)
+            {
+                _browserOrderUnavailable = true;
+                return false;
+            }
+            if (indexes.Length != asked.Length || indexes.Distinct().Count() != asked.Length
+                || indexes.Any(i => i < 0 || i >= asked.Length))
+            {
+                _browserOrderUnavailable = true;
+                return false;
+            }
+            if (version != _orderVersion) continue; // the DOM moved while the browser answered
+
+            // The registry may have changed while the browser answered only through a version bump, which
+            // was handled above; the items are placed into the slots they occupy now.
+            var sorted = indexes.Select(i => asked[i]).ToList();
+            var members = new HashSet<TmAccordionItem>(sorted);
+            var next = _items.ToList();
+            var slot = 0;
+            for (var i = 0; i < next.Count; i++)
+            {
+                if (members.Contains(next[i]))
+                {
+                    next[i] = sorted[slot++];
+                }
+            }
+            _orderStale = false;
+            if (next.SequenceEqual(_items)) return false;
+
+            _items.Clear();
+            _items.AddRange(next);
+            if (ControlsKeys && !Multiple)
+            {
+                foreach (var item in _items.ToArray())
+                {
+                    item.SyncFromGroup();
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        return _orderModule?.DisposeAsync() ?? ValueTask.CompletedTask;
+    }
 
     /// <summary>
     /// Re-orders <c>_items</c> to the DOM order learned in the last render pass. Touched items take
@@ -236,9 +396,35 @@
     /// </summary>
     internal async Task RequestToggleAsync(TmAccordionItem item)
     {
-        // Snapshot the indexes BEFORE any host callback runs: a callback may remove an item
-        // (including the toggled one), and a late IndexOf would then report -1.
-        ReconcileDomOrder(); // a render pass whose after-render has not run yet still counts
+        // One toggle at a time: a second click (or a host callback) that arrives while this one awaits
+        // the browser or a host callback waits its turn and then reads the state the first one left.
+        await _toggleGate.WaitAsync();
+        try
+        {
+            // The item (or the whole accordion) may have gone while this toggle waited.
+            if (_disposed || !_items.Contains(item)) return;
+
+            // Snapshot the indexes BEFORE any host callback runs: a callback may remove an item
+            // (including the toggled one), and a late IndexOf would then report -1.
+            ReconcileDomOrder(); // a render pass whose after-render has not run yet still counts
+            if (ReadsOrder)
+            {
+                // The host is about to read Index / the snapshot: a stale order (the host re-rendered the
+                // accordion since the last answer) is read from the browser, which sees what the render pass
+                // cannot (a pure re-order, a neighbour Blazor skipped). A fresh order costs no round trip.
+                await ApplyBrowserOrderAsync();
+                if (_disposed || !_items.Contains(item)) return;
+            }
+            await ToggleCoreAsync(item);
+        }
+        finally
+        {
+            _toggleGate.Release();
+        }
+    }
+
+    private async Task ToggleCoreAsync(TmAccordionItem item)
+    {
         var order = _items.ToArray();
         var expand = !item.CurrentExpanded;
         var groupSiblingClosed = false;
@@ -271,7 +457,10 @@
         }
 
         await RaiseItemToggledAsync(item, expand, Array.IndexOf(order, item));
-        StateHasChanged();
+        if (!_disposed)
+        {
+            StateHasChanged();
+        }
     }
 
     /// <summary>

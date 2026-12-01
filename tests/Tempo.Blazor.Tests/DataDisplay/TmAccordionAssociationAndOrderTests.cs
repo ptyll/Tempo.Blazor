@@ -262,15 +262,15 @@ public class TmAccordionAssociationAndOrderTests : LocalizationTestBase
             <div class="tm-accordion ">
               <div class="tm-accordion-item tm-accordion-item--expanded  ">
                 <button type="button" class="tm-accordion-item__header" aria-expanded="true" blazor:onclick="1">
-                  <div class="tm-accordion-item__header-text"><div><span class="tm-accordion-item__title">Open</span></div></div>
-                  <span class="tm-accordion-item__chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
+                  <span class="tm-accordion-item__header-text"><span><span class="tm-accordion-item__title">Open</span></span></span>
+                  <span class="tm-accordion-item__chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
                 </button>
                 <div class="tm-accordion-item__body" role="region">Open body</div>
               </div>
               <div class="tm-accordion-item   ">
                 <button type="button" class="tm-accordion-item__header" aria-expanded="false" blazor:onclick="2">
-                  <div class="tm-accordion-item__header-text"><div><span class="tm-accordion-item__title">Closed</span></div></div>
-                  <span class="tm-accordion-item__chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
+                  <span class="tm-accordion-item__header-text"><span><span class="tm-accordion-item__title">Closed</span></span></span>
+                  <span class="tm-accordion-item__chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
                 </button>
               </div>
             </div>

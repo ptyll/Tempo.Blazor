@@ -2,47 +2,83 @@
 @implements IDisposable
 @using Tempo.Blazor.Components.Icons
 
-<div class="tm-accordion-item @(_expanded ? "tm-accordion-item--expanded" : "") @(Disabled ? "tm-accordion-item--disabled" : "") @Class" @attributes="AdditionalAttributes">
-    <button type="button"
+@* The root element is captured (ElementReference) only by an item mounted under an accordion whose host reads
+   the DOM order (latched once, in OnInitialized). The browser DOM does not change, but a renderer that lists
+   element references (bUnit's blazor:elementReference) shows the capture, so a host that reads nothing never
+   gets it. An item mounted before the host started reading keeps the render-pass order (not captured). *@
+@if (_captureRoot)
+{
+    <div @ref="_root" class="@RootClass" @attributes="AdditionalAttributes">@RootContent</div>
+}
+else
+{
+    <div class="@RootClass" @attributes="AdditionalAttributes">@RootContent</div>
+}
+
+@code {
+    private string RootClass => $"tm-accordion-item {(_expanded ? "tm-accordion-item--expanded" : "")} {(Disabled ? "tm-accordion-item--disabled" : "")} {Class}";
+
+    private RenderFragment RootContent => @<text>
+        @if (EffectiveHeadingLevel is { } level)
+        {
+            @HeadingWrapped(level)
+        }
+        else
+        {
+            @HeaderButton
+        }
+
+        @if (_expanded)
+        {
+            <div class="tm-accordion-item__body" role="region"
+                 id="@(AssociateIds ? BodyId : null)"
+                 aria-labelledby="@(AssociateIds ? HeaderId : null)">
+                @ChildContent
+            </div>
+        }
+    </text>;
+
+    private RenderFragment HeaderButton => @<button type="button"
             class="tm-accordion-item__header"
             id="@(AssociateIds ? HeaderId : null)"
+            aria-labelledby="@(NameFromTitleOnly ? TitleDomId : null)"
+            aria-describedby="@(NameFromTitleOnly ? SubtitleDomId : null)"
             aria-expanded="@(_expanded ? "true" : "false")"
             aria-controls="@(AssociateIds && _expanded ? BodyId : null)"
             disabled="@(Disabled ? true : (bool?)null)"
             @onclick="ToggleAsync">
-        <div class="tm-accordion-item__header-text">
+        <span class="tm-accordion-item__header-text">
             @if (!string.IsNullOrEmpty(Icon))
             {
                 <span class="tm-accordion-item__icon">
                     <TmIcon Name="@Icon" Size="IconSize.Sm" />
                 </span>
             }
-            <div>
-                <span class="tm-accordion-item__title">@Title</span>
+            <span>
+                <span class="tm-accordion-item__title" id="@(NameFromTitleOnly ? TitleDomId : null)">@Title</span>
                 @if (!string.IsNullOrEmpty(Subtitle))
                 {
-                    <span class="tm-accordion-item__subtitle">@Subtitle</span>
+                    <span class="tm-accordion-item__subtitle" id="@(NameFromTitleOnly ? SubtitleDomId : null)">@Subtitle</span>
                 }
-            </div>
-        </div>
+            </span>
+        </span>
         <span class="tm-accordion-item__chevron">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                 <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
         </span>
-    </button>
+    </button>;
 
-    @if (_expanded)
+    // The header button inside <hN class="tm-accordion-item__heading"> — a dynamic element name, so the
+    // wrapper is built through the builder. Only rendered when a heading level is in effect.
+    private RenderFragment HeadingWrapped(int level) => builder =>
     {
-        <div class="tm-accordion-item__body" role="region"
-             id="@(AssociateIds ? BodyId : null)"
-             aria-labelledby="@(AssociateIds ? HeaderId : null)">
-            @ChildContent
-        </div>
-    }
-</div>
+        builder.OpenElement(0, "h" + level.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.AddAttribute(1, "class", "tm-accordion-item__heading");
+        builder.AddContent(2, HeaderButton);
+        builder.CloseElement();
+    };
 
-@code {
     [CascadingParameter] private TmAccordion? Parent { get; set; }
 
     /// <summary>Header title.</summary>
@@ -100,6 +136,19 @@
     /// </summary>
     [Parameter] public bool AssociateIds { get; set; }
 
+    /// <summary>
+    /// Opt-in WAI-ARIA accordion heading: wraps the header button in an <c>&lt;hN&gt;</c> element
+    /// (<c>class="tm-accordion-item__heading"</c>, the browser's heading margins and font reset to
+    /// the item's own typography) so assistive technology can navigate the sections by heading.
+    /// <c>null</c> (default) inherits <see cref="TmAccordion.HeadingLevel"/> and, when that is
+    /// <c>null</c> too, renders no heading — the DOM is unchanged. Pick the level that fits the
+    /// page outline; a value outside 2-6 is clamped into the range (a render never throws over a
+    /// cosmetic parameter, and a page-level h1 does not belong inside a section).
+    /// With a <see cref="Subtitle"/> the button is named by the title (<c>aria-labelledby</c>) and described by the
+    /// subtitle (<c>aria-describedby</c>), so the heading's accessible name is the label only.
+    /// </summary>
+    [Parameter] public int? HeadingLevel { get; set; }
+
     /// <summary>Additional CSS class.</summary>
     [Parameter] public string? Class { get; set; }
 
@@ -112,10 +161,38 @@
     private readonly string _idBase = "tm-accordion-item-" + Guid.NewGuid().ToString("N")[..8];
     private string HeaderId => _idBase + "-header";
     private string BodyId => _idBase + "-body";
+    private string TitleDomId => _idBase + "-title";
+    private string SubtitleDomId => _idBase + "-subtitle";
 
+    // With a heading and a subtitle the button is named by the title alone and described by the subtitle,
+    // so the heading's name (computed from its content) is the label only — not "Title Subtitle". Without
+    // a heading the markup carries none of these attributes.
+    private bool NameFromTitleOnly => EffectiveHeadingLevel is not null && !string.IsNullOrEmpty(Subtitle);
+
+    private ElementReference _root;
+    private bool _captureRoot;
     private bool _expanded;
     private bool _lastIsExpandedParam;
     private bool _parametersSeen;
+
+    /// <summary>The item's root element, handed to <c>tm-accordion.js</c> to read the DOM order.</summary>
+    internal ElementReference Root => _root;
+
+    /// <summary>The element id of <see cref="Root"/>; null until the first render captured it.</summary>
+    internal string? RootId => _root.Id;
+
+    /// <summary>The heading level in effect: the item's value, else the accordion's, clamped into 2-6.</summary>
+    private int? EffectiveHeadingLevel
+    {
+        get
+        {
+            var level = HeadingLevel ?? Parent?.HeadingLevel;
+            return level is { } value ? Math.Clamp(value, 2, 6) : null;
+        }
+    }
+
+    /// <summary>Re-renders the item; the accordion calls it when a default the item reads changes.</summary>
+    internal void Refresh() => StateHasChanged();
 
     /// <summary>The rendered expansion state — the single source the markup reads.</summary>
     internal bool CurrentExpanded => _expanded;
@@ -143,6 +220,8 @@
 
     protected override void OnInitialized()
     {
+        // Latched for the lifetime of the item: flipping the root's branch later would recreate the element.
+        _captureRoot = Parent?.ReadsOrder == true;
         Parent?.RegisterItem(this);
     }
 

@@ -63,6 +63,12 @@
       "description": "Opt-in WAI-ARIA accordion wiring (default false, the DOM does not change). When true the header button gets a stable id, the body (role=region) gets a stable id and aria-labelledby pointing at the header, and the header carries aria-controls pointing at the body while the body is rendered (a collapsed item has no body, so no dangling reference is emitted). The generated id text is internal and not part of the API."
     },
     {
+      "name": "HeadingLevel",
+      "type": "int?",
+      "isRequired": false,
+      "description": "Opt-in WAI-ARIA accordion heading: wraps the header button in an <hN> element (class tm-accordion-item__heading, browser heading margins and font reset to the item's own typography). null (default) inherits the accordion's HeadingLevel and, when that is null too, renders no heading — the DOM does not change. A value outside 2-6 is clamped into the range. With a Subtitle the button is named by the title (aria-labelledby) and described by the subtitle (aria-describedby), so the heading's name is the label only."
+    },
+    {
       "name": "ChildContent",
       "type": "RenderFragment?",
       "isRequired": false,
@@ -73,6 +79,7 @@
     "tm-accordion-item",
     "tm-accordion-item--expanded",
     "tm-accordion-item--disabled",
+    "tm-accordion-item__heading",
     "tm-accordion-item__header",
     "tm-accordion-item__header-text",
     "tm-accordion-item__title",
@@ -93,6 +100,10 @@
     {
       "title": "APG ids (AssociateIds)",
       "code": "<TmAccordion>\n    <TmAccordionItem Title=\"Shipping\" AssociateIds=\"true\">\n        <p>Header id, body id, aria-controls and aria-labelledby are wired for assistive technology.</p>\n    </TmAccordionItem>\n</TmAccordion>"
+    },
+    {
+      "title": "Heading wrapper (HeadingLevel)",
+      "code": "<TmAccordion>\n    <TmAccordionItem Title=\"Shipping\" HeadingLevel=\"3\" AssociateIds=\"true\">\n        <p>The header button sits inside an h3, so screen-reader users can jump between sections by heading.</p>\n    </TmAccordionItem>\n</TmAccordion>"
     }
   ]
 }

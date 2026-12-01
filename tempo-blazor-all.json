@@ -6047,7 +6047,7 @@
               "name": "Index",
               "kind": "Property",
               "type": "int",
-              "description": "The item's index within the accordion in DOM order, also for an item inserted conditionally after the first render. Captured before any host callback runs, so removing an item inside OnItemToggled never yields -1."
+              "description": "The item's index within the accordion in DOM order, also for an item inserted conditionally and for a pure re-order of retained keyed items (read from the browser right after the render that may have moved the items, or at the toggle when still stale; the render-pass order without JavaScript). Captured before any host callback runs, so removing an item inside OnItemToggled never yields -1."
             },
             {
               "name": "Key",
@@ -11245,7 +11245,13 @@
               "name": "ExpandedKeysChanged",
               "type": "EventCallback<IReadOnlyCollection<string>>",
               "isRequired": false,
-              "description": "Raised once per user toggle with the new immutable key snapshot (DOM order of the items, also for an item inserted conditionally after the first render). A host that does not adopt the snapshot rejects the toggle."
+              "description": "Raised once per user toggle with the new immutable key snapshot (DOM order of the items — also for an item inserted conditionally and for a pure re-order of retained keyed items: a host that binds this callback makes the accordion read the real DOM order from the browser right after the render that may have moved the items, or at the toggle when it is still stale; on Blazor Server the single-mode first-expanded-key correction lags by one round trip; without JavaScript, or for an item mounted before the callback was bound, the render-pass order is used). A host that does not adopt the snapshot rejects the toggle."
+            },
+            {
+              "name": "HeadingLevel",
+              "type": "int?",
+              "isRequired": false,
+              "description": "Default heading level (2-6) of every item: the header button is wrapped in an <hN> element (the WAI-ARIA accordion pattern). null (default) renders no heading and the DOM is unchanged. An item's own HeadingLevel wins; a value outside 2-6 is clamped. Items are refreshed when the value changes."
             },
             {
               "name": "Multiple",
@@ -11257,7 +11263,7 @@
               "name": "OnItemToggled",
               "type": "EventCallback<AccordionItemToggleEventArgs>",
               "isRequired": false,
-              "description": "Raised for every user-driven expansion change — the clicked item and, in single mode, each sibling closed implicitly (close notifications come first). Carries Key (null for keyless items), Expanded and the DOM Index (captured before the host callback runs)."
+              "description": "Raised for every user-driven expansion change — the clicked item and, in single mode, each sibling closed implicitly (close notifications come first). Carries Key (null for keyless items), Expanded and the DOM Index (captured before the host callback runs; read from the browser when the order is stale, so a re-ordered or conditionally inserted item reports its rendered position). Toggles run one at a time."
             }
           ],
           "cssClasses": [
@@ -11271,6 +11277,10 @@
             {
               "title": "URL-synced group control (@bind-ExpandedKeys)",
               "code": "<TmAccordion ExpandedKeys=\"_expanded\" ExpandedKeysChanged=\"OnExpandedChanged\">\n    <TmAccordionItem Key=\"install\" Title=\"Install\">...</TmAccordionItem>\n    <TmAccordionItem Key=\"dark-mode\" Title=\"Dark mode\">...</TmAccordionItem>\n</TmAccordion>\n\n@code {\n    private IReadOnlyCollection<string> _expanded = Array.Empty<string>();\n\n    private void OnExpandedChanged(IReadOnlyCollection<string> keys)\n    {\n        _expanded = keys;\n        // e.g. sync the URL: Nav.NavigateTo(Nav.GetUriWithQueryParameter(\"expanded\",\n        //     keys.Count == 0 ? null : string.Join(',', keys)), replace: true);\n    }\n}"
+            },
+            {
+              "title": "Headings for assistive technology (HeadingLevel)",
+              "code": "<TmAccordion HeadingLevel=\"3\">\n    <TmAccordionItem Title=\"Shipping\" AssociateIds=\"true\">...</TmAccordionItem>\n    <TmAccordionItem Title=\"Returns\" AssociateIds=\"true\">...</TmAccordionItem>\n    <TmAccordionItem Title=\"Care\" HeadingLevel=\"4\">...</TmAccordionItem>\n</TmAccordion>"
             }
           ]
         },
@@ -11310,6 +11320,12 @@
               "type": "bool",
               "isRequired": false,
               "description": "Whether this item is disabled."
+            },
+            {
+              "name": "HeadingLevel",
+              "type": "int?",
+              "isRequired": false,
+              "description": "Opt-in WAI-ARIA accordion heading: wraps the header button in an <hN> element (class tm-accordion-item__heading, browser heading margins and font reset to the item's own typography). null (default) inherits the accordion's HeadingLevel and, when that is null too, renders no heading — the DOM does not change. A value outside 2-6 is clamped into the range. With a Subtitle the button is named by the title (aria-labelledby) and described by the subtitle (aria-describedby), so the heading's name is the label only."
             },
             {
               "name": "Icon",
@@ -11353,6 +11369,7 @@
             "tm-accordion-item",
             "tm-accordion-item--expanded",
             "tm-accordion-item--disabled",
+            "tm-accordion-item__heading",
             "tm-accordion-item__header",
             "tm-accordion-item__header-text",
             "tm-accordion-item__title",
@@ -11373,6 +11390,10 @@
             {
               "title": "APG ids (AssociateIds)",
               "code": "<TmAccordion>\n    <TmAccordionItem Title=\"Shipping\" AssociateIds=\"true\">\n        <p>Header id, body id, aria-controls and aria-labelledby are wired for assistive technology.</p>\n    </TmAccordionItem>\n</TmAccordion>"
+            },
+            {
+              "title": "Heading wrapper (HeadingLevel)",
+              "code": "<TmAccordion>\n    <TmAccordionItem Title=\"Shipping\" HeadingLevel=\"3\" AssociateIds=\"true\">\n        <p>The header button sits inside an h3, so screen-reader users can jump between sections by heading.</p>\n    </TmAccordionItem>\n</TmAccordion>"
             }
           ]
         },
@@ -38427,6 +38448,10 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor/wwwroot/js/tm-accordion.js",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor/wwwroot/js/tm-active-option.js",
           "kind": "JavaScript"
         },
@@ -38600,6 +38625,10 @@
         },
         {
           "path": "src/Tempo.Blazor/wwwroot/js/__tests__/scheduler-timeline-days.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-accordion.test.mjs",
           "kind": "JavaScript"
         },
         {
