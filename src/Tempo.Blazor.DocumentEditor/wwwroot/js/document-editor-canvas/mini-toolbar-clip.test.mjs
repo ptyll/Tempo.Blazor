@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { buildMiniToolbarPayload, measureObjectPanelHeight, miniToolbarClipRect } from './entry.mjs';
+import { ROTATE_HANDLE_CLEARANCE, ROTATE_HANDLE_OFFSET } from './objects/object-handles.mjs';
 
 // Phase 13 (carry-forward of phase 12): the floating mini / object toolbar is fixed to the viewport, so a bounded frame's doc-region scroller must
 // clip it. A selection scrolled out of that scroller reports isVisible:false ('canvas-selection-scrolled-out'); a partly visible one is clamped
@@ -43,6 +44,12 @@ const objectState = (y = 100, source = 'pointer') => ({
     objectSelectionSource: source,
     object: { objectId: 'img1', blockId: 'p1', rect: { x: 40, y, width: 200, height: 120 } },
 });
+
+// The same object turned by `rotation` degrees (the rotate handle turns with it).
+const rotatedObjectState = (y, rotation) => {
+    const state = objectState(y);
+    return { ...state, object: { ...state.object, rotation } };
+};
 
 const clip = { left: 50, top: 200, right: 750, bottom: 600 };
 
@@ -138,7 +145,8 @@ test('an object near the bottom of a tall clip with room above grows UP from the
     // object top = 500 + 100 = 600, bottom 720: 70 below, 522 above.
     const payload = buildMiniToolbarPayload(stack(500), objectState(100), tall);
     assert.equal(payload.placement, 'above');
-    assert.equal(payload.top, 600 - 8);
+    // The card clears the rotate handle too: gap 8 + the handle's 24 px offset and 6 px of its own size / hit padding.
+    assert.equal(payload.top, 600 - 8 - ROTATE_HANDLE_CLEARANCE);
     assert.ok(payload.top - 420 >= tall.top + 8, 'the card translated up by its own height stays under the clip top');
 });
 
@@ -269,11 +277,11 @@ test('the card height is MEASURED from the rendered object toolbar (offsetHeight
 
 test('a measured card height decides the placement: a 300 px card fits below where the 420 px estimate would not', () => {
     const tall = { left: 50, top: 60, right: 750, bottom: 800 };
-    // object top = 380 + 100 = 480, bottom 600: 800 - 8 - 610 = 182 below, 480 - 10 - 60 - 8 = 402 above.
+    // object top = 380 + 100 = 480, bottom 600: 800 - 8 - 610 = 182 below, 480 - 8 - 30 (rotate handle) - 60 - 8 = 374 above.
     assert.equal(buildMiniToolbarPayload(stack(380), objectState(100), tall).placement, 'side', 'the 420 px estimate fits neither above nor below -> beside the object');
     const above = buildMiniToolbarPayload(stack(380), objectState(100), tall, 300);
     assert.equal(above.placement, 'above', 'a measured 300 px card fits above the object');
-    assert.equal(above.top, 472);
+    assert.equal(above.top, 480 - 8 - ROTATE_HANDLE_CLEARANCE);
 });
 
 // Phase 20 (carry-forward of the phase 18 UX review): the image card used to land ON the image when the frame had no room above or below it, and then
@@ -346,10 +354,10 @@ test('the object card is 360 px wide', () => {
 // Phase 25 (UX review of the card): ABOVE first. A card below the image covered the caption and the text under it.
 test('the card goes ABOVE the object when the room above holds it, even when the room below would hold it too', () => {
     const roomy = { left: 50, top: 60, right: 1100, bottom: 900 };
-    // object top = 500 + 100 = 600 (room above 600 - 8 - 60 - 8 = 524), bottom 720 (room below 900 - 8 - 728 = 164 < 420): above.
+    // object top = 500 + 100 = 600 (room above 600 - 8 - 30 (the rotate handle) - 60 - 8 = 494), bottom 720 (room below 900 - 8 - 728 = 164 < 420): above.
     assert.equal(buildMiniToolbarPayload(stack(500), objectState(100), roomy).placement, 'above');
-    // object top = 300 + 100 = 400 (room above 324 < 420), bottom 520 (room below 900 - 8 - 528 = 364 < 420) -> side; with a 300 px card: above wins over below.
-    assert.equal(buildMiniToolbarPayload(stack(300), objectState(100), roomy, 300).placement, 'above');
+    // object top = 320 + 100 = 420 (room above 420 - 106 = 314 < 420), bottom 540 (room below 900 - 8 - 548 = 344 < 420) -> side; with a 300 px card: above wins over below.
+    assert.equal(buildMiniToolbarPayload(stack(320), objectState(100), roomy, 300).placement, 'above');
     const both = { left: 50, top: 0, right: 1100, bottom: 1400 };
     assert.equal(buildMiniToolbarPayload(stack(500), objectState(100), both).placement, 'above', 'room on both sides: above');
     assert.equal(buildMiniToolbarPayload(stack(0), objectState(20), both).placement, 'below', 'no room above: below');
@@ -625,4 +633,43 @@ test('a page narrower than the card falls back to the clip', () => {
     const payload = buildMiniToolbarPayload(narrowPage, state, { left: 50, top: 100, right: 900, bottom: 780 });
     assert.equal(payload.isVisible, true);
     assert.ok(payload.left >= 50 + 8 && payload.left + payload.width <= 900 - 8);
+});
+
+test('an ABOVE card never lies on the rotate handle: its bottom edge is above the handle, scaled with the zoom', () => {
+    const tall = { left: 50, top: 60, right: 750, bottom: 800 };
+    const payload = buildMiniToolbarPayload(stack(500), objectState(100), tall);
+    assert.equal(payload.placement, 'above');
+    const objectTop = 600;
+    const handleTop = objectTop - ROTATE_HANDLE_CLEARANCE; // the handle's offset over the top edge plus half a handle and its hit padding
+    assert.ok(payload.top <= handleTop - 8 + 0.001, 'the card (which grows up from payload.top) ends above the handle with a gap');
+});
+
+// The handle turns with the object (it floats ROTATE_HANDLE_OFFSET from the edge on the object's own axis).
+// Object: page top 500, rect y 100 / height 120 -> top 600, centre 660, bottom 720; the handle sits (60 + 24) px from the centre.
+test('a rotated object carries its rotate handle round: at 180 degrees the handle is UNDER the object and the card above it needs no extra clearance', () => {
+    const tall = { left: 50, top: 60, right: 750, bottom: 800 };
+    const payload = buildMiniToolbarPayload(stack(500), rotatedObjectState(100, 180), tall);
+    assert.equal(payload.placement, 'above');
+    assert.equal(payload.top, 600 - 8, 'nothing sits over the top edge, so the card is right above the object');
+});
+
+test('at 180 degrees a card BELOW the object starts under the handle, not on it', () => {
+    const both = { left: 50, top: 0, right: 1100, bottom: 1400 };
+    // page top 0: the object spans 100 .. 220 (centre 160); the turned handle is at 160 + 84 = 244, its target reaches 6 px further.
+    const payload = buildMiniToolbarPayload(stack(0), rotatedObjectState(100, 180), both);
+    assert.equal(payload.placement, 'below');
+    const handleBottom = 160 + (60 + ROTATE_HANDLE_OFFSET) + (ROTATE_HANDLE_CLEARANCE - ROTATE_HANDLE_OFFSET);
+    assert.equal(payload.top, handleBottom + 8);
+    assert.ok(payload.top > 220 + 8, 'lower than the card of an unrotated object');
+    assert.equal(buildMiniToolbarPayload(stack(0), objectState(100), both).top, 220 + 8, 'an unrotated object keeps the card right under it');
+});
+
+test('at 45 degrees the card above ends over the handle, which has swung down and to the right', () => {
+    const tall = { left: 50, top: 60, right: 750, bottom: 800 };
+    const payload = buildMiniToolbarPayload(stack(500), rotatedObjectState(100, 45), tall);
+    assert.equal(payload.placement, 'above');
+    const handleTop = 660 - (60 + ROTATE_HANDLE_OFFSET) * Math.cos(Math.PI / 4) - (ROTATE_HANDLE_CLEARANCE - ROTATE_HANDLE_OFFSET);
+    assert.ok(handleTop < 600, 'the turned handle still reaches over the top edge');
+    assert.ok(Math.abs(payload.top - (handleTop - 8)) < 0.001, `the card ends ${payload.top} over the handle at ${handleTop}`);
+    assert.ok(payload.top > 600 - 8 - ROTATE_HANDLE_CLEARANCE, 'lower than at 0 degrees, where the handle is straight over the edge');
 });

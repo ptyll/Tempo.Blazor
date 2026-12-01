@@ -578,8 +578,15 @@ public sealed class DocumentEditorResponsiveShellE2ETests : WasmTestBase
                 const rects = [...document.querySelectorAll('[data-canvas-text-rect]')]
                     .map(el => ({ el, r: el.getBoundingClientRect() }))
                     .filter(item => item.r.width > 30 && item.r.right <= hostRight && item.el.getAttribute('data-canvas-text').trim().length > 3)
+                    // A comment / revision marker lies over the run it marks and a plain click on it selects the thread instead of placing the caret (by design, so this
+                    // probe looks for the rightmost word whose click point is not under a marker).
+                    .filter(item => {
+                        const under = document.elementFromPoint(item.r.right - 10, item.r.top + item.r.height / 2);
+                        return !under?.closest?.('[data-comment-id], [data-revision-id]');
+                    })
                     .sort((a, b) => b.r.right - a.r.right);
                 const best = rects[0];
+                if (!best) return null;
                 return {
                     x: best.r.right - 10, y: best.r.top + best.r.height / 2,
                     blockId: best.el.getAttribute('data-block-id'),
@@ -588,6 +595,8 @@ public sealed class DocumentEditorResponsiveShellE2ETests : WasmTestBase
                 };
             }
             """);
+        Assert.AreEqual(System.Text.Json.JsonValueKind.Object, target.ValueKind,
+            "page one has no word with a click point that is free of comment / revision markers (a click on a marker selects the thread instead of placing the caret)");
         await page.Mouse.ClickAsync((float)target.GetProperty("x").GetDouble(), (float)target.GetProperty("y").GetDouble());
         await WaitForPredicateAsync(page,
             $"() => document.querySelector('[data-testid=\"document-canvas-engine-root\"]')?.getAttribute('data-canvas-selection-focus-block-id') === '{target.GetProperty("blockId").GetString()}'", 10_000);

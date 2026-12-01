@@ -49,6 +49,7 @@
 	                      ShowToolbar="@ShowToolbar"
                           PageFitMode="@EffectivePageFitMode"
                           PageThumbnailMode="@EffectivePageThumbnailMode"
+                          PhoneReadingMode="@EffectivePhoneReadingMode"
                           Height="@EditorHeight"
                           ShowHeader="@(ShowHeader ?? true)"
                           PdfForensicWatermark="@(ForensicPdf ? new DocumentPdfForensicWatermarkOptions() : null)"
@@ -101,6 +102,15 @@
     [Parameter]
     [SupplyParameterFromQuery(Name = "pageThumbnails")]
     public string? PageThumbnails { get; set; }
+
+    /// <summary>How a phone layout shows the document: <c>reflow</c> (default, the text at the column width) or <c>fitpage</c> (the scaled A4 page - the specs that measure a fitted page pin it).</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "phoneReading")]
+    public string? PhoneReading { get; set; }
+
+    private DocumentPhoneReadingMode EffectivePhoneReadingMode => string.Equals(PhoneReading?.Trim(), "fitpage", StringComparison.OrdinalIgnoreCase)
+        ? DocumentPhoneReadingMode.FitPage
+        : DocumentPhoneReadingMode.Reflow;
 
     private DocumentPageThumbnailMode EffectivePageThumbnailMode => string.Equals(PageThumbnails?.Trim(), "placeholder", StringComparison.OrdinalIgnoreCase)
         ? DocumentPageThumbnailMode.Placeholder

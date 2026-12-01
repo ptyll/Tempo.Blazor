@@ -225,6 +225,37 @@ JS engine unit tests run separately and are cheap enough for every commit:
 
 CI: `.github/workflows/js-node-tests.yml` runs every lane (plus the document-editor bundle freshness check) on every push and pull request.
 
+## Loaded DocumentEditor batch
+
+The document-editor specs share a few wall-clock-sensitive paths (overlay first render, ribbon measurement, popover placement) that only
+go red when the machine is busy. `scripts/run-e2e-de-loaded-batch.ps1` (Windows/Linux, pwsh) and `scripts/run-e2e-de-loaded-batch.sh` (Linux, bash)
+turn the setup that used to live in a remaining-task note into one reproducible command (decision `E2E-LOADED-BATCH-HARNESS`):
+
+- **What runs:** twelve classes - `DocumentEditorRibbon`, `DocumentEditorRedesignPhase2/6/7/9`, `DocumentEditorPhase5Review`,
+  `DocumentEditorCanvasContentControls`, `DocumentEditorCanvasCommandRegistry`, `DocumentEditorModality`, `DocumentEditorTokenMenu`,
+  `DocumentEditorCanvasTable`, `DocumentEditorOverlayBoxes` (`*E2ETests`; ~97 specs, 25-40 min per round) - through `dotnet test --no-build`.
+  Build first (`dotnet build tests/Tempo.Blazor.E2E`) or pass `-Build` / `-B`.
+- **The load:** `-BusyProcesses` (default 20) busy-loop processes pinned to `-Cores` (default `8-23` on a machine with >= 24 cores, else all cores) with
+  `taskset` (Windows: `ProcessorAffinity`), and the `dotnet test` pinned to the SAME cores, with `LANG=en_US.UTF-8` exported (the demo
+  hosts inherit the culture; .NET builds it from the variable alone, so the glibc locale need not be generated). `LC_ALL=en_US.UTF-8` is exported only when
+  `locale -a` lists that locale - otherwise `LC_ALL` / `LC_MESSAGES` / `LC_CTYPE` are unset, so an ambient value cannot win over `LANG` (and bash does not warn
+  per process). Leftover demo hosts on the fixed ports (found with `lsof`, else `ss`, else `fuser`; one warning when none is installed) are reaped before every round
+  (TERM, 1 s, KILL); the load is stopped after every round, and a signal (INT -> exit 130, TERM -> exit 143) ends the round in flight, stops the load and reaps the hosts.
+- **The report:** `-Rounds` (default 10) rounds; `artifacts/e2e-loaded/<timestamp>/round-<n>.trx` + `round-<n>.log` (the `.ps1` also `round-<n>.err.log`) + `summary.json` + `summary.txt`
+  (git-ignored). A round is green only when `dotnet test` exits 0, the TRX has 0 failed and at least 1 passed (a filter that matches nothing is not green).
+  The run stops at the first red round (`-KeepGoing` / `-k` continues) and reports the rounds run, green/red counts, the **consecutive green streak at the end**
+  and the best streak; the exit code is 0 only when the streak reached `-Target` (default 10).
+- **Acceptance:** the DE batch is "stable under load" after 10 consecutive green rounds on the same commit. Record the load average next to the result
+  (the summary prints it); a red round is triaged like any full-lane failure - rerun the failing spec alone first.
+
+Linux: `scripts/run-e2e-de-loaded-batch.sh -r 10` (options `-b -c -t -B -k -m -f`); Windows or pwsh: `scripts/run-e2e-de-loaded-batch.ps1 -Rounds 10`.
+`-m` / `-MaxMinutes` is a wall-clock budget: no new round starts once it is used up, the finished rounds are reported.
+
+**Recorded run (2026-12-01, 32-core machine, cores 8-23, 20 busy loops, load average ~28):** 3 rounds, 3 green (97/97 each, 40-41 min per round), streak 3 of the
+10 asked for - the remaining 7 rounds are an unattended ~5 h run for an idle night (`scripts/run-e2e-de-loaded-batch.sh -r 10`). Before that run the lane had 69/69
+smoke, 21/21 Firefox-and-sort-button specs with `TM_E2E_REQUIRE_FIREFOX=true`, and `scripts/run-e2e-full.ps1 -OnlyShard 1 -NoBuild` starts and reports on Linux
+(`Clear-E2EOrphanedHosts` is Windows-only there and only warns, so reap stale hosts on 5100/7106/5010/7107/7108 yourself between shards).
+
 ## Baseline policy
 
 A lane is considered **baselined** when it is green three consecutive runs on
@@ -278,6 +309,18 @@ optional Playwright download, so a machine without it used to FAIL them for an e
 - `TM_E2E_REQUIRE_FIREFOX=true` (also `1`/`yes`): a missing Firefox **fails** the leg. `scripts/run-e2e-full.ps1` sets it unless `-AllowMissingFirefox` is
   passed, so a green full lane really ran the Firefox legs; with the switch, the skipped count of `summary.md` carries them.
 
+**Installing Firefox without sudo (verified 2026-12-01, Ubuntu 26.04).** `pwsh tests/Tempo.Blazor.E2E/bin/Debug/net10.0/playwright.ps1 install firefox`
+refuses an Ubuntu release Playwright 1.51 does not know ("does not support firefox on ubuntu26.04-x64"). Point the driver at the closest supported
+platform for BOTH the install and the test run - no system package is needed:
+
+```bash
+export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64
+pwsh tests/Tempo.Blazor.E2E/bin/Debug/net10.0/playwright.ps1 install firefox   # ~90 MB into ~/.cache/ms-playwright/firefox-1475
+TM_E2E_REQUIRE_FIREFOX=true dotnet test tests/Tempo.Blazor.E2E --no-build --filter "Name~Firefox|ClassName~TmDataTableSortButtonE2ETests|ClassName~TmDataTableSortButtonVisualE2ETests"
+```
+
+The loaded-batch scripts export the override themselves on such a host.
+
 ### Timing-masked races (recorded 2026-09-27)
 
 Four more tests (`Phase15_CanvasImages_RenderSelectResizeMoveAndPersist`,
@@ -324,6 +367,24 @@ What the three test-side ones raced, for anyone writing a similar test:
   200 ms after the last model change and then scrolls the selection into view;
   click review actions only once the rail lists the engine's pending revisions
   and has stopped moving.
+
+### Click points under a comment / revision marker, and a card on the rotate handle (recorded 2026-12-01)
+
+Four document-editor canvas specs were red on every tree since the redesign phases 25/26 and were carried as "pre-existing". Three share one cause that is
+NOT a product defect: the comment and revision markers are `<button>`s laid over the run they mark, and a plain click on one SELECTS THE THREAD (the press itself
+still places the caret; the following `click` then selects the revision / comment and moves the selection to it). The demo contract and history documents now
+carry markers over the lines the specs clicked, so `UxB1_HomeKey_MovesToLineStart`, `UxB1_End_StaysOnWrappedLine` and
+`AutoFit_At1600WithTheDemoSidebar_*` ended with the caret at offset 0 and the Revisions inspector open. The specs now choose a click point whose
+`document.elementFromPoint` is not inside `[data-comment-id], [data-revision-id]` (and skip a block whose line is marked end to end). Rule: **a spec that clicks
+into text of a seeded document first asks what is under the point.**
+
+The fourth, `PhaseE7_CanvasInsertedShapesPointerKeyboardAndDeleteInteractionsHaveScreenshotEvidence`, was a real product defect: the floating object card
+placed ABOVE a selected shape lay on its rotate handle (the card's bottom edge was 8 px over the top edge, the handle floats 24 px over it), so a pointer
+rotation was impossible while the card was up. `buildMiniToolbarPayload` now clears the handle (`ROTATE_HANDLE_CLEARANCE` x zoom + the gap, and the handle turns with the object: under it at 180 degrees,
+up and to the right at 45) and counts that clearance in the room-above and room-below tests.
+
+`Bounded_FittedPage_VirtualizesInCssPixels_AtTheTabletAndThePhone` assumed the phone's fitted page; the phone's default is the reading reflow since phase 31, so it
+passes `phoneReading=fitpage` (a new query switch of the `/canvas-engine-host` demo page, like `pageFit` and `pageThumbnails`).
 
 ### "Execution context was destroyed" without a navigation (recorded 2026-10-24)
 

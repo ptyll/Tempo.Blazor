@@ -711,7 +711,7 @@ measured by the core `tm-toolbar.js` (lowest rank leaves first, the later of equ
 `TmDocumentPageNavigator` (the "Pages" list of the desktop column, the tablet / phone Pages sheet and the print preview's page strip) pictures every page with a
 scaled-down copy of the REAL page. `PageThumbnailMode` on `TmDocumentEditor` (additive; `Auto` default, `Placeholder` = the static paper, nothing painted, for hosts that
 open giant documents) is passed to the canvas host, which is the navigator's `ThumbnailSource`; the navigator and the navigation panel have no mode of their own (no
-source = the plain list of page buttons). The demo `/document-editor` has a "Page thumbnails" select and `/canvas-engine-host?pageThumbnails=placeholder` pins the mode.
+source = the plain list of page buttons). The demo `/document-editor` has a "Page thumbnails" select and `/canvas-engine-host?pageThumbnails=placeholder` pins the mode. `/canvas-engine-host?phoneReading=fitpage` pins the phone's scaled A4 page (the default is the reading reflow) for the specs that measure a fitted page on a phone.
 
 - **Who owns what.** Blazor renders an EMPTY `<span class="tm-document-page-navigator__thumbnail" data-page-index data-virtual>` per page (`<li @key>`) - it never renders a
   child into it, so the child indexes Blazor keeps cannot drift. `view/page-thumbnails.mjs` owns what is inside: one JS-owned `<canvas>` per painted page. The navigator

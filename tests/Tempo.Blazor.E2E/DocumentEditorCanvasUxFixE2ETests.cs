@@ -144,6 +144,44 @@ public sealed class DocumentEditorCanvasUxFixE2ETests : WasmTestBase
     }
 
     /// <summary>
+    /// Pins today's behaviour of a plain click on a comment / revision marker: the markers are <c>&lt;button&gt;</c>s laid over the run they mark, and a click that is not the end of
+    /// a drag or a double click ACTIVATES THE THREAD (the marker turns selected, <c>data-canvas-revision-selected</c>) instead of being a plain caret placement. The specs that click
+    /// into text of the seeded documents therefore pick a point that is not under a marker (see <see cref="FindWrappedContinuationLineAsync"/>). Whether such a click should
+    /// also keep the caret where the press put it is an open product question; changing it must change this spec on purpose.
+    /// </summary>
+    [TestMethod]
+    public async Task UxMarker_PlainClickOnARevisionMarker_ActivatesTheThread()
+    {
+        var context = await CreateContextAsync();
+        var page = await context.NewPageAsync();
+        await page.SetViewportSizeAsync(1440, 1000);
+        await OpenDocumentAsync(page, ContractDocumentId, OverviewBlockId);
+
+        var markers = page.Locator("[data-testid='document-canvas-revision-marker']");
+        await markers.First.WaitForAsync(new LocatorWaitForOptions { Timeout = 10_000 });
+        Assert.AreEqual(0, await page.Locator("[data-testid='document-canvas-revision-marker'][data-canvas-revision-selected='true']").CountAsync(),
+            "no thread is selected before the click");
+
+        await markers.First.ScrollIntoViewIfNeededAsync();
+        var box = await markers.First.BoundingBoxAsync();
+        Assert.IsNotNull(box, "the first revision marker has a box");
+        var x = box!.X + box.Width / 2;
+        var y = box.Y + box.Height / 2;
+        var topmost = await page.EvaluateAsync<bool>(
+            "([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-testid=document-canvas-revision-marker]')", new double[] { x, y });
+        Assert.IsTrue(topmost, "the centre of the marker is the marker itself (nothing floats over it)");
+
+        await page.Mouse.ClickAsync((float)x, (float)y);
+
+        await WaitForPredicateAsync(page,
+            "() => document.querySelectorAll('[data-testid=document-canvas-revision-marker][data-canvas-revision-selected=true]').length > 0", 10_000);
+        var selectedRevisionIds = await page.EvaluateAsync<string[]>(
+            "() => [...new Set([...document.querySelectorAll('[data-testid=document-canvas-revision-marker][data-canvas-revision-selected=true]')].map(m => m.getAttribute('data-revision-id')))]");
+        Assert.AreEqual(1, selectedRevisionIds.Length, "ONE revision is selected: every segment of it turns selected, no other thread does");
+        TestContext.WriteLine($"selected revision {selectedRevisionIds[0]} (a plain click on its marker activated the thread)");
+    }
+
+    /// <summary>
     /// B5 — scroll a multi-page document to the bottom, then incrementally back up to the top. The mounted
     /// canvas pages must keep ascending DOM order. RED before the fix: <c>ensurePage</c> always appends a newly
     /// mounted page before the bottom spacer, so scrolling up mounts page 0 AFTER page 1 ⇒ DOM order [1, 0, …].
@@ -871,10 +909,21 @@ public sealed class DocumentEditorCanvasUxFixE2ETests : WasmTestBase
                     }
                     if (rows.length >= 2) {
                         const second = rows[1];
+                        // A comment / revision marker lies over the run it marks and a plain click on it selects the thread instead of placing the caret (by design):
+                        // take the point of the row, nearest its middle, that is not under a marker, and skip a block whose second row is marked end to end.
+                        const middle = (second.minLeft + second.maxRight) / 2;
+                        let clickX = null;
+                        for (let step = 0; clickX === null && step * 12 <= (second.maxRight - second.minLeft) / 2 - 4; step++) {
+                            clickX = [middle + step * 12, middle - step * 12].find(x => {
+                                const under = document.elementFromPoint(x, second.cy);
+                                return !!under && !under.closest?.('[data-comment-id], [data-revision-id]');
+                            }) ?? null;
+                        }
+                        if (clickX === null) continue;
                         return {
                             found: true,
                             blockId,
-                            clickX: (second.minLeft + second.maxRight) / 2,
+                            clickX,
                             clickY: second.cy,
                             lineTop: second.top,
                             lineStartX: second.minLeft,

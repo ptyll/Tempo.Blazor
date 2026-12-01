@@ -249,7 +249,8 @@ public sealed class DocumentEditorBoundedFrameE2ETests : WasmTestBase
     {
         foreach (var (width, height, touch) in new[] { (390, 844, true), (820, 1180, true) })
         {
-            var (page, errors) = await OpenAsync(width, height, "height=viewport", touch);
+            // phoneReading=fitpage: the phone's default is the text reflow (phase 31, zoom above 1); this spec is about the scaled A4 page.
+            var (page, errors) = await OpenAsync(width, height, "height=viewport&phoneReading=fitpage", touch);
             var scale = await page.EvaluateAsync<double>("() => Number(document.querySelector('[data-testid=\"document-canvas-engine-root\"]').getAttribute('data-canvas-zoom-percent')) / 100");
             Assert.IsTrue(scale < 0.95, $"{width}: the spec needs a fitted page, zoom is {scale}");
 

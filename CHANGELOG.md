@@ -9,6 +9,12 @@
 > The other two reported defects (completion announcements piling up, disabled follow-up chips looking enabled)
 > never had a workaround on their side — after the upgrade they are simply fixed.
 
+### Fixed — DocumentEditor: the floating object card no longer covers the rotate handle (`Tempo.Blazor.DocumentEditor`)
+
+- **A card placed ABOVE a selected image or drawing used to lie on its rotate handle**, so an object could not be rotated with the pointer while the card was up. The card now ends above the handle (the handle's offset from the edge plus its own size and hit padding, scaled with the zoom, then the usual gap); the handle turns with a rotated object (under it at 180 degrees, up and to the right at 45), so a card below a turned object starts under the handle too. The room-above and room-below tests count that clearance, so a frame with too little room falls back to below / beside as before. The placement values and the payload shape are unchanged.
+- Three canvas specs were red for fixture reasons, not for the product: a plain click on a comment / revision marker selects the thread by design (the caret is placed by the press only when the click is not on a marker), and the demo contract now carries markers over the lines the specs clicked. `UxB1_HomeKey_MovesToLineStart`, `UxB1_End_StaysOnWrappedLine` and `AutoFit_At1600WithTheDemoSidebar_*` pick a click point that is not under a marker.
+- The `/canvas-engine-host` demo page takes `?phoneReading=fitpage` (default: the reading reflow, as `PhoneReadingMode`), like its `pageFit` and `pageThumbnails` switches; `Bounded_FittedPage_VirtualizesInCssPixels_AtTheTabletAndThePhone` pins it because it measures a fitted page on a phone.
+
 ### Changed — NotionEditor page settings menu: Move to is a dialog of its own, the ODT glyph sits in the icon column (`Tempo.Blazor.NotionEditor`, `Tempo.Blazor`)
 
 - **Move to no longer expands a text field inside `role="menu"`.** The item is a plain `menuitem` with `aria-haspopup="dialog"` (and no `aria-expanded`: nothing expands under it). Choosing it closes the menu and opens a second `TmNotionFloatingMenu` anchored to the same trigger - a popover on desktop, the core sheet on a phone - that is a named `role="dialog"` (`.tm-npsm-moveto`, "Move page to").

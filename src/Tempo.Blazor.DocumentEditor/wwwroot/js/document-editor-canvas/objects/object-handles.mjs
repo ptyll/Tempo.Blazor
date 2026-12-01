@@ -10,7 +10,13 @@ const HANDLE_SIZE = 8;
 const HANDLE_HIT_PADDING = 2;
 // Edge-direction angle (degrees) of each resize handle, used to rotate the resize cursor with the object.
 const RESIZE_HANDLE_ANGLES = Object.freeze({ e: 0, ne: 45, n: 90, nw: 135, w: 180, sw: 225, s: 270, se: 315 });
-const ROTATE_HANDLE_OFFSET = 24;
+// The rotate handle floats this far (page units) from the object's edge on the object's own axis: over the top edge, and turned with the object when it is rotated.
+// The floating object card clears it (entry.mjs, buildMiniToolbarPayload).
+export const ROTATE_HANDLE_OFFSET = 24;
+// Half a handle plus its hit padding: how far the handle's target reaches around its centre.
+export const ROTATE_HANDLE_REACH = HANDLE_SIZE / 2 + HANDLE_HIT_PADDING;
+// From the object's edge to the far side of the handle's target: ROTATE_HANDLE_OFFSET + ROTATE_HANDLE_REACH.
+export const ROTATE_HANDLE_CLEARANCE = ROTATE_HANDLE_OFFSET + ROTATE_HANDLE_REACH;
 const CONNECTOR_HIT_TOLERANCE = 7;
 
 export function imageObjectAtPoint(layout, pageIndex, x, y) {
