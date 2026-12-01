@@ -184,11 +184,10 @@ public sealed class DocumentEditorCanvasChromeCssE2ETests : WasmTestBase
         Assert.AreEqual("auto", normal.RootMinInlineSize, "the deleted engine rule's min-inline-size: 100% did not come back");
         Assert.AreEqual("auto", normal.RegionOverflowY);
 
-        await page.EvaluateAsync("""
-            async () => {
+        await CanvasInteropBridge.EvaluateAsync(page, """
+            () => {
                 const host = document.querySelector('[data-testid="document-canvas-engine-host"]');
-                const module = await import('/_content/Tempo.Blazor.DocumentEditor/js/document-editor-canvas/interop.mjs');
-                module.execCommand(host.getAttribute('data-canvas-engine-handle'), 'readingMode', '{}');
+                window.__tmCanvasInterop.execCommand(host.getAttribute('data-canvas-engine-handle'), 'readingMode', '{}');
             }
             """);
         await WaitForPredicateAsync(page, "() => document.querySelector('[data-testid=\"document-canvas-engine-root\"]')?.getAttribute('data-canvas-view-mode') === 'reading'", 15_000);

@@ -754,6 +754,8 @@ public sealed class DocumentEditorCanvasUxFixE2ETests : WasmTestBase
 
         // Same as B3: the selected cell text is centred in the view before the toolbar is sampled.
         await CenterInViewAsync(page, $"[data-canvas-text-rect][data-block-id=\"{cellBlockId}\"]");
+        // The scroll hides the toolbar until the engine reports the new placement (a later layout pass): wait for it to be back, THEN sample that it stays.
+        await WaitForPredicateAsync(page, "() => { const el = document.querySelector('[data-testid=\"document-mini-toolbar\"]'); return !!el && el.getClientRects().length > 0; }", 10_000);
         var presence = await SampleMiniToolbarPresenceAsync(page);
         var hasTableActions = await page.GetByTestId("document-mini-table-row-after").CountAsync();
         await ScreenshotAsync(page, Path.Combine(output, "00-cell-selected.png"));

@@ -115,20 +115,36 @@ public sealed class DocumentEditorRedesignPhase48E2ETests : WasmTestBase
     private static async Task CenterImageInTheVisibleBandAsync(IPage page, int viewportHeight)
     {
         var target = (135 + viewportHeight) / 2.0;
-        for (var attempt = 0; attempt < 5; attempt++)
+        var settled = 0;
+        for (var attempt = 0; attempt < 24 && settled < 2; attempt++)
         {
-            var delta = await page.EvaluateAsync<double>("""
+            // The canvas mounts the objects of the visible window only: after the viewport shrank the picture can lie outside it and be unmounted, so a missing
+            // picture is not a failure but a reason to walk down (null = not mounted right now) and ask again.
+            var delta = await page.EvaluateAsync<double?>("""
                 ([selector, target]) => {
-                    const rect = document.querySelector(selector).getBoundingClientRect();
+                    const element = document.querySelector(selector);
+                    if (!element) return null;
+                    const rect = element.getBoundingClientRect();
                     return rect.top + rect.height / 2 - target;
                 }
                 """, new object[] { ImageSelector, target });
-            if (Math.Abs(delta) < 2)
+            if (delta is null)
             {
-                break;
+                await page.EvaluateAsync("() => window.scrollBy(0, Math.round(window.innerHeight * 0.4))");
+                await page.WaitForTimeoutAsync(250);
+                settled = 0;
+                continue;
             }
 
-            await page.EvaluateAsync("d => window.scrollBy(0, d)", delta);
+            if (Math.Abs(delta.Value) < 2)
+            {
+                settled++;
+                await page.WaitForTimeoutAsync(150);
+                continue;
+            }
+
+            settled = 0;
+            await page.EvaluateAsync("d => window.scrollBy(0, d)", delta.Value);
             await page.WaitForTimeoutAsync(250);
         }
     }

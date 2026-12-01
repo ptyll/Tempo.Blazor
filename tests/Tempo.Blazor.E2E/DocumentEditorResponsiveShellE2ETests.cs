@@ -838,10 +838,21 @@ public sealed class DocumentEditorResponsiveShellE2ETests : WasmTestBase
         await WaitForPredicateAsync(page, $"() => Number(document.querySelector('[data-testid=\"document-canvas-engine-root\"]').getAttribute('data-canvas-zoom-percent')) < {percentBefore.ToString(System.Globalization.CultureInfo.InvariantCulture)}", 15_000);
         await page.EvaluateAsync("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))))");
 
-        var after = await page.EvaluateAsync<System.Text.Json.JsonElement>($"() => ({readPlace})({{ index: '{pageIndex}' }})");
-        Assert.AreNotEqual(System.Text.Json.JsonValueKind.Null, after.ValueKind, $"page {pageIndex} is still mounted after the re-fit");
-        var lineAfter = after.GetProperty("top").GetDouble() + fraction * after.GetProperty("height").GetDouble();
-        var drift = Math.Abs(lineAfter - after.GetProperty("line").GetDouble());
+        // The zoom attribute flips before the engine has restored the reading anchor (the anchor correction is a later layout pass): poll the place until it
+        // settles instead of reading it once - a fast machine (no tracing) reads it between the two passes.
+        var drift = double.MaxValue;
+        for (var attempt = 0; attempt < 40 && drift > 24; attempt++)
+        {
+            var after = await page.EvaluateAsync<System.Text.Json.JsonElement>($"() => ({readPlace})({{ index: '{pageIndex}' }})");
+            Assert.AreNotEqual(System.Text.Json.JsonValueKind.Null, after.ValueKind, $"page {pageIndex} is still mounted after the re-fit");
+            var lineAfter = after.GetProperty("top").GetDouble() + fraction * after.GetProperty("height").GetDouble();
+            drift = Math.Abs(lineAfter - after.GetProperty("line").GetDouble());
+            if (drift > 24)
+            {
+                await page.WaitForTimeoutAsync(250);
+            }
+        }
+
         Assert.IsTrue(drift <= 24, $"the same place of the document stays under the ribbon: it drifted {drift:0.#} px (page {pageIndex}, fraction {fraction:0.###})");
 
         AssertNoClientErrors(errors, "reading position");

@@ -567,7 +567,7 @@ option of `layoutCanvasDocument` / `buildDisplayList`, `view/view-modes.mjs` (`v
 - **The reader's place is a block anchor**, captured BEFORE and restored AFTER every layout change (`execReflowTransition`, `syncReflowLayout`); never page + fraction.
 - A zoom command that is not a text size leaves the reflow in the DISPATCHER (`PAGED_ZOOM_COMMANDS`), so every caller (pill, View tab, Ctrl+0, a host) gets the same rule.
 - The galley is chunk pages because a canvas cannot be arbitrarily tall; the page virtualizer takes `pageGap` / `paddingBlock` per plan (a zero gap is a real value).
-- Header / footer / footnote text is not drawn on the galley (stated in `docs/document-editor-tablet-mobile.md`); do not "fix" a missing footnote in the reflow by drawing it at a chunk bottom.
+- Header / footer text is not drawn on the galley and a footnote / endnote is not drawn at a chunk bottom: since phase 41 the notes are a closing Footnotes / Endnotes block plus `TmDocumentNotePopover` on the reference marker (see "Notes in the reflow" in `docs/document-editor-tablet-mobile.md`); do not "fix" a missing footnote by drawing it at a chunk bottom.
 - Host knob: `TmDocumentEditor.PhoneReadingMode`; the engine takes an optional column width (`enterReflow { width }`) for hosts and tests that know it, and measures its scroll
   viewport otherwise.
 
@@ -583,9 +583,8 @@ measured by the core `tm-toolbar.js` (lowest rank leaves first, the later of equ
 - The command palette is keyed on `data-layout` and is fullscreen for a pinned phone layout.
 - With `LayoutMode.Auto` the editor's own container decides the layout, but the modal dialogs and the sheets of the floating root resolve the viewport
   (see "Auto layout caveat" below); pin `LayoutMode` to make them follow the editor.
-- **Phone reading reflow stops at the text** (decision `DE-PHONE-READING-REFLOW`, phase 31): the galley draws the body text, lists and tables at the
-  column width, but the footnote / endnote TEXT and the header / footer are not drawn on it (only the reference mark; "Fit page" shows them). An
-  end-of-document notes block or a per-reference popover is a design item, not a bug. The text column on a 320 px desktop-Chromium frame starts about 12 px
+- **Phone reading reflow stops at the text** (decision `DE-PHONE-READING-REFLOW`, phase 31; notes added in phase 41): the galley draws the body text, lists and tables at the
+  column width. The footnote / endnote text is shown through a closing Footnotes / Endnotes block and a note popover / sheet on the reference marker (formatting and links inside a note are plain text there - a richer note view is an open design decision); the header / footer are not drawn on the galley ("Fit page" shows them; the reflow shows a hint). The text column on a 320 px desktop-Chromium frame starts about 12 px
   further in than the mockup (stage padding plus a classic scrollbar); a real device with overlay scrollbars has not been measured. Phase 40 made the side margin of the
   text column the token `--tm-document-reflow-gutter` (12 px in a phone container, 16 px above 640) that the engine reads through a probe when the reflow starts and when the column width changes (a token of 0 is honoured, the probe reads the physical left padding so a right-to-left editor gets the same margin), and the E2E measures it with
   overlay scrollbars emulated; the real-device steps are the checklist in [document-editor-device-checklist.md](document-editor-device-checklist.md).
@@ -756,8 +755,9 @@ What the later phases (10-38 of plan 146c7e1b) DID add, so it is not listed as m
 fit with a readable floor of 0.75) and a viewport-bounded frame (`Height`, one doc-region scroller, a pinned status bar); real page thumbnails; find / replace
 with result page numbers; the phone reading reflow, zoom pill and short image / table sets; accessible disabled-command reasons; a formatted (format-revision)
 diff with whitespace-faithful joins and DOCX `w:delText`; the per-page display-list cache; the headless export parity and the browser-captured layout fixture.
-Still open: footnote / header-footer text in the phone reflow and the real-device tuning
-listed under "Responsive limits that stay".
+Still open: the real-device tuning of the phone reflow and sheets (checklist: `document-editor-device-checklist.md`), the formatting of a note in the reflow popover,
+the header / footer text in the reflow (a hint only), and the ribbon state while a picture is selected after a rotation. Plan 146c7e1b phase 21 ran the full E2E lane
+(report in the plan's final report); the version bump is the release owner's step.
 
 ## Accessibility Expectations
 
