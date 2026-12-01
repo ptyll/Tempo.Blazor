@@ -76,6 +76,32 @@ public sealed class DocumentReasonButtonTests : LocalizationTestBase
     }
 
     [Fact]
+    public void AModifiedEscape_DismissesNothing_AndIsNotReportedToTheEditor()
+    {
+        var cut = RenderHeader();
+        cut.Find("[data-testid='document-undo']").Click();
+
+        cut.Find("[data-testid='document-undo']").KeyDown(new KeyboardEventArgs { Key = "Escape", CtrlKey = true });
+
+        var undo = cut.Find("[data-testid='document-undo']");
+        undo.HasAttribute("data-tm-reason-dismissed").Should().BeFalse("Ctrl+Escape is not the dismissing key");
+        undo.GetAttribute("data-tm-reason-open").Should().Be("true");
+    }
+
+    [Fact]
+    public void EnablingTheCommandAgain_ForgetsATappedCard_SoTheNextDisabledPeriodStartsClosed()
+    {
+        var cut = RenderHeader();
+        cut.Find("[data-testid='document-undo']").Click();
+        cut.Find("[data-testid='document-undo']").GetAttribute("data-tm-reason-open").Should().Be("true");
+
+        cut.Render(p => p.Add(c => c.CanUndo, true));
+        cut.Render(p => p.Add(c => c.CanUndo, false));
+
+        cut.Find("[data-testid='document-undo']").HasAttribute("data-tm-reason-open").Should().BeFalse();
+    }
+
+    [Fact]
     public void ASaveInFlight_AndAReadOnlyDocument_StateTheirOwnReasons()
     {
         RenderHeader(p => p.Add(c => c.IsSaving, true)).Find("[data-testid='document-save']").AccessibleDescription().Should().Be("Command is already running");

@@ -113,6 +113,33 @@ public sealed class TmToolbarButtonDisabledReasonTests : LocalizationTestBase
     }
 
     [Fact]
+    public void EnablingTheButtonAgain_ForgetsATappedCard_SoTheNextDisabledPeriodStartsClosed()
+    {
+        var cut = RenderButton();
+        cut.Find("button.tm-toolbar-btn").Click();
+        cut.Find("button.tm-toolbar-btn").GetAttribute("data-tm-reason-open").Should().Be("true");
+
+        cut.Render(p => p.Add(c => c.Disabled, false));
+        cut.Render(p => p.Add(c => c.Disabled, true));
+
+        cut.Find("button.tm-toolbar-btn").HasAttribute("data-tm-reason-open").Should().BeFalse("the tapped card of the earlier disabled period must not come back");
+    }
+
+    [Fact]
+    public void EnablingTheButtonAgain_ForgetsADismissedCard()
+    {
+        var cut = RenderButton();
+        cut.Find("button.tm-toolbar-btn").Click();
+        cut.Find("button.tm-toolbar-btn").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        cut.Find("button.tm-toolbar-btn").GetAttribute("data-tm-reason-dismissed").Should().Be("true");
+
+        cut.Render(p => p.Add(c => c.Disabled, false));
+        cut.Render(p => p.Add(c => c.Disabled, true));
+
+        cut.Find("button.tm-toolbar-btn").HasAttribute("data-tm-reason-dismissed").Should().BeFalse();
+    }
+
+    [Fact]
     public void Escape_DismissesTheReason_UntilTheNextFocusOrHover()
     {
         var cut = RenderButton();

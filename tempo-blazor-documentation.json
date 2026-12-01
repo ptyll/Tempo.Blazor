@@ -10573,6 +10573,120 @@
       ]
     },
     {
+      "itemName": "ToolbarReasonTooltipState",
+      "kind": "Class",
+      "category": "Components",
+      "namespace": "Tempo.Blazor.Components.Toolbar",
+      "description": "Library infrastructure (hidden from editor completion, public only because the DocumentEditor is another assembly): The show / dismiss state of the reason tooltip of a disabled toolbar control (TmToolbarButton.DisabledReason, TmToolbarReasonProxy), shared by both and by the DocumentEditor's header reason buttons (decision TOOLBAR-REASON-STATE-SHARED) so they cannot drift: the card opens on keyboard focus, on hover and on a tap (a touch has neither), and the first Escape dismisses it without moving the focus (WCAG 1.4.13). The CSS paints the card; this only decides WHEN it is visible, so Escape can be reported exactly while the card is up. Host applications have no reason to use it.",
+      "packageId": "Tempo.Blazor",
+      "sourcePath": "src/Tempo.Blazor/Components/Toolbar/ToolbarReasonTooltipState.cs",
+      "documentationStatus": "merged",
+      "members": [
+        {
+          "name": "Clear",
+          "kind": "Method",
+          "type": "void",
+          "description": "Forgets everything (the control was enabled again): the next disabled period starts with a closed card."
+        },
+        {
+          "name": "Close",
+          "kind": "Method",
+          "type": "bool",
+          "description": "Closes a tapped card now (another card was revealed): the timer is cancelled. Returns whether a card was open."
+        },
+        {
+          "name": "Dispose",
+          "kind": "Method",
+          "type": "void",
+          "description": "Cancels the tap timer."
+        },
+        {
+          "name": "IsActivationKey",
+          "kind": "Method",
+          "type": "bool",
+          "description": "Whether the key is Enter or Space without a modifier: what activates a control (the tap of a keyboard).",
+          "parameters": [
+            {
+              "name": "args",
+              "type": "KeyboardEventArgs"
+            }
+          ]
+        },
+        {
+          "name": "OnBlur",
+          "kind": "Method",
+          "type": "void",
+          "description": "The control lost focus; a dismissed card is re-armed for the next focus."
+        },
+        {
+          "name": "OnEnter",
+          "kind": "Method",
+          "type": "void",
+          "description": "The pointer entered the control."
+        },
+        {
+          "name": "OnFocus",
+          "kind": "Method",
+          "type": "void",
+          "description": "The control received focus."
+        },
+        {
+          "name": "OnKeyDown",
+          "kind": "Method",
+          "type": "bool",
+          "description": "Escape dismisses the card while it shows (no other key does anything). Returns whether THIS keydown dismissed a card.",
+          "parameters": [
+            {
+              "name": "args",
+              "type": "KeyboardEventArgs"
+            }
+          ]
+        },
+        {
+          "name": "OnLeave",
+          "kind": "Method",
+          "type": "void",
+          "description": "The pointer left the control; a dismissed card is re-armed. A TAPPED card keeps its own ~4 s (a touch fires a synthetic mouseleave right after the tap, which must not close it)."
+        },
+        {
+          "name": "Reveal",
+          "kind": "Method",
+          "type": "void",
+          "description": "A tap (or Enter / Space) on the disabled control shows the card for a moment."
+        },
+        {
+          "name": "Dismissed",
+          "kind": "Property",
+          "type": "bool",
+          "description": "Escape dismissed the card; the next focus / hover (after a blur / leave) brings it back."
+        },
+        {
+          "name": "Focused",
+          "kind": "Property",
+          "type": "bool",
+          "description": "The control has keyboard focus (and has not blurred since)."
+        },
+        {
+          "name": "Hovered",
+          "kind": "Property",
+          "type": "bool",
+          "description": "The pointer is over the control (and has not left since)."
+        },
+        {
+          "name": "Open",
+          "kind": "Property",
+          "type": "bool",
+          "description": "A tap (or Enter / Space) opened the card and its timer has not run out."
+        },
+        {
+          "name": "Visible",
+          "kind": "Property",
+          "type": "bool",
+          "description": "Whether the card is showing right now."
+        }
+      ]
+    },
+    {
       "itemName": "TooltipPosition",
       "kind": "Enum",
       "category": "Components",
@@ -38731,11 +38845,11 @@
     }
   ],
   "summary": {
-    "itemCount": 475,
-    "manualItemCount": 475,
-    "generatedItemCount": 467,
+    "itemCount": 476,
+    "manualItemCount": 476,
+    "generatedItemCount": 468,
     "generatedOnlyItemCount": 0,
     "componentCount": 240,
-    "publicApiTypeCount": 227
+    "publicApiTypeCount": 228
   }
 }

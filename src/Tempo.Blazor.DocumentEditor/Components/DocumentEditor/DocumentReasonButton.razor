@@ -35,7 +35,7 @@
 
 @code {
     private readonly string _reasonId = $"tm-document-header-reason-{Guid.NewGuid():N}";
-    private DocumentReasonTooltipState _state = default!;
+    private ToolbarReasonTooltipState _state = default!;
 
     [CascadingParameter] private DocumentReasonTooltipCoordinator? Coordinator { get; set; }
 
@@ -75,10 +75,22 @@
     /// <summary>Additional attributes.</summary>
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 
-    protected override void OnInitialized() => _state = new DocumentReasonTooltipState(() => _ = InvokeAsync(StateHasChanged));
+    protected override void OnInitialized() => _state = new ToolbarReasonTooltipState(() => _ = InvokeAsync(StateHasChanged));
+
+    private bool _wasDisabled;
 
     protected override void OnParametersSet()
     {
+        // The command became available again: nothing of the period it was disabled in (a tapped or dismissed card, a focus / hover that never saw its blur / leave, the timer) may come
+        // back with the next one, and the editor must not keep this button as its tapped card.
+        if (_wasDisabled && !Disabled)
+        {
+            _state.Clear();
+            Coordinator?.Release(this);
+        }
+
+        _wasDisabled = Disabled;
+
         if (Disabled && string.IsNullOrWhiteSpace(Reason))
         {
             Reason = Loc["TmDocumentEditor_CommandDisabledUnavailable"];

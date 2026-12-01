@@ -296,8 +296,20 @@ else
         ? null
         : Pressed == true ? "true" : PressedMixed ? "mixed" : "false";
 
+    private bool _wasDisabled;
+
     protected override void OnParametersSet()
     {
+        // The button was enabled again: nothing of the period it was disabled in (a tapped or dismissed card, a focus / hover that never saw its blur / leave, the timer) may come
+        // back with the next one, and the toolbar must not keep this button as its tapped card (the same rule as TmToolbarReasonProxy).
+        if (_wasDisabled && !Disabled)
+        {
+            _reason.Clear();
+            Toolbar?.ReleaseReason(this);
+        }
+
+        _wasDisabled = Disabled;
+
         // Register once, with the toolbar the cascade handed us; tell it about a change only when
         // something it partitions or renders in the menu changed. OnClick is deliberately NOT part of
         // the snapshot (a fresh lambda per parent render would loop) - the menu reads it live. Pressed
