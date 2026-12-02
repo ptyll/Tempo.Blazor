@@ -13,7 +13,7 @@
 // Headers and footers are NOT repeated in the galley and are not drawn once either (the same decision, DE-REFLOW-NOTES-BLOCK): a header is a per-page device and
 // the galley has no pages; the paged view (Fit page) still shows them.
 
-import { createCanvasRunDisplayText, createCanvasRunText } from './canvas-text-style.mjs';
+import { createCanvasRunDisplayText, createCanvasRunText, normalizeMarkType } from './canvas-text-style.mjs';
 
 export const REFLOW_NOTES_PREFIX = 'reflow-notes:';
 const FOOTNOTE = 0;
@@ -84,6 +84,108 @@ export function notePlainText(note) {
     return parts.join('\n');
 }
 
+/**
+ * The href a note emits: ASCII C0 controls and spaces (<= U+0020) stripped at BOTH ends, like the URL parser of a browser does, and nothing else - never Unicode whitespace (a no-break space,
+ * a byte order mark and U+0085 stay, so they cannot hide a scheme from the allow-list). Not a string -> ''. The C# twin is `DocumentNoteInlineLinks.Normalize`; both read the vectors of
+ * `tests/TestData/document-editor/note-href-vectors.json`.
+ */
+export function normalizeNoteHref(href) {
+    if (typeof href !== 'string') {
+        return '';
+    }
+
+    let start = 0;
+    let end = href.length;
+    while (start < end && href.charCodeAt(start) <= 0x20) {
+        start += 1;
+    }
+
+    while (end > start && href.charCodeAt(end - 1) <= 0x20) {
+        end -= 1;
+    }
+
+    return href.slice(start, end);
+}
+
+/**
+ * Whether a hyperlink target may be followed from a note: http / https / mailto / tel, or a relative reference (a path, a query, a fragment). Anything else - `javascript:`, `data:`, `vbscript:`,
+ * `file:`, a protocol-relative `//host`, a scheme with a space or a control character inside, a backslash, DEL - is refused (decision DE-REFLOW-NOTES-RICH-INLINE; the host's popover applies the
+ * same allow-list, `DocumentNoteInlineLinks.IsSafeHref`, against the same vectors).
+ */
+export function isSafeNoteHref(href) {
+    const value = normalizeNoteHref(href);
+    if (!value || /[\u0000-\u0020\u007f\\]/.test(value) || value.startsWith('//')) {
+        return false;
+    }
+
+    if (value.startsWith('/') || value.startsWith('#') || value.startsWith('?')) {
+        return true;
+    }
+
+    const colon = value.indexOf(':');
+    const firstDelimiter = value.search(/[/?#]/);
+    if (colon < 0 || (firstDelimiter >= 0 && firstDelimiter < colon)) {
+        return true;
+    }
+
+    return /^(https?|mailto|tel):/i.test(value);
+}
+
+function noteRunHref(run) {
+    const link = (Array.isArray(run?.marks) ? run.marks : []).find(mark => normalizeMarkType(mark?.type) === 'link' || normalizeMarkType(mark?.type) === 'hyperlink');
+    const href = link ? normalizeNoteHref(String(link?.link?.href ?? link?.href ?? link?.value ?? '')) : '';
+    return href && isSafeNoteHref(href) ? href : '';
+}
+
+const MONOSPACE_FONT = /\b(mono|courier|consolas|menlo|monaco)/i;
+
+function noteRunFormat(run) {
+    const marks = Array.isArray(run?.marks) ? run.marks : [];
+    const has = (...names) => marks.some(mark => names.includes(normalizeMarkType(mark?.type)));
+    const family = marks.find(mark => normalizeMarkType(mark?.type) === 'fontfamily');
+    return {
+        bold: has('bold'),
+        italic: has('italic'),
+        underline: has('underline'),
+        strike: has('strike', 'strikethrough'),
+        script: has('superscript') ? 'superscript' : has('subscript') ? 'subscript' : null,
+        code: has('code') || (family ? MONOSPACE_FONT.test(String(family.value ?? '')) : false),
+        href: noteRunHref(run) || null,
+    };
+}
+
+/**
+ * The inline model of a note for the host's popover (decision DE-REFLOW-NOTES-RICH-INLINE): one entry per note block that holds text, `{ paragraphs: [{ runs: [{ text, bold, italic,
+ * underline, strike, script, code, href }] }] }`. A field or a token reads as its display text, an empty run is dropped, neighbours with the same formatting merge, and a `href` is present
+ * only when it passes `isSafeNoteHref` (the host renders the structure with components - it never receives markup).
+ */
+export function noteInlineModel(note) {
+    const result = [];
+    for (const block of noteBlocks(note)) {
+        const runs = [];
+        for (const run of Array.isArray(block?.content?.runs) ? block.content.runs : []) {
+            const text = createCanvasRunDisplayText(run);
+            if (text === '') {
+                continue;
+            }
+
+            const format = noteRunFormat(run);
+            const previous = runs[runs.length - 1];
+            if (previous && Object.keys(format).every(key => previous[key] === format[key])) {
+                previous.text += text;
+            } else {
+                runs.push({ text, ...format });
+            }
+        }
+
+        if (runs.some(run => run.text.trim() !== '')) {
+            result.push({ paragraphs: [{ runs }] });
+        }
+    }
+
+    return result;
+}
+
 function noteBlocks(note) {
     return Array.isArray(note?.blocks) ? note.blocks : Array.isArray(note?.Blocks) ? note.Blocks : [];
 }
@@ -100,7 +202,7 @@ function noteTypeOf(note) {
 const noteIdOf = note => String(note?.id ?? note?.Id ?? '');
 const noteMarkerOf = note => String(note?.marker ?? note?.Marker ?? '');
 
-const EMPTY = Object.freeze({ blocks: Object.freeze([]), entries: Object.freeze([]), references: Object.freeze(new Map()), backRuns: Object.freeze(new Map()) });
+const EMPTY = Object.freeze({ blocks: Object.freeze([]), entries: Object.freeze([]), references: Object.freeze(new Map()), backRuns: Object.freeze(new Map()), linkRuns: Object.freeze(new Map()) });
 
 // notes array -> (labels + section + ink + type size) -> result: the fast path. An edit of the BODY keeps the notes array by reference, so a keystroke never rebuilds the block.
 const memo = new WeakMap();
@@ -136,7 +238,8 @@ function noteSignature(note) {
  *   blocks      the synthetic paragraphs (headings + one paragraph per note block), ordered after the whole document, in the section `sectionId`;
  *   entries     `{ blockId, noteId, kind: 'heading' | 'note', noteType }` per block, for tests and the accessibility mirror;
  *   references  run id of a reference in the body -> note id (the `referenceIds` of the notes);
- *   backRuns    run id of a back link -> note id.
+ *   backRuns    run id of a back link -> note id;
+ *   linkRuns    run id of a hyperlink inside a note -> its (allow-listed) href.
  * `options.ink` is the CSS colour of the markers and the back links (already contrast-checked, see `noteInkOnPaper`); empty keeps the text colour.
  */
 export function buildReflowNotes(model, labelsInput, sectionId = '', options = {}) {
@@ -176,6 +279,7 @@ function createNotes(notes, labels, sectionId, ink, bodyPx) {
     const entries = [];
     const references = new Map();
     const backRuns = new Map();
+    const linkRuns = new Map();
     if (paragraphCache.size > PARAGRAPH_CACHE_LIMIT) {
         paragraphCache.clear();
     }
@@ -219,6 +323,9 @@ function createNotes(notes, labels, sectionId, ink, bodyPx) {
             blocks.push(...built.blocks);
             entries.push(...built.entries);
             backRuns.set(built.backId, noteId);
+            for (const [runId, href] of built.links) {
+                linkRuns.set(runId, href);
+            }
         });
     }
 
@@ -227,6 +334,7 @@ function createNotes(notes, labels, sectionId, ink, bodyPx) {
         entries: Object.freeze(entries),
         references,
         backRuns,
+        linkRuns,
     });
 }
 
@@ -238,6 +346,7 @@ function createNoteParagraphs(note, type, sectionId, ink, order) {
     const backId = `${REFLOW_NOTES_PREFIX}${noteId}:back`;
     const blocks = [];
     const entries = [];
+    const links = new Map();
     paragraphs.forEach((source, index) => {
         const blockId = `${REFLOW_NOTES_PREFIX}${noteId}:${index}`;
         const runs = [];
@@ -246,17 +355,22 @@ function createNoteParagraphs(note, type, sectionId, ink, order) {
         }
 
         for (const [runIndex, run] of (source?.content?.runs || []).entries()) {
-            const text = String(run?.type || '').toLowerCase() === 'text' ? String(run?.text ?? '') : createCanvasRunText(run);
+            const isText = String(run?.type || '').toLowerCase() === 'text';
+            const text = isText ? String(run?.text ?? '') : createCanvasRunText(run);
             if (text === '') {
                 continue;
             }
 
-            runs.push({
-                id: `${blockId}:${String(run?.id || runIndex)}`,
-                type: 'text',
-                text,
-                marks: String(run?.type || '').toLowerCase() === 'text' && Array.isArray(run?.marks) ? run.marks : [],
-            });
+            // The marks of the run travel into the paragraph pipeline (decision DE-REFLOW-NOTES-RICH-INLINE): bold, italic, underline, scripts, a hyperlink (underlined like in the body) and
+            // the rest of the formatting. A hyperlink the allow-list refuses loses its link mark and reads as plain text.
+            const runId = `${blockId}:${String(run?.id || runIndex)}`;
+            const href = noteRunHref(run);
+            const marks = (Array.isArray(run?.marks) ? run.marks : []).filter(mark => href || (normalizeMarkType(mark?.type) !== 'link' && normalizeMarkType(mark?.type) !== 'hyperlink'));
+            if (href) {
+                links.set(runId, href);
+            }
+
+            runs.push({ id: runId, type: 'text', text, marks });
         }
 
         if (index === paragraphs.length - 1) {
@@ -267,7 +381,7 @@ function createNoteParagraphs(note, type, sectionId, ink, order) {
         entries.push({ blockId, noteId, kind: 'note', noteType: type });
     });
 
-    return Object.freeze({ blocks: Object.freeze(blocks), entries: Object.freeze(entries), backId });
+    return Object.freeze({ blocks: Object.freeze(blocks), entries: Object.freeze(entries), backId, links });
 }
 
 // A bold run in the ink of the notes (the marker and the back link read as links to the reader's eye).
@@ -465,7 +579,7 @@ export function noteInkOnPaper(ink, paper = '#ffffff', minRatio = 4.5) {
  */
 export function buildNoteTargets(layout, notes) {
     const targets = [];
-    if (!notes || (notes.references.size === 0 && notes.backRuns.size === 0)) {
+    if (!notes || (notes.references.size === 0 && notes.backRuns.size === 0 && !(notes.linkRuns?.size > 0))) {
         return targets;
     }
 
@@ -477,14 +591,16 @@ export function buildNoteTargets(layout, notes) {
 
         const reference = notes.references.get(runId);
         const back = reference === undefined ? notes.backRuns.get(runId) : undefined;
-        const noteId = reference ?? back;
+        const href = reference === undefined && back === undefined ? notes.linkRuns?.get(runId) : undefined;
+        const noteId = reference ?? back ?? (href !== undefined ? '' : undefined);
         if (noteId === undefined) {
             continue;
         }
 
         targets.push({
-            role: reference !== undefined ? 'reference' : 'back',
+            role: reference !== undefined ? 'reference' : back !== undefined ? 'back' : 'link',
             noteId,
+            ...(href !== undefined ? { href } : {}),
             runId,
             blockId: String(item.blockId || ''),
             pageIndex: Number(item.pageIndex || 0) || 0,
@@ -506,7 +622,7 @@ export function buildNoteTargets(layout, notes) {
  */
 export function findNoteTarget(targets, pageIndex, x, y, options = {}) {
     const scale = Math.max(0.01, Number(options?.scale) || 1);
-    const slop = NOTE_TAP_SLOP / scale;
+    const markerSlop = NOTE_TAP_SLOP / scale;
     const minBox = NOTE_TAP_MIN_BOX / scale;
     const textRects = Array.isArray(options?.textRects) ? options.textRects : [];
     let best = null;
@@ -517,6 +633,8 @@ export function findNoteTarget(targets, pageIndex, x, y, options = {}) {
             continue;
         }
 
+        // A hyperlink of the closing block is body text: it gets its own box grown to the 24 css px minimum and no slop (a finger next to it belongs to the text there). A marker keeps the slop.
+        const slop = target.role === 'link' ? 0 : markerSlop;
         const own = x >= target.x && x <= target.x + target.width && y >= target.y && y <= target.y + target.height;
         const width = Math.max(target.width, minBox);
         const height = Math.max(target.height, minBox);

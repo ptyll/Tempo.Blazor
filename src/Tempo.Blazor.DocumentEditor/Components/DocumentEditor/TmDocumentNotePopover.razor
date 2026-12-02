@@ -43,6 +43,17 @@
                 {
                     <p id="@_textId" class="tm-document-note-popover__text tm-document-note-popover__text--empty" data-testid="@TestId("document-note-popover-text")">@Loc["TmDocumentEditor_NoteEmpty"]</p>
                 }
+                else if (RichParagraphs is { Count: > 0 } richParagraphs)
+                {
+                    @* Phase 50 (DE-REFLOW-NOTES-RICH-INLINE): the structured model of the note, rendered by components - emphasis, scripts, code and allow-listed hyperlinks; no raw markup is ever emitted.
+                       The container of ALL paragraphs is what the dialog is described by. *@
+                    <div id="@_textId" class="tm-document-note-popover__text tm-document-note-popover__text--rich" data-testid="@TestId("document-note-popover-text")">
+                        @foreach (var paragraph in richParagraphs)
+                        {
+                            <p class="tm-document-note-popover__paragraph">@foreach (var run in paragraph.Runs){@RenderRun(run)}</p>
+                        }
+                    </div>
+                }
                 else
                 {
                     <p id="@_textId" class="tm-document-note-popover__text" data-testid="@TestId("document-note-popover-text")">@Note.Text</p>
@@ -162,6 +173,92 @@
             // The JS runtime may already be disconnected during teardown.
         }
     }
+
+    // The paragraphs of the structured model that hold visible text; null when the engine sent none (the plain text is shown then).
+    private List<DocumentNoteInlineParagraph>? RichParagraphs
+    {
+        get
+        {
+            var paragraphs = Note?.Content?
+                .Where(block => block?.Paragraphs is not null)
+                .SelectMany(block => block.Paragraphs)
+                .Where(paragraph => paragraph?.Runs is not null && paragraph.Runs.Any(run => !string.IsNullOrWhiteSpace(run?.Text)))
+                .ToList();
+            return paragraphs is { Count: > 0 } ? paragraphs : null;
+        }
+    }
+
+    // One run as nested semantic elements, outermost first: the anchor, strong, em, u, s, sup / sub and code around the text node. The text is a text node (encoded by Blazor), the anchor
+    // exists only for an allow-listed target (http / https / mailto / tel / relative) and opens in a new context without an opener. Every tag has a FIXED sequence number (the sequence is
+    // the "source position" the diff compares, so it must not depend on which marks a run carries) and every run is its own region.
+    private static RenderFragment RenderRun(DocumentNoteInlineRun run) => builder =>
+    {
+        var href = DocumentNoteInlineLinks.IsSafeHref(run.Href) ? DocumentNoteInlineLinks.Normalize(run.Href) : null;
+        var script = string.Equals(run.Script, "superscript", StringComparison.OrdinalIgnoreCase)
+            ? "sup"
+            : string.Equals(run.Script, "subscript", StringComparison.OrdinalIgnoreCase) ? "sub" : null;
+        var opened = 0;
+
+        builder.OpenRegion(0);
+        if (href is not null)
+        {
+            builder.OpenElement(0, "a");
+            builder.AddAttribute(1, "href", href);
+            builder.AddAttribute(2, "target", "_blank");
+            builder.AddAttribute(3, "rel", "noopener noreferrer");
+            builder.AddAttribute(4, "class", "tm-document-note-popover__link");
+            opened++;
+        }
+
+        if (run.Bold)
+        {
+            builder.OpenElement(10, "strong");
+            opened++;
+        }
+
+        if (run.Italic)
+        {
+            builder.OpenElement(11, "em");
+            opened++;
+        }
+
+        if (run.Underline)
+        {
+            builder.OpenElement(12, "u");
+            opened++;
+        }
+
+        if (run.Strike)
+        {
+            builder.OpenElement(13, "s");
+            opened++;
+        }
+
+        if (script == "sup")
+        {
+            builder.OpenElement(14, "sup");
+            opened++;
+        }
+        else if (script == "sub")
+        {
+            builder.OpenElement(15, "sub");
+            opened++;
+        }
+
+        if (run.Code)
+        {
+            builder.OpenElement(16, "code");
+            opened++;
+        }
+
+        builder.AddContent(20, run.Text);
+        for (var index = 0; index < opened; index++)
+        {
+            builder.CloseElement();
+        }
+
+        builder.CloseRegion();
+    };
 
     // "Footnote 1" / "Endnote i": the kind and the marker, as the reader sees them in the text.
     private string PopoverTitle => Note is null

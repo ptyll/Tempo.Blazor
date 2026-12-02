@@ -37,7 +37,7 @@ import { createAutoFitObserver } from './view/auto-fit-observer.mjs';
 import { computeTextColumnScrollLeft, isZoomCommand, normalizeAutoFitMode } from './view/zoom-controller.mjs';
 import { attachCanvasPinch } from './view/touch-pinch.mjs';
 import { normalizeReflowOptions, readingTextScale } from './layout/reflow.mjs';
-import { findNoteTarget, isReflowNotesBlockId, normalizeReflowNotesLabels, noteReferenceAtOffset, notePlainText, offsetAfterReference } from './layout/reflow-notes.mjs';
+import { findNoteTarget, isReflowNotesBlockId, isSafeNoteHref, normalizeReflowNotesLabels, noteInlineModel, noteReferenceAtOffset, notePlainText, offsetAfterReference } from './layout/reflow-notes.mjs';
 import { findModelBlock } from './selection/selection-restore.mjs';
 import { captureBlockAnchor, firstBlockOfPage, pageOfBlock, resolveBlockAnchor } from './view/reflow-anchor.mjs';
 
@@ -2680,6 +2680,16 @@ export class CanvasDocumentEngine {
             return true;
         }
 
+        // A hyperlink inside a note of the closing block (DE-REFLOW-NOTES-RICH-INLINE): a tap opens it - the block is no text the reader can put a caret into, so there is no Ctrl+click here.
+        // The href already passed the allow-list when the block was built; it is checked again at the door.
+        if (target.role === 'link') {
+            if (isSafeNoteHref(target.href)) {
+                this.openUrl(target.href);
+            }
+
+            return true;
+        }
+
         return this.openNoteReference(target, 'pointer');
     }
 
@@ -2721,6 +2731,8 @@ export class CanvasDocumentEngine {
             noteType: isEndnote ? 'Endnote' : 'Footnote',
             marker: String(note.marker ?? note.Marker ?? ''),
             text: notePlainText(note),
+            // The structured inline model (formatting + allow-listed hyperlinks) of the same text; the host renders it with components (decision DE-REFLOW-NOTES-RICH-INLINE).
+            content: noteInlineModel(note),
             source,
             anchor: bounds
                 ? {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { layoutCanvasDocument } from '../pagination.mjs';
 import { buildDisplayList } from '../../render/display-list.mjs';
@@ -10,6 +11,9 @@ import {
     findNoteTarget,
     formatNoteReference,
     isReflowNotesBlockId,
+    isSafeNoteHref,
+    normalizeNoteHref,
+    noteInlineModel,
     normalizeReflowNotesLabels,
     noteReferenceAtOffset,
     notePlainText,
@@ -349,6 +353,148 @@ test('the glue is a reflow thing: only the galley projection marks the reference
     const projected = projectReflowModel(model, normalizeReflowOptions(REFLOW));
     assert.ok(projected.sections[0].blocks[0].content.runs.some(run => run.marks?.some(mark => mark.type === 'noBreakGlue')), 'the galley marks the reference');
     assert.ok(!model.sections[0].blocks[0].content.runs.some(run => run.marks?.some(mark => mark.type === 'noBreakGlue')), 'the model is untouched');
+});
+
+// ── phase 50 (decision DE-REFLOW-NOTES-RICH-INLINE): formatting and safe hyperlinks of a note ─────────────────────────────────────────────────────────────
+
+function richNote() {
+    const run = (id, value, marks = []) => ({ id, type: 'text', text: value, marks });
+    return {
+        id: 'rich',
+        type: 0,
+        marker: '3',
+        referenceIds: ['rich-ref'],
+        blocks: [
+            { id: 'rb1', type: 'paragraph', order: 1, content: { type: 'paragraph', runs: [
+                run('a', 'See '),
+                run('b', 'bold', [{ type: 'bold' }]),
+                run('c', ' and ', []),
+                run('d', 'italic', [{ type: 'Italic' }, { type: 'underline' }]),
+                run('e', ' x', [{ type: 'strikethrough' }]),
+                run('f', '2', [{ type: 'superscript' }]),
+                run('g', 'i', [{ type: 'subscript' }]),
+                run('h', 'code()', [{ type: 'fontFamily', value: 'Consolas, monospace' }]),
+                run('i', ' docs', [{ type: 'link', value: 'https://example.com/a', link: { href: 'https://example.com/a' } }]),
+                run('j', ' bad', [{ type: 'link', value: 'javascript:alert(1)', link: { href: 'javascript:alert(1)' } }]),
+                { id: 'k', type: 'field', text: '', marks: [{ type: 'bold' }], field: { displayText: ' #7' } },
+                run('l', '', [{ type: 'bold' }]),
+            ] } },
+            { id: 'rb2', type: 'paragraph', order: 2, content: { type: 'paragraph', runs: [run('m', '   ')] } },
+            { id: 'rb3', type: 'paragraph', order: 3, content: { type: 'paragraph', runs: [run('n', 'Second block')] } },
+        ],
+    };
+}
+
+test('noteInlineModel: marks, a link, a field as its display text, empty runs dropped, neighbours with the same formatting merged', () => {
+    const model = noteInlineModel(richNote());
+    assert.equal(model.length, 2, 'the whitespace-only block is skipped');
+    const runs = model[0].paragraphs[0].runs;
+    const find = text => runs.find(run => run.text === text);
+    assert.equal(runs.map(run => run.text).join(''), 'See bold and italic x2icode() docs bad #7');
+    assert.deepEqual(find('bold'), { text: 'bold', bold: true, italic: false, underline: false, strike: false, script: null, code: false, href: null });
+    assert.equal(find('italic').italic, true);
+    assert.equal(find('italic').underline, true);
+    assert.equal(find(' x').strike, true);
+    assert.equal(find('2').script, 'superscript');
+    assert.equal(find('i').script, 'subscript');
+    assert.equal(find('code()').code, true);
+    assert.equal(find(' docs').href, 'https://example.com/a');
+    assert.equal(find(' bad').href, null, 'a javascript: link is text');
+    assert.equal(find(' #7').bold, true, 'a field reads as its display text and keeps its marks');
+    assert.equal(runs.some(run => run.text === ''), false, 'an empty run is dropped');
+    assert.equal(model[1].paragraphs[0].runs[0].text, 'Second block');
+});
+
+test('noteInlineModel: a note without text, or no note, is an empty model; the plain text and the model agree', () => {
+    assert.deepEqual(noteInlineModel(null), []);
+    assert.deepEqual(noteInlineModel({ id: 'x', blocks: [] }), []);
+    assert.deepEqual(noteInlineModel({ id: 'x', blocks: [{ content: { runs: [{ type: 'text', text: ' ' }] } }] }), []);
+    const note = richNote();
+    const joined = noteInlineModel(note).map(block => block.paragraphs.map(paragraph => paragraph.runs.map(run => run.text).join('')).join('')).join('\n');
+    assert.equal(joined, notePlainText(note));
+});
+
+// ONE list of vectors for the two implementations: DocumentNoteInlineLinksTests (C#) reads the very same file, so the allow-list of the engine and of the host cannot drift apart.
+const HREF_VECTORS = JSON.parse(readFileSync(new URL('../../../../../../../tests/TestData/document-editor/note-href-vectors.json', import.meta.url), 'utf8')).cases;
+
+test('isSafeNoteHref / normalizeNoteHref: every vector of the shared file (the C# allow-list reads the same file)', () => {
+    assert.ok(HREF_VECTORS.length >= 40);
+    for (const vector of HREF_VECTORS) {
+        assert.equal(isSafeNoteHref(vector.href), vector.safe, `${vector.name}: ${JSON.stringify(vector.href)}`);
+        if (vector.safe) {
+            assert.equal(normalizeNoteHref(vector.href), vector.normalized, `${vector.name}: the emitted href`);
+        }
+    }
+
+    for (const bad of [null, undefined, 42, {}]) {
+        assert.equal(isSafeNoteHref(bad), false, String(bad));
+        assert.equal(normalizeNoteHref(bad), '');
+    }
+});
+
+test('normalizeNoteHref strips ASCII C0 controls and spaces at the ends only, never Unicode whitespace', () => {
+    assert.equal(normalizeNoteHref('\u0001 \thttps://x.test/ \n'), 'https://x.test/');
+    assert.equal(normalizeNoteHref('\u00a0https://x.test/'), '\u00a0https://x.test/');
+    assert.equal(normalizeNoteHref('\ufeffhttps://x.test/'), '\ufeffhttps://x.test/');
+});
+
+test('the tap target of a link is its own box grown to 24 css px, with NO slop; a marker keeps its 12 px slop', () => {
+    const marker = { role: 'reference', noteId: 'n', runId: 'm', blockId: 'b', pageIndex: 0, x: 100, y: 100, width: 6, height: 10 };
+    const link = { role: 'link', noteId: '', href: 'https://example.com/', runId: 'l', blockId: 'b', pageIndex: 0, x: 100, y: 100, width: 6, height: 10 };
+    // the 24 px box around the centre (103, 105) is x 91..115, y 93..117; (123, 105) is 8 units right of it: inside the 12 px slop of a marker
+    const inSlop = [123, 105];
+    assert.equal(findNoteTarget([marker], 0, inSlop[0], inSlop[1], { scale: 1, textRects: [] })?.role, 'reference', 'the marker still lands within its slop');
+    assert.equal(findNoteTarget([link], 0, inSlop[0], inSlop[1], { scale: 1, textRects: [] }), null, 'a point in the slop but outside the box is not a link tap');
+    assert.equal(findNoteTarget([link], 0, 114, 105, { scale: 1, textRects: [] })?.role, 'link', 'inside the grown 24 px box it is');
+    assert.equal(findNoteTarget([link], 0, 103, 116, { scale: 1, textRects: [] })?.role, 'link');
+    assert.equal(findNoteTarget([link], 0, 116, 105, { scale: 1, textRects: [] }), null, 'just outside the grown box');
+    assert.equal(findNoteTarget([link], 0, 103, 118, { scale: 1, textRects: [] }), null, 'and on the other axis');
+    // the box is 24 CSS px, whatever the zoom: at scale 2 it is 12 layout units (x 97..109)
+    assert.equal(findNoteTarget([link], 0, 108, 105, { scale: 2, textRects: [] })?.role, 'link');
+    assert.equal(findNoteTarget([link], 0, 111, 105, { scale: 2, textRects: [] }), null);
+});
+
+test('the closing block keeps the marks of a note run and underlines a safe hyperlink; an unsafe link loses its link mark and is plain text', () => {
+    const model = createModel();
+    model.notes = [richNote(), ...model.notes.filter(item => item.id !== 'note-footnote')];
+    const built = buildReflowNotes(model, null, 's1');
+    const runs = built.blocks.filter(block => block.id.startsWith(`${REFLOW_NOTES_PREFIX}rich:`)).flatMap(block => block.content.runs);
+    const byText = value => runs.find(run => run.text === value);
+    assert.ok(byText('bold').marks.some(mark => mark.type === 'bold'));
+    assert.ok(byText('italic').marks.some(mark => mark.type === 'Italic') && byText('italic').marks.some(mark => mark.type === 'underline'));
+    assert.ok(byText('2').marks.some(mark => mark.type === 'superscript'));
+    assert.ok(byText(' #7').marks.some(mark => mark.type === 'bold'), 'a field keeps its marks');
+    const link = byText(' docs');
+    assert.ok(link.marks.some(mark => mark.type === 'link'));
+    assert.equal(built.linkRuns.get(link.id), 'https://example.com/a');
+    const bad = byText(' bad');
+    assert.equal(bad.marks.some(mark => mark.type === 'link'), false);
+    assert.equal(built.linkRuns.has(bad.id), false);
+    assert.equal(built.linkRuns.size, 1);
+    const lastParagraph = built.blocks.filter(block => block.id.startsWith(`${REFLOW_NOTES_PREFIX}rich:`)).at(-1);
+    assert.equal(lastParagraph.content.runs.at(-1).id, `${REFLOW_NOTES_PREFIX}rich:back`, 'the back link stays the last run of the note');
+});
+
+test('layout: the link of a note is underlined in the closing block, gets a tap target of its own and the back link stays', () => {
+    const model = createModel();
+    model.notes = [richNote(), ...model.notes.filter(item => item.id !== 'note-footnote')];
+    const reflow = normalizeReflowOptions(REFLOW);
+    const display = buildDisplayList(model, { pageSettings: model.pageSettings }, { fontMetrics: metrics(), reflow });
+    const runs = display.commands.filter(command => command.type === 'textRun');
+    const bold = runs.find(command => String(command.text).includes('bold'));
+    assert.ok(bold, 'the note text is painted');
+    assert.equal(bold.style.fontWeight, '700', 'bold survives into the painted run');
+    const docs = runs.find(command => String(command.text).includes('docs'));
+    assert.ok(docs && docs.style.decorations.includes('underline'), 'the link is underlined like in the body');
+
+    const selection = createSelectionLayout(display);
+    const links = selection.reflowNoteTargets.filter(target => target.role === 'link');
+    assert.ok(links.length >= 1);
+    assert.ok(links.every(target => target.href === 'https://example.com/a'));
+    const back = selection.reflowNoteTargets.find(target => target.role === 'back' && target.noteId === 'rich');
+    assert.ok(back, 'the back link is still a target');
+    const hit = findNoteTarget(selection.reflowNoteTargets, links[0].pageIndex, links[0].x + 1, links[0].y + 1, { textRects: selection.reflowNoteTextRects });
+    assert.equal(hit.role, 'link');
 });
 
 // ── fixtures ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

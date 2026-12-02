@@ -418,6 +418,12 @@ public partial class TmDocumentCanvasEngineHost
         /// <summary>The plain text of the note; blocks are separated by a line break. Empty for a note without text.</summary>
         public string Text { get; set; } = string.Empty;
 
+        /// <summary>
+        /// The same text as a structured inline model (emphasis, scripts, code, hyperlinks), one entry per block that holds text; null or empty when the engine sends none (an older engine, an
+        /// empty note), in which case <see cref="Text"/> is shown as plain text. Decision <c>DE-REFLOW-NOTES-RICH-INLINE</c>.
+        /// </summary>
+        public List<DocumentNoteInlineBlock>? Content { get; set; }
+
         /// <summary>How the note was activated.</summary>
         public CanvasEngineNoteActivationSource Source { get; set; } = CanvasEngineNoteActivationSource.Pointer;
 

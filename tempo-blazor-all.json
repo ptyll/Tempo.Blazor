@@ -65763,6 +65763,46 @@
           "documentationStatus": "merged"
         },
         {
+          "kind": "Record",
+          "category": "Components",
+          "namespace": "Tempo.Blazor.Components.DocumentEditor",
+          "description": "One block of a note: its paragraphs (the engine reports one paragraph per block that holds text).",
+          "packageId": "Tempo.Blazor.DocumentEditor",
+          "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentNoteInline.cs",
+          "documentationStatus": "generated",
+          "itemName": "DocumentNoteInlineBlock"
+        },
+        {
+          "kind": "Class",
+          "category": "Components",
+          "namespace": "Tempo.Blazor.Components.DocumentEditor",
+          "description": "The URL allow-list of the hyperlinks of a note (decision DE-REFLOW-NOTES-RICH-INLINE).",
+          "packageId": "Tempo.Blazor.DocumentEditor",
+          "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentNoteInline.cs",
+          "documentationStatus": "generated",
+          "itemName": "DocumentNoteInlineLinks"
+        },
+        {
+          "kind": "Record",
+          "category": "Components",
+          "namespace": "Tempo.Blazor.Components.DocumentEditor",
+          "description": "One paragraph of a note: a sequence of formatted runs.",
+          "packageId": "Tempo.Blazor.DocumentEditor",
+          "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentNoteInline.cs",
+          "documentationStatus": "generated",
+          "itemName": "DocumentNoteInlineParagraph"
+        },
+        {
+          "kind": "Record",
+          "category": "Components",
+          "namespace": "Tempo.Blazor.Components.DocumentEditor",
+          "description": "A run of note text with uniform inline formatting. A field or a token is already resolved to its display text.",
+          "packageId": "Tempo.Blazor.DocumentEditor",
+          "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentNoteInline.cs",
+          "documentationStatus": "generated",
+          "itemName": "DocumentNoteInlineRun"
+        },
+        {
           "itemName": "DocumentNoteType",
           "kind": "Enum",
           "category": "Components",
@@ -72828,7 +72868,7 @@
           "kind": "Component",
           "category": "Document Editor",
           "namespace": "Tempo.Blazor.Components.DocumentEditor",
-          "description": "The note behind a footnote or endnote reference of the phone's reading reflow (phase 41, DE-REFLOW-NOTES-BLOCK), on the shared floating frame: a popover anchored to the reference marker, a bottom sheet on a phone. Read-only text with a localized title (\"Footnote 1\"), a line for a note without text and a visible Close; a scroll or resize of the canvas closes it because the marker it is anchored to has moved. The editor opens it for a tap on the marker or Ctrl+Enter with the caret next to it.",
+          "description": "The note behind a footnote or endnote reference of the phone's reading reflow (phase 41, DE-REFLOW-NOTES-BLOCK), on the shared floating frame: a popover anchored to the reference marker, a bottom sheet on a phone. Read-only text (phase 50, DE-REFLOW-NOTES-RICH-INLINE: with the inline formatting and the allow-listed hyperlinks of the note, rendered by components from the structured Content model - strong, em, u, s, sup, sub, code and a with noopener noreferrer, never a MarkupString; an unsafe link is plain text) with a localized title (\"Footnote 1\"), a line for a note without text and a visible Close; a scroll or resize of the canvas closes it because the marker it is anchored to has moved. The editor opens it for a tap on the marker or Ctrl+Enter with the caret next to it.",
           "packageId": "Tempo.Blazor.DocumentEditor",
           "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentNotePopover.razor",
           "documentationStatus": "merged",
@@ -75654,12 +75694,12 @@
         }
       ],
       "summary": {
-        "itemCount": 253,
+        "itemCount": 257,
         "manualItemCount": 253,
-        "generatedItemCount": 250,
-        "generatedOnlyItemCount": 0,
+        "generatedItemCount": 254,
+        "generatedOnlyItemCount": 4,
         "componentCount": 52,
-        "publicApiTypeCount": 198
+        "publicApiTypeCount": 202
       }
     },
     {
@@ -152256,10 +152296,10 @@
   ],
   "summary": {
     "packageCount": 29,
-    "itemCount": 3807,
+    "itemCount": 3811,
     "manualItemCount": 3807,
-    "generatedOnlyItemCount": 0,
+    "generatedOnlyItemCount": 4,
     "componentCount": 585,
-    "publicApiTypeCount": 3170
+    "publicApiTypeCount": 3174
   }
 }

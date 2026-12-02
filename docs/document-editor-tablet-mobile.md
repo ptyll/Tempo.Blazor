@@ -142,6 +142,15 @@ marker and nothing else - a reader of a phone never saw a note. The notes now co
    "Endnote i", the text as plain encoded text (line breaks kept), a line for a note without text, a visible Close. A tap on the back link of the closing block scrolls to the block of the
    reference (`scrollToBlockInReflow`). A drag or a double click that ends on a marker selects text, it does not open a note.
 
+**Formatting and safe hyperlinks (phase 50, decision `DE-REFLOW-NOTES-RICH-INLINE`).** A note keeps its inline formatting in both places. The sheet / popover receives, next to the plain `Text`, the structured
+`CanvasEngineNoteActivation.Content` (`DocumentNoteInlineBlock` > `DocumentNoteInlineParagraph` > `DocumentNoteInlineRun { Text, Bold, Italic, Underline, Strike, Script, Code, Href }`, built by `noteInlineModel(note)` in
+`layout/reflow-notes.mjs`; a field or a token reads as its display text) and `TmDocumentNotePopover` renders it with components - `<strong>`, `<em>`, `<u>`, `<s>`, `<sup>`, `<sub>`, `<code>`, `<a>` - never with a `MarkupString`;
+the text is always an encoded text node, so a `<script>` in a note is shown as text. A hyperlink becomes an `<a target="_blank" rel="noopener noreferrer">` only for http, https, mailto, tel and relative references
+(`DocumentNoteInlineLinks.IsSafeHref` / `Normalize` in C#, `isSafeNoteHref` / `normalizeNoteHref` in JS, tested against the shared `tests/TestData/document-editor/note-href-vectors.json`); `javascript:`, `data:`, `file:`, `//host` and the like render as the text of the run. The dialog is described by the container of all paragraphs. A host or an engine
+that sends no `Content` gets the plain paragraph as before. The closing block carries the same marks into the paragraph pipeline (bold, italic, underline, strike, scripts, size, colour, a link underlined like in the body; a refused link
+loses its link mark; the back link stays last), and a **tap on a hyperlink of the closing block opens it** (`reflowNoteTargets` role `link`, the 24 css px touch area without the marker's 12 px slop, `window.open(..., 'noopener,noreferrer')`): the block is no text with a caret,
+so there is no Ctrl+click on a phone. Real devices (iOS Safari, Android Chrome, VoiceOver, TalkBack) are still a manual check; the emulated-iPhone E2E is `DocumentEditorReflowNotesMobileE2ETests`.
+
 **Keyboard path.** With the caret just AFTER a reference marker (never before it: a caret before the marker belongs to the word that follows) in the reflow, **Ctrl+Enter** (Cmd+Enter), the **context-menu key** or **Shift+F10**
 opens the same popover (`openNoteAtCaret`, `source: Keyboard`); the popover takes the focus, Escape / Close / Done hand it back to the canvas (once, through the panel's `OnRestoreFocus`). The engine answers "handled"
 only for a collapsed caret that has just passed a reference while the galley is on screen - everywhere else Ctrl+Enter is the plain Enter, Shift+F10 is the ribbon key and the context-menu key is the browser's. Ctrl+Enter is

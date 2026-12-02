@@ -192,6 +192,201 @@ public sealed class TmDocumentNotePopoverTests : LocalizationTestBase
         answers.Should().Contain(true, "a forced mobile layout resolves to a sheet");
     }
 
+    // ─── phase 50 (decision DE-REFLOW-NOTES-RICH-INLINE): formatting and safe hyperlinks of the note ──────────────────────────────────────────────────
+
+    private static DocumentNoteInlineBlock Block(params DocumentNoteInlineRun[] runs)
+        => new() { Paragraphs = [new DocumentNoteInlineParagraph { Runs = [.. runs] }] };
+
+    private static DocumentNoteInlineRun Run(string text, Func<DocumentNoteInlineRun, DocumentNoteInlineRun>? configure = null)
+    {
+        var run = new DocumentNoteInlineRun { Text = text };
+        return configure is null ? run : configure(run);
+    }
+
+    private static TmDocumentCanvasEngineHost.CanvasEngineNoteActivation RichNote(params DocumentNoteInlineBlock[] blocks)
+    {
+        var note = Note(text: string.Join("\n", blocks.Select(block => string.Concat(block.Paragraphs.SelectMany(paragraph => paragraph.Runs.Select(run => run.Text))))));
+        note.Content = [.. blocks];
+        return note;
+    }
+
+    [Fact]
+    public void TheMarksOfTheNote_BecomeSemanticElements_AndTheTextStaysTheSame()
+    {
+        var cut = RenderNote(RichNote(Block(
+            Run("See "),
+            Run("bold", r => r with { Bold = true }),
+            Run(" "),
+            Run("em", r => r with { Italic = true }),
+            Run("u", r => r with { Underline = true }),
+            Run("s", r => r with { Strike = true }),
+            Run("2", r => r with { Script = "superscript" }),
+            Run("i", r => r with { Script = "subscript" }),
+            Run("code()", r => r with { Code = true }),
+            Run("both", r => r with { Bold = true, Italic = true }))));
+
+        var text = cut.Find("[data-testid='document-note-popover-text']");
+        text.QuerySelector("strong")!.TextContent.Should().Be("bold");
+        text.QuerySelector("em")!.TextContent.Should().Be("em");
+        text.QuerySelector("u")!.TextContent.Should().Be("u");
+        text.QuerySelector("s")!.TextContent.Should().Be("s");
+        text.QuerySelector("sup")!.TextContent.Should().Be("2");
+        text.QuerySelector("sub")!.TextContent.Should().Be("i");
+        text.QuerySelector("code")!.TextContent.Should().Be("code()");
+        text.QuerySelector("strong em")!.TextContent.Should().Be("both", "the marks nest");
+        text.TextContent.Should().Be("See bold emus2icode()both");
+    }
+
+    [Fact]
+    public void AnAllowedLink_IsAnAnchor_WithNoopenerAndANewContext()
+    {
+        var cut = RenderNote(RichNote(Block(Run("Read the "), Run("docs", r => r with { Href = "https://example.com/docs?a=1", Bold = true }))));
+
+        var anchor = cut.Find("[data-testid='document-note-popover-text'] a");
+        anchor.GetAttribute("href").Should().Be("https://example.com/docs?a=1");
+        anchor.GetAttribute("target").Should().Be("_blank");
+        anchor.GetAttribute("rel").Should().Be("noopener noreferrer");
+        anchor.TextContent.Should().Be("docs");
+        anchor.QuerySelector("strong").Should().NotBeNull("the anchor wraps the marks of its run");
+    }
+
+    [Theory]
+    [InlineData("mailto:a@example.com")]
+    [InlineData("tel:+420123456789")]
+    [InlineData("http://example.com")]
+    [InlineData("/relative/path")]
+    [InlineData("annex.html#b")]
+    [InlineData("#top")]
+    public void EveryAllowListedTarget_RendersAnAnchor(string href)
+        => RenderNote(RichNote(Block(Run("link", r => r with { Href = href })))).Find("[data-testid='document-note-popover-text'] a").GetAttribute("href").Should().Be(href);
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData(" JavaScript:alert(1)")]
+    [InlineData("data:text/html,<script>alert(1)</script>")]
+    [InlineData("vbscript:msgbox(1)")]
+    [InlineData("file:///etc/passwd")]
+    [InlineData("//evil.example/x")]
+    [InlineData("java\tscript:alert(1)")]
+    [InlineData("")]
+    public void AnUnsafeLink_IsRenderedAsText_WithoutAnAnchor(string href)
+    {
+        var cut = RenderNote(RichNote(Block(Run("click "), Run("here", r => r with { Href = href, Italic = true }))));
+
+        var text = cut.Find("[data-testid='document-note-popover-text']");
+        text.QuerySelector("a").Should().BeNull();
+        text.TextContent.Should().Be("click here");
+        text.QuerySelector("em")!.TextContent.Should().Be("here", "the formatting survives, only the anchor is refused");
+        cut.Markup.Should().NotContain("href=\"javascript", "no refused target reaches the DOM");
+    }
+
+    [Fact]
+    public void TheAnchorCarriesTheNormalizedHref_NotTheRawOne()
+    {
+        var cut = RenderNote(RichNote(Block(Run("docs", r => r with { Href = "\thttps://example.com/docs\r\n" }))));
+
+        cut.Find("[data-testid='document-note-popover-text'] a").GetAttribute("href").Should().Be("https://example.com/docs", "the control characters at the ends are stripped, like the engine does");
+    }
+
+    [Theory]
+    [InlineData("\ufeffjavascript:alert(1)")]
+    [InlineData("\u00a0javascript:alert(1)")]
+    [InlineData("\u0085javascript:alert(1)")]
+    [InlineData("\u00a0https://example.com/")]
+    public void AnHrefWithUnicodeWhitespaceBeforeTheScheme_IsText(string href)
+        => RenderNote(RichNote(Block(Run("link", r => r with { Href = href })))).FindAll("[data-testid='document-note-popover-text'] a").Should().BeEmpty();
+
+    [Fact]
+    public void ARepeatedRender_WithDifferentMarks_DiffsToTheSameStructure()
+    {
+        // the fixed sequence per tag keeps the render tree diff consistent when the marks of a run change between two renders of the same popover
+        var cut = RenderNote(RichNote(Block(Run("x", r => r with { Bold = true }), Run("y"))));
+        var next = RichNote(Block(Run("x", r => r with { Italic = true, Href = "https://example.com/" }), Run("y", r => r with { Bold = true, Code = true })));
+
+        cut.Render(p => p.Add(x => x.Note, next));
+
+        var text = cut.Find("[data-testid='document-note-popover-text']");
+        text.QuerySelector("strong > code")!.TextContent.Should().Be("y");
+        text.QuerySelector("a > em")!.TextContent.Should().Be("x");
+        text.QuerySelectorAll("strong").Should().HaveCount(1, "the old bold of the first run is gone");
+    }
+
+    [Fact]
+    public void AScriptInTheText_IsEncoded_NeverRendered()
+    {
+        var cut = RenderNote(RichNote(Block(Run("<script>alert(1)</script>", r => r with { Bold = true, Href = "https://example.com" }), Run("<img src=x onerror=alert(1)>"))));
+
+        var text = cut.Find("[data-testid='document-note-popover-text']");
+        text.QuerySelector("script").Should().BeNull();
+        text.QuerySelector("img").Should().BeNull();
+        text.TextContent.Should().Be("<script>alert(1)</script><img src=x onerror=alert(1)>");
+        cut.Markup.Should().Contain("&lt;script&gt;");
+    }
+
+    [Fact]
+    public void EveryBlockIsItsOwnParagraph_AndTheDescribedByTargetsTheContainerOfAllOfThem()
+    {
+        var cut = RenderNote(RichNote(Block(Run("First")), Block(Run("Second ", r => r with { Bold = true }), Run("block"))));
+
+        var container = cut.Find("[data-testid='document-note-popover-text']");
+        container.TagName.Should().Be("DIV");
+        container.QuerySelectorAll("p.tm-document-note-popover__paragraph").Select(p => p.TextContent).Should().Equal("First", "Second block");
+        cut.Find("[data-testid='document-note-popover']").GetAttribute("aria-describedby").Should().Be(container.Id);
+        cut.Find(".tm-document-floating-panel__frame").GetAttribute("aria-describedby").Should().Be(container.Id);
+    }
+
+    [Fact]
+    public void ANoteWithoutRichContent_OrWithOnlyBlankRuns_KeepsThePlainParagraph()
+    {
+        var plain = RenderNote(Note(text: "Plain note."));
+        plain.Find("[data-testid='document-note-popover-text']").TagName.Should().Be("P");
+        plain.Find("[data-testid='document-note-popover-text']").TextContent.Should().Be("Plain note.");
+
+        var blank = Note(text: "Plain note.");
+        blank.Content = [Block(Run("  "))];
+        RenderNote(blank).Find("[data-testid='document-note-popover-text']").TagName.Should().Be("P", "nothing visible in the structure: the plain text decides");
+
+        var empty = Note(text: "  ");
+        empty.Content = [Block(Run(" "))];
+        RenderNote(empty).Find("[data-testid='document-note-popover-text']").TextContent.Should().Be("This note has no text.");
+    }
+
+    [Fact]
+    public async Task TheStructuredModel_TravelsThroughTheEngineEvent_AndIsRendered()
+    {
+        var cut = RenderEditor();
+        var host = cut.FindComponent<TmDocumentCanvasEngineHost>();
+        var json = """
+            {"noteId":"n","noteType":"Footnote","marker":"2","text":"Read the docs","source":"pointer",
+             "content":[{"paragraphs":[{"runs":[
+               {"text":"Read ","bold":true,"italic":false,"underline":false,"strike":false,"script":null,"code":false,"href":null},
+               {"text":"the docs","bold":false,"italic":false,"underline":false,"strike":false,"script":null,"code":false,"href":"https://example.com/docs"}]}]}]}
+            """;
+
+        await cut.InvokeAsync(() => host.Instance.OnCanvasNoteActivated(json));
+
+        cut.WaitForAssertion(() =>
+        {
+            cut.Find("[data-testid='document-note-popover-text'] strong").TextContent.Should().Be("Read ");
+            cut.Find("[data-testid='document-note-popover-text'] a").GetAttribute("href").Should().Be("https://example.com/docs");
+        });
+    }
+
+    [Fact]
+    public void TheNotePopoverSource_NeverUsesMarkupString()
+    {
+        var root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "TempoBlazor.slnx")))
+        {
+            root = Path.GetDirectoryName(root);
+        }
+
+        root.Should().NotBeNull("the repository root is above the test output");
+        var source = File.ReadAllText(Path.Combine(root!, "src", "Tempo.Blazor.DocumentEditor", "Components", "DocumentEditor", "TmDocumentNotePopover.razor"));
+        source.Should().NotContain("MarkupString", "the note is rendered with components from a structured model (decision DE-REFLOW-NOTES-RICH-INLINE)");
+        source.Should().NotContain("AddMarkupContent");
+    }
+
     // ─── the editor wires the engine event to the popover ────────────────────────────────────────────────────────────────────────────────────────────────
 
     private IRenderedComponent<TmDocumentEditor> RenderEditor(Action<ComponentParameterCollectionBuilder<TmDocumentEditor>>? configure = null)

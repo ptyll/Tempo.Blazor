@@ -395,8 +395,52 @@ test('a tap on a reference marker of the galley tells the host the note, its tex
     assert.equal(activated[0].payload.noteType, 'Footnote');
     assert.equal(activated[0].payload.marker, '1');
     assert.equal(activated[0].payload.text, 'See annex B for the definitions.');
+    assert.deepEqual(activated[0].payload.content, [{ paragraphs: [{ runs: [{ text: 'See annex B for the definitions.', bold: false, italic: false, underline: false, strike: false, script: null, code: false, href: null }] }] }], 'the structured inline model travels with the plain text');
     assert.equal(activated[0].payload.source, 'pointer');
     assert.ok(activated[0].payload.anchor.width >= 1 && activated[0].payload.anchor.left >= 10, 'the anchor is a viewport rectangle');
+    interop.dispose(handle);
+});
+
+// Phase 50 (DE-REFLOW-NOTES-RICH-INLINE): the tap on a hyperlink of the closing notes block opens it (no Ctrl+click on a phone), an unsafe one is plain text, the marks reach the host.
+test('a tap on a hyperlink of the notes block opens a safe target and selects nothing; the note payload carries bold and the link', () => {
+    const calls = [];
+    const doc = createFakeDocument();
+    const dotNetRef = { invokeMethodAsync(name, json) { calls.push({ name, payload: JSON.parse(json) }); return Promise.resolve(); } };
+    const model = createNotesModel();
+    model.notes[0].blocks[0].content.runs = [
+        { id: 'n1-a', type: 'text', text: 'Read ', marks: [{ type: 'bold' }] },
+        { id: 'n1-b', type: 'text', text: 'the docs', marks: [{ type: 'link', value: 'https://example.com/docs', link: { href: 'https://example.com/docs' } }] },
+        { id: 'n1-c', type: 'text', text: ' or this', marks: [{ type: 'link', value: 'javascript:alert(1)', link: { href: 'javascript:alert(1)' } }] },
+    ];
+    const handle = interop.mount(doc.createElement('div'), doc.createElement('div'), JSON.stringify(model), JSON.stringify({}), dotNetRef);
+    const engine = engineOf(handle);
+    interop.execCommand(handle, 'enterReflow', JSON.stringify({ width: COLUMN, scale: 1 }));
+    const targets = engine.lastRender.selectionLayout.reflowNoteTargets;
+    const links = targets.filter(target => target.role === 'link');
+    assert.ok(links.length >= 1 && links.every(target => target.href === 'https://example.com/docs'), 'only the safe link is a target');
+
+    const opened = [];
+    const view = engine.document.defaultView || globalThis;
+    const original = view.open;
+    view.open = (...args) => { opened.push(args); };
+    try {
+        assert.equal(tapAt(engine, links[0]), true, 'the tap is consumed');
+    } finally {
+        view.open = original;
+    }
+
+    assert.equal(opened.length, 1);
+    assert.equal(opened[0][0], 'https://example.com/docs');
+    assert.match(String(opened[0][2]), /noopener/);
+    assert.equal(calls.filter(call => call.name === 'OnCanvasNoteActivated').length, 0, 'a link opens no note');
+
+    const reference = targets.find(target => target.role === 'reference' && target.noteId === 'note-1');
+    tapAt(engine, reference);
+    const payload = calls.filter(call => call.name === 'OnCanvasNoteActivated').at(-1).payload;
+    const runs = payload.content[0].paragraphs[0].runs;
+    assert.equal(runs[0].bold, true);
+    assert.equal(runs[1].href, 'https://example.com/docs');
+    assert.equal(runs[2].href, null, 'the javascript: link reaches the host as text');
     interop.dispose(handle);
 });
 

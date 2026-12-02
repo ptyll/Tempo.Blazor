@@ -6966,6 +6966,40 @@ function normalizeReflowNotesLabels(input) {
 function reflowNotesSignature(labels) {
   return labels ? `${labels.footnotes}${labels.endnotes}` : "";
 }
+function normalizeNoteHref(href) {
+  if (typeof href !== "string") {
+    return "";
+  }
+  let start = 0;
+  let end = href.length;
+  while (start < end && href.charCodeAt(start) <= 32) {
+    start += 1;
+  }
+  while (end > start && href.charCodeAt(end - 1) <= 32) {
+    end -= 1;
+  }
+  return href.slice(start, end);
+}
+function isSafeNoteHref(href) {
+  const value = normalizeNoteHref(href);
+  if (!value || /[\u0000-\u0020\u007f\\]/.test(value) || value.startsWith("//")) {
+    return false;
+  }
+  if (value.startsWith("/") || value.startsWith("#") || value.startsWith("?")) {
+    return true;
+  }
+  const colon = value.indexOf(":");
+  const firstDelimiter = value.search(/[/?#]/);
+  if (colon < 0 || firstDelimiter >= 0 && firstDelimiter < colon) {
+    return true;
+  }
+  return /^(https?|mailto|tel):/i.test(value);
+}
+function noteRunHref(run) {
+  const link = (Array.isArray(run?.marks) ? run.marks : []).find((mark) => normalizeMarkType(mark?.type) === "link" || normalizeMarkType(mark?.type) === "hyperlink");
+  const href = link ? normalizeNoteHref(String(link?.link?.href ?? link?.href ?? link?.value ?? "")) : "";
+  return href && isSafeNoteHref(href) ? href : "";
+}
 function noteBlocks(note) {
   return Array.isArray(note?.blocks) ? note.blocks : Array.isArray(note?.Blocks) ? note.Blocks : [];
 }
@@ -6978,7 +7012,7 @@ function noteTypeOf(note) {
 }
 var noteIdOf = (note) => String(note?.id ?? note?.Id ?? "");
 var noteMarkerOf = (note) => String(note?.marker ?? note?.Marker ?? "");
-var EMPTY = Object.freeze({ blocks: Object.freeze([]), entries: Object.freeze([]), references: Object.freeze(/* @__PURE__ */ new Map()), backRuns: Object.freeze(/* @__PURE__ */ new Map()) });
+var EMPTY = Object.freeze({ blocks: Object.freeze([]), entries: Object.freeze([]), references: Object.freeze(/* @__PURE__ */ new Map()), backRuns: Object.freeze(/* @__PURE__ */ new Map()), linkRuns: Object.freeze(/* @__PURE__ */ new Map()) });
 var memo = /* @__PURE__ */ new WeakMap();
 var paragraphCache = /* @__PURE__ */ new Map();
 var PARAGRAPH_CACHE_LIMIT = 2e3;
@@ -7030,6 +7064,7 @@ function createNotes(notes, labels, sectionId, ink, bodyPx) {
   const entries = [];
   const references = /* @__PURE__ */ new Map();
   const backRuns = /* @__PURE__ */ new Map();
+  const linkRuns = /* @__PURE__ */ new Map();
   if (paragraphCache.size > PARAGRAPH_CACHE_LIMIT) {
     paragraphCache.clear();
   }
@@ -7066,13 +7101,17 @@ function createNotes(notes, labels, sectionId, ink, bodyPx) {
       blocks.push(...built.blocks);
       entries.push(...built.entries);
       backRuns.set(built.backId, noteId);
+      for (const [runId, href] of built.links) {
+        linkRuns.set(runId, href);
+      }
     });
   }
   return Object.freeze({
     blocks: Object.freeze(blocks),
     entries: Object.freeze(entries),
     references,
-    backRuns
+    backRuns,
+    linkRuns
   });
 }
 function createNoteParagraphs(note, type, sectionId, ink, order) {
@@ -7082,6 +7121,7 @@ function createNoteParagraphs(note, type, sectionId, ink, order) {
   const backId = `${REFLOW_NOTES_PREFIX}${noteId}:back`;
   const blocks = [];
   const entries = [];
+  const links = /* @__PURE__ */ new Map();
   paragraphs.forEach((source, index) => {
     const blockId = `${REFLOW_NOTES_PREFIX}${noteId}:${index}`;
     const runs = [];
@@ -7089,16 +7129,18 @@ function createNoteParagraphs(note, type, sectionId, ink, order) {
       runs.push(inkRun(`${blockId}:marker`, `${noteMarkerOf(note)} `, ink));
     }
     for (const [runIndex, run] of (source?.content?.runs || []).entries()) {
-      const text = String(run?.type || "").toLowerCase() === "text" ? String(run?.text ?? "") : createCanvasRunText(run);
+      const isText = String(run?.type || "").toLowerCase() === "text";
+      const text = isText ? String(run?.text ?? "") : createCanvasRunText(run);
       if (text === "") {
         continue;
       }
-      runs.push({
-        id: `${blockId}:${String(run?.id || runIndex)}`,
-        type: "text",
-        text,
-        marks: String(run?.type || "").toLowerCase() === "text" && Array.isArray(run?.marks) ? run.marks : []
-      });
+      const runId = `${blockId}:${String(run?.id || runIndex)}`;
+      const href = noteRunHref(run);
+      const marks = (Array.isArray(run?.marks) ? run.marks : []).filter((mark) => href || normalizeMarkType(mark?.type) !== "link" && normalizeMarkType(mark?.type) !== "hyperlink");
+      if (href) {
+        links.set(runId, href);
+      }
+      runs.push({ id: runId, type: "text", text, marks });
     }
     if (index === paragraphs.length - 1) {
       runs.push(inkRun(backId, BACK_LINK_TEXT, ink));
@@ -7106,7 +7148,7 @@ function createNoteParagraphs(note, type, sectionId, ink, order) {
     blocks.push(createBlock(blockId, sectionId, order + index, runs, { alignment: "left", lineSpacing: 1.1, spacingAfter: 6 }));
     entries.push({ blockId, noteId, kind: "note", noteType: type });
   });
-  return Object.freeze({ blocks: Object.freeze(blocks), entries: Object.freeze(entries), backId });
+  return Object.freeze({ blocks: Object.freeze(blocks), entries: Object.freeze(entries), backId, links });
 }
 function inkRun(id, text, ink) {
   return { id, type: "text", text, marks: ink ? [{ type: "bold" }, { type: "textColor", value: ink }] : [{ type: "bold" }] };

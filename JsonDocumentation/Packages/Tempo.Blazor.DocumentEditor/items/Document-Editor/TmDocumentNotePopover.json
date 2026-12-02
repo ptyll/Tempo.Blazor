@@ -2,7 +2,7 @@
   "itemName": "TmDocumentNotePopover",
   "kind": "Component",
   "category": "Document Editor",
-  "description": "The note behind a footnote or endnote reference of the phone's reading reflow (phase 41, DE-REFLOW-NOTES-BLOCK), on the shared floating frame: a popover anchored to the reference marker, a bottom sheet on a phone. Read-only text with a localized title (\"Footnote 1\"), a line for a note without text and a visible Close; a scroll or resize of the canvas closes it because the marker it is anchored to has moved. The editor opens it for a tap on the marker or Ctrl+Enter with the caret next to it.",
+  "description": "The note behind a footnote or endnote reference of the phone's reading reflow (phase 41, DE-REFLOW-NOTES-BLOCK), on the shared floating frame: a popover anchored to the reference marker, a bottom sheet on a phone. Read-only text (phase 50, DE-REFLOW-NOTES-RICH-INLINE: with the inline formatting and the allow-listed hyperlinks of the note, rendered by components from the structured Content model - strong, em, u, s, sup, sub, code and a with noopener noreferrer, never a MarkupString; an unsafe link is plain text) with a localized title (\"Footnote 1\"), a line for a note without text and a visible Close; a scroll or resize of the canvas closes it because the marker it is anchored to has moved. The editor opens it for a tap on the marker or Ctrl+Enter with the caret next to it.",
   "packageId": "Tempo.Blazor.DocumentEditor",
   "namespace": "Tempo.Blazor.Components.DocumentEditor",
   "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentNotePopover.razor",

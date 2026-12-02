@@ -37,6 +37,8 @@ namespace Tempo.Blazor.Components.DocumentEditor;
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineCommandState))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineAnnotationSelection))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineNoteActivation))]
+[JsonSerializable(typeof(DocumentNoteInlineBlock))]
+[JsonSerializable(typeof(List<DocumentNoteInlineBlock>))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineUndoState))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineSearchState))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineSearchMatch))]
