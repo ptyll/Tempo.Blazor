@@ -828,7 +828,7 @@ public partial class TmAiMessage
     }
 
     private static bool IsInteropFailure(Exception exception)
-        => exception is JSException or JSDisconnectedException or InvalidOperationException or NotSupportedException;
+        => exception is JSException or JSDisconnectedException or OperationCanceledException or InvalidOperationException or NotSupportedException;
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()

@@ -869,6 +869,8 @@ policy, culture), [docs/email-templates/MIGRATION-2.9-to-2.10.md](docs/email-tem
 
 ## JavaScript Interop
 
+**Teardown interop (decision `DISPOSE-JS-CANCELLATION`).** A `DisposeAsync` / `Detach*` / `Unsubscribe*` path that calls JS catches BOTH `JSDisconnectedException` and `OperationCanceledException` (`TaskCanceledException`): a closing Blazor Server circuit cancels the in-flight interop calls, and an escaped one is logged on every closed circuit as "Unhandled exception in circuit" (`CircuitHost[111]`). A file-local helper predicate used in such a filter (`IsInteropFailure(e)`) must list both. Guarded by `DisposeCancellationCensusTests` (a source census over `src/`, with positive controls).
+
 Core JS files in `src/Tempo.Blazor/wwwroot/js/` require `<script>` tags in host pages when using the related core components:
 - `dashboard.js` — required by `TmDashboard` (drag & resize grid; imports the shared `pointer-drag.js` from the same folder — no extra script tag)
 - `workflow-designer.js` — required by `TmWorkflowDesignerCanvas` (SVG drag, pan, zoom, transition creation)

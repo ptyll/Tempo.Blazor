@@ -373,20 +373,23 @@
 
         if (_module is not null)
         {
+            // The circuit is closing, so the client side is gone: its pending JS interop calls fail with a
+            // JSDisconnectedException, or - when the call was already in flight - with a
+            // TaskCanceledException (OperationCanceledException). Both mean "nothing left to clean up";
+            // neither may escape, or the circuit logs "Unhandled exception in circuit".
             try
             {
                 await _module.InvokeVoidAsync("dispose");
             }
-            catch (JSDisconnectedException)
+            catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
             {
-                // Circuit already gone; nothing left to clean up client-side.
             }
 
             try
             {
                 await _module.DisposeAsync();
             }
-            catch (JSDisconnectedException)
+            catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
             {
             }
         }

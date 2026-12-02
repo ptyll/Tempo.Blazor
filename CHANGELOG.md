@@ -2,8 +2,21 @@
 
 ## 2.15.0 - 2026-12-02
 
-> Plan (146c7e1b), DocumentEditor upgrade, phases 50-54 plus the release bump: rich inline notes in the phone reading reflow, the object-selection fix after rotation,
-> the `TmMaskedTextBox` stencil fix, the `TmTimeline` `data-tz-resolved` marker, E2E stabilization and the release bump itself. All changes are additive or fixes.
+> Plan (146c7e1b), DocumentEditor upgrade, phases 50-54 and 56 plus the release bump: rich inline notes in the phone reading reflow, the object-selection fix after rotation,
+> the `TmMaskedTextBox` stencil fix, the `TmTimeline` `data-tz-resolved` marker, the circuit-close fix of the JS teardowns (`TmNavigationGuard` and the sweep), E2E stabilization and the release bump itself. All changes are additive or fixes.
+
+### Fixed — `TmNavigationGuard` (and the other JS teardowns of the library): closing a circuit no longer logs "Unhandled exception in circuit"
+
+- **Root cause.** Closing a Blazor Server circuit cancels the JS interop calls that are still in flight with a `TaskCanceledException`, not with a `JSDisconnectedException`. `TmNavigationGuard.DisposeAsync` (the `dispose` call and the module's `DisposeAsync`) caught only `JSDisconnectedException`, so every closed circuit wrote `CircuitHost[111] Unhandled exception in circuit` (found by the EmusCz e2e: about 134 lines per run).
+- **Fix.** Both blocks swallow `OperationCanceledException` (the base of `TaskCanceledException`) next to `JSDisconnectedException`; the location-changing registration is still released first. The sweep of the library fixed every teardown (`Dispose*`, `Detach*`, `Unsubscribe*`) with the same gap, in all packages:
+  - core: `TmViewManager`, `TmUserPicker`, `TmSegmentedControl`, `TmScrollSpyNav`, `TmFormActionBar`, `TmDocumentOpenDialog`, `TmGanttImportDialog`;
+  - AI (`Tempo.Blazor.AI`): `TmAiConversation`, `TmAiComposer`, `TmAiMessage`, `TmToolCallCard`, `TmMarkdownView` and the interop wrappers of the agent surfaces (`ScheduledRunsInterop`, `AgentGraphInterop`, `AgentLanesInterop`, `AgentRunTreeInterop`, `AgentPresenceInterop`, `AutonomyDialInterop`) - their `IsInteropFailure` predicate now lists `OperationCanceledException` next to `JSDisconnectedException`;
+  - other packages: `TmMap`, `TmEmailVariablePicker`, `TmPdfAnnotator` (history shortcuts), `TmPdfTemplateDesigner` (field drag, pointer module), `SigningEditorInterop`, `SigningRunnerInterop`, `TmDocumentCanvasEngineHost`, `TmDocumentPageNavigator`, `TmNotionDbTimelineView` and `TmNotionDbTableView` (a cancelled column-resize detach is no longer logged either);
+  - the demo `/pin-on-top` page (`PinOnTopPage`).
+  No parameter, markup or behaviour change otherwise.
+- **`TmOtpInput` and `TmTimeSelector`.** Their `IsInteropTeardown` predicate listed `TaskCanceledException` but not `JSDisconnectedException`: it now lists `JSDisconnectedException` and `OperationCanceledException`, so a detach or module release that fails with either while the circuit closes no longer escapes `DisposeAsync` (bUnit `TmOtpInputTests`: a `JSDisconnectedException`, `TaskCanceledException` and `OperationCanceledException` at detach). The census also reads one-line `try { } catch { }`, block-bodied predicates and predicates per directory, and requires a predicate named `*Teardown*` / `*Benign*` / `*Gone*` / `*InteropFailure*` to list both kinds.
+- **Not a JS teardown: `TmMemoryPanel`.** Its `DisposeAsync` reports the pending (undo-window) forgets through the host's `OnForget` callback. A callback that was in flight when the circuit closed and is cancelled is now dropped on purpose instead of escaping the disposal; the same `OperationCanceledException` is swallowed, the comment says why.
+- **Tests.** bUnit `TmNavigationGuardTests` (the `dispose` call, the module `DisposeAsync` and both throw a `TaskCanceledException` / `OperationCanceledException` / `JSDisconnectedException`: the dispose does not throw, the module is still released, the navigation registration is gone), `TmAiConversationDisposeTests` (the same for the AI transcript: a cancelled `detach` and a cancelled module `DisposeAsync`) and `DisposeCancellationCensusTests` (a source census over `src/`: a teardown method that swallows `JSDisconnectedException` - in a catch, in a filter whose header spans lines, or through a file-local `bool` predicate such as `IsInteropFailure` - must also swallow a cancelled call; positive controls for every shape, so a new uncovered teardown fails the build). Decision `DISPOSE-JS-CANCELLATION`.
 
 ### Added — `TmTimeline` reports `data-tz-resolved` on its root
 

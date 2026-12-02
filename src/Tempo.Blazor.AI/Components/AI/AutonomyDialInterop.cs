@@ -73,7 +73,7 @@ internal sealed class AutonomyDialInterop : IAsyncDisposable
     }
 
     private static bool IsInteropFailure(Exception exception)
-        => exception is JSException or JSDisconnectedException or InvalidOperationException
+        => exception is JSException or JSDisconnectedException or OperationCanceledException or InvalidOperationException
             or NotSupportedException or ObjectDisposedException or ArgumentException;
 
     private async Task DetachAsync()

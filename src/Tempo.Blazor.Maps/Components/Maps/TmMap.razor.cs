@@ -413,7 +413,7 @@ public partial class TmMap : TmComponentBase, IAsyncDisposable
                 await _module.DisposeAsync();
             }
         }
-        catch (JSDisconnectedException)
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException)
         {
             // Circuit already gone — the browser cleaned the map up with the page.
         }

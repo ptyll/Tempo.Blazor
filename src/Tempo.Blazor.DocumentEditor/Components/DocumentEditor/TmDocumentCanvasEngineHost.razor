@@ -424,7 +424,7 @@
         {
             await _module.InvokeVoidAsync("detachPageThumbnails", _handle, navigatorRoot);
         }
-        catch (JSDisconnectedException) { }
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException) { }
         catch (InvalidOperationException) { }
         catch (JSException) { }
     }
@@ -837,7 +837,7 @@
         {
             await _module.InvokeVoidAsync("unsubscribeLayoutProgress", _handle);
         }
-        catch (Exception exception) when (exception is JSDisconnectedException or ObjectDisposedException or InvalidOperationException)
+        catch (Exception exception) when (exception is JSDisconnectedException or OperationCanceledException or ObjectDisposedException or InvalidOperationException)
         {
             // The circuit or the module is already gone.
         }
@@ -1316,7 +1316,7 @@
                 await _module.InvokeVoidAsync("dispose", _handle);
             }
         }
-        catch (JSDisconnectedException) { }
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException) { }
         catch (InvalidOperationException) { }
 
         try
@@ -1326,7 +1326,7 @@
                 await _module.DisposeAsync();
             }
         }
-        catch (JSDisconnectedException) { }
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException) { }
         catch (InvalidOperationException) { }
 
         _selfRef?.Dispose();

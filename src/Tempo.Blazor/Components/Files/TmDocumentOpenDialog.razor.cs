@@ -319,7 +319,7 @@ public partial class TmDocumentOpenDialog : ComponentBase, IAsyncDisposable
             {
                 await _guardModule.DisposeAsync();
             }
-            catch (JSDisconnectedException)
+            catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException)
             {
             }
         }

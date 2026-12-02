@@ -317,7 +317,7 @@ public partial class TmPdfAnnotator
         catch (JSException)
         {
         }
-        catch (JSDisconnectedException)
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException)
         {
         }
 

@@ -228,7 +228,7 @@ public partial class TmGanttImportDialog : IAsyncDisposable
                 await _filePickerModule.DisposeAsync();
             }
         }
-        catch (JSDisconnectedException)
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException)
         {
             // Circuit already gone.
         }

@@ -176,7 +176,7 @@
         {
             await module.InvokeVoidAsync("dispose");
         }
-        catch (JSDisconnectedException)
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException)
         {
         }
 
@@ -184,7 +184,7 @@
         {
             await module.DisposeAsync();
         }
-        catch (JSDisconnectedException)
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException)
         {
         }
     }

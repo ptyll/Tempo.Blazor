@@ -390,7 +390,7 @@ public partial class TmSegmentedControl<TValue> : TmComponentBase, IAsyncDisposa
         {
             await _module.InvokeVoidAsync("release", _groupRef);
         }
-        catch (Exception exception) when (exception is JSException or JSDisconnectedException or ObjectDisposedException or InvalidOperationException)
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException or OperationCanceledException or ObjectDisposedException or InvalidOperationException)
         {
             // Best effort: the circuit may already be gone.
         }
@@ -399,7 +399,7 @@ public partial class TmSegmentedControl<TValue> : TmComponentBase, IAsyncDisposa
         {
             await _module.DisposeAsync();
         }
-        catch (Exception exception) when (exception is JSException or JSDisconnectedException or ObjectDisposedException)
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException or OperationCanceledException or ObjectDisposedException)
         {
             // Same as above.
         }

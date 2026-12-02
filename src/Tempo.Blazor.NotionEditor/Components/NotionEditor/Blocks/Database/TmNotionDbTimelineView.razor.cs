@@ -81,7 +81,7 @@ public partial class TmNotionDbTimelineView : TmComponentBase, IAsyncDisposable
                 await _timeline.DisposeAsync();
             }
         }
-        catch (JSDisconnectedException)
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException)
         {
             // The circuit is already gone.
         }
@@ -90,7 +90,7 @@ public partial class TmNotionDbTimelineView : TmComponentBase, IAsyncDisposable
         {
             if (_module is not null) await _module.DisposeAsync();
         }
-        catch (JSDisconnectedException)
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException)
         {
             // The circuit is already gone.
         }

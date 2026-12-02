@@ -164,7 +164,7 @@
         {
             await source.DetachPageThumbnailsAsync(_root);
         }
-        catch (JSDisconnectedException) { }
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException) { }
         catch (JSException) { }
         catch (InvalidOperationException) { }
     }

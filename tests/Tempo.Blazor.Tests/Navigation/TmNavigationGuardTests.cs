@@ -2,6 +2,7 @@ using Bunit;
 using Bunit.TestDoubles;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Microsoft.Extensions.DependencyInjection;
 using Tempo.Blazor.Components.Navigation;
 using Tempo.Blazor.Tests.Localization;
@@ -151,5 +152,92 @@ public class TmNavigationGuardTests : LocalizationTestBase
         cut.Find(".tm-dialog-message").TextContent.Should().Be("Custom message");
         cut.Find(".tm-dialog-btn-ok").TextContent.Should().Be("Go now");
         cut.Find(".tm-dialog-btn-cancel").TextContent.Should().Be("Stay here");
+    }
+
+    // ---- Circuit teardown: the JS interop of DisposeAsync is cancelled, not "disconnected" ----------------
+    // Closing a Blazor Server circuit cancels the in-flight JS interop calls with a TaskCanceledException
+    // (the JSRuntime fails the pending call), which is not a JSDisconnectedException. An uncaught one
+    // surfaces as "Unhandled exception in circuit" (CircuitHost[111]) on every closed circuit.
+
+    [Theory]
+    [InlineData(CancelWhere.ModuleDisposeCall)]
+    [InlineData(CancelWhere.ModuleDisposeAsync)]
+    [InlineData(CancelWhere.Both)]
+    public async Task DisposeAsync_WhenTheCircuitCancelsTheJsCalls_DoesNotThrow(CancelWhere where)
+    {
+        var module = new CancellingModule(where);
+        Services.AddSingleton<IJSRuntime>(new ModuleRuntime(module));
+
+        var cut = Render<TmNavigationGuard>(p => p.Add(x => x.IsDirty, true));
+        module.Calls.Should().Contain("register", "the module is loaded after the first render");
+
+        Func<Task> dispose = async () => await cut.Instance.DisposeAsync();
+
+        await dispose.Should().NotThrowAsync();
+        module.Calls.Should().Contain("dispose");
+        module.ModuleDisposeAttempted.Should().BeTrue("the module is still released after a cancelled dispose call");
+    }
+
+    [Theory]
+    [InlineData(typeof(JSDisconnectedException))]
+    [InlineData(typeof(TaskCanceledException))]
+    [InlineData(typeof(OperationCanceledException))]
+    public async Task DisposeAsync_StopsListeningToNavigation_EvenWhenTheJsCallsFail(Type exceptionType)
+    {
+        var module = new CancellingModule(CancelWhere.Both, exceptionType);
+        Services.AddSingleton<IJSRuntime>(new ModuleRuntime(module));
+        var cut = Render<TmNavigationGuard>(p => p.Add(x => x.IsDirty, true));
+
+        await cut.Instance.DisposeAsync();
+
+        // The location-changing registration is released first: a dirty guard no longer blocks.
+        Nav.NavigateTo("/after-dispose");
+        Nav.History.First().State.Should().Be(NavigationState.Succeeded);
+    }
+
+    public enum CancelWhere { ModuleDisposeCall, ModuleDisposeAsync, Both }
+
+    private sealed class ModuleRuntime(IJSObjectReference module) : IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+            => ValueTask.FromResult((TValue)(object)module);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+            => InvokeAsync<TValue>(identifier, args);
+    }
+
+    private sealed class CancellingModule(CancelWhere where, Type? exceptionType = null) : IJSObjectReference
+    {
+        public List<string> Calls { get; } = [];
+        public bool ModuleDisposeAttempted { get; private set; }
+
+        private Exception Make() => (Exception)Activator.CreateInstance(
+            exceptionType ?? typeof(TaskCanceledException),
+            exceptionType == typeof(JSDisconnectedException) ? ["gone"] : [])!;
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            Calls.Add(identifier);
+            if (identifier == "dispose" && where is CancelWhere.ModuleDisposeCall or CancelWhere.Both)
+            {
+                throw Make();
+            }
+
+            return ValueTask.FromResult(default(TValue)!);
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+            => InvokeAsync<TValue>(identifier, args);
+
+        public ValueTask DisposeAsync()
+        {
+            ModuleDisposeAttempted = true;
+            if (where is CancelWhere.ModuleDisposeAsync or CancelWhere.Both)
+            {
+                throw Make();
+            }
+
+            return ValueTask.CompletedTask;
+        }
     }
 }

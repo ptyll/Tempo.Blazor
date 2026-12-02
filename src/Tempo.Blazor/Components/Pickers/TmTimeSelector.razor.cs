@@ -1129,5 +1129,5 @@ public partial class TmTimeSelector
     }
 
     private static bool IsInteropTeardown(Exception ex)
-        => ex is JSException or InvalidOperationException or TaskCanceledException or ObjectDisposedException;
+        => ex is JSException or JSDisconnectedException or OperationCanceledException or InvalidOperationException or ObjectDisposedException;
 }

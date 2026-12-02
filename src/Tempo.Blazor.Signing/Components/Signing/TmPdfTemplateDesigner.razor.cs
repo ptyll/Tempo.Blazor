@@ -581,7 +581,7 @@ public partial class TmPdfTemplateDesigner : IAsyncDisposable
             await session.InvokeVoidAsync("detach");
             await session.DisposeAsync();
         }
-        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or InvalidOperationException)
         {
             // The circuit is already gone, or the session never attached.
         }

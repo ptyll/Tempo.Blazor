@@ -248,7 +248,7 @@ public partial class TmViewManager : ComponentBase
             if (_overlayModule is not null)
                 await _overlayModule.DisposeAsync();
         }
-        catch (JSDisconnectedException)
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException)
         {
             // The circuit is already gone.
         }
