@@ -36256,7 +36256,7 @@
           "kind": "Component",
           "category": "Timeline",
           "namespace": "Tempo.Blazor.Components.Timeline",
-          "description": "Vertical activity timeline displaying entries with author avatars, timestamps formatted by the shared ITmRelativeTimeFormatter (just now, 5 min ago, yesterday at 4:20 PM, an absolute date from a week on), content, and an internal/external badge. Supports filtering internal entries.",
+          "description": "Vertical activity timeline displaying entries with author avatars, timestamps formatted by the shared ITmRelativeTimeFormatter (just now, 5 min ago, yesterday at 4:20 PM, an absolute date from a week on), content, and an internal/external badge. Supports filtering internal entries. The root `.tm-timeline` carries `data-tz-resolved=\"true|false\"` (false while the stamps are still judged in the prerender's UTC, true once the user's time zone is known; absent when no ITmUserTimeZone is registered), so a host or an E2E spec can wait for the zone explicitly.",
           "packageId": "Tempo.Blazor",
           "sourcePath": "src/Tempo.Blazor/Components/Timeline/TmTimeline.razor",
           "documentationStatus": "merged",
@@ -65776,7 +65776,7 @@
           "kind": "Class",
           "category": "Components",
           "namespace": "Tempo.Blazor.Components.DocumentEditor",
-          "description": "The URL allow-list of the hyperlinks of a note (decision DE-REFLOW-NOTES-RICH-INLINE).",
+          "description": "The URL allow-list of the hyperlinks of a note (decision DE-REFLOW-NOTES-RICH-INLINE). The JS twin is isSafeNoteHref / normalizeNoteHref in layout/reflow-notes.mjs; both are tested against the same vectors (tests/TestData/document-editor/note-href-vectors.json).",
           "packageId": "Tempo.Blazor.DocumentEditor",
           "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentNoteInline.cs",
           "documentationStatus": "generated",
@@ -75190,6 +75190,10 @@
         },
         {
           "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/selection/__tests__/hit-test.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/selection/__tests__/object-selection-relayout.test.mjs",
           "kind": "JavaScript"
         },
         {

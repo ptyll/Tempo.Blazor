@@ -2,6 +2,14 @@
 
 ## Unreleased (2.15.0)
 
+### Added — `TmTimeline` reports `data-tz-resolved` on its root
+
+- **Component (additive).** `TmTimeline` renders `data-tz-resolved="true|false"` on its `.tm-timeline` root: `false` while the stamps are still judged in the prerender's UTC, `true` once the user's time zone is known (immediately on WebAssembly, after the browser probe on a Blazor Server circuit), absent when no `ITmUserTimeZone` is registered. The timeline now subscribes to the zone's `Changed` event in `OnInitialized` (not after the first render), so a zone that arrives earlier still re-renders the stamps; the browser probe stays in `OnAfterRenderAsync(firstRender)`. bUnit: `TmTimelineUserZoneReadyTests`.
+
+### Fixed — E2E: `UserTimeZoneServerE2ETests` no longer times out at 30 s
+
+- **Root cause and fix (test side).** The zone was read correctly; the spec compared the .NET tooltip (U+202F before `PM`) with Chromium's `Intl` clock (a plain space), so the match never succeeded. The spec folds Unicode spaces, waits for `data-tz-resolved` and reports the compared values on failure.
+
 ### Fixed — E2E: `NotionDatabasePhase9E2ETests.Surfaces_Screenshots` no longer ships an empty `timeline-390-date-sheet.png`
 
 - **Root cause.** Not a component defect. The timeline date sheet is a `TmModal` bottom sheet that slides in from the bottom edge. `ShotAsync` asserted `ToBeVisible` (which passes while the sheet is still sliding) and then read the box of `.tm-dbtl__date-sheet` once. The box sat at the bottom edge of the 390x844 viewport, so the clip height was clamped to `innerHeight - y` = 1 px and the capture was a 182-byte strip. The `> 2 KB` check in `ShotAsync` already caught it, which is why the spec was red rather than green.

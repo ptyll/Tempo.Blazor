@@ -36254,7 +36254,7 @@
       "kind": "Component",
       "category": "Timeline",
       "namespace": "Tempo.Blazor.Components.Timeline",
-      "description": "Vertical activity timeline displaying entries with author avatars, timestamps formatted by the shared ITmRelativeTimeFormatter (just now, 5 min ago, yesterday at 4:20 PM, an absolute date from a week on), content, and an internal/external badge. Supports filtering internal entries.",
+      "description": "Vertical activity timeline displaying entries with author avatars, timestamps formatted by the shared ITmRelativeTimeFormatter (just now, 5 min ago, yesterday at 4:20 PM, an absolute date from a week on), content, and an internal/external badge. Supports filtering internal entries. The root `.tm-timeline` carries `data-tz-resolved=\"true|false\"` (false while the stamps are still judged in the prerender's UTC, true once the user's time zone is known; absent when no ITmUserTimeZone is registered), so a host or an E2E spec can wait for the zone explicitly.",
       "packageId": "Tempo.Blazor",
       "sourcePath": "src/Tempo.Blazor/Components/Timeline/TmTimeline.razor",
       "documentationStatus": "merged",

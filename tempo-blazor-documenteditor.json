@@ -1710,7 +1710,7 @@
       "kind": "Class",
       "category": "Components",
       "namespace": "Tempo.Blazor.Components.DocumentEditor",
-      "description": "The URL allow-list of the hyperlinks of a note (decision DE-REFLOW-NOTES-RICH-INLINE).",
+      "description": "The URL allow-list of the hyperlinks of a note (decision DE-REFLOW-NOTES-RICH-INLINE). The JS twin is isSafeNoteHref / normalizeNoteHref in layout/reflow-notes.mjs; both are tested against the same vectors (tests/TestData/document-editor/note-href-vectors.json).",
       "packageId": "Tempo.Blazor.DocumentEditor",
       "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentNoteInline.cs",
       "documentationStatus": "generated",
@@ -11124,6 +11124,10 @@
     },
     {
       "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/selection/__tests__/hit-test.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/selection/__tests__/object-selection-relayout.test.mjs",
       "kind": "JavaScript"
     },
     {
