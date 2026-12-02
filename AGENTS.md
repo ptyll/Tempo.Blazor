@@ -905,8 +905,9 @@ The designer toolbar groups are the frozen set `data-tm-group="pages|view|langua
 
 ## CI/CD Pipeline
 
-**GitHub Actions**: `.github/workflows/publish-nuget.yml`
+**GitHub Actions**: `.github/workflows/publish-nuget.yml` (GitHub Packages) and `.github/workflows/publish-nuget-org.yml` (nuget.org)
 
+- **Two publish workflows on the same `v*` tag**: `publish-nuget.yml` publishes to GitHub Packages only (`GITHUB_TOKEN`); `.github/workflows/publish-nuget-org.yml` publishes to nuget.org (environment `nuget-org`, NuGet Trusted Publishing over OIDC with the `NUGET_USERNAME` secret, `eng/push-nuget-packages.sh`; no API key secret). Both publish jobs run in environment `nuget-org` and refuse a tag without fresh `eng/release-evidence/e2e-full-run.json` (`eng/verify-release-evidence.sh`) or a `waiver-vX.Y.Z.md` named in both workflows' `if:`.
 - **Triggers**: Push to main/master, tags (v*), pull requests, manual dispatch
 - **Build Matrix**: .NET 8.0, 9.0, 10.0
 - **Tests**: All tests must pass before publish

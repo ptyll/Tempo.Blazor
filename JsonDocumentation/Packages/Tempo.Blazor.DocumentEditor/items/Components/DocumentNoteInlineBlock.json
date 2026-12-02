@@ -1,0 +1,10 @@
+{
+  "kind": "Record",
+  "category": "Components",
+  "namespace": "Tempo.Blazor.Components.DocumentEditor",
+  "description": "One block of a note: its paragraphs (the engine reports one paragraph per block that holds text).",
+  "packageId": "Tempo.Blazor.DocumentEditor",
+  "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentNoteInline.cs",
+  "documentationStatus": "generated",
+  "itemName": "DocumentNoteInlineBlock"
+}

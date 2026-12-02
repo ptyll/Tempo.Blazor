@@ -65763,44 +65763,44 @@
           "documentationStatus": "merged"
         },
         {
+          "itemName": "DocumentNoteInlineBlock",
           "kind": "Record",
           "category": "Components",
           "namespace": "Tempo.Blazor.Components.DocumentEditor",
           "description": "One block of a note: its paragraphs (the engine reports one paragraph per block that holds text).",
           "packageId": "Tempo.Blazor.DocumentEditor",
           "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentNoteInline.cs",
-          "documentationStatus": "generated",
-          "itemName": "DocumentNoteInlineBlock"
+          "documentationStatus": "merged"
         },
         {
+          "itemName": "DocumentNoteInlineLinks",
           "kind": "Class",
           "category": "Components",
           "namespace": "Tempo.Blazor.Components.DocumentEditor",
           "description": "The URL allow-list of the hyperlinks of a note (decision DE-REFLOW-NOTES-RICH-INLINE). The JS twin is isSafeNoteHref / normalizeNoteHref in layout/reflow-notes.mjs; both are tested against the same vectors (tests/TestData/document-editor/note-href-vectors.json).",
           "packageId": "Tempo.Blazor.DocumentEditor",
           "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentNoteInline.cs",
-          "documentationStatus": "generated",
-          "itemName": "DocumentNoteInlineLinks"
+          "documentationStatus": "merged"
         },
         {
+          "itemName": "DocumentNoteInlineParagraph",
           "kind": "Record",
           "category": "Components",
           "namespace": "Tempo.Blazor.Components.DocumentEditor",
           "description": "One paragraph of a note: a sequence of formatted runs.",
           "packageId": "Tempo.Blazor.DocumentEditor",
           "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentNoteInline.cs",
-          "documentationStatus": "generated",
-          "itemName": "DocumentNoteInlineParagraph"
+          "documentationStatus": "merged"
         },
         {
+          "itemName": "DocumentNoteInlineRun",
           "kind": "Record",
           "category": "Components",
           "namespace": "Tempo.Blazor.Components.DocumentEditor",
           "description": "A run of note text with uniform inline formatting. A field or a token is already resolved to its display text.",
           "packageId": "Tempo.Blazor.DocumentEditor",
           "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentNoteInline.cs",
-          "documentationStatus": "generated",
-          "itemName": "DocumentNoteInlineRun"
+          "documentationStatus": "merged"
         },
         {
           "itemName": "DocumentNoteType",
@@ -75699,9 +75699,9 @@
       ],
       "summary": {
         "itemCount": 257,
-        "manualItemCount": 253,
+        "manualItemCount": 257,
         "generatedItemCount": 254,
-        "generatedOnlyItemCount": 4,
+        "generatedOnlyItemCount": 0,
         "componentCount": 52,
         "publicApiTypeCount": 202
       }
@@ -152301,8 +152301,8 @@
   "summary": {
     "packageCount": 29,
     "itemCount": 3811,
-    "manualItemCount": 3807,
-    "generatedOnlyItemCount": 4,
+    "manualItemCount": 3811,
+    "generatedOnlyItemCount": 0,
     "componentCount": 585,
     "publicApiTypeCount": 3174
   }

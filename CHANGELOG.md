@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased (2.15.0)
+## 2.15.0 - 2026-12-02
+
+> Plan (146c7e1b), DocumentEditor upgrade, phases 50-54 plus the release bump: rich inline notes in the phone reading reflow, the object-selection fix after rotation,
+> the `TmMaskedTextBox` stencil fix, the `TmTimeline` `data-tz-resolved` marker, E2E stabilization and the release bump itself. All changes are additive or fixes.
 
 ### Added — `TmTimeline` reports `data-tz-resolved` on its root
 
