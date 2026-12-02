@@ -41,6 +41,16 @@ internal static class WireframeStencilHarness
         await page.WaitForTimeoutAsync(1200);
     }
 
+    /// <summary>
+    /// Waits for the browser to PAINT what the last interaction changed: two animation frames (the first runs
+    /// before the paint, the second after it), instead of a fixed <c>WaitForTimeoutAsync</c>. A wireframe
+    /// element is plain SVG, so once the frame after the Blazor render has been produced the pixels are final.
+    /// Plan 146c7e1b phase 52: the whole-pack sweep spent ~2 s per stencil on fixed waits.
+    /// </summary>
+    internal static async Task SettleAsync(IPage page)
+        => await page.EvaluateAsync(
+            "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+
     /// <summary>Filters the palette to one stencil so a capture shows the entry a designer would click.</summary>
     internal static async Task FilterPaletteAsync(IPage page, string term)
     {
@@ -52,9 +62,10 @@ internal static class WireframeStencilHarness
     /// <summary>
     /// Inserts a stencil through the canvas drop handler and returns the DOM id of the NEW element. The id is
     /// DIFFED against the ids the canvas already had, never taken from the last node in DOM order: the demo
-    /// document is pre-seeded and the paint order follows z-index.
+    /// document is pre-seeded and the paint order follows z-index. <paramref name="fastSettle"/> replaces the
+    /// fixed 500 ms pause by <see cref="SettleAsync"/> (a bulk sweep opts in; the gallery specs keep the pause).
     /// </summary>
-    internal static async Task<string> InsertAsync(IPage page, string type, int x = 300, int y = 200)
+    internal static async Task<string> InsertAsync(IPage page, string type, int x = 300, int y = 200, bool fastSettle = false)
     {
         var canvasId = await FirstEditor(page).Locator(".tm-wd-canvas__svg").EvaluateAsync<string>("el => el.id");
         var beforeIds = await FirstEditor(page).Locator("g[data-el-id]")
@@ -80,7 +91,10 @@ internal static class WireframeStencilHarness
             "n => document.querySelectorAll('.tm-wd-editor')[0].querySelectorAll('g[data-el-id]').length === n",
             beforeIds.Length + 1,
             new PageWaitForFunctionOptions { Timeout = 15000 });
-        await page.WaitForTimeoutAsync(500);
+        if (fastSettle)
+            await SettleAsync(page);
+        else
+            await page.WaitForTimeoutAsync(500);
 
         var added = await page.EvaluateAsync<string>(
             """
@@ -208,8 +222,14 @@ internal static class WireframeStencilHarness
     /// flipping a prop re-renders the editor and a re-render re-fits the canvas to the whole page.
     /// </para>
     /// </summary>
-    internal static async Task FrameAsync(IPage page, string elementId, double padding = 48, double reserveBelow = 0)
+    internal static async Task<double[]?> FrameAsync(
+        IPage page, string elementId, double padding = 48, double reserveBelow = 0, bool fastSettle = false)
     {
+        if (fastSettle)
+        {
+            return await FrameFastAsync(page, elementId, padding, reserveBelow);
+        }
+
         var canvasId = await FirstEditor(page).Locator(".tm-wd-canvas__svg").EvaluateAsync<string>("el => el.id");
         var modelAspect = 0.0;
 
@@ -254,6 +274,102 @@ internal static class WireframeStencilHarness
         }
 
         await page.WaitForTimeoutAsync(300);
+        return null;
+    }
+
+    /// <summary>
+    /// The state-driven variant of <see cref="FrameAsync"/>: the viewBox is applied, two animation frames are
+    /// awaited INSIDE the page and the applied viewBox is read back. A re-render that re-fits the canvas to the
+    /// whole page (the reason the classic helper loops) shows up as a different viewBox, and only then is the
+    /// frame applied again. The classic loop compared the element's CLIENT aspect to the model aspect with a
+    /// 0.04 tolerance, which a stencil whose painted box differs from its model bounds never satisfies — every
+    /// such stencil paid four attempts × ~0.9 s (plan 146c7e1b phase 52: 782 of the 1302 s of the light sweep).
+    /// </summary>
+    private static async Task<double[]> FrameFastAsync(IPage page, string elementId, double padding, double reserveBelow)
+    {
+        var canvasId = await FirstEditor(page).Locator(".tm-wd-canvas__svg").EvaluateAsync<string>("el => el.id");
+
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            var result = await page.EvaluateAsync<double[]>(
+                """
+                async ([canvasId, id, pad, reserve]) => {
+                    const designer = window.tmWireframeDesigner;
+                    const inst = designer.instances.get(canvasId);
+                    if (!inst) return null;
+                    const bounds = designer.getElementBounds(inst.svg, id);
+                    if (!bounds || !bounds.w || !bounds.h) return null;
+                    const box = inst.svg.getBoundingClientRect();
+                    const viewWidth = bounds.w + 2 * pad;
+                    const viewHeight = bounds.h + 2 * pad + reserve;
+                    const x = bounds.x - pad, y = bounds.y - pad;
+                    designer._setViewBox(inst, x, y, viewWidth, viewHeight);
+                    inst.scale = Math.min(box.width / viewWidth, box.height / viewHeight);
+                    // A framed view is a user view: the editor must not re-fit it to the page on a container resize.
+                    inst.userViewChanged = true;
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                    const vb = inst.svg.viewBox.baseVal;
+                    const stuck = Math.abs(vb.x - x) < 0.5 && Math.abs(vb.y - y) < 0.5
+                        && Math.abs(vb.width - viewWidth) < 0.5 && Math.abs(vb.height - viewHeight) < 0.5;
+                    return [stuck ? 1 : 0, vb.x, vb.y, vb.width, vb.height];
+                }
+                """,
+                new object[] { canvasId, elementId, padding, reserveBelow });
+
+            Assert.IsNotNull(result, $"the canvas framed {elementId} for its capture");
+            if (result![0] == 1)
+            {
+                return result[1..];
+            }
+        }
+
+        Assert.Fail($"the viewBox framed for {elementId} never stuck — the canvas keeps re-fitting");
+        return [];
+    }
+
+    /// <summary>The current viewBox of the first editor's canvas as x, y, width, height.</summary>
+    internal static async Task<double[]> ReadViewBoxAsync(IPage page)
+        => await FirstEditor(page).Locator(".tm-wd-canvas__svg").EvaluateAsync<double[]>(
+            "svg => { const vb = svg.viewBox.baseVal; return [vb.x, vb.y, vb.width, vb.height]; }");
+
+    /// <summary>Applies a viewBox through the editor's own setter and marks it as a user view (no re-fit).</summary>
+    internal static async Task ApplyViewBoxAsync(IPage page, double[] viewBox)
+    {
+        var canvasId = await FirstEditor(page).Locator(".tm-wd-canvas__svg").EvaluateAsync<string>("el => el.id");
+        await page.EvaluateAsync(
+            """
+            ([canvasId, vb]) => {
+                const designer = window.tmWireframeDesigner;
+                const inst = designer.instances.get(canvasId);
+                if (!inst) return;
+                designer._setViewBox(inst, vb[0], vb[1], vb[2], vb[3]);
+                inst.userViewChanged = true;
+            }
+            """,
+            new object[] { canvasId, viewBox });
+    }
+
+    /// <summary>
+    /// The false-green guard of the state-driven capture path: a fixed pause used to give a late re-render
+    /// time to re-fit the canvas, and a capture of the wrong view would still be a valid PNG. Right before the
+    /// screenshot the canvas viewBox must still be the one the caller framed; when it moved the framed view is
+    /// applied again once, and a second mismatch fails the capture instead of shipping a wrong picture.
+    /// </summary>
+    internal static async Task EnsureViewBoxAsync(IPage page, double[] expected, string name)
+    {
+        static bool Same(double[] a, double[] b)
+            => a.Length == 4 && b.Length == 4 && a.Zip(b, (x, y) => Math.Abs(x - y) < 0.5).All(ok => ok);
+
+        if (Same(await ReadViewBoxAsync(page), expected))
+        {
+            return;
+        }
+
+        await ApplyViewBoxAsync(page, expected);
+        await SettleAsync(page);
+        var actual = await ReadViewBoxAsync(page);
+        Assert.IsTrue(Same(actual, expected),
+            $"{name}: the canvas viewBox moved away from the framed view ({string.Join(' ', actual)} instead of {string.Join(' ', expected)}) — the capture would show the wrong region");
     }
 
     /// <summary>
@@ -269,15 +385,24 @@ internal static class WireframeStencilHarness
         int pad = 8,
         bool clipToCanvas = false,
         int extraBottom = 0,
-        bool alreadyPrepared = false)
+        bool alreadyPrepared = false,
+        bool fastSettle = false,
+        double[]? expectedViewBox = null)
     {
-        await page.WaitForTimeoutAsync(250);
+        if (fastSettle)
+            await SettleAsync(page);
+        else
+            await page.WaitForTimeoutAsync(250);
         if (!alreadyPrepared)
         {
             await page.Mouse.MoveAsync(0, 0);
             await page.EvaluateAsync(
                 "() => document.activeElement instanceof HTMLElement && document.activeElement.blur()");
         }
+
+        // Last look before the clip is measured: the framed view must still be the one on the canvas.
+        if (fastSettle && expectedViewBox is not null)
+            await EnsureViewBoxAsync(page, expectedViewBox, name);
 
         var box = await target.BoundingBoxAsync()
                   ?? throw new InvalidOperationException($"{name}: the target has no bounding box");
