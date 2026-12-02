@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 2.16.0 - 2026-12-02
 
-> Plan (146c7e1b), DocumentEditor upgrade, phase 57 (phase 58 turns this section into 2.16.0). All changes are additive.
+> 2.15.0 was prepared but never published; its contents ship in 2.16.0.
+
+> Plan (146c7e1b), DocumentEditor upgrade, phases 50-57 plus the release bump: rich inline notes in the phone reading reflow, the object-selection fix after rotation,
+> the `TmMaskedTextBox` stencil fix, the `TmTimeline` `data-tz-resolved` marker, the circuit-close fix of the JS teardowns (`TmNavigationGuard` and the sweep, decision `DISPOSE-JS-CANCELLATION`),
+> `TmTextArea` `AllowExpand`, E2E stabilization and the release bump itself. All changes are additive or fixes.
 
 ### Added - `TmTextArea` `AllowExpand`: edit a long text in a fullscreen modal
 
@@ -11,11 +15,6 @@
 - **Shortcut, commit and announcements.** Ctrl+Shift+F is a listener of the module (`attachShortcut` / `detachShortcut`, `preventDefault` only for that chord); the .NET `onkeydown` is the fallback after a failed import and never replaces a host handler. A non-`Immediate` field commits the typed-but-unblurred text through `ValueChanged` before it opens. While the modal is open the inline error loses `role="alert"` (one announcement). `Disabled` on / `AllowExpand` off while open closes the modal, and a controlled host is told once through `ExpandedChanged(false)`.
 - **Resources.** `TmTextArea_Expand`, `TmTextArea_Done`, `TmTextArea_ExpandedTitleFallback` ("Expanded text field"), `TmTextArea_ExpandShortcutHint`, `TmTextArea_CharacterCount` (en, cs, sk, fr). CSS: `.tm-textarea-field`, `.tm-textarea__expand` (44 px on a coarse pointer), `.tm-textarea-expand-modal`, `.tm-textarea-expand__*` in `_input.css` and the committed bundle.
 - **Tests, docs, demo.** bUnit `TmTextAreaExpandTests`, node `tm-textarea-expand.test.mjs` (`npm run test:core-modules`), Playwright `TextAreaExpandE2ETests` (1440 and 390 px, light and dark; baselines in `__screenshots__/fze-57`), [docs/input-options.md](docs/input-options.md), the `/forms` demo section "Expand to fullscreen", the JSON documentation overlay and regenerated bundles.
-
-## 2.15.0 - 2026-12-02
-
-> Plan (146c7e1b), DocumentEditor upgrade, phases 50-54 and 56 plus the release bump: rich inline notes in the phone reading reflow, the object-selection fix after rotation,
-> the `TmMaskedTextBox` stencil fix, the `TmTimeline` `data-tz-resolved` marker, the circuit-close fix of the JS teardowns (`TmNavigationGuard` and the sweep), E2E stabilization and the release bump itself. All changes are additive or fixes.
 
 ### Fixed — `TmNavigationGuard` (and the other JS teardowns of the library): closing a circuit no longer logs "Unhandled exception in circuit"
 
