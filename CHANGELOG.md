@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+> Plan (146c7e1b), DocumentEditor upgrade, phase 57 (phase 58 turns this section into 2.16.0). All changes are additive.
+
+### Added - `TmTextArea` `AllowExpand`: edit a long text in a fullscreen modal
+
+- **Component (additive, opt-in).** `AllowExpand` (default `false`; the markup is then byte-identical), `ExpandedTitle`, `Expanded` and `ExpandedChanged`. An icon button at the top right of the field and the Ctrl+Shift+F chord on the textarea open the same value in a fullscreen `TmModal` (`MobilePresentation.Fullscreen`, `TrackVirtualKeyboard`). The big textarea is live (it shares `Value` and raises `ValueChanged` on every input; no commit or cancel step), and `MaxLength` (with a counter), `Error`, `Placeholder`, `Required` and `ReadOnly` follow it; "Done", Escape and the close button return to the page. `Disabled` renders no button. `Expanded` is controlled with `ExpandedChanged` present (the click only requests the change) and uncontrolled (seed + last-seen sync) without it; the parameter is never assigned inside.
+- **Caret and focus.** New ES module `js/tm-textarea-expand.js` (lazy `IJSObjectReference`; the host serves `_content/Tempo.Blazor/js/` and a per-file CSP hash lists it) carries the selection into the big field and back; without it the focus returns through `FocusAsync()` and one warning is logged.
+- **Shortcut, commit and announcements.** Ctrl+Shift+F is a listener of the module (`attachShortcut` / `detachShortcut`, `preventDefault` only for that chord); the .NET `onkeydown` is the fallback after a failed import and never replaces a host handler. A non-`Immediate` field commits the typed-but-unblurred text through `ValueChanged` before it opens. While the modal is open the inline error loses `role="alert"` (one announcement). `Disabled` on / `AllowExpand` off while open closes the modal, and a controlled host is told once through `ExpandedChanged(false)`.
+- **Resources.** `TmTextArea_Expand`, `TmTextArea_Done`, `TmTextArea_ExpandedTitleFallback` ("Expanded text field"), `TmTextArea_ExpandShortcutHint`, `TmTextArea_CharacterCount` (en, cs, sk, fr). CSS: `.tm-textarea-field`, `.tm-textarea__expand` (44 px on a coarse pointer), `.tm-textarea-expand-modal`, `.tm-textarea-expand__*` in `_input.css` and the committed bundle.
+- **Tests, docs, demo.** bUnit `TmTextAreaExpandTests`, node `tm-textarea-expand.test.mjs` (`npm run test:core-modules`), Playwright `TextAreaExpandE2ETests` (1440 and 390 px, light and dark; baselines in `__screenshots__/fze-57`), [docs/input-options.md](docs/input-options.md), the `/forms` demo section "Expand to fullscreen", the JSON documentation overlay and regenerated bundles.
+
 ## 2.15.0 - 2026-12-02
 
 > Plan (146c7e1b), DocumentEditor upgrade, phases 50-54 and 56 plus the release bump: rich inline notes in the phone reading reflow, the object-selection fix after rotation,

@@ -1494,5 +1494,14 @@
   "TmDensityDemo_TabActivityBody": "Každá varianta záložek (linka, pilulka, ohraničená) hustotě podléhá — přeměří se jen odsazení řádku, chrom varianty zůstane nedotčený.",
   "TmDensityDemo_SidebarSection": "Položky postranní lišty",
   "TmDensityDemo_SidebarNavLabel": "Navigace ukázky hustoty",
-  "TmDensityDemo_NavItem": "Hustota rozhraní"
+  "TmDensityDemo_NavItem": "Hustota rozhraní",
+  "TmFormsDemo_TextAreaExpandHeading": "Rozbalení na celou obrazovku",
+  "TmFormsDemo_TextAreaExpandHint": "Volitelné AllowExpand: ikona v rohu pole (nebo Ctrl+Shift+F) otevře stejný text v editoru přes celou obrazovku. Je živý - žádné Uložit ani Zrušit; Hotovo a Escape se jen vrátí zpět.",
+  "TmFormsDemo_TextAreaExpandBasic": "Zápis z porady",
+  "TmFormsDemo_TextAreaExpandBasicTitle": "Upravit zápis z porady",
+  "TmFormsDemo_TextAreaExpandReadOnly": "Návrh smlouvy (jen pro čtení)",
+  "TmFormsDemo_TextAreaExpandControlled": "Řízené (bind-Expanded)",
+  "TmFormsDemo_TextAreaExpandControlledHint": "Stav otevření vlastní hostitel: tlačítko jen žádá o změnu.",
+  "TmFormsDemo_TextAreaExpandControlledOpen": "Otevřít zvenčí",
+  "TmFormsDemo_TextAreaExpandState": "Rozbaleno: {0}"
 }

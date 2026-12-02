@@ -7859,5 +7859,10 @@
   "TmModelingInspector_LookupMinChars": "Type at least {0} characters",
   "TmModelingInspector_NoValue": "Not set",
   "TmModelingInspector_ReferenceLoadMore": "Load more",
-  "TmModelingInspector_ReferenceStale": "Some references are no longer in the catalogue and may be stale."
+  "TmModelingInspector_ReferenceStale": "Some references are no longer in the catalogue and may be stale.",
+  "TmTextArea_Expand": "Expand",
+  "TmTextArea_Done": "Done",
+  "TmTextArea_ExpandedTitleFallback": "Expanded text field",
+  "TmTextArea_ExpandShortcutHint": "Expand (Ctrl+Shift+F)",
+  "TmTextArea_CharacterCount": "{0} / {1}"
 }

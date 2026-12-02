@@ -7948,5 +7948,10 @@
   "TmModelingInspector_LookupMinChars": "Saisissez au moins {0} caractères",
   "TmModelingInspector_NoValue": "Non défini",
   "TmModelingInspector_ReferenceLoadMore": "Charger plus",
-  "TmModelingInspector_ReferenceStale": "Certaines références ne sont plus dans le catalogue et peuvent être obsolètes."
+  "TmModelingInspector_ReferenceStale": "Certaines références ne sont plus dans le catalogue et peuvent être obsolètes.",
+  "TmTextArea_Expand": "Agrandir",
+  "TmTextArea_Done": "Terminé",
+  "TmTextArea_ExpandedTitleFallback": "Champ de texte agrandi",
+  "TmTextArea_ExpandShortcutHint": "Agrandir (Ctrl+Maj+F)",
+  "TmTextArea_CharacterCount": "{0} / {1}"
 }

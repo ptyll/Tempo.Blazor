@@ -203,6 +203,74 @@
   line-height: var(--tm-line-height-normal);
 }
 
+/* TmTextArea AllowExpand (opt-in): the button is anchored over the field only (never the label row); the field keeps its text clear
+   of it, and a coarse pointer gets the full touch target. The fullscreen body is a flex column whose textarea takes the free height. */
+.tm-textarea-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.tm-textarea-field > .tm-textarea {
+  padding-inline-end: calc(var(--tm-space-2) + var(--tm-input-height-xs));
+}
+.tm-textarea__expand {
+  position: absolute;
+  inset-block-start: var(--tm-space-1);
+  inset-inline-end: var(--tm-space-1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tm-input-height-xs);
+  height: var(--tm-input-height-xs);
+  padding: 0;
+  color: var(--tm-text-secondary);
+  background: none;
+  border: none;
+  border-radius: var(--tm-radius-control);
+  cursor: pointer;
+  transition: color var(--tm-transition-fast), background-color var(--tm-transition-fast);
+}
+.tm-textarea__expand:hover {
+  color: var(--tm-text-primary);
+  background-color: var(--tm-bg-surface-secondary);
+}
+.tm-textarea__expand:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--tm-focus-ring);
+}
+@media (pointer: coarse) {
+  .tm-textarea__expand {
+    width: var(--tm-touch-target);
+    height: var(--tm-touch-target);
+    inset-block-start: 0;
+    inset-inline-end: 0;
+  }
+  .tm-textarea-field > .tm-textarea {
+    padding-inline-end: calc(var(--tm-space-2) + var(--tm-touch-target));
+  }
+}
+.tm-textarea-expand-modal .tm-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tm-space-2);
+  min-height: 0;
+}
+.tm-textarea-expand-modal .tm-input.tm-textarea.tm-textarea-expand__field {
+  flex: 1 1 auto;
+  min-height: 0;
+  resize: none;
+}
+.tm-textarea-expand__counter {
+  flex: 0 0 auto;
+  font-size: var(--tm-font-size-xs);
+  color: var(--tm-text-secondary);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.tm-textarea-expand__error {
+  flex: 0 0 auto;
+}
+
 /* Select */
 .tm-select-wrapper  { display: flex; flex-direction: column; gap: var(--tm-space-1); }
 /* The label shares .tm-input-label's tight line box: without it the inherited normal leading

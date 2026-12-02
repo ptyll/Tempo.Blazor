@@ -1645,6 +1645,11 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmMultiSelect_ConfirmButton"] = "Done",
         ["TmMultiSelect_CreateOption"] = "Create \"{0}\"",
         ["TmSegmentedControl_DefaultLabel"] = "Options",
+        ["TmTextArea_Expand"] = "Expand",
+        ["TmTextArea_Done"] = "Done",
+        ["TmTextArea_ExpandedTitleFallback"] = "Expanded text field",
+        ["TmTextArea_ExpandShortcutHint"] = "Expand (Ctrl+Shift+F)",
+        ["TmTextArea_CharacterCount"] = "{0} / {1}",
         ["TmMultiSelect_SelectedCount"] = "{0} selected",
 
         // TmFilterBuilder operators
@@ -7213,6 +7218,11 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmMultiSelect_ConfirmButton"] = "Hotovo",
         ["TmMultiSelect_CreateOption"] = "Vytvořit „{0}“",
         ["TmSegmentedControl_DefaultLabel"] = "Možnosti",
+        ["TmTextArea_Expand"] = "Rozbalit",
+        ["TmTextArea_Done"] = "Hotovo",
+        ["TmTextArea_ExpandedTitleFallback"] = "Rozbalené textové pole",
+        ["TmTextArea_ExpandShortcutHint"] = "Rozbalit (Ctrl+Shift+F)",
+        ["TmTextArea_CharacterCount"] = "{0} / {1}",
         ["TmMultiSelect_SelectedCount"] = "{0} vybráno",
         ["TmOverlayPanel_SheetFallback"] = "Nabídka",
         ["TmMobileActionBar_AriaLabel"] = "Panel akcí",

@@ -8037,5 +8037,10 @@
   "TmModelingInspector_LookupMinChars": "Zadajte aspoň {0} znaky",
   "TmModelingInspector_NoValue": "Nenastavené",
   "TmModelingInspector_ReferenceLoadMore": "Načítať ďalšie",
-  "TmModelingInspector_ReferenceStale": "Niektoré odkazy už v katalógu nie sú a môžu byť zastarané."
+  "TmModelingInspector_ReferenceStale": "Niektoré odkazy už v katalógu nie sú a môžu byť zastarané.",
+  "TmTextArea_Expand": "Rozbaliť",
+  "TmTextArea_Done": "Hotovo",
+  "TmTextArea_ExpandedTitleFallback": "Rozbalené textové pole",
+  "TmTextArea_ExpandShortcutHint": "Rozbaliť (Ctrl+Shift+F)",
+  "TmTextArea_CharacterCount": "{0} / {1}"
 }
