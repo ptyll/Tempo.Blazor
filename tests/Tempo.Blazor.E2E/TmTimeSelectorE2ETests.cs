@@ -323,13 +323,22 @@ public sealed class TmTimeSelectorE2ETests : WasmTestBase
     {
         var page = await OpenTimeInputAsync(399, 844, touch: true);
         var card = page.Locator("[data-testid='time-selector-inline-card']");
+        var root = card.Locator("[data-testid='time-selector']");
         await page.SetViewportSizeAsync(399, 93);
+
+        // The window `resize` event is delivered on the page's next frame, not when
+        // SetViewportSizeAsync returns. Fit is measured from that event and is LOCKED once the
+        // keyboard is open (focused editable + visualViewport < 0.6 x its max), so focusing the
+        // input before the shrink was measured makes the resize the keyboard-open signal and fit
+        // stays "regular". A real keyboard opens on an already-measured small frame; wait for the
+        // measurement so the test models that order instead of racing it.
+        await Assertions.Expect(root).ToHaveAttributeAsync("data-tm-time-fit", "square");
+        await Assertions.Expect(root).Not.ToHaveAttributeAsync("data-tm-time-keyboard", "open");
+
         await card.Locator("[data-testid='time-selector-host-input']").FocusAsync();
 
-        await Assertions.Expect(card.Locator("[data-testid='time-selector']"))
-            .ToHaveAttributeAsync("data-tm-time-keyboard", "open");
-        await Assertions.Expect(card.Locator("[data-testid='time-selector']"))
-            .ToHaveAttributeAsync("data-tm-time-fit", "square");
+        await Assertions.Expect(root).ToHaveAttributeAsync("data-tm-time-keyboard", "open");
+        await Assertions.Expect(root).ToHaveAttributeAsync("data-tm-time-fit", "square");
         await Assertions.Expect(card.Locator("[data-testid='time-selector-grid-hours']")).ToHaveCountAsync(0);
         await Assertions.Expect(card.Locator("[data-testid='time-selector-presets']")).ToHaveCountAsync(0);
         await Assertions.Expect(card.Locator("[data-testid='time-selector-increase-hours']")).ToHaveCountAsync(0);
