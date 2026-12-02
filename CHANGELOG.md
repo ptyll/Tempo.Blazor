@@ -2,6 +2,12 @@
 
 ## Unreleased (2.15.0)
 
+### Fixed — E2E: `NotionDatabasePhase9E2ETests.Surfaces_Screenshots` no longer ships an empty `timeline-390-date-sheet.png`
+
+- **Root cause.** Not a component defect. The timeline date sheet is a `TmModal` bottom sheet that slides in from the bottom edge. `ShotAsync` asserted `ToBeVisible` (which passes while the sheet is still sliding) and then read the box of `.tm-dbtl__date-sheet` once. The box sat at the bottom edge of the 390x844 viewport, so the clip height was clamped to `innerHeight - y` = 1 px and the capture was a 182-byte strip. The `> 2 KB` check in `ShotAsync` already caught it, which is why the spec was red rather than green.
+- **Fix (test side).** `ShotAsync` first waits, in one in-page promise scoped to the helper's root, until the element's box has been identical for six animation frames (4 s cap) and fails when the element is missing or still moving. It also fails before writing a file when the box is missing, 0x0 or off the viewport; the page-level shots (`ShotPageAsync`, the sheets and menus) additionally require the element to end inside the viewport. The calendar day-sheet shot now opens a day that has records and asserts that the sheet lists a record besides "New record", so it no longer captures an empty day. `timeline-390-date-sheet.png` now shows the Start / End date inputs and "Open record".
+- **Component.** No behaviour or style change; only the comment above the `min-height: 8rem` of `.tm-dbcal__day-list-items` was reworded to its UX reason (a readable minimum height for a short day list).
+
 ### Fixed — Wireframe: the `TmMaskedTextBox` stencil paints its mask once; the whole-pack sweep runs in minutes, not 20 (`Tempo.Blazor.Wireframe`)
 
 - **Root cause.** Not a transform-nesting defect: the stencil composed the shared `fieldBox` part, which paints its OWN in-box text (`value ?? placeholder ?? label ?? "Input"` at x = 10), and then drew the mask at exactly the same x/y. The two texts sat on one point (the sweep's one "stacked label pair" at fit and at 45 %), and with a label the in-box text repeated the label. The shared `fieldBox` part is split into `fieldFrame` (label + box, no dim) and the in-box text; `fieldBox` is now `fieldFrame` + its text, and `TmMaskedTextBox` is `fieldFrame` + the mask as the single in-box text (`valign: middle` like the other inputs, one disabled dim for all). Every `fieldBox` stencil keeps its flattened geometry, colours and dim (the golden `FieldBoxPartRenderTests`); only the DOM gains one nested `g[transform]`.
