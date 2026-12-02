@@ -498,6 +498,53 @@ public sealed class TmDocumentEditorInspectorContextTests : LocalizationTestBase
     }
 
     [Fact]
+    public async Task Desktop_AnImageCommandReport_OfTheSelectedObject_KeepsTheImageContextAndTheCommandTarget()
+    {
+        // DE-RIBBON-FOLLOWS-OBJECT-SELECTION: an image runtime command (rotation, wrap, size, alignment, alt text) re-lays the page out and the engine reports the
+        // SELECTED OBJECT again - a 'layout' selection report followed by the debounced state read-back that still names the image. The contextual card of the
+        // inspector (data-context="image") and the target the next image command is addressed to (object / block / run id) must not follow a caret instead.
+        SetDocumentCanvasFormattingStateJson("""{"image":{"objectId":"drawing-1","blockId":"block-1","runId":"run-1","url":"https://example.test/picture.png","altText":"A picture","width":96,"height":144,"wrapMode":"square"}}""");
+        var cut = RenderEditor(TmLayoutMode.Desktop);
+        await SelectImageAsync(cut);
+        cut.Find("[data-testid='document-side-panel']").GetAttribute("data-context").Should().Be("image");
+
+        var module = SetupDocumentCanvasModule();
+        var readBacksBefore = module.Invocations["getFormattingStateJson"].Count;
+        await ReportCanvasSelectionAsync(cut, "canvas-object-selection", "layout");
+        _clock.Advance(TimeSpan.FromMilliseconds(500));
+        cut.WaitForAssertion(
+            () => module.Invocations["getFormattingStateJson"].Count.Should().BeGreaterThan(readBacksBefore, "the debounced read-back after the command must really have run"),
+            TimeSpan.FromSeconds(5));
+        cut.WaitForState(() => true);
+        cut.Render();
+
+        cut.Find("[data-testid='document-side-panel']").GetAttribute("data-context").Should().Be("image", "the read-back names the image: the card stays on it");
+        cut.Find("[data-testid='document-image-properties-panel']").GetAttribute("data-active-object-id").Should().Be("drawing-1");
+        InvokeCommandTarget(cut, "ActiveImageCommandObjectId").Should().Be("drawing-1");
+        InvokeCommandTarget(cut, "ActiveImageCommandBlockId").Should().Be("block-1");
+        InvokeCommandTarget(cut, "ActiveImageCommandRunId").Should().Be("run-1");
+    }
+
+    [Fact]
+    public async Task Desktop_AReadBackThatNamesNoImage_IsTheOnlyWayTheImageContextEnds()
+    {
+        // The counterpart of the test above: the context follows the engine's object selection and nothing else - once the engine reports no object (the caret
+        // moved into text, the picture was deleted) the card and the command target go.
+        SetDocumentCanvasFormattingStateJson("""{"blockStyle":"Heading 1"}""");
+        var cut = RenderEditor(TmLayoutMode.Desktop);
+        await SelectImageAsync(cut);
+        cut.Find("[data-testid='document-side-panel']").GetAttribute("data-context").Should().Be("image");
+
+        await DeselectImageAsync(cut);
+
+        cut.Find("[data-testid='document-side-panel']").HasAttribute("data-context").Should().BeFalse();
+        InvokeCommandTarget(cut, "ActiveImageCommandObjectId").Should().NotBe("drawing-1");
+    }
+
+    private static string? InvokeCommandTarget(IRenderedComponent<TmDocumentEditor> cut, string propertyName)
+        => typeof(TmDocumentEditor).GetProperty(propertyName, Instance)!.GetValue(cut.Instance) as string;
+
+    [Fact]
     public async Task Desktop_LoadingADocument_ForgetsTheSelectedImage_SoTheSameObjectIdOpensTheInspectorAgain()
     {
         // The object id of the previous document's image can equal one of the next document ("drawing-1" in every contract demo): the

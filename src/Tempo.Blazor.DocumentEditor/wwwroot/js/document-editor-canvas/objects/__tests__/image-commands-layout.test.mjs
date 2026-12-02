@@ -103,6 +103,41 @@ test('P4: layoutCanvasDocument carries an image rotation into the resolved objec
     assert.equal(Number(block.object?.rotation || 0), 30, 'the resolved object layout must carry the rotation');
 });
 
+// DE-RIBBON-FOLLOWS-OBJECT-SELECTION: an image runtime command (rotation here) commits an OBJECT selection that names the object by its stable id, parks the
+// text focus on the object's block and survives the re-layout of the rebuilt model - at every rotation the object card and the ribbon offer.
+for (const rotation of [0, 45, 90, 180]) {
+    test(`updateImageLayout at ${rotation} degrees commits an object selection that the re-layout still resolves by objectId`, () => {
+        const { runtime, selectionNow, modelNow } = mountImage();
+
+        runtime.execCommand('updateImageLayout', { objectId: 'img', rotation: rotation === 0 ? 360 : rotation });
+
+        const selection = selectionNow();
+        assert.equal(selection.object?.objectId, 'img', 'the committed selection is an object selection');
+        assert.equal(selection.object.rotation, rotation, 'it reports the new rotation');
+        assert.equal(selection.focus.blockId, selection.object.blockId, 'the text focus is parked on the object block');
+        const layout = layoutCanvasDocument(modelNow(), { fontMetrics: metrics() });
+        const block = (layout.blocks || []).find(item => item.type === 'image' && String(item.objectId || item.object?.objectId || '') === 'img');
+        assert.ok(block, 'the rebuilt layout carries the object under the same objectId');
+        assert.equal(Number(block.object?.rotation || 0), rotation);
+    });
+}
+
+test('every image runtime command (rotation, wrap, size, alignment, alt text) keeps the object selection', () => {
+    const commands = [
+        ['updateImageLayout', { objectId: 'img', rotation: 45 }],
+        ['setImageWrapMode', { objectId: 'img', wrapMode: 'Square' }],
+        ['setImageSize', { objectId: 'img', width: 180, height: 100 }],
+        ['updateImageLayout', { objectId: 'img', horizontalAlignment: 'Left' }],
+        ['setImageAltText', { objectId: 'img', altText: 'A picture' }],
+    ];
+    const { runtime, selectionNow } = mountImage();
+    for (const [command, payload] of commands) {
+        const result = runtime.execCommand(command, payload).result;
+        assert.equal(result.changed, true, `${command} changed the model`);
+        assert.equal(selectionNow().object?.objectId, 'img', `${command} keeps the object selection`);
+    }
+});
+
 function resolvedImageRect(model, objectId) {
     const layout = layoutCanvasDocument(model, { fontMetrics: metrics() });
     const block = (layout.blocks || []).find(item =>
@@ -186,6 +221,8 @@ function mountImage(positionOverrides = null) {
         layoutOf(objectId) {
             return drawingById(model, objectId).layout;
         },
+        selectionNow: () => selection,
+        modelNow: () => model,
     };
 }
 

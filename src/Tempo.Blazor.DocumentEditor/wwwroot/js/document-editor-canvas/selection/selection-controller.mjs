@@ -78,7 +78,7 @@ export function createCanvasSelectionController(options = {}) {
     function update(nextLayout, nextModel) {
         layout = normalizeSelectionLayout(nextLayout);
         model = nextModel || {};
-        if (!selection || !positionExists(layout, selection.focus)) {
+        if (!selection || (!positionExists(layout, selection.focus) && !focusParkedAtObject(layout, selection, objectSelection))) {
             // Prefer the first BODY position: header text sits highest on the page, so a plain
             // (pageIndex, y, x) sort would open every document with the caret inside the header.
             const first = firstTextPosition(layout, model);
@@ -2481,6 +2481,23 @@ function firstTextPosition(layout, model = null) {
     // only for documents with no body text at all.
     const first = (model ? sorted.find(stop => editableRegionForBlock(model, stop.blockId).kind === 'body') : null) || sorted[0];
     return { blockId: first.blockId, offset: Number(first.offset || 0) || 0 };
+}
+
+// DE-RIBBON-FOLLOWS-OBJECT-SELECTION: an image command commits an object selection whose text focus is parked at the object's own block. A picture
+// block has no caret stop, so a re-layout used to read that focus as "the caret is gone" and move it to the first text position of the document - the
+// ribbon, which reads the focus, then showed the formatting of the first heading while the picture was still selected. The parked focus is valid for as
+// long as the selected object is in the layout (resolved by its stable objectId first, then its run / block).
+function focusParkedAtObject(layout, selection, object) {
+    if (!object || !selection?.focus) {
+        return false;
+    }
+
+    const parkedAt = String(selection.focus.blockId || '');
+    if (!parkedAt || ![object.blockId, object.objectId].some(id => String(id || '') === parkedAt)) {
+        return false;
+    }
+
+    return !!resolveObjectSelection(layout, object);
 }
 
 function positionExists(layout, position) {

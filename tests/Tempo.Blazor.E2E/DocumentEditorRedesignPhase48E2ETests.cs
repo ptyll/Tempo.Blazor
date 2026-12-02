@@ -67,6 +67,10 @@ public sealed class DocumentEditorRedesignPhase48E2ETests : WasmTestBase
             await page.SetViewportSizeAsync(1600, viewportHeight);
         }
 
+        // DE-RIBBON-FOLLOWS-OBJECT-SELECTION (phase 51): the ribbon stays on the selected picture through every rotation - its block style is not the one of the
+        // first heading of the document, which the caret used to fall back to after the re-layout.
+        var ribbonStyleBefore = await RibbonBlockStyleAsync(page);
+
         foreach (var rotation in rotations)
         {
             if (rotation != 0)
@@ -79,6 +83,15 @@ public sealed class DocumentEditorRedesignPhase48E2ETests : WasmTestBase
                         return Math.abs((((turn - target) % 360) + 540) % 360 - 180) < 0.6;
                     }
                     """, rotation, 10_000);
+                // the ribbon below reads the engine's state read-back: wait for the engine itself to show the command's effect first
+                await CanvasInteropBridge.WaitForFunctionAsync(page, """
+                    target => {
+                        const host = document.querySelector('[data-testid="document-canvas-engine-host"]');
+                        const handle = host?.getAttribute('data-canvas-engine-handle') || '';
+                        const image = JSON.parse(window.__tmCanvasInterop.getFormattingStateJson(handle)).image;
+                        return !!image && Math.abs((((image.rotation - target) % 360) + 540) % 360 - 180) < 0.6;
+                    }
+                    """, rotation, new PageWaitForFunctionOptions { Timeout = 10_000 });
             }
 
             // the picture may have grown past the viewport top / bottom: bring it back into view (the card is fixed to the viewport)
@@ -90,6 +103,9 @@ public sealed class DocumentEditorRedesignPhase48E2ETests : WasmTestBase
             {
                 await DocumentEditorRedesignPhase2CaptureE2ETests.ScrollToCanvasElementAsync(page, ImageSelector);
             }
+
+            await Assertions.Expect(page.GetByTestId("document-block-style")).ToHaveValueAsync(ribbonStyleBefore.Value, new() { Timeout = 5_000 });
+            Assert.AreEqual(ribbonStyleBefore.Text, (await RibbonBlockStyleAsync(page)).Text, $"{rotation}: the ribbon block style stays the one of the selected picture");
 
             var (card, handle, outline, placement) = await ReadSettledBoxesAsync(page);
             TestContext.WriteLine($"{expectedPlacement} rotation {rotation}: placement={placement} card={Describe(card)} handle={Describe(handle)} outline={Describe(outline)}");
@@ -109,6 +125,14 @@ public sealed class DocumentEditorRedesignPhase48E2ETests : WasmTestBase
         }
 
         await context.CloseAsync();
+    }
+
+    private static async Task<(string Value, string Text)> RibbonBlockStyleAsync(IPage page)
+    {
+        var select = page.GetByTestId("document-block-style");
+        var value = await select.InputValueAsync();
+        var text = await select.EvaluateAsync<string>("element => element.selectedOptions[0]?.textContent?.trim() ?? ''");
+        return (value, text);
     }
 
     /// <summary>Scrolls the page until the picture's centre is in the middle of the band under the sticky ribbon (about 135 px) and the viewport bottom.</summary>
@@ -194,15 +218,14 @@ public sealed class DocumentEditorRedesignPhase48E2ETests : WasmTestBase
     private static async Task ExecuteCanvasCommandAsync(IPage page, string commandId, object payload)
     {
         var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        await CanvasInteropBridge.EnsureLoadedAsync(page);
         var changed = await page.EvaluateAsync<bool>(
             """
             ([commandId, json]) => {
                 const host = document.querySelector('[data-testid="document-canvas-engine-host"]');
                 const handle = host?.getAttribute('data-canvas-engine-handle') || '';
-                return import('/_content/Tempo.Blazor.DocumentEditor/js/document-editor-canvas/interop.mjs').then(module => {
-                    const parsed = JSON.parse(module.execCommand(handle, commandId, json) || '{}');
-                    return parsed?.result?.changed === true;
-                });
+                const parsed = JSON.parse(window.__tmCanvasInterop.execCommand(handle, commandId, json) || '{}');
+                return parsed?.result?.changed === true;
             }
             """,
             new object[] { commandId, json });

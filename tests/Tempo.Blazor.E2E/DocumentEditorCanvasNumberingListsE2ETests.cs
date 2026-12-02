@@ -105,7 +105,7 @@ public sealed class DocumentEditorCanvasNumberingListsE2ETests : WasmTestBase
             """, 30_000);
 
     private static Task<PhaseE1Probe> ReadPhaseE1ProbeAsync(IPage page)
-        => page.EvaluateAsync<PhaseE1Probe>(
+        => CanvasInteropBridge.EvaluateAsync<PhaseE1Probe>(page,
             """
             () => {
                 const first = document.querySelector('[data-testid="document-canvas-page"]');
@@ -124,19 +124,18 @@ public sealed class DocumentEditorCanvasNumberingListsE2ETests : WasmTestBase
                     const textRect = firstText.getBoundingClientRect();
                     return labelRect.right < textRect.left - 0.5;
                 });
-                return import('/_content/Tempo.Blazor.DocumentEditor/js/document-editor-canvas/interop.mjs').then(module => {
-                    const handle = host?.getAttribute('data-canvas-engine-handle') || '';
-                    const model = handle ? JSON.parse(module.getModelJson(handle)) : {};
-                    const listBlocks = (model.body?.blocks || []).filter(block => block.type === 'list' || block.content?.type === 'list');
-                    return {
+                const module = window.__tmCanvasInterop;
+                const handle = host?.getAttribute('data-canvas-engine-handle') || '';
+                const model = handle ? JSON.parse(module.getModelJson(handle)) : {};
+                const listBlocks = (model.body?.blocks || []).filter(block => block.type === 'list' || block.content?.type === 'list');
+                return {
                     modelDocumentId: first?.getAttribute('data-canvas-model-document-id') || '',
                     labels: labelTexts,
                     hasBulletLabels: labelTexts.some(text => text === '\u2022' || text === '\u25e6' || text === '\u25aa'),
                     noLabelOverlap,
                     listLevels: listBlocks.map(block => Number(block.content?.list?.indentLevel ?? -1)),
                     numberingDefinitionCount: (model.numberingDefinitions || []).length
-                    };
-                });
+                };
             }
             """);
 
