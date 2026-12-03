@@ -191,9 +191,16 @@ public class NotionAccessibilityE2ETests : NotionE2ETestBase
 
     private static async Task AssertTouchTargetsAsync(IPage page, string selector, string label)
     {
+        // 44 CSS px target with a 0.5px tolerance. The product CSS already pins min-height: 44px on these controls
+        // (a bare 44px box can never be shorter at rest), but getBoundingClientRect reports the transformed box and
+        // the mobile sidebar is measured right after its sheet starts a fractional translateY slide-up, so a
+        // loaded shard could read 43.9x and the strict `< 44` flagged a different button each run ("New page
+        // 300x44", "Search 300x44" once rounded). A control really shorter than 43.5px is still caught.
         var failures = await page.Locator(selector).EvaluateAllAsync<string[]>(
             """
-            els => els
+            els => {
+                const minSize = 43.5;
+                return els
                 .filter(el => {
                     const rect = el.getBoundingClientRect();
                     const style = getComputedStyle(el);
@@ -207,8 +214,9 @@ public class NotionAccessibilityE2ETests : NotionE2ETestBase
                         height: rect.height
                     };
                 })
-                .filter(item => item.width < 44 || item.height < 44)
-                .map(item => `${item.label} ${Math.round(item.width)}x${Math.round(item.height)}`)
+                .filter(item => item.width < minSize || item.height < minSize)
+                .map(item => `${item.label} ${item.width.toFixed(2)}x${item.height.toFixed(2)}`);
+            }
             """);
 
         Assert.AreEqual(0, failures.Length, $"{label} should keep visible touch targets at least 44px. Offenders: {string.Join("; ", failures)}");
