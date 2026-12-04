@@ -8,6 +8,11 @@
 - **Fix.** Two MSBuild targets in `Tempo.ReportServer.Web.csproj` (`ExcludeReportServerApiContent`, `ExcludeReportServerApiPublishContent`) drop every copy-to-output / copy-to-publish item whose source lies in the Api project folder. The published `appsettings.json` is Web's own; `ErrorOnDuplicatePublishOutputFiles=false` is deliberately not used (it would silently pick one file). No public API, parameter or markup change. Decision `REPORTSERVER-WEB-NO-API-CONTENT`.
 - **Tests.** `WebPublishOutputTests` (a csproj shape check and a real `dotnet publish --no-build` of Web asserting exit 0, Web's `appsettings.json` and no Api Development settings in the publish and build output).
 
+### Fixed - the Report Server container smoke stack: Keycloak refused to import the realm
+
+- **Root cause.** `deploy/keycloak/tempo-reports-realm.json` is exported from Keycloak 26.7.0, but `deploy/docker/docker-compose.yml` defaulted `KEYCLOAK_IMAGE` to `26.3`, whose realm representation does not know `maxSecondaryAuthFailures` (`Unrecognized field ... Failed to run import`). Keycloak restarted in a loop and the compose `up -d` stopped on "keycloak is unhealthy" before the API or Web could start.
+- **Fix.** The default Keycloak tag is `26.7.0` (compose, `.env.example`, `docs/report-server-deployment.md`), matching the realm export. Verified by importing the realm into a stock `quay.io/keycloak/keycloak:26.7.0` container (`Realm 'tempo-reports' imported`, OIDC discovery 200, management port 9000 open). No code, API or realm change.
+
 ## 2.16.0 - 2026-12-02
 
 > 2.15.0 was prepared but never published; its contents ship in 2.16.0.

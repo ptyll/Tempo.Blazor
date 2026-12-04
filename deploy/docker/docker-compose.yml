@@ -42,7 +42,7 @@ services:
       start_period: 25s
 
   keycloak:
-    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.3}
+    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.7.0}
     entrypoint: ["bash", "/opt/keycloak/keycloak-import.sh"]
     command: ["start-dev", "--import-realm"]
     environment:

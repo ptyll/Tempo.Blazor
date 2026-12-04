@@ -395,6 +395,6 @@ docker compose down       # zastaví/odstraní kontejnery
 docker compose down -v    # + smaže volume mssql-data
 ```
 
-Poznámka: tag Keycloaku je parametrizovaný (`KEYCLOAK_IMAGE`, default `26.3`) — zvol tag odpovídající
+Poznámka: tag Keycloaku je parametrizovaný (`KEYCLOAK_IMAGE`, default `26.7.0` — realm export z Keycloaku 26.7.0; starší tag (např. 26.3) odmítne pole `maxSecondaryAuthFailures`) — zvol tag odpovídající
 verzi realm exportu. Compose běží v HTTP (dev/demo); pro produkci předřaď TLS reverzní proxy a nastav
 `RequireHttpsMetadata=true`.
