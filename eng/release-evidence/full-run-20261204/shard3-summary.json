@@ -1,0 +1,51 @@
+{
+  "StartedAt": "2026-12-03T22:34:06.4515753+01:00",
+  "Filter": "TestCategory!=Performance",
+  "ShardCount": 8,
+  "Totals": {
+    "Total": 537.0,
+    "Passed": 513.0,
+    "Failed": 1.0,
+    "Skipped": 23.0,
+    "ShardsWithoutResults": 0,
+    "ShardsAborted": 0,
+    "ShardsEmpty": 0,
+    "HostRestarts": 0,
+    "BrowserRelaunches": 1,
+    "Minutes": 56.3
+  },
+  "Shards": [
+    {
+      "Shard": 3,
+      "Classes": 120,
+      "ExitCode": 1,
+      "KilledBy": "",
+      "Seconds": 3347,
+      "ReapedHosts": 0,
+      "Empty": false,
+      "Aborted": false,
+      "Outcome": "Failed",
+      "NotExecuted": 0,
+      "NoTrx": false,
+      "Total": 537,
+      "Passed": 513,
+      "Failed": 1,
+      "Skipped": 23,
+      "Failures": {
+        "Test": "Wireframe_MoreMenu_ScrolledPanel_KeepsItsOffset_AndRunsNoPlacementPasses",
+        "ClassName": "Tempo.Blazor.E2E.ToolbarFileButtonE2ETests",
+        "MethodName": "Wireframe_MoreMenu_ScrolledPanel_KeepsItsOffset_AndRunsNoPlacementPasses",
+        "Fqn": "Tempo.Blazor.E2E.ToolbarFileButtonE2ETests.Wireframe_MoreMenu_ScrolledPanel_KeepsItsOffset_AndRunsNoPlacementPasses",
+        "Message": "Assert.AreEqual failed. Expected:<0>. Actual:<1>. the panel is not scrolled by anything while it sits still"
+      }
+    }
+  ],
+  "AbortedShards": [],
+  "Failures": [
+    {
+      "Test": "Wireframe_MoreMenu_ScrolledPanel_KeepsItsOffset_AndRunsNoPlacementPasses",
+      "Message": "Assert.AreEqual failed. Expected:<0>. Actual:<1>. the panel is not scrolled by anything while it sits still",
+      "Verdict": "contention-flake (passed serially)"
+    }
+  ]
+}
