@@ -121,13 +121,13 @@ jobs:
             if [ "$code" = "302" ] \
               && echo "$target" | grep -Eq '^http://keycloak:8080/realms/tempo-reports/protocol/openid-connect/auth\?' \
               && echo "$target" | grep -q 'client_id=tempo-report-web' \
-              && echo "$target" | grep -q 'response_type=code'; then
+              && echo "$target" | grep -Eq '(response_type=code|request_uri=urn(%3A|:)ietf(%3A|:)params(%3A|:)oauth(%3A|:)request_uri)'; then
               echo "OIDC challenge redirects to the tempo-reports authorization endpoint for client tempo-report-web"
               exit 0
             fi
             sleep 5
           done
-          echo "::error::Web /account/login did not redirect (302) to the tempo-reports authorization endpoint with client_id=tempo-report-web and response_type=code (last: ${out:-none})"
+          echo "::error::Web /account/login did not redirect (302) to the tempo-reports authorization endpoint with client_id=tempo-report-web and either response_type=code or a PAR request_uri (last: ${out:-none})"
           exit 1
 
       - name: Assert protected API endpoint rejects anonymous (401)
