@@ -68,42 +68,6 @@ jobs:
           echo "::error::API did not become healthy in time"
           exit 1
 
-      # The Web host runs in OIDC (BFF) mode here: an anonymous "/" is the portal's login gate and
-      # answers 302 to /account/login by design (Login.razor navigates to the OIDC challenge), so a
-      # 200 on "/" is NOT expected. The portal is up when "/" answers 200 (demo mode) or that
-      # redirect; the second probe then proves the OIDC leg works inside the container: the challenge
-      # must fetch Keycloak's discovery document over the compose network and redirect (302) to the
-      # realm's authorization endpoint. Redirects are deliberately not followed (the browser-facing
-      # Keycloak host "keycloak" does not resolve on the runner).
-      - name: Wait for Web portal (anonymous / = 200 or 302 to /account/login)
-        run: |
-          echo "Waiting for Web on http://localhost:5000/ ..."
-          for i in $(seq 1 60); do
-            out="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost:5000/ || true)"
-            code="${out%% *}"
-            target="${out#* }"
-            if [ "$code" = "200" ]; then
-              echo "Web root returned 200 after ${i} attempts"
-              exit 0
-            fi
-            if [ "$code" = "302" ] && echo "$target" | grep -q "/account/login"; then
-              echo "Web root redirects anonymous users to the login gate after ${i} attempts: $target"
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "::error::Web did not answer 200 or 302 -> /account/login in time (last: ${out:-none})"
-          exit 1
-
-      - name: Assert Web OIDC challenge redirects to the Keycloak realm
-        run: |
-          out="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost:5000/account/login || true)"
-          echo "Anonymous /account/login -> $out"
-          code="${out%% *}"
-          target="${out#* }"
-          test "$code" = "302"
-          echo "$target" | grep -q "/realms/tempo-reports/protocol/openid-connect/auth"
-
       - name: Assert Keycloak realm imported (OIDC discovery = 200)
         run: |
           url="http://localhost:8080/realms/tempo-reports/.well-known/openid-configuration"
@@ -119,11 +83,61 @@ jobs:
           echo "::error::Keycloak realm discovery did not return 200 (last: ${code:-none})"
           exit 1
 
+      # The Web host runs in OIDC (BFF) mode here: an anonymous "/" is the portal's login gate and
+      # answers 302 to /account/login by design (Login.razor navigates to the OIDC challenge), so a
+      # 200 on "/" is NOT expected. The portal is up when "/" answers 200 (demo mode) or that
+      # redirect; the next step then proves the OIDC leg works inside the container: the challenge
+      # must fetch Keycloak's discovery document over the compose network and redirect (302) to the
+      # realm's authorization endpoint. Redirects are deliberately not followed (the browser-facing
+      # Keycloak host "keycloak" does not resolve on the runner). Both Web steps run AFTER the
+      # realm-import assertion above, so the challenge never races the import.
+      - name: Wait for Web portal (anonymous / = 200 or 302 to /account/login)
+        run: |
+          echo "Waiting for Web on http://localhost:5000/ ..."
+          for i in $(seq 1 60); do
+            out="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost:5000/ || true)"
+            code="${out%% *}"
+            target="${out#* }"
+            if [ "$code" = "200" ]; then
+              echo "Web root returned 200 after ${i} attempts"
+              exit 0
+            fi
+            if [ "$code" = "302" ] && echo "$target" | grep -Eq '^http://localhost:5000/account/login([?#]|$)'; then
+              echo "Web root redirects anonymous users to the login gate after ${i} attempts: $target"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Web did not answer 200 or 302 -> /account/login in time (last: ${out:-none})"
+          exit 1
+
+      - name: Assert Web OIDC challenge redirects to the Keycloak realm
+        run: |
+          for i in $(seq 1 12); do
+            out="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost:5000/account/login || true)"
+            code="${out%% *}"
+            target="${out#* }"
+            echo "Attempt ${i}: anonymous /account/login -> $out"
+            if [ "$code" = "302" ] \
+              && echo "$target" | grep -Eq '^http://keycloak:8080/realms/tempo-reports/protocol/openid-connect/auth\?' \
+              && echo "$target" | grep -q 'client_id=tempo-report-web' \
+              && echo "$target" | grep -q 'response_type=code'; then
+              echo "OIDC challenge redirects to the tempo-reports authorization endpoint for client tempo-report-web"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Web /account/login did not redirect (302) to the tempo-reports authorization endpoint with client_id=tempo-report-web and response_type=code (last: ${out:-none})"
+          exit 1
+
       - name: Assert protected API endpoint rejects anonymous (401)
         run: |
           code="$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8081/api/folders?tenantId=t1' || true)"
           echo "Anonymous /api/folders -> $code"
-          test "$code" = "401"
+          if [ "$code" != "401" ]; then
+            echo "::error::Anonymous /api/folders expected 401, got ${code:-none}"
+            exit 1
+          fi
 
       - name: Dump container logs on failure
         if: failure()

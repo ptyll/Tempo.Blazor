@@ -319,7 +319,7 @@ Kompletní kontejnerová topologie je v `deploy/docker/`: `Api.Dockerfile`, `Web
 | Služba | Image | Host port | Role |
 | --- | --- | --- | --- |
 | `mssql` | `mcr.microsoft.com/mssql/server:2022-latest` | `1433` | Katalogová DB (SQL-auth login `sa`, ADR-0001). |
-| `keycloak` | `quay.io/keycloak/keycloak:26.x` | `8080` | OIDC provider, importuje realm `tempo-reports`. |
+| `keycloak` | `quay.io/keycloak/keycloak:26.7.0` | `8080` | OIDC provider, importuje realm `tempo-reports`. |
 | `api` | build `Api.Dockerfile` | `8081` | REST API, EF migrace při startu, PDF přes SkiaSharp. |
 | `web` | build `Web.Dockerfile` | `5000` | Blazor Web App — BFF + InteractiveAuto portál. |
 
@@ -395,6 +395,6 @@ docker compose down       # zastaví/odstraní kontejnery
 docker compose down -v    # + smaže volume mssql-data
 ```
 
-Poznámka: tag Keycloaku je parametrizovaný (`KEYCLOAK_IMAGE`, default `26.7.0` — realm export z Keycloaku 26.7.0; starší tag (např. 26.3) odmítne pole `maxSecondaryAuthFailures`) — zvol tag odpovídající
+Poznámka: tag Keycloaku je parametrizovaný (`KEYCLOAK_IMAGE`, default `26.7.0`, tedy verze, ze které pochází realm export; starší tag (např. 26.3) odmítne pole `maxSecondaryAuthFailures`) — zvol tag odpovídající
 verzi realm exportu. Compose běží v HTTP (dev/demo); pro produkci předřaď TLS reverzní proxy a nastav
 `RequireHttpsMetadata=true`.
