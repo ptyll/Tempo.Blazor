@@ -840,6 +840,7 @@ Rules that keep it that way:
   in the WebAssembly leg) only registers the model/stores and a null-object `IReportScheduleRunner`
   (`CanRun = false`) that `AddReportServerEmailDelivery` replaces, so the demo "Run now" button is not offered in the browser
   (decision `REPORTSERVER-ENGINE-SERVER-ONLY`).
+  `Tempo.ReportServer.Web` references the `Tempo.ReportServer.Api` exe for its code only: two MSBuild targets in its csproj drop every copy-to-output / copy-to-publish item whose source lies in the Api folder (its `appsettings*.json`, deps/runtimeconfig), because otherwise `dotnet publish` fails with NETSDK1152; never set `ErrorOnDuplicatePublishOutputFiles=false` instead (decision `REPORTSERVER-WEB-NO-API-CONTENT`, guard `WebPublishOutputTests`).
 - **The Engine pins `Abstractions` to an exact version** (`[2.10.0]`) through the
   `PinAbstractionsToTheExactVersion` MSBuild target, because the two share `internal` types through
   `InternalsVisibleTo`. `PackageBoundaryTests.PackedEngineNuspec_PinsAbstractionsToTheExactVersion` packs

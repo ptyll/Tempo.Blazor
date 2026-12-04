@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Fixed - `Tempo.ReportServer.Web` publish (and the container image build) failed with NETSDK1152
+
+- **Root cause.** `Tempo.ReportServer.Web` references the `Tempo.ReportServer.Api` web exe for its code only, but the MSBuild reference protocol also handed Web the Api's `appsettings.json` / `appsettings.Development.json` (and the referenced exe's deps/runtimeconfig/apphost). `dotnet publish` of Web stopped with NETSDK1152 (two `appsettings.json` with the same relative path), so the Report Server container smoke workflow could not build its image; in the build output the Api's Development settings leaked next to Web's own.
+- **Fix.** Two MSBuild targets in `Tempo.ReportServer.Web.csproj` (`ExcludeReportServerApiContent`, `ExcludeReportServerApiPublishContent`) drop every copy-to-output / copy-to-publish item whose source lies in the Api project folder. The published `appsettings.json` is Web's own; `ErrorOnDuplicatePublishOutputFiles=false` is deliberately not used (it would silently pick one file). No public API, parameter or markup change. Decision `REPORTSERVER-WEB-NO-API-CONTENT`.
+- **Tests.** `WebPublishOutputTests` (a csproj shape check and a real `dotnet publish --no-build` of Web asserting exit 0, Web's `appsettings.json` and no Api Development settings in the publish and build output).
+
+### Fixed - the Report Server container smoke stack: Keycloak refused to import the realm
+
+- **Root cause.** `deploy/keycloak/tempo-reports-realm.json` is exported from Keycloak 26.7.0, but `deploy/docker/docker-compose.yml` defaulted `KEYCLOAK_IMAGE` to `26.3`, whose realm representation does not know `maxSecondaryAuthFailures` (`Unrecognized field ... Failed to run import`). Keycloak restarted in a loop and the compose `up -d` stopped on "keycloak is unhealthy" before the API or Web could start.
+- **Fix.** The default Keycloak tag is `26.7.0` (compose, `.env.example`, `docs/report-server-deployment.md`), matching the realm export. Verified by importing the realm into a stock `quay.io/keycloak/keycloak:26.7.0` container (`Realm 'tempo-reports' imported`, OIDC discovery 200, management port 9000 open). No code, API or realm change.
+
+### Fixed - the Report Server container smoke asserted a 200 on a Web root that is a login gate
+
+- **Root cause.** With OIDC configured (as in the compose stack) the portal's `/` is `Login.razor`, which sends an anonymous user to `/account/login` (the OIDC challenge) with a 302 — by design, not a misconfiguration (no HTTPS redirection, forwarded-headers or authorization-policy problem; the container logs show a clean start). The smoke's "Web root = 200" step therefore failed for five minutes on a healthy host.
+- **Fix.** The step now accepts the real contract: `/` answers 200 (demo mode) or 302 to `/account/login`, and a new step asserts that anonymous `/account/login` answers 302 to the `tempo-reports` realm's `openid-connect/auth` endpoint — which also proves the Web container can reach Keycloak's discovery document over the compose network. Redirects are not followed (the `keycloak` host does not resolve on the runner). Workflow-only change; no host code touched. The Keycloak realm-import assertion runs before both Web steps, the challenge probe retries (12 x 5 s) and matches an anchored `Location` (the realm's `openid-connect/auth` endpoint with `client_id=tempo-report-web` and either `response_type=code` or, since the .NET handler uses Pushed Authorization Requests against Keycloak, a PAR `request_uri`), and every failing assertion prints an `::error::` with the last observed response.
+
 ## 2.16.0 - 2026-12-02
 
 > 2.15.0 was prepared but never published; its contents ship in 2.16.0.
