@@ -68,19 +68,41 @@ jobs:
           echo "::error::API did not become healthy in time"
           exit 1
 
-      - name: Wait for Web root = 200
+      # The Web host runs in OIDC (BFF) mode here: an anonymous "/" is the portal's login gate and
+      # answers 302 to /account/login by design (Login.razor navigates to the OIDC challenge), so a
+      # 200 on "/" is NOT expected. The portal is up when "/" answers 200 (demo mode) or that
+      # redirect; the second probe then proves the OIDC leg works inside the container: the challenge
+      # must fetch Keycloak's discovery document over the compose network and redirect (302) to the
+      # realm's authorization endpoint. Redirects are deliberately not followed (the browser-facing
+      # Keycloak host "keycloak" does not resolve on the runner).
+      - name: Wait for Web portal (anonymous / = 200 or 302 to /account/login)
         run: |
-          echo "Waiting for Web root on http://localhost:5000/ ..."
+          echo "Waiting for Web on http://localhost:5000/ ..."
           for i in $(seq 1 60); do
-            code="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5000/ || true)"
+            out="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost:5000/ || true)"
+            code="${out%% *}"
+            target="${out#* }"
             if [ "$code" = "200" ]; then
               echo "Web root returned 200 after ${i} attempts"
               exit 0
             fi
+            if [ "$code" = "302" ] && echo "$target" | grep -q "/account/login"; then
+              echo "Web root redirects anonymous users to the login gate after ${i} attempts: $target"
+              exit 0
+            fi
             sleep 5
           done
-          echo "::error::Web root did not return 200 in time (last: ${code:-none})"
+          echo "::error::Web did not answer 200 or 302 -> /account/login in time (last: ${out:-none})"
           exit 1
+
+      - name: Assert Web OIDC challenge redirects to the Keycloak realm
+        run: |
+          out="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost:5000/account/login || true)"
+          echo "Anonymous /account/login -> $out"
+          code="${out%% *}"
+          target="${out#* }"
+          test "$code" = "302"
+          echo "$target" | grep -q "/realms/tempo-reports/protocol/openid-connect/auth"
 
       - name: Assert Keycloak realm imported (OIDC discovery = 200)
         run: |

@@ -13,6 +13,11 @@
 - **Root cause.** `deploy/keycloak/tempo-reports-realm.json` is exported from Keycloak 26.7.0, but `deploy/docker/docker-compose.yml` defaulted `KEYCLOAK_IMAGE` to `26.3`, whose realm representation does not know `maxSecondaryAuthFailures` (`Unrecognized field ... Failed to run import`). Keycloak restarted in a loop and the compose `up -d` stopped on "keycloak is unhealthy" before the API or Web could start.
 - **Fix.** The default Keycloak tag is `26.7.0` (compose, `.env.example`, `docs/report-server-deployment.md`), matching the realm export. Verified by importing the realm into a stock `quay.io/keycloak/keycloak:26.7.0` container (`Realm 'tempo-reports' imported`, OIDC discovery 200, management port 9000 open). No code, API or realm change.
 
+### Fixed - the Report Server container smoke asserted a 200 on a Web root that is a login gate
+
+- **Root cause.** With OIDC configured (as in the compose stack) the portal's `/` is `Login.razor`, which sends an anonymous user to `/account/login` (the OIDC challenge) with a 302 — by design, not a misconfiguration (no HTTPS redirection, forwarded-headers or authorization-policy problem; the container logs show a clean start). The smoke's "Web root = 200" step therefore failed for five minutes on a healthy host.
+- **Fix.** The step now accepts the real contract: `/` answers 200 (demo mode) or 302 to `/account/login`, and a new step asserts that anonymous `/account/login` answers 302 to the `tempo-reports` realm's `openid-connect/auth` endpoint — which also proves the Web container can reach Keycloak's discovery document over the compose network. Redirects are not followed (the `keycloak` host does not resolve on the runner). Workflow-only change; no host code touched.
+
 ## 2.16.0 - 2026-12-02
 
 > 2.15.0 was prepared but never published; its contents ship in 2.16.0.
