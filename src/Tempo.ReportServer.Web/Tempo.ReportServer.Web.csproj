@@ -25,4 +25,42 @@
     <ProjectReference Include="..\Tempo.ReportServer.Api\Tempo.ReportServer.Api.csproj" />
   </ItemGroup>
 
+  <!--
+    REPORTSERVER-WEB-NO-API-CONTENT: Web references Tempo.ReportServer.Api (a Sdk.Web exe) only for its code.
+    The MSBuild reference protocol also hands Web every copy-to-output / copy-to-publish item whose source
+    lies in the Api project folder: its Content/None files (appsettings.json, appsettings.Development.json)
+    and the referenced-exe outputs (deps.json, runtimeconfig.json, apphost, static web assets endpoints).
+    appsettings.json then collides with Web's own at publish (NETSDK1152) and, in the build output, lets
+    Api's Development settings leak into the Web host.
+    Drop every such item from the copy-to-output and copy-to-publish sets (Web never launches Api; the Api
+    DLL and its NuGet dependencies still flow through the normal reference/copy-local path).
+    ErrorOnDuplicatePublishOutputFiles=false is deliberately NOT used: it would silently pick one of the
+    two appsettings.json files. Guard: tests/Tempo.ReportServer.Web.Tests/WebPublishOutputTests.cs.
+  -->
+  <PropertyGroup>
+    <ReportServerApiProjectDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'Tempo.ReportServer.Api'))</ReportServerApiProjectDir>
+  </PropertyGroup>
+
+  <Target Name="ExcludeReportServerApiContent" AfterTargets="GetCopyToOutputDirectoryItems">
+    <ItemGroup>
+      <_ReportServerApiContentOutput Include="@(_SourceItemsToCopyToOutputDirectoryAlways);@(_SourceItemsToCopyToOutputDirectory);@(_SourceItemsToCopyToOutputDirectoryIfDifferent)"
+                                     Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(ReportServerApiProjectDir)', System.StringComparison.OrdinalIgnoreCase))" />
+      <_SourceItemsToCopyToOutputDirectoryAlways Remove="@(_ReportServerApiContentOutput)" />
+      <_SourceItemsToCopyToOutputDirectory Remove="@(_ReportServerApiContentOutput)" />
+      <_SourceItemsToCopyToOutputDirectoryIfDifferent Remove="@(_ReportServerApiContentOutput)" />
+      <_ReportServerApiContentOutput Remove="@(_ReportServerApiContentOutput)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ExcludeReportServerApiPublishContent" AfterTargets="GetCopyToPublishDirectoryItems">
+    <ItemGroup>
+      <_ReportServerApiContentPublish Include="@(_SourceItemsToCopyToPublishDirectoryAlways);@(_SourceItemsToCopyToPublishDirectory);@(_SourceItemsToCopyToPublishDirectoryIfDifferent)"
+                                      Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(ReportServerApiProjectDir)', System.StringComparison.OrdinalIgnoreCase))" />
+      <_SourceItemsToCopyToPublishDirectoryAlways Remove="@(_ReportServerApiContentPublish)" />
+      <_SourceItemsToCopyToPublishDirectory Remove="@(_ReportServerApiContentPublish)" />
+      <_SourceItemsToCopyToPublishDirectoryIfDifferent Remove="@(_ReportServerApiContentPublish)" />
+      <_ReportServerApiContentPublish Remove="@(_ReportServerApiContentPublish)" />
+    </ItemGroup>
+  </Target>
+
 </Project>

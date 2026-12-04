@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed - `Tempo.ReportServer.Web` publish (and the container image build) failed with NETSDK1152
+
+- **Root cause.** `Tempo.ReportServer.Web` references the `Tempo.ReportServer.Api` web exe for its code only, but the MSBuild reference protocol also handed Web the Api's `appsettings.json` / `appsettings.Development.json` (and the referenced exe's deps/runtimeconfig/apphost). `dotnet publish` of Web stopped with NETSDK1152 (two `appsettings.json` with the same relative path), so the Report Server container smoke workflow could not build its image; in the build output the Api's Development settings leaked next to Web's own.
+- **Fix.** Two MSBuild targets in `Tempo.ReportServer.Web.csproj` (`ExcludeReportServerApiContent`, `ExcludeReportServerApiPublishContent`) drop every copy-to-output / copy-to-publish item whose source lies in the Api project folder. The published `appsettings.json` is Web's own; `ErrorOnDuplicatePublishOutputFiles=false` is deliberately not used (it would silently pick one file). No public API, parameter or markup change. Decision `REPORTSERVER-WEB-NO-API-CONTENT`.
+- **Tests.** `WebPublishOutputTests` (a csproj shape check and a real `dotnet publish --no-build` of Web asserting exit 0, Web's `appsettings.json` and no Api Development settings in the publish and build output).
+
 ## 2.16.0 - 2026-12-02
 
 > 2.15.0 was prepared but never published; its contents ship in 2.16.0.
