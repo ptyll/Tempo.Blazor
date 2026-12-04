@@ -292,7 +292,33 @@ public sealed class ToolbarFileButtonE2ETests : WasmTestBase
         await editor.Locator("button.tm-toolbar-more").First.ClickAsync(new LocatorClickOptions { Timeout = 5_000 });
         var entry = page.Locator("[role='menu'] [role='menuitem']", new() { HasTextString = "Import JSON" });
         await Assertions.Expect(entry).ToBeVisibleAsync();
+        await RevealMenuEntryAsync(entry);
         return entry;
+    }
+
+    /// <summary>
+    /// Brings a More-menu entry into the menu's own scroll viewport and waits until it is what a pointer hits at its centre. The More panel
+    /// is a scrollable popover capped to the room next to its trigger, and the Wireframe menu is taller than that room with Import JSON as its
+    /// LAST entry: the entry is "visible" yet clipped below the panel's fold, the pointer lands on whatever lies under the panel, no click
+    /// reaches the entry and no chooser opens (the loaded-lane FileChooser timeout). The product defect behind it - every placement pass
+    /// snapped the panel's scrollTop back to the top - is fixed in overlay.js; waiting for the hit-test is waiting for the state a real
+    /// click needs.
+    /// </summary>
+    private static async Task RevealMenuEntryAsync(ILocator entry)
+    {
+        var handle = await entry.ElementHandleAsync();
+        await handle.EvaluateAsync("el => el.scrollIntoView({ block: 'nearest', inline: 'nearest' })");
+        await entry.Page.WaitForFunctionAsync(
+            """
+            el => {
+                if (!el.isConnected) return false;
+                const r = el.getBoundingClientRect();
+                const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                return !!hit && el.contains(hit);
+            }
+            """,
+            handle,
+            new PageWaitForFunctionOptions { Timeout = 10_000 });
     }
 
     [TestMethod]
@@ -363,6 +389,41 @@ public sealed class ToolbarFileButtonE2ETests : WasmTestBase
             Assert.AreEqual(samples[^1], samples[^20], $"width {width}: the trigger moved during the last second");
         }
     }
+    [TestMethod]
+    [TestCategory("WASM")]
+    [Description("Wireframe: a scrolled, height-capped More menu stays where it was scrolled and runs no placement pass while it sits there (overlay.js measures without clearing the cap)")]
+    public async Task Wireframe_MoreMenu_ScrolledPanel_KeepsItsOffset_AndRunsNoPlacementPasses()
+    {
+        var (page, editor) = await OpenEditorAsync(1440, 900);
+        var entry = await ImportEntryInMoreAsync(page, editor); // reveals the LAST entry, i.e. scrolls the capped panel
+        var panel = page.Locator(".tm-toolbar-more__panel");
+        var offset = await panel.EvaluateAsync<double>("p => p.scrollTop");
+        Assert.IsTrue(offset > 0, "the capped menu is scrolled: Import JSON was below its fold");
+
+        // Count the overlay's placement passes (requestAnimationFrame(placeAll)) and the panel's scroll events over a half-second window.
+        var report = await page.EvaluateAsync<System.Text.Json.JsonElement>(
+            """
+            () => new Promise(resolve => {
+                const panel = document.querySelector('.tm-toolbar-more__panel');
+                const raf = window.requestAnimationFrame.bind(window);
+                let passes = 0;
+                window.requestAnimationFrame = cb => { if (cb && cb.name === 'placeAll') passes++; return raf(cb); };
+                let scrolls = 0;
+                panel.addEventListener('scroll', () => scrolls++);
+                const before = panel.scrollTop;
+                setTimeout(() => {
+                    window.requestAnimationFrame = raf;
+                    resolve({ passes, scrolls, before, after: panel.scrollTop });
+                }, 500);
+            })
+            """);
+        Assert.AreEqual(0, report.GetProperty("scrolls").GetInt32(), "the panel is not scrolled by anything while it sits still");
+        Assert.IsTrue(report.GetProperty("passes").GetInt32() <= 1, $"no per-frame placement loop: {report.GetProperty("passes").GetInt32()} passes in 500 ms");
+        Assert.AreEqual(report.GetProperty("before").GetDouble(), report.GetProperty("after").GetDouble(), "the scroll offset is kept");
+        Assert.AreEqual(offset, report.GetProperty("after").GetDouble(), 1.0, "and it is the offset the reveal produced");
+        await Assertions.Expect(entry).ToBeVisibleAsync();
+    }
+
     [TestMethod]
     [TestCategory("WASM")]
     [Description("Wireframe edge: invalid JSON from the More entry shows the import error banner and leaves the document untouched")]

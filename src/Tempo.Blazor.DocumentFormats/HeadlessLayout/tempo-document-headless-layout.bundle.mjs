@@ -816,12 +816,6 @@ function createLineBreakerModule(options) {
               stop.rect.x += shift;
             }
           });
-          current.segments.forEach(function(segment) {
-            if (Number(segment.rangeIndex || 0) === Number(key)) {
-              if (segment.rect) segment.rect.x += shift;
-              if (segment.objectRect) segment.objectRect.x += shift;
-            }
-          });
         });
         y = line.rect.y + line.rect.height + normalizedOptions.lineGap;
         current = createLineDraft2(
@@ -859,6 +853,16 @@ function createLineBreakerModule(options) {
         });
         return true;
       }
+      const hasGlue = tokens.some(isGlueToken);
+      function glueClusterWidth(list, startIndex, firstWidth) {
+        let total = firstWidth;
+        let glued = isGlueToken(list[startIndex]);
+        for (let next = startIndex + 1; next < list.length && isAdjacentWordToken(list, next - 1, next); next++) {
+          glued = glued || isGlueToken(list[next]);
+          total += measureToken(list[next], list[next].text, list[next].style || {}).width;
+        }
+        return glued ? total : firstWidth;
+      }
       for (let tokenIndex = 0; tokenIndex < tokens.length; tokenIndex++) {
         const token = tokens[tokenIndex];
         if (token.type === "newline") {
@@ -884,6 +888,16 @@ function createLineBreakerModule(options) {
         const tokenStyle = token.style || {};
         const measurement = measureToken(token, tokenText, tokenStyle);
         const width = measurement.width;
+        if (hasGlue && isWordLikeToken(token) && !isAdjacentWordToken(tokens, tokenIndex - 1, tokenIndex)) {
+          const clusterWidth = glueClusterWidth(tokens, tokenIndex, width);
+          const clusterRange = activeRange();
+          if (clusterWidth > width && clusterRange.segments.length > 0 && clusterRange.usedWidth + clusterWidth > clusterRange.width && clusterWidth <= clusterRange.width) {
+            moveToNextRangeOrLine();
+            if (current.invalid) {
+              return buildLineBreakerFallback(paragraph, service, normalizedOptions, "invalid-available-interval");
+            }
+          }
+        }
         const isBreakSpace = token.type === "space";
         const isNonBreakingToken = token.type === "nbsp" || token.type === "nbspSequence";
         let range = activeRange();
@@ -1007,6 +1021,14 @@ function mergeSoftHyphenTokens(tokens) {
 }
 function isWordLikeToken(token) {
   return token?.type === "word" || token?.type === "longToken";
+}
+function isAdjacentWordToken(tokens, leftIndex, rightIndex) {
+  const left = tokens[leftIndex];
+  const right = tokens[rightIndex];
+  return !!left && !!right && isWordLikeToken(left) && isWordLikeToken(right) && Number(left.end) === Number(right.start);
+}
+function isGlueToken(token) {
+  return Array.isArray(token?.marks) && token.marks.some((mark) => String(mark?.type || "").toLowerCase() === "nobreakglue");
 }
 
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor/layout/line-breaker-helpers.mjs
@@ -1198,8 +1220,8 @@ function applyJustifyMetadata(lines, alignment) {
       totalGaps += gaps;
       let usedWidth = Number(range && (range.usedWidth ?? range.textWidth) || 0) || 0;
       if (!usedWidth) {
-        usedWidth = rangeSegments.reduce(function(sum, segment) {
-          return sum + Math.max(
+        usedWidth = rangeSegments.reduce(function(sum2, segment) {
+          return sum2 + Math.max(
             0,
             Number(segment && segment.rect && segment.rect.width || 0) || 0
           );
@@ -3623,9 +3645,9 @@ function tableColumnCount(table) {
   let max = 1;
   for (const row of rows) {
     const cells = asArray(row.cells);
-    let sum = 0;
-    for (const cell of cells) sum += Math.max(1, Number(cell.colSpan || 1));
-    if (sum > max) max = sum;
+    let sum2 = 0;
+    for (const cell of cells) sum2 += Math.max(1, Number(cell.colSpan || 1));
+    if (sum2 > max) max = sum2;
   }
   return max;
 }
@@ -6391,12 +6413,27 @@ function layoutCanvasTable(context = {}) {
   const table = block?.content?.table || {};
   const rows = normalizeRows2(table.rows || []);
   const page = context.page || { body: { x: 0, width: 600 } };
-  const body = page.body || {};
+  const pageBody = page.body || {};
+  const bleed = context.reflow ? Math.max(0, (Number(context.reflow.gutter) || 0) - 4) : 0;
+  const body = bleed > 0 ? { ...pageBody, x: (Number(pageBody.x) || 0) - bleed, width: (Number(pageBody.width) || 0) + 2 * bleed } : pageBody;
   const tableWidth = resolveTableWidth(table.layout, body.width);
   const tableX = resolveTableX(table.layout, body.x, body.width, tableWidth);
   const tableY = Number(context.y || 0) || 0;
   const columnCount = Math.max(1, maxColumnCount(rows));
-  const columnWidths = resolveColumnWidths(rows, columnCount, tableWidth);
+  let columnWidths = resolveColumnWidths(rows, columnCount, tableWidth);
+  let paddingScale = 1;
+  if (context.reflow) {
+    let minimums = columnMinimumWidths(rows, columnCount, table, context, 1);
+    if (sum(minimums) > tableWidth + 1e-3) {
+      paddingScale = 0.5;
+      minimums = columnMinimumWidths(rows, columnCount, table, context, paddingScale);
+    }
+    if (sum(minimums) <= tableWidth + 1e-3) {
+      columnWidths = distributeAboveMinimums(columnWidths, minimums, tableWidth);
+    } else {
+      paddingScale = 1;
+    }
+  }
   const cellSpacing = tableCellSpacing(table);
   const measuredRows = [];
   const cellLayouts = [];
@@ -6415,7 +6452,7 @@ function layoutCanvasTable(context = {}) {
       const columnIndex = Math.min(columnCount - 1, cursorColumn);
       const columnSpan = Math.max(1, Number(cell.columnSpan ?? cell.ColumnSpan ?? 1) || 1);
       const width = sumColumns(columnWidths, columnIndex, columnSpan);
-      const padding = tableCellPadding(table, cell, DEFAULT_CELL_PADDING);
+      const padding = scaledPadding(tableCellPadding(table, cell, DEFAULT_CELL_PADDING), paddingScale);
       const contentWidth = Math.max(1, width - padding * 2);
       const measured = measureCellContent({
         ...context,
@@ -6736,12 +6773,88 @@ function normalizeBlockContent(content, fallbackType) {
   value.runs = Array.isArray(value.runs) ? value.runs : Array.isArray(value.Runs) ? value.Runs : [];
   return value;
 }
-function maxColumnCount(rows) {
-  return rows.reduce((max, row) => Math.max(max, row.cells.reduce((sum, cell) => {
-    if (cell.merge?.isOrigin === false || cell.merge?.IsOrigin === false) {
-      return sum;
+function sum(values) {
+  return values.reduce((total, value) => total + value, 0);
+}
+function scaledPadding(padding, scale) {
+  return scale === 1 ? padding : Math.max(Math.min(2, padding), Math.round(padding * scale * 100) / 100);
+}
+function columnMinimumWidths(rows, columnCount, table, context, paddingScale) {
+  const minimums = new Array(columnCount).fill(0);
+  for (const row of rows) {
+    let columnIndex = 0;
+    for (const cell of row.cells) {
+      if (cell.merge?.isOrigin === false || cell.merge?.IsOrigin === false) {
+        continue;
+      }
+      const span = Math.max(1, Number(cell.columnSpan ?? cell.ColumnSpan ?? 1) || 1);
+      if (span === 1 && columnIndex < columnCount) {
+        const padding = scaledPadding(tableCellPadding(table, cell, DEFAULT_CELL_PADDING), paddingScale);
+        minimums[columnIndex] = Math.max(minimums[columnIndex], longestCellWord(cell, context) + padding * 2);
+      }
+      columnIndex += span;
     }
-    return sum + Math.max(1, Number(cell.columnSpan ?? cell.ColumnSpan ?? 1) || 1);
+  }
+  return minimums;
+}
+function longestCellWord(cell, context) {
+  let longest = 0;
+  const measure = context.metrics?.measureRun;
+  if (typeof measure !== "function") {
+    return 0;
+  }
+  for (const block of Array.isArray(cell.blocks) ? cell.blocks : []) {
+    for (const run of Array.isArray(block?.content?.runs) ? block.content.runs : []) {
+      const text = String(run?.text ?? "");
+      if (!text) {
+        continue;
+      }
+      const style = createCanvasRunStyle(context.model, block, run);
+      for (const word of text.split(/\s+/)) {
+        if (word.length > 0) {
+          const width = Number(context.metrics.measureRun({ text: word, fontFamily: style.fontFamily, fontSize: style.fontSize, fontWeight: style.fontWeight, fontStyle: style.fontStyle })?.width) || 0;
+          longest = Math.max(longest, width);
+        }
+      }
+    }
+  }
+  return longest;
+}
+function distributeAboveMinimums(widths, minimums, tableWidth) {
+  const result = widths.slice();
+  const pinned = new Array(widths.length).fill(false);
+  for (let guard = 0; guard < widths.length + 1; guard += 1) {
+    let changed = false;
+    result.forEach((value, index) => {
+      if (!pinned[index] && value < minimums[index] - 1e-3) {
+        result[index] = minimums[index];
+        pinned[index] = true;
+        changed = true;
+      }
+    });
+    const free = tableWidth - result.reduce((total, value, index) => total + (pinned[index] ? value : 0), 0);
+    const flexible = widths.map((value, index) => pinned[index] ? 0 : value);
+    const flexibleTotal = sum(flexible);
+    if (flexibleTotal > 0) {
+      widths.forEach((value, index) => {
+        if (!pinned[index]) {
+          result[index] = value * free / flexibleTotal;
+        }
+      });
+    }
+    const stillBelow = result.some((value, index) => !pinned[index] && value < minimums[index] - 1e-3);
+    if (!changed && !stillBelow) {
+      break;
+    }
+  }
+  return result;
+}
+function maxColumnCount(rows) {
+  return rows.reduce((max, row) => Math.max(max, row.cells.reduce((sum2, cell) => {
+    if (cell.merge?.isOrigin === false || cell.merge?.IsOrigin === false) {
+      return sum2;
+    }
+    return sum2 + Math.max(1, Number(cell.columnSpan ?? cell.ColumnSpan ?? 1) || 1);
   }, 0)), 1);
 }
 function resolveColumnWidths(rows, columnCount, tableWidth) {
@@ -6760,11 +6873,11 @@ function resolveColumnWidths(rows, columnCount, tableWidth) {
       columnIndex += span;
     }
   }
-  const explicitTotal = explicit.reduce((sum, value) => sum + value, 0);
+  const explicitTotal = explicit.reduce((sum2, value) => sum2 + value, 0);
   const missing = explicit.filter((value) => value <= 0).length;
   const fallback = Math.max(32, (tableWidth - explicitTotal) / Math.max(1, missing));
   const widths = explicit.map((value) => value > 0 ? value : fallback);
-  const total = widths.reduce((sum, value) => sum + value, 0);
+  const total = widths.reduce((sum2, value) => sum2 + value, 0);
   if (total <= 0) {
     return new Array(columnCount).fill(tableWidth / columnCount);
   }
@@ -6785,7 +6898,7 @@ function resolveTableX(layout, bodyX, bodyWidth, tableWidth) {
   return Number(bodyX || 0) || 0;
 }
 function sumColumns(widths, start, span) {
-  return widths.slice(Math.max(0, start), Math.max(0, start) + Math.max(0, span)).reduce((sum, value) => sum + value, 0);
+  return widths.slice(Math.max(0, start), Math.max(0, start) + Math.max(0, span)).reduce((sum2, value) => sum2 + value, 0);
 }
 function verticalContentOffset(cell, rowHeight, contentHeight, padding) {
   const available = Math.max(0, rowHeight - padding * 2 - contentHeight);
@@ -6820,6 +6933,592 @@ function unionRect(current, rect) {
   const right = Math.max(current.x + current.width, rect.x + rect.width);
   const bottom = Math.max(current.y + current.height, rect.y + rect.height);
   return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+// src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/reflow-notes.mjs
+var REFLOW_NOTES_PREFIX = "reflow-notes:";
+var FOOTNOTE = 0;
+var ENDNOTE = 1;
+var NOTES_ORDER_BASE = 1e12;
+var BACK_LINK_TEXT = " \u21A9";
+var REFLOW_NOTES_DEFAULT_LABELS = Object.freeze({
+  footnotes: "Footnotes",
+  endnotes: "Endnotes",
+  referenceFootnote: "Footnote {0}",
+  referenceEndnote: "Endnote {0}",
+  // The hint a screen reader gives for a reference marker while the reading reflow is on (the keys that open its note).
+  referenceHint: "Press Ctrl+Enter, Shift+F10 or the context-menu key to read the note"
+});
+function normalizeReflowNotesLabels(input) {
+  const source = input && typeof input === "object" ? input : {};
+  const pick = (key) => {
+    const value = typeof source[key] === "string" ? source[key].trim() : "";
+    return value || REFLOW_NOTES_DEFAULT_LABELS[key];
+  };
+  return Object.freeze({
+    footnotes: pick("footnotes"),
+    endnotes: pick("endnotes"),
+    referenceFootnote: pick("referenceFootnote"),
+    referenceEndnote: pick("referenceEndnote"),
+    referenceHint: pick("referenceHint")
+  });
+}
+function reflowNotesSignature(labels) {
+  return labels ? `${labels.footnotes}${labels.endnotes}` : "";
+}
+function normalizeNoteHref(href) {
+  if (typeof href !== "string") {
+    return "";
+  }
+  let start = 0;
+  let end = href.length;
+  while (start < end && href.charCodeAt(start) <= 32) {
+    start += 1;
+  }
+  while (end > start && href.charCodeAt(end - 1) <= 32) {
+    end -= 1;
+  }
+  return href.slice(start, end);
+}
+function isSafeNoteHref(href) {
+  const value = normalizeNoteHref(href);
+  if (!value || /[\u0000-\u0020\u007f\\]/.test(value) || value.startsWith("//")) {
+    return false;
+  }
+  if (value.startsWith("/") || value.startsWith("#") || value.startsWith("?")) {
+    return true;
+  }
+  const colon = value.indexOf(":");
+  const firstDelimiter = value.search(/[/?#]/);
+  if (colon < 0 || firstDelimiter >= 0 && firstDelimiter < colon) {
+    return true;
+  }
+  return /^(https?|mailto|tel):/i.test(value);
+}
+function noteRunHref(run) {
+  const link = (Array.isArray(run?.marks) ? run.marks : []).find((mark) => normalizeMarkType(mark?.type) === "link" || normalizeMarkType(mark?.type) === "hyperlink");
+  const href = link ? normalizeNoteHref(String(link?.link?.href ?? link?.href ?? link?.value ?? "")) : "";
+  return href && isSafeNoteHref(href) ? href : "";
+}
+function noteBlocks(note) {
+  return Array.isArray(note?.blocks) ? note.blocks : Array.isArray(note?.Blocks) ? note.Blocks : [];
+}
+function noteTypeOf(note) {
+  const value = note?.type ?? note?.Type;
+  if (typeof value === "number") {
+    return value === ENDNOTE ? ENDNOTE : FOOTNOTE;
+  }
+  return String(value || "").toLowerCase() === "endnote" ? ENDNOTE : FOOTNOTE;
+}
+var noteIdOf = (note) => String(note?.id ?? note?.Id ?? "");
+var noteMarkerOf = (note) => String(note?.marker ?? note?.Marker ?? "");
+var EMPTY = Object.freeze({ blocks: Object.freeze([]), entries: Object.freeze([]), references: Object.freeze(/* @__PURE__ */ new Map()), backRuns: Object.freeze(/* @__PURE__ */ new Map()), linkRuns: Object.freeze(/* @__PURE__ */ new Map()) });
+var memo = /* @__PURE__ */ new WeakMap();
+var paragraphCache = /* @__PURE__ */ new Map();
+var PARAGRAPH_CACHE_LIMIT = 2e3;
+var blockIdentity = /* @__PURE__ */ new WeakMap();
+var nextBlockIdentity = 1;
+function identityOf(block) {
+  if (!block || typeof block !== "object") {
+    return 0;
+  }
+  let id = blockIdentity.get(block);
+  if (!id) {
+    id = nextBlockIdentity++;
+    blockIdentity.set(block, id);
+  }
+  return id;
+}
+function noteSignature(note) {
+  const references = Array.isArray(note.referenceIds) ? note.referenceIds : Array.isArray(note.ReferenceIds) ? note.ReferenceIds : [];
+  return [noteIdOf(note), noteTypeOf(note), noteMarkerOf(note), references.join(","), noteBlocks(note).map(identityOf).join(",")].join("");
+}
+function buildReflowNotes(model, labelsInput, sectionId = "", options = {}) {
+  const notes = Array.isArray(model?.notes) ? model.notes : Array.isArray(model?.Notes) ? model.Notes : [];
+  if (notes.length === 0) {
+    return EMPTY;
+  }
+  const labels = normalizeReflowNotesLabels(labelsInput);
+  const ink = typeof options?.ink === "string" ? options.ink : "";
+  const bodyPx = bodyFontPx(model);
+  const key = `${reflowNotesSignature(labels)}${sectionId}${ink}${bodyPx}`;
+  let byKey = memo.get(notes);
+  if (!byKey) {
+    byKey = /* @__PURE__ */ new Map();
+    memo.set(notes, byKey);
+  }
+  const cached = byKey.get(key);
+  if (cached) {
+    return cached;
+  }
+  const built = createNotes(notes, labels, String(sectionId || ""), ink, bodyPx);
+  byKey.set(key, built);
+  return built;
+}
+function bodyFontPx(model) {
+  const points = Number(model?.theme?.bodyFontSize ?? model?.theme?.BodyFontSize);
+  return Math.round((Number.isFinite(points) && points > 0 ? points : 11) * 96 / 72 * 100) / 100;
+}
+function createNotes(notes, labels, sectionId, ink, bodyPx) {
+  const blocks = [];
+  const entries = [];
+  const references = /* @__PURE__ */ new Map();
+  const backRuns = /* @__PURE__ */ new Map();
+  const linkRuns = /* @__PURE__ */ new Map();
+  if (paragraphCache.size > PARAGRAPH_CACHE_LIMIT) {
+    paragraphCache.clear();
+  }
+  for (const [type, heading, offset] of [[FOOTNOTE, labels.footnotes, 0], [ENDNOTE, labels.endnotes, 1e5]]) {
+    const group = notes.filter((note) => noteIdOf(note) && noteTypeOf(note) === type);
+    if (group.length === 0) {
+      continue;
+    }
+    const kind = type === ENDNOTE ? "endnotes" : "footnotes";
+    const headingKey = `heading${kind}${heading}${sectionId}${bodyPx}`;
+    let headingBlock = paragraphCache.get(headingKey);
+    if (!headingBlock) {
+      headingBlock = createBlock(`${REFLOW_NOTES_PREFIX}heading:${kind}`, sectionId, NOTES_ORDER_BASE + offset, [{
+        id: `${REFLOW_NOTES_PREFIX}heading:${kind}:text`,
+        type: "text",
+        text: heading,
+        marks: [{ type: "bold" }, { type: "fontSize", value: Math.round(bodyPx * 1.15 * 100) / 100 }]
+      }], { alignment: "left", lineSpacing: 1.1, spacingBefore: type === FOOTNOTE ? 24 : 18, spacingAfter: 6 });
+      paragraphCache.set(headingKey, headingBlock);
+    }
+    blocks.push(headingBlock);
+    entries.push({ blockId: headingBlock.id, noteId: "", kind: "heading", noteType: type });
+    group.forEach((note, noteIndex) => {
+      const noteId = noteIdOf(note);
+      for (const referenceId of Array.isArray(note.referenceIds) ? note.referenceIds : Array.isArray(note.ReferenceIds) ? note.ReferenceIds : []) {
+        references.set(String(referenceId), noteId);
+      }
+      const cacheKey = `note${sectionId}${ink}${offset + noteIndex}${noteSignature(note)}`;
+      let built = paragraphCache.get(cacheKey);
+      if (!built) {
+        built = createNoteParagraphs(note, type, sectionId, ink, NOTES_ORDER_BASE + offset + 1 + noteIndex * 20);
+        paragraphCache.set(cacheKey, built);
+      }
+      blocks.push(...built.blocks);
+      entries.push(...built.entries);
+      backRuns.set(built.backId, noteId);
+      for (const [runId, href] of built.links) {
+        linkRuns.set(runId, href);
+      }
+    });
+  }
+  return Object.freeze({
+    blocks: Object.freeze(blocks),
+    entries: Object.freeze(entries),
+    references,
+    backRuns,
+    linkRuns
+  });
+}
+function createNoteParagraphs(note, type, sectionId, ink, order) {
+  const noteId = noteIdOf(note);
+  const sources = noteBlocks(note).filter((block) => Array.isArray(block?.content?.runs));
+  const paragraphs = sources.length > 0 ? sources : [null];
+  const backId = `${REFLOW_NOTES_PREFIX}${noteId}:back`;
+  const blocks = [];
+  const entries = [];
+  const links = /* @__PURE__ */ new Map();
+  paragraphs.forEach((source, index) => {
+    const blockId = `${REFLOW_NOTES_PREFIX}${noteId}:${index}`;
+    const runs = [];
+    if (index === 0) {
+      runs.push(inkRun(`${blockId}:marker`, `${noteMarkerOf(note)} `, ink));
+    }
+    for (const [runIndex, run] of (source?.content?.runs || []).entries()) {
+      const isText = String(run?.type || "").toLowerCase() === "text";
+      const text = isText ? String(run?.text ?? "") : createCanvasRunText(run);
+      if (text === "") {
+        continue;
+      }
+      const runId = `${blockId}:${String(run?.id || runIndex)}`;
+      const href = noteRunHref(run);
+      const marks = (Array.isArray(run?.marks) ? run.marks : []).filter((mark) => href || normalizeMarkType(mark?.type) !== "link" && normalizeMarkType(mark?.type) !== "hyperlink");
+      if (href) {
+        links.set(runId, href);
+      }
+      runs.push({ id: runId, type: "text", text, marks });
+    }
+    if (index === paragraphs.length - 1) {
+      runs.push(inkRun(backId, BACK_LINK_TEXT, ink));
+    }
+    blocks.push(createBlock(blockId, sectionId, order + index, runs, { alignment: "left", lineSpacing: 1.1, spacingAfter: 6 }));
+    entries.push({ blockId, noteId, kind: "note", noteType: type });
+  });
+  return Object.freeze({ blocks: Object.freeze(blocks), entries: Object.freeze(entries), backId, links });
+}
+function inkRun(id, text, ink) {
+  return { id, type: "text", text, marks: ink ? [{ type: "bold" }, { type: "textColor", value: ink }] : [{ type: "bold" }] };
+}
+function createBlock(id, sectionId, order, runs, paragraphProperties) {
+  return {
+    id,
+    sectionId,
+    type: "paragraph",
+    order,
+    paragraphProperties,
+    content: { type: "paragraph", runs }
+  };
+}
+function styleNoteReferences(block, ink = "") {
+  if (!block || typeof block !== "object") {
+    return block;
+  }
+  if (!Array.isArray(block?.content?.runs)) {
+    return styleBlock(block, ink);
+  }
+  const known = styledBlocks.get(block);
+  if (known && known.ink === ink) {
+    return known.styled;
+  }
+  const styled = styleBlock(block, ink);
+  styledBlocks.set(block, { ink, styled });
+  return styled;
+}
+var styledBlocks = /* @__PURE__ */ new WeakMap();
+function styleBlock(block, ink) {
+  const runs = block?.content?.runs;
+  if (Array.isArray(runs)) {
+    let changed = false;
+    const next = runs.map((run) => {
+      if (String(run?.type || "") !== "noteReference" || !run?.noteReference) {
+        return run;
+      }
+      const marks = Array.isArray(run.marks) ? run.marks : [];
+      const has = (name) => marks.some((mark) => String(mark?.type || "").toLowerCase() === name);
+      const wanted = [
+        ...has("superscript") ? [] : [{ type: "superscript" }],
+        ...has("bold") ? [] : [{ type: "bold" }],
+        // noBreakGlue: the line breaker keeps the marker, the characters before it and the characters after it on ONE line (see line-breaker.mjs, glue clusters)
+        ...has("nobreakglue") ? [] : [{ type: "noBreakGlue" }],
+        ...ink && !has("textcolor") ? [{ type: "textColor", value: ink }] : []
+      ];
+      if (wanted.length === 0) {
+        return run;
+      }
+      changed = true;
+      return { ...run, marks: [...marks, ...wanted] };
+    });
+    return changed ? { ...block, content: { ...block.content, runs: next } } : block;
+  }
+  const rows = block?.content?.table?.rows;
+  if (!Array.isArray(rows)) {
+    return block;
+  }
+  let rowsChanged = false;
+  const nextRows = rows.map((row) => {
+    const cells = Array.isArray(row?.cells) ? row.cells : [];
+    let cellsChanged = false;
+    const nextCells = cells.map((cell) => {
+      const cellBlocks = Array.isArray(cell?.blocks) ? cell.blocks : [];
+      const styled = cellBlocks.map((item) => styleNoteReferences(item, ink));
+      if (styled.some((item, index) => item !== cellBlocks[index])) {
+        cellsChanged = true;
+        return { ...cell, blocks: styled };
+      }
+      return cell;
+    });
+    if (cellsChanged) {
+      rowsChanged = true;
+      return { ...row, cells: nextCells };
+    }
+    return row;
+  });
+  return rowsChanged ? { ...block, content: { ...block.content, table: { ...block.content.table, rows: nextRows } } } : block;
+}
+function parseCssColor(css) {
+  const text = String(css ?? "").trim().toLowerCase();
+  if (!text) {
+    return null;
+  }
+  const clamp = (value) => Math.max(0, Math.min(255, Math.round(value)));
+  let match = /^#([0-9a-f]{3,8})$/.exec(text);
+  if (match) {
+    const hex = match[1];
+    if (hex.length === 3 || hex.length === 4) {
+      return { r: parseInt(hex[0] + hex[0], 16), g: parseInt(hex[1] + hex[1], 16), b: parseInt(hex[2] + hex[2], 16) };
+    }
+    if (hex.length === 6 || hex.length === 8) {
+      return { r: parseInt(hex.slice(0, 2), 16), g: parseInt(hex.slice(2, 4), 16), b: parseInt(hex.slice(4, 6), 16) };
+    }
+    return null;
+  }
+  match = /^rgba?\(\s*([\d.]+)(%?)[\s,]+([\d.]+)(%?)[\s,]+([\d.]+)(%?)/.exec(text);
+  if (match) {
+    const channel = (value, percent) => percent ? Number(value) * 2.55 : Number(value);
+    return { r: clamp(channel(match[1], match[2])), g: clamp(channel(match[3], match[4])), b: clamp(channel(match[5], match[6])) };
+  }
+  match = /^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/.exec(text);
+  if (match) {
+    return { r: clamp(Number(match[1]) * 255), g: clamp(Number(match[2]) * 255), b: clamp(Number(match[3]) * 255) };
+  }
+  match = /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?/.exec(text);
+  if (match) {
+    const lightness = match[2] ? Number(match[1]) / 100 : Number(match[1]);
+    const chroma = Number(match[3]);
+    const hue = Number(match[4]) * Math.PI / 180;
+    const a = chroma * Math.cos(hue);
+    const b = chroma * Math.sin(hue);
+    const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    const linear = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+    const encode = (value) => 255 * (value <= 31308e-7 ? 12.92 * value : 1.055 * Math.max(0, value) ** (1 / 2.4) - 0.055);
+    return { r: clamp(encode(linear[0])), g: clamp(encode(linear[1])), b: clamp(encode(linear[2])) };
+  }
+  return null;
+}
+function relativeLuminance(color) {
+  const channel = (value) => {
+    const unit = value / 255;
+    return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b);
+}
+function contrastRatio(first, second) {
+  const a = relativeLuminance(first);
+  const b = relativeLuminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+function noteInkOnPaper(ink, paper = "#ffffff", minRatio = 4.5) {
+  const color = parseCssColor(ink);
+  const ground = parseCssColor(paper) || { r: 255, g: 255, b: 255 };
+  if (!color) {
+    return "";
+  }
+  let current = color;
+  for (let step = 0; step <= 25 && contrastRatio(current, ground) < minRatio; step += 1) {
+    const factor = Math.max(0, 1 - 0.04 * (step + 1));
+    current = { r: Math.round(color.r * factor), g: Math.round(color.g * factor), b: Math.round(color.b * factor) };
+  }
+  return contrastRatio(current, ground) >= minRatio ? `rgb(${current.r}, ${current.g}, ${current.b})` : "";
+}
+
+// src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/reflow.mjs
+var REFLOW_DEFAULTS = Object.freeze({
+  gutter: 20,
+  chunkHeight: 3e3,
+  topInset: 16,
+  bottomInset: 24,
+  // The room under the last line is at least this (the zoom pill floats over the bottom end of the document); the engine raises it to the pill's real size.
+  minWidth: 160,
+  maxWidth: 1200,
+  // The body text of a phone reads at no less than this many CSS px (the common 16 px floor of a mobile reading view); a document whose own body is smaller
+  // (11 pt = 14.67 px) starts at the scale that reaches it, never above `maxReadingScale`. A document at 16 px or more starts at exactly 1.
+  minBodyPx: 16,
+  maxReadingScale: 1.25
+});
+function normalizeReflowOptions(input) {
+  if (input === null || input === void 0 || input === false) {
+    return null;
+  }
+  const source = typeof input === "object" ? input : {};
+  if (source.active === false) {
+    return null;
+  }
+  const width = clampNumber2(source.width, REFLOW_DEFAULTS.minWidth, REFLOW_DEFAULTS.maxWidth, 360);
+  const gutter = Math.min(clampNumber2(source.gutter, 0, 64, Math.max(12, Math.min(REFLOW_DEFAULTS.gutter, Math.round(width * 0.05)))), Math.floor((width - 80) / 2));
+  const chunkHeight = clampNumber2(source.chunkHeight, 200, 8e3, REFLOW_DEFAULTS.chunkHeight);
+  const topInset = clampNumber2(source.topInset, 0, 120, REFLOW_DEFAULTS.topInset);
+  const bottomInset = clampNumber2(source.bottomInset, 0, 120, REFLOW_DEFAULTS.bottomInset);
+  const minTailHeight = clampNumber2(source.minTailHeight, 0, chunkHeight, 0);
+  const notes = normalizeReflowNotesLabels(source.notes);
+  const noteInk = typeof source.noteInk === "string" ? source.noteInk.trim() : "";
+  const normalized = { active: true, width, gutter: Math.max(0, gutter), chunkHeight, topInset, bottomInset, minTailHeight, notes, noteInk };
+  normalized.signature = reflowSignature(normalized);
+  return Object.freeze(normalized);
+}
+function reflowSignature(reflow) {
+  if (!reflow) {
+    return "";
+  }
+  return `reflow:${reflow.width}:${reflow.gutter}:${reflow.chunkHeight}:${reflow.topInset}:${reflow.bottomInset}:${reflow.minTailHeight || 0}:${reflowNotesSignature(reflow.notes)}:${reflow.noteInk || ""}`;
+}
+function reflowPageSettings(pageSettings, reflow) {
+  const source = pageSettings && typeof pageSettings === "object" ? pageSettings : {};
+  return {
+    ...source,
+    width: reflow.width,
+    height: reflow.chunkHeight,
+    marginTop: 0,
+    marginBottom: 0,
+    marginLeft: reflow.gutter,
+    marginRight: reflow.gutter,
+    headerDistanceFromTop: 0,
+    footerDistanceFromBottom: 0,
+    landscape: false
+  };
+}
+function reflowSection(section, reflow) {
+  if (!section) {
+    return section;
+  }
+  const properties = section.properties || section.Properties || {};
+  const { columns: _columns, Columns: _Columns, lineNumbering: _lineNumbering, LineNumbering: _LineNumbering, ...rest } = properties;
+  return {
+    ...section,
+    pageSettings: reflowPageSettings(section.pageSettings, reflow),
+    properties: rest
+  };
+}
+function fitImageToColumn(width, height, maxWidth) {
+  const w = Math.max(1, Number(width) || 1);
+  const h = Math.max(1, Number(height) || 1);
+  const limit = Math.max(1, Number(maxWidth) || w);
+  if (w <= limit) {
+    return { width: w, height: h };
+  }
+  const ratio = limit / w;
+  return { width: limit, height: Math.max(1, Math.round(h * ratio * 100) / 100) };
+}
+function trimReflowTail(pages, lastPageIndex, endY, reflow) {
+  if (!Array.isArray(pages) || pages.length === 0 || !reflow) {
+    return pages;
+  }
+  const lastIndex = Math.max(0, Math.min(pages.length - 1, Number(lastPageIndex) || 0));
+  pages.length = lastIndex + 1;
+  const page = pages[lastIndex];
+  const height = Math.max(1, Math.min(page.height, Math.max(Math.ceil((Number(endY) || 0) + reflow.bottomInset), Number(reflow.minTailHeight) || 0)));
+  page.height = height;
+  if (page.body) {
+    page.body = { ...page.body, height: Math.max(1, height - page.body.y) };
+  }
+  return pages;
+}
+function clampNumber2(value, min, max, fallback) {
+  const parsed = Number(value);
+  const base = Number.isFinite(parsed) ? parsed : fallback;
+  return Math.max(min, Math.min(max, base));
+}
+var projections = /* @__PURE__ */ new WeakMap();
+var notesOfProjection = /* @__PURE__ */ new WeakMap();
+function reflowNotesOf(projectedModel) {
+  return projectedModel && typeof projectedModel === "object" ? notesOfProjection.get(projectedModel) || null : null;
+}
+function projectReflowModel(model, reflow) {
+  if (!model || typeof model !== "object" || !reflow) {
+    return model;
+  }
+  let bySignature = projections.get(model);
+  if (!bySignature) {
+    bySignature = /* @__PURE__ */ new Map();
+    projections.set(model, bySignature);
+  }
+  if (bySignature.has(reflow.signature)) {
+    return bySignature.get(reflow.signature);
+  }
+  const columnWidth = Math.max(1, reflow.width - 2 * reflow.gutter);
+  const hasNotes = Array.isArray(model.notes) && model.notes.length > 0 || Array.isArray(model.Notes) && model.Notes.length > 0;
+  const ink = hasNotes ? noteInkOnPaper(reflow.noteInk, model.pageBackground || model.PageBackground || "#ffffff") : "";
+  let changed = false;
+  const projectBlocks = (blocks) => {
+    if (!Array.isArray(blocks)) {
+      return blocks;
+    }
+    let blocksChanged = false;
+    const next = blocks.map((block) => {
+      const projected2 = projectBlock(block, columnWidth);
+      const styled = hasNotes ? styleNoteReferences(projected2, ink) : projected2;
+      blocksChanged = blocksChanged || styled !== block;
+      return styled;
+    });
+    changed = changed || blocksChanged;
+    return blocksChanged ? next : blocks;
+  };
+  const body = model.body && typeof model.body === "object" ? model.body : null;
+  let nextBody = body ? { ...body, blocks: projectBlocks(body.blocks) } : null;
+  let sections = Array.isArray(model.sections) ? model.sections.map((section) => {
+    const blocks = projectBlocks(section?.blocks);
+    return blocks === section?.blocks ? section : { ...section, blocks };
+  }) : model.sections;
+  let notes = null;
+  if (hasNotes) {
+    const target = notesTarget(sections);
+    notes = buildReflowNotes(model, reflow.notes, target >= 0 ? String(sections[target]?.id ?? sections[target]?.Id ?? "") : String(sections?.[sections.length - 1]?.id ?? ""), { ink });
+    if (notes.blocks.length > 0) {
+      changed = true;
+      if (target >= 0) {
+        sections = sections.map((section, index) => index === target ? { ...section, blocks: [...section.blocks, ...notes.blocks] } : section);
+      } else {
+        nextBody = { ...nextBody || {}, blocks: [...Array.isArray(nextBody?.blocks) ? nextBody.blocks : [], ...notes.blocks] };
+      }
+    }
+  }
+  const projected = changed ? { ...model, ...nextBody ? { body: nextBody } : {}, ...Array.isArray(model.sections) ? { sections } : {} } : model;
+  if (notes && notes.blocks.length > 0) {
+    notesOfProjection.set(projected, notes);
+  }
+  bySignature.set(reflow.signature, projected);
+  return projected;
+}
+function notesTarget(sections) {
+  if (!Array.isArray(sections)) {
+    return -1;
+  }
+  let best = -1;
+  let bestOrder = -Infinity;
+  sections.forEach((section, index) => {
+    if (!Array.isArray(section?.blocks) || section.blocks.length === 0) {
+      return;
+    }
+    const order = Number(section.order ?? section.Order);
+    const value = Number.isFinite(order) ? order : index;
+    if (value >= bestOrder) {
+      best = index;
+      bestOrder = value;
+    }
+  });
+  return best;
+}
+function projectBlock(block, columnWidth) {
+  const runs = block?.content?.runs;
+  if (!Array.isArray(runs)) {
+    return block;
+  }
+  let runsChanged = false;
+  const nextRuns = runs.map((run) => {
+    const projected = projectDrawingRun(run, columnWidth);
+    runsChanged = runsChanged || projected !== run;
+    return projected;
+  });
+  return runsChanged ? { ...block, content: { ...block.content, runs: nextRuns } } : block;
+}
+function projectDrawingRun(run, columnWidth) {
+  const drawing = run?.drawing;
+  if (!drawing || typeof drawing !== "object") {
+    return run;
+  }
+  const layout = drawing.layout || drawing.Layout || {};
+  const wrap = layout.wrap || layout.Wrap || {};
+  const transform = layout.transform || layout.Transform || {};
+  const wrapMode = normalizeWrapModeName(layout.wrapMode ?? layout.WrapMode ?? wrap.mode ?? wrap.Mode);
+  const kind = String(layout.kind ?? layout.Kind ?? "").toLowerCase();
+  const floating = !(wrapMode === "Inline" || kind === "inline" || kind === "0");
+  const width = Number(transform.width ?? transform.Width ?? layout.width ?? layout.Width ?? drawing.size?.width ?? drawing.Size?.Width) || 0;
+  const tooWide = width > columnWidth;
+  if (!floating && !tooWide) {
+    return run;
+  }
+  const height = Number(transform.height ?? transform.Height ?? layout.height ?? layout.Height ?? drawing.size?.height ?? drawing.Size?.Height) || 0;
+  const fitted = width > 0 && height > 0 ? fitImageToColumn(width, height, columnWidth) : null;
+  const nextTransform = fitted ? { ...transform, width: fitted.width, height: fitted.height } : transform;
+  return {
+    ...run,
+    drawing: {
+      ...drawing,
+      layout: {
+        ...layout,
+        kind: "Inline",
+        wrapMode: "Inline",
+        wrap: { ...wrap, mode: "Inline" },
+        position: {},
+        transform: nextTransform
+      }
+    }
+  };
 }
 
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/objects/chart-layout.mjs
@@ -6923,7 +7622,7 @@ function buildSeriesLayouts(chart, plot, max, categoryCount) {
 function buildPieLayout(chart, plot) {
   const firstSeries = chart.series[0] || { values: [] };
   const values = firstSeries.values.map((value) => Math.max(0, Number(value) || 0));
-  const total = values.reduce((sum, value) => sum + value, 0) || 1;
+  const total = values.reduce((sum2, value) => sum2 + value, 0) || 1;
   const radius = Math.max(6, Math.min(plot.width, plot.height) / 2 - 4);
   const center = {
     x: round(plot.x + plot.width / 2),
@@ -7172,25 +7871,29 @@ function normalizeCanvasImageObject(context) {
   const run = context?.run || null;
   const body = context?.body || { x: 72, y: 72, width: 480, height: 680 };
   const source = run?.drawing || block?.content?.image || {};
+  const reflow = context?.reflow || null;
   const layout = source.layout || source.Layout || {};
   const transform = layout.transform || layout.Transform || {};
-  const position = layout.position || layout.Position || {};
+  const position = reflow ? {} : layout.position || layout.Position || {};
   const wrap = layout.wrap || layout.Wrap || {};
   const stacking = layout.stacking || layout.Stacking || {};
   const anchor = layout.anchor || layout.Anchor || {};
   const sourceSize = source.size || source.Size || {};
   const naturalSize = source.naturalSize || source.NaturalSize || {};
-  const width = Math.max(24, Number(
+  const rawWidth = Math.max(24, Number(
     transform.width ?? transform.Width ?? layout.width ?? layout.Width ?? sourceSize.width ?? sourceSize.Width ?? naturalSize.width ?? naturalSize.Width ?? DEFAULT_IMAGE_WIDTH
   ) || DEFAULT_IMAGE_WIDTH);
-  const height = Math.max(24, Number(
+  const rawHeight = Math.max(24, Number(
     transform.height ?? transform.Height ?? layout.height ?? layout.Height ?? sourceSize.height ?? sourceSize.Height ?? naturalSize.height ?? naturalSize.Height ?? DEFAULT_IMAGE_HEIGHT
   ) || DEFAULT_IMAGE_HEIGHT);
+  const fitted = reflow ? fitImageToColumn(rawWidth, rawHeight, body.width) : { width: rawWidth, height: rawHeight };
+  const width = Math.max(reflow ? 1 : 24, fitted.width);
+  const height = Math.max(reflow ? 1 : 24, fitted.height);
   const transformFlip = transform.flip || transform.Flip || {};
-  const wrapMode = normalizeWrapModeName(
+  const wrapMode = reflow ? "Inline" : normalizeWrapModeName(
     layout.wrapMode ?? layout.WrapMode ?? wrap.mode ?? wrap.Mode
   );
-  const layoutKind = layoutKindName(layout.kind ?? layout.Kind, wrapMode);
+  const layoutKind = reflow ? "Inline" : layoutKindName(layout.kind ?? layout.Kind, wrapMode);
   const isInline = layoutKind === "Inline" || wrapMode === "Inline";
   const x = resolveObjectX({
     body,
@@ -7198,6 +7901,9 @@ function normalizeCanvasImageObject(context) {
     layoutKind,
     position,
     alignment: source.alignment ?? source.Alignment,
+    // An inline picture in a paragraph takes the alignment of that paragraph (what Word does); only a picture that sits in a paragraph has one.
+    paragraphAlignment: run ? paragraphAlignmentName(block) : null,
+    paragraphIndents: paragraphIndentsOf(block),
     fallbackIndex: Number(context?.blockIndex || 0) || 0
   });
   const y = Number(position.y ?? position.Y ?? layout.y ?? layout.Y);
@@ -7825,7 +8531,18 @@ function findImageAsset(model, assetId) {
   }
   return (Array.isArray(model?.assets) ? model.assets : []).find((asset) => String(asset?.id ?? asset?.Id ?? "") === id) || null;
 }
-function resolveObjectX({ body, width, layoutKind, position, alignment, fallbackIndex }) {
+function resolveObjectX({ body, width, layoutKind, position, alignment, paragraphAlignment, paragraphIndents, fallbackIndex }) {
+  if (layoutKind === "Inline") {
+    const inlineAlign = alignmentName(paragraphAlignment ?? alignment ?? position.horizontalAlignment ?? position.HorizontalAlignment);
+    const left = Math.max(0, Number(paragraphIndents?.left) || 0);
+    const right = Math.max(0, Number(paragraphIndents?.right) || 0);
+    const columnX = body.x + Math.min(left, Math.max(0, body.width - 1));
+    const columnWidth = Math.max(1, body.width - left - right);
+    if (inlineAlign === "End") {
+      return columnX + Math.max(0, columnWidth - width);
+    }
+    return inlineAlign === "Start" ? columnX : columnX + Math.max(0, (columnWidth - width) / 2);
+  }
   const explicitX = Number(position.x ?? position.X);
   if (Number.isFinite(explicitX)) {
     return body.x + explicitX;
@@ -7834,10 +8551,32 @@ function resolveObjectX({ body, width, layoutKind, position, alignment, fallback
   if (align === "End" || align === "Right") {
     return body.x + body.width - width;
   }
-  if (align === "Center" || layoutKind === "Inline") {
+  if (align === "Center") {
     return body.x + Math.max(0, (body.width - width) / 2);
   }
   return body.x + Math.min(24, Math.max(0, fallbackIndex * 6));
+}
+function paragraphIndentsOf(block) {
+  const properties = block?.paragraphProperties || block?.ParagraphProperties || null;
+  const toPixels = (value) => (Number(value) || 0) * (96 / 72);
+  return {
+    left: toPixels(properties?.leftIndent ?? properties?.LeftIndent),
+    right: toPixels(properties?.rightIndent ?? properties?.RightIndent)
+  };
+}
+function paragraphAlignmentName(block) {
+  const properties = block?.paragraphProperties || block?.ParagraphProperties || null;
+  const raw = properties?.alignment ?? properties?.Alignment;
+  if (raw == null || raw === "") {
+    return null;
+  }
+  if (typeof raw === "number") {
+    return ["Start", "Center", "End", "Start"][Math.max(0, Math.min(3, Math.trunc(raw)))];
+  }
+  const normalized = String(raw).toLowerCase();
+  if (normalized === "center" || normalized === "middle") return "Center";
+  if (normalized === "right" || normalized === "end") return "End";
+  return "Start";
 }
 function resolveObjectY(object, page, body, fallbackY) {
   const flowY = Number.isFinite(Number(fallbackY)) ? Number(fallbackY) : body.y;
@@ -9013,7 +9752,7 @@ function layoutMathRun(math, options = {}) {
 function layoutContent(content, context) {
   const elements = normalizeMathContent(content).elements;
   const boxes = elements.map((element) => layoutElement(element, context));
-  const width = boxes.reduce((sum, box) => sum + box.width, 0);
+  const width = boxes.reduce((sum2, box) => sum2 + box.width, 0);
   const ascent = Math.max(...boxes.map((box) => box.ascent), context.fontSize * scaled(context.level) * 0.78);
   const descent = Math.max(...boxes.map((box) => box.descent), context.fontSize * scaled(context.level) * 0.24);
   let cursor = 0;
@@ -9266,8 +10005,8 @@ function layoutMatrix(element, context) {
   const rowHeights = cellBoxes.map((row) => Math.max(1, ...row.map((cell) => cell.height)));
   const gapX = context.fontSize * 0.65;
   const gapY = context.fontSize * 0.28;
-  const width = colWidths.reduce((sum, width2) => sum + width2, 0) + Math.max(0, columnCount - 1) * gapX + context.fontSize * 0.7;
-  const contentHeight = rowHeights.reduce((sum, height) => sum + height, 0) + Math.max(0, rowHeights.length - 1) * gapY;
+  const width = colWidths.reduce((sum2, width2) => sum2 + width2, 0) + Math.max(0, columnCount - 1) * gapX + context.fontSize * 0.7;
+  const contentHeight = rowHeights.reduce((sum2, height) => sum2 + height, 0) + Math.max(0, rowHeights.length - 1) * gapY;
   const ascent = contentHeight / 2 + context.fontSize * 0.32;
   const descent = contentHeight - ascent;
   const children = [];
@@ -9572,21 +10311,97 @@ function generateUuid() {
   return `signing-${Date.now().toString(36)}-${(++signingFieldSequence).toString(36)}`;
 }
 
+// src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/signature-hash.mjs
+var LONG_STRING = 4096;
+var LONG_STRING_MEMO_LIMIT = 64;
+var longStringMemo = /* @__PURE__ */ new Map();
+function hashText(text) {
+  let hashA = 5381;
+  let hashB = 52711;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    hashA = (hashA << 5) + hashA + code | 0;
+    hashB = (hashB << 7) - hashB ^ code | 0;
+  }
+  return `${text.length}:${hashA >>> 0}:${hashB >>> 0}`;
+}
+function longStringSignature(text) {
+  let signature = longStringMemo.get(text);
+  if (signature === void 0) {
+    signature = `~${hashText(text)}`;
+    longStringMemo.set(text, signature);
+    if (longStringMemo.size > LONG_STRING_MEMO_LIMIT) {
+      longStringMemo.delete(longStringMemo.keys().next().value);
+    }
+  }
+  return signature;
+}
+function hashJson(value) {
+  let text;
+  try {
+    text = JSON.stringify(value, (_key, item) => typeof item === "string" && item.length > LONG_STRING ? longStringSignature(item) : item);
+  } catch {
+    return null;
+  }
+  return typeof text === "string" ? hashText(text) : null;
+}
+
+// src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/layout-theme.mjs
+var PAINT_ONLY_THEME_KEYS = Object.freeze([
+  "pageBackgroundPaint",
+  "bodyAreaPaint",
+  "marginGuidePaint",
+  "columnSeparatorPaint",
+  "pageBorderPaint",
+  "pageShadow",
+  "pageBorder",
+  "pageBackground",
+  "workspaceBackground",
+  "debug"
+]);
+var PAINT_ONLY = new Set(PAINT_ONLY_THEME_KEYS);
+function layoutThemeProjection(theme) {
+  if (theme === null || typeof theme !== "object") {
+    return theme ?? null;
+  }
+  const projection = {};
+  for (const key of Reflect.ownKeys(theme)) {
+    if (typeof key !== "string" || PAINT_ONLY.has(key)) {
+      continue;
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(theme, key);
+    if (descriptor && descriptor.enumerable) {
+      projection[key] = descriptor.value;
+    }
+  }
+  return projection;
+}
+
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/pagination.mjs
 var DEFAULT_BLOCK_GAP = 8;
 var DEFAULT_LIST_LABEL_GAP = 12;
 var DEFAULT_LIST_INDENT_STEP = 24;
+var REFLOW_BREAK_GAP = 16;
 function layoutCanvasDocument(model, options = {}) {
-  const sourceModel = model || {};
+  const reflow = normalizeReflowOptions(options.reflow);
+  const sourceModel = reflow ? projectReflowModel(model || {}, reflow) : model || {};
   const resume = options.resume && options.resume.schema === LAYOUT_RESUME_SCHEMA && options.resume.model === sourceModel ? options.resume : null;
-  const pageSettings = resume ? resume.pageSettings : normalizePageSettings(sourceModel.pageSettings || options.pageSettings || DEFAULT_PAGE_SETUP);
+  const basePageSettings = normalizePageSettings(sourceModel.pageSettings || options.pageSettings || DEFAULT_PAGE_SETUP);
+  const pageSettings = resume ? resume.pageSettings : reflow ? reflowPageSettings(basePageSettings, reflow) : basePageSettings;
   const metrics = ensureMeasurementService(options.fontMetrics || createFontMetricsService(options.fontMetricsOptions));
   const layoutEngine = createCanvasLayoutEngine(sourceModel, metrics, options);
+  ensureStyleStore(sourceModel);
+  const layoutEnvironment = reflow ? `${layoutEnvironmentSignature(sourceModel, options)}|${reflow.signature}` : layoutEnvironmentSignature(sourceModel, options);
   const flows = resume ? resume.flows : buildSectionFlows(sourceModel, pageSettings);
+  if (reflow && !resume) {
+    for (const section of flows.sections) {
+      Object.assign(section, reflowSection(section, reflow));
+    }
+  }
   const orderedBlocks = resume ? resume.orderedBlocks : flows.orderedBlocks();
   const numberingState = resume ? resume.numberingState : resolveNumberingState(sourceModel, orderedBlocks.map((entry) => entry.block));
   let currentSection = resume ? resume.currentSection : flows.first;
-  const pages = resume ? resume.pages : [createCanvasPageLayout(0, currentSection?.pageSettings || pageSettings, currentSection)];
+  const pages = resume ? resume.pages : [createCanvasPageLayout(0, firstPageSettings(currentSection?.pageSettings || pageSettings, reflow), currentSection)];
   const blockLayouts = resume ? resume.blockLayouts : [];
   const objectLayouts = resume ? resume.objectLayouts : [];
   const textRects = resume ? resume.textRects : [];
@@ -9650,6 +10465,26 @@ function layoutCanvasDocument(model, options = {}) {
     if (type === "pagebreak") {
       const breakType = normalizeBreakType(block);
       const nextSection = flows.nextSection(currentSection, nextSectionIdForBreak(block));
+      if (reflow) {
+        const frame = columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex);
+        blockLayouts.push(breakType === "column" ? createColumnBreakLayout(block, ensurePage(currentPageIndex, currentSection), currentColumnIndex, sequence++) : {
+          id: `${block.id || `block-${sequence}`}-page-break`,
+          blockId: block.id || "",
+          type: "pageBreak",
+          pageIndex: currentPageIndex,
+          columnIndex: currentColumnIndex,
+          sectionId: currentSection?.id || "",
+          rect: { x: frame.x, y: cursorY, width: frame.width, height: 0 },
+          lines: [],
+          segments: [],
+          sequence: sequence++
+        });
+        if (breakType !== "column") {
+          currentSection = nextSection || currentSection;
+          cursorY += REFLOW_BREAK_GAP;
+        }
+        continue;
+      }
       if (breakType === "column") {
         const page = ensurePage(currentPageIndex, currentSection);
         blockLayouts.push(createColumnBreakLayout(block, page, currentColumnIndex, sequence++));
@@ -9697,6 +10532,7 @@ function layoutCanvasDocument(model, options = {}) {
         const frame = columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex);
         tableContentSig = textBlockContentSignature(block, strictSignatures);
         tableStateSig = textBlockStateSignature({
+          env: layoutEnvironment,
           cursorY: Math.round(cursorY * 100),
           currentPageIndex,
           currentColumnIndex,
@@ -9711,7 +10547,7 @@ function layoutCanvasDocument(model, options = {}) {
           cacheStats.hits += 1;
           cacheStats.reusedBlockIds.push(tableKey);
           const tableLayout2 = cached.result.tableLayout;
-          ensurePage(cached.result.flowAfter.pageIndex, currentSection);
+          ensurePage(Math.max(cached.result.flowAfter.pageIndex, cached.result.ensuredPageIndex ?? 0), currentSection);
           blockLayouts.push(tableLayout2);
           blockLayouts.push(...tableLayout2.nestedBlocks || []);
           textRects.push(...tableTextRects(tableLayout2.nestedBlocks || []));
@@ -9721,6 +10557,11 @@ function layoutCanvasDocument(model, options = {}) {
           continue;
         }
       }
+      let tableEnsuredPageIndex = 0;
+      const tableEnsurePage = (index) => {
+        tableEnsuredPageIndex = Math.max(tableEnsuredPageIndex, Number(index) || 0);
+        return ensurePage(index, currentSection);
+      };
       const tableLayout = layoutCanvasTable({
         model: sourceModel,
         block,
@@ -9729,8 +10570,9 @@ function layoutCanvasDocument(model, options = {}) {
         metrics,
         layoutEngine,
         normalizeTextBlock,
-        ensurePage: (index) => ensurePage(index, currentSection),
-        sequence: tableSequence
+        ensurePage: tableEnsurePage,
+        sequence: tableSequence,
+        reflow
       });
       if (cursorY > columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex).y && tableLayout.rect.y + tableLayout.rect.height > columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex).bottom) {
         moveToNextColumnOrPage(currentSection);
@@ -9742,8 +10584,9 @@ function layoutCanvasDocument(model, options = {}) {
           metrics,
           layoutEngine,
           normalizeTextBlock,
-          ensurePage: (index) => ensurePage(index, currentSection),
-          sequence: tableSequence
+          ensurePage: tableEnsurePage,
+          sequence: tableSequence,
+          reflow
         }));
       }
       blockLayouts.push(tableLayout);
@@ -9761,7 +10604,8 @@ function layoutCanvasDocument(model, options = {}) {
             tableLayout,
             // cursorY already includes spacingAfter here; the retry path may also have
             // moved to another column/page, so capture the final flow state verbatim.
-            flowAfter: { pageIndex: currentPageIndex, columnIndex: currentColumnIndex, cursorY }
+            flowAfter: { pageIndex: currentPageIndex, columnIndex: currentColumnIndex, cursorY },
+            ensuredPageIndex: Math.max(tableEnsuredPageIndex, currentPageIndex)
           }
         });
       }
@@ -9773,7 +10617,8 @@ function layoutCanvasDocument(model, options = {}) {
         block,
         blockIndex: sequence,
         body: columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex),
-        objectRole: "imageBlock"
+        objectRole: "imageBlock",
+        reflow
       });
       const imageLayout = layoutCanvasImageObject(imageObject, {
         fontMetrics: metrics,
@@ -9811,7 +10656,8 @@ function layoutCanvasDocument(model, options = {}) {
         run: drawingRun.run,
         runIndex: drawingRun.runIndex,
         body: columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex),
-        objectRole: "drawingRun"
+        objectRole: "drawingRun",
+        reflow
       });
       const imageLayout = layoutCanvasImageObject(imageObject, {
         fontMetrics: metrics,
@@ -9852,6 +10698,7 @@ function layoutCanvasDocument(model, options = {}) {
       const frame = columnFrame(ensurePage(currentPageIndex, currentSection), currentColumnIndex);
       contentSig = textBlockContentSignature(block, strictSignatures);
       stateSig = textBlockStateSignature({
+        env: layoutEnvironment,
         cursorY: Math.round(cursorY * 100),
         currentPageIndex,
         currentColumnIndex,
@@ -9869,6 +10716,7 @@ function layoutCanvasDocument(model, options = {}) {
         for (const fragment of paragraphLayout.fragments) {
           ensurePage(fragment.pageIndex, currentSection);
         }
+        ensurePage(paragraphLayout.ensuredPageIndex ?? 0, currentSection);
       }
     }
     if (paragraphLayout === null) {
@@ -9924,6 +10772,9 @@ function layoutCanvasDocument(model, options = {}) {
       }
     }
   }
+  if (reflow && !partial) {
+    trimReflowTail(pages, currentPageIndex, cursorY, reflow);
+  }
   return {
     ok: true,
     schemaVersion: 1,
@@ -9934,6 +10785,8 @@ function layoutCanvasDocument(model, options = {}) {
     textRects,
     listLabels,
     lineNumbers,
+    // Phase 41 (DE-REFLOW-NOTES-BLOCK): the closing notes block of the galley (null outside the reflow and for a document without notes).
+    reflowNotes: reflow ? reflowNotesOf(sourceModel) : null,
     measurementStats: typeof metrics.getStats === "function" ? metrics.getStats() : null,
     cacheStats,
     partial,
@@ -10013,8 +10866,25 @@ function textBlockStateSignature(parts) {
     fb: Math.round(Number(frame.bottom || 0)),
     seq: parts.sequence,
     sa: parts.spacingAfter,
-    o: parts.objects
+    o: parts.objects,
+    e: parts.env
   }));
+}
+var layoutEnvironmentMemo = /* @__PURE__ */ new WeakMap();
+function layoutEnvironmentSignature(model, options) {
+  const theme = model?.theme ?? model?.Theme ?? null;
+  const styles = model?.styles ?? model?.Styles ?? null;
+  const hyphenation = options?.layoutOptions?.hyphenation || model?.hyphenation || model?.Hyphenation || null;
+  const memoKey = styles !== null && typeof styles === "object" ? styles : null;
+  const memo2 = memoKey ? layoutEnvironmentMemo.get(memoKey) : void 0;
+  if (memo2 && memo2.theme === theme && memo2.hyphenation === hyphenation) {
+    return memo2.signature;
+  }
+  const signature = hashJson([layoutThemeProjection(theme), styles, hyphenation]) ?? `!${Math.random()}`;
+  if (memoKey) {
+    layoutEnvironmentMemo.set(memoKey, { theme, hyphenation, signature });
+  }
+  return signature;
 }
 function objectLayoutsSignature(objectLayouts) {
   if (!Array.isArray(objectLayouts) || objectLayouts.length === 0) {
@@ -10146,6 +11016,9 @@ function measureCanvasMathRun(run, style, metrics) {
     descent: Math.max(0, Number(layout.descent || 0) || 0)
   };
 }
+function firstPageSettings(settings, reflow) {
+  return reflow ? { ...settings, marginTop: reflow.topInset } : settings;
+}
 function createCanvasPageLayout(index, pageSettings, section = null) {
   const page = {
     index,
@@ -10173,9 +11046,14 @@ function layoutTextBlockAcrossPages(context) {
     layoutEngine,
     metrics,
     pages,
-    ensurePage,
+    ensurePage: ensureBasePage,
     sequence
   } = context;
+  let ensuredPageIndex = 0;
+  const ensurePage = (index, ...rest) => {
+    ensuredPageIndex = Math.max(ensuredPageIndex, Number(index) || 0);
+    return ensureBasePage(index, ...rest);
+  };
   let currentPageIndex = context.currentPageIndex;
   let currentColumnIndex = Number(context.currentColumnIndex || 0) || 0;
   const section = context.section || null;
@@ -10253,7 +11131,7 @@ function layoutTextBlockAcrossPages(context) {
     rect: segment.rect
   }));
   const listLabels = createListLabels(sourceBlock, rawLayout, list);
-  const flowEnd = paragraphFlowEnd(rawLayout, currentPageIndex, currentColumnIndex, startY);
+  const flowEnd = paragraphFlowEnd(rawLayout, Number(context.currentPageIndex) || 0, Number(context.currentColumnIndex || 0) || 0, startY);
   for (const fragment of fragments) {
     ensurePage(fragment.pageIndex);
   }
@@ -10263,7 +11141,8 @@ function layoutTextBlockAcrossPages(context) {
     listLabels,
     currentPageIndex: flowEnd.pageIndex,
     currentColumnIndex: flowEnd.columnIndex,
-    cursorY: flowEnd.bottom
+    cursorY: flowEnd.bottom,
+    ensuredPageIndex
   };
 }
 function paragraphFlowEnd(layout, fallbackPageIndex, fallbackColumnIndex, fallbackY) {
@@ -10278,7 +11157,7 @@ function paragraphFlowEnd(layout, fallbackPageIndex, fallbackColumnIndex, fallba
     const pageIndex = Number(line?.pageIndex ?? fallbackPageIndex) || 0;
     const columnIndex = Number(line?.columnIndex ?? fallbackColumnIndex) || 0;
     const bottom = (Number(rect.y || 0) || 0) + Math.max(1, Number(rect.height || 0) || 1);
-    if (pageIndex > end.pageIndex || pageIndex === end.pageIndex && bottom > end.bottom) {
+    if (pageIndex > end.pageIndex || pageIndex === end.pageIndex && (columnIndex > end.columnIndex || columnIndex === end.columnIndex && bottom > end.bottom)) {
       end = { pageIndex, columnIndex, bottom };
     }
   }
@@ -10649,6 +11528,9 @@ var CANVAS_OVERLAY_LAYER_KINDS = Object.freeze([
   CANVAS_RENDER_LAYERS.annotations,
   CANVAS_RENDER_LAYERS.diagnostics
 ]);
+var CANVAS_UNALLOCATED_LAYER_KINDS = Object.freeze([
+  CANVAS_RENDER_LAYERS.selectionCaret
+]);
 function layerForDisplayCommand(command) {
   const type = String(command?.type || "");
   if (type === "pageFill" || type === "pageBorder" || type === "marginGuide" || type === "bodyArea") {
@@ -10681,15 +11563,15 @@ function resolvePageBackground(model = {}, theme = {}) {
       kind: String(watermark.kind ?? watermark.Kind ?? "text").toLowerCase(),
       text: firstString(watermark.text, watermark.Text, ""),
       imageUrl: firstString(watermark.imageUrl, watermark.ImageUrl, ""),
-      opacity: clampNumber2(watermark.opacity ?? watermark.Opacity, 0, 1, 0.16),
-      rotation: clampNumber2(watermark.rotation ?? watermark.Rotation, -90, 90, -36),
+      opacity: clampNumber3(watermark.opacity ?? watermark.Opacity, 0, 1, 0.16),
+      rotation: clampNumber3(watermark.rotation ?? watermark.Rotation, -90, 90, -36),
       color: firstString(watermark.color, watermark.Color, "rgba(71, 85, 105, 0.52)")
     },
     border: {
       enabled: border.enabled === true || border.Enabled === true,
       color: firstString(border.color, border.Color, theme.pageBorderPaint, "#cbd5e1"),
-      width: clampNumber2(border.width ?? border.Width, 0.5, 12, 1),
-      margin: clampNumber2(border.margin ?? border.Margin, 0, 144, 0),
+      width: clampNumber3(border.width ?? border.Width, 0.5, 12, 1),
+      margin: clampNumber3(border.margin ?? border.Margin, 0, 144, 0),
       alignTo: String(border.alignTo ?? border.AlignTo ?? "page").toLowerCase(),
       dash: Array.isArray(border.dash) ? border.dash : Array.isArray(border.Dash) ? border.Dash : []
     }
@@ -10751,7 +11633,7 @@ function firstString(...values) {
   }
   return "";
 }
-function clampNumber2(value, min, max, fallback) {
+function clampNumber3(value, min, max, fallback) {
   const number = Number(value);
   if (!Number.isFinite(number)) {
     return fallback;
@@ -10760,7 +11642,7 @@ function clampNumber2(value, min, max, fallback) {
 }
 
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/page-frame.mjs
-function buildPageFrameCommands(pageLayout, theme = {}, model = {}) {
+function buildPageFrameCommands(pageLayout, theme = {}, model = {}, options = {}) {
   const page = pageLayout || {};
   const body = page.body || { x: 96, y: 96, width: Math.max(1, (page.width || 794) - 192), height: Math.max(1, (page.height || 1123) - 192) };
   const width = Math.max(1, Number(page.width) || 794);
@@ -10768,6 +11650,20 @@ function buildPageFrameCommands(pageLayout, theme = {}, model = {}) {
   const background = resolvePageBackground(model, theme);
   const borderFrame = background.border.alignTo === "margin" ? { x: body.x, y: body.y, width: body.width, height: body.height } : { x: 0, y: 0, width, height };
   const borderMargin = background.border.margin;
+  if (options?.reflow) {
+    return [{
+      id: `page-${page.index || 0}-fill`,
+      type: "pageFill",
+      layer: CANVAS_RENDER_LAYERS.pageBackground,
+      pageIndex: Number(page.index) || 0,
+      x: 0,
+      y: 0,
+      width,
+      height,
+      fill: background.pageFill || readThemeValue(theme, "pageBackgroundPaint", "#ffffff")
+    }];
+  }
+  const hideGuides = options?.hideGuides === true;
   const commands = [
     {
       id: `page-${page.index || 0}-fill`,
@@ -10819,6 +11715,9 @@ function buildPageFrameCommands(pageLayout, theme = {}, model = {}) {
       dash: [6, 5]
     }
   ];
+  if (hideGuides) {
+    return commands.filter((command) => command.type !== "bodyArea" && command.type !== "marginGuide");
+  }
   if (page.columnSeparatorLine === true && Array.isArray(page.columns) && page.columns.length > 1) {
     for (let index = 0; index < page.columns.length - 1; index += 1) {
       const column = page.columns[index];
@@ -10854,7 +11753,7 @@ var ODD_PAGES = 3;
 function buildHeaderFooterLayout(model, textLayout, options = {}) {
   const metrics = ensureMetrics2(options.fontMetrics);
   const pages = Array.isArray(textLayout?.pages) ? textLayout.pages : [];
-  const totalPages = Math.max(1, pages.length);
+  const totalPages = Math.max(1, Number(options.totalPages) || pages.length);
   const commands = [];
   const regions = [];
   let sequence = 0;
@@ -10898,6 +11797,42 @@ function buildHeaderFooterLayout(model, textLayout, options = {}) {
     }
   }
   return { regions, commands };
+}
+function createHeaderFooterSignature(model, totalPages) {
+  const headersFooters = Array.isArray(model?.headersFooters) ? model.headersFooters : [];
+  if (headersFooters.length === 0) {
+    return () => "";
+  }
+  const shared = hashJson([
+    layoutThemeProjection(model.theme || null),
+    model.styles || null,
+    model.metadata || null,
+    totalPages,
+    (/* @__PURE__ */ new Date()).toDateString(),
+    currentLocale()
+  ]);
+  return (page) => {
+    const section = resolveSection(model, page.sectionId);
+    return hashJson([
+      shared,
+      Number(page.index || 0) || 0,
+      page.sectionId || "",
+      page.header || null,
+      page.footer || null,
+      page.body || null,
+      page.width,
+      page.height,
+      resolveHeaderFooter(model, section, HEADER, page.index),
+      resolveHeaderFooter(model, section, FOOTER, page.index)
+    ]) ?? `!${Math.random()}`;
+  };
+}
+function currentLocale() {
+  try {
+    return new Intl.DateTimeFormat().resolvedOptions().locale;
+  } catch {
+    return "";
+  }
 }
 function resolveHeaderFooter(model, section, type, pageIndex) {
   const headersFooters = Array.isArray(model?.headersFooters) ? model.headersFooters : [];
@@ -11164,8 +12099,8 @@ function ensureMetrics2(metrics) {
 }
 
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/layout/notes-layout.mjs
-var FOOTNOTE = 0;
-var ENDNOTE = 1;
+var FOOTNOTE2 = 0;
+var ENDNOTE2 = 1;
 function buildNotesLayout(model, textLayout, options = {}) {
   const metrics = options.fontMetrics || createFontMetricsService();
   const pages = Array.isArray(textLayout?.pages) ? textLayout.pages : [];
@@ -11175,13 +12110,13 @@ function buildNotesLayout(model, textLayout, options = {}) {
   const regions = [];
   let sequence = 0;
   for (const page of pages) {
-    const footnotes = notes.filter((note) => normalizeNoteType(note?.type ?? note?.Type) === FOOTNOTE && noteOnPage(note, referencePages, page.index));
+    const footnotes = notes.filter((note) => normalizeNoteType(note?.type ?? note?.Type) === FOOTNOTE2 && noteOnPage(note, referencePages, page.index));
     if (footnotes.length > 0) {
       const layout = layoutNoteGroup({
         model,
         notes: footnotes,
         page,
-        noteType: FOOTNOTE,
+        noteType: FOOTNOTE2,
         metrics,
         totalPages: pages.length,
         sequenceStart: sequence
@@ -11191,14 +12126,14 @@ function buildNotesLayout(model, textLayout, options = {}) {
       sequence += layout.commands.length;
     }
   }
-  const endnotes = notes.filter((note) => normalizeNoteType(note?.type ?? note?.Type) === ENDNOTE);
+  const endnotes = notes.filter((note) => normalizeNoteType(note?.type ?? note?.Type) === ENDNOTE2);
   if (endnotes.length > 0 && pages.length > 0) {
     const page = pages[pages.length - 1];
     const layout = layoutNoteGroup({
       model,
       notes: endnotes,
       page,
-      noteType: ENDNOTE,
+      noteType: ENDNOTE2,
       metrics,
       totalPages: pages.length,
       sequenceStart: sequence
@@ -11213,8 +12148,8 @@ function layoutNoteGroup(context) {
   const requestedHeight = Math.min(112, Math.max(28, 10 + context.notes.length * lineHeight * 1.45));
   const frame = noteFrame(context.page, requestedHeight);
   const region = {
-    id: `${context.noteType === ENDNOTE ? "endnotes" : "footnotes"}-${context.page.index}`,
-    noteType: context.noteType === ENDNOTE ? "Endnote" : "Footnote",
+    id: `${context.noteType === ENDNOTE2 ? "endnotes" : "footnotes"}-${context.page.index}`,
+    noteType: context.noteType === ENDNOTE2 ? "Endnote" : "Footnote",
     pageIndex: Number(context.page.index || 0) || 0,
     x: frame.x,
     y: frame.y,
@@ -11382,9 +12317,9 @@ function runText(run) {
 }
 function normalizeNoteType(value) {
   if (typeof value === "number") {
-    return value === ENDNOTE ? ENDNOTE : FOOTNOTE;
+    return value === ENDNOTE2 ? ENDNOTE2 : FOOTNOTE2;
   }
-  return String(value || "").toLowerCase() === "endnote" ? ENDNOTE : FOOTNOTE;
+  return String(value || "").toLowerCase() === "endnote" ? ENDNOTE2 : FOOTNOTE2;
 }
 
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/controls/sdt-render.mjs
@@ -11431,9 +12366,17 @@ function firstNonEmpty(...values) {
 }
 
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/render/display-list.mjs
+var uniqueTokenCounter = 0;
+var metricsIdentities = /* @__PURE__ */ new WeakMap();
+function createDisplayListPageCache() {
+  return { context: null, pages: /* @__PURE__ */ new Map() };
+}
 function buildDisplayList(model, layout, options = {}) {
   const documentModel = model || {};
+  const reflow = normalizeReflowOptions(options.reflow);
+  const hideGuides = options.hidePageGuides === true;
   const textLayout = layoutCanvasDocument(documentModel, {
+    reflow,
     pageSettings: layout?.pageSettings,
     fontMetrics: options.fontMetrics,
     fontMetricsOptions: options.fontMetricsOptions,
@@ -11445,67 +12388,130 @@ function buildDisplayList(model, layout, options = {}) {
     resume: options.layoutResume || void 0
   });
   const pages = textLayout.pages.length > 0 ? textLayout.pages : Array.isArray(layout?.pages) ? layout.pages : [];
-  const commands = [];
-  let sequence = 0;
-  for (const page of pages) {
-    for (const command of buildPageFrameCommands(page, options.theme || {}, documentModel)) {
-      commands.push(withSequence(command, sequence++));
+  const signingRoles = Array.isArray(options.signingRoles) ? options.signingRoles : [];
+  const contentControlRenderMode = normalizeContentControlRenderMode(options.contentControlRenderMode);
+  const useCache = !!options.pageCache && options.pageCache.pages instanceof Map;
+  const pageCache = useCache ? options.pageCache : createDisplayListPageCache();
+  if (useCache) {
+    const context = displayCacheContext(options, contentControlRenderMode, signingRoles, reflow, hideGuides);
+    if (pageCache.context !== context) {
+      pageCache.pages.clear();
+      pageCache.context = context;
     }
   }
   const commandCacheStats = { hits: 0, misses: 0 };
-  for (const command of buildBodyCommands(textLayout, options, commandCacheStats)) {
-    commands.push(withSequence(command, sequence++));
-  }
-  for (const command of buildLineNumberCommands(textLayout)) {
-    commands.push(withSequence(command, sequence++));
-  }
-  const headerFooterLayout = buildHeaderFooterLayout(documentModel, textLayout, {
-    fontMetrics: options.fontMetrics
-  });
-  for (const command of headerFooterLayout.commands) {
-    commands.push(withSequence(command, sequence++));
-  }
-  const notesLayout = buildNotesLayout(documentModel, textLayout, {
-    fontMetrics: options.fontMetrics
-  });
-  for (const command of notesLayout.commands) {
-    commands.push(withSequence(command, sequence++));
-  }
-  if (options.debug === true) {
-    for (const page of pages) {
-      commands.push(withSequence({
-        id: `page-${page.index || 0}-diagnostic`,
-        type: "diagnosticOverlay",
-        layer: CANVAS_RENDER_LAYERS.diagnostics,
-        pageIndex: Number(page.index) || 0,
-        x: page.body.x,
-        y: page.body.y,
-        width: page.body.width,
-        height: page.body.height,
-        stroke: "#0ea5e9",
-        lineWidth: 1,
-        dash: [3, 3]
-      }, sequence++));
+  const bodyByPage = /* @__PURE__ */ new Map();
+  const commandCache = options.commandCache instanceof WeakMap ? options.commandCache : /* @__PURE__ */ new WeakMap();
+  let bodyIndex = 0;
+  for (const block of textLayout.blocks || []) {
+    const entry = bodyBlockEntry(block, bodyIndex++, textLayout, options, contentControlRenderMode, commandCache, commandCacheStats);
+    for (const pageIndex of entry.byPage.keys()) {
+      pushTo(bodyByPage, pageIndex, entry);
     }
   }
-  commands.sort(compareDisplayCommands);
-  const signingRoles = Array.isArray(options.signingRoles) ? options.signingRoles : [];
+  const labelsByPage = groupByPage(buildListLabelCommands(textLayout));
+  const lineNumbersByPage = groupByPage(buildLineNumberCommands(textLayout));
+  const notes = !reflow && Array.isArray(documentModel.notes) && documentModel.notes.length > 0 ? buildNotesLayout(documentModel, textLayout, { fontMetrics: options.fontMetrics }) : { regions: [], commands: [] };
+  const notesByPage = groupByPage(notes.commands);
+  const headerFooterPages = /* @__PURE__ */ new Map();
+  for (const page of textLayout.pages) {
+    headerFooterPages.set(Number(page.index) || 0, page);
+  }
+  const headerFooterSignature = useCache && !reflow && headerFooterPages.size > 0 ? createHeaderFooterSignature(documentModel, Math.max(1, textLayout.pages.length)) : null;
+  const frameContext = useCache ? safeToken("B", [documentModel.pageBackground || documentModel.PageBackground || null, reflow ? reflow.signature : ""]) : "";
+  const totalPages = Math.max(1, textLayout.pages.length);
+  const pageByIndex = /* @__PURE__ */ new Map();
+  for (const page of pages) {
+    pageByIndex.set(Number(page.index) || 0, page);
+  }
+  const pageIndexes = new Set(pageByIndex.keys());
+  for (const source of [bodyByPage, labelsByPage, lineNumbersByPage, notesByPage]) {
+    for (const pageIndex of source.keys()) {
+      pageIndexes.add(pageIndex);
+    }
+  }
+  const orderedPageIndexes = Array.from(pageIndexes).sort((left, right) => left - right);
+  const stats = { hits: 0, misses: 0, rebuiltPages: [] };
+  const commands = [];
+  const pageCommands = /* @__PURE__ */ new Map();
+  const headerFooterRegions = [];
   let textRunCount = 0;
   let mathEquationCount = 0;
   let contentControlCount = 0;
   let diagnosticCount = 0;
-  for (const command of commands) {
-    if (command.type === "signingField") {
-      command.roleColor = resolveSigningRoleColor(command.submitterUuid, signingRoles, command.fieldUuid);
-    } else if (command.type === "textRun") {
-      textRunCount += 1;
-    } else if (command.type === "mathEquation") {
-      mathEquationCount += 1;
-    } else if (command.type === "formControl") {
-      contentControlCount += 1;
+  for (const pageIndex of orderedPageIndexes) {
+    const page = pageByIndex.get(pageIndex) || null;
+    const headerFooterPage = headerFooterPages.get(pageIndex) || null;
+    let tokens = null;
+    if (useCache) {
+      tokens = [];
+      if (page) {
+        tokens.push(safeToken("F", [page, frameContext]));
+      }
+      for (const entry of bodyByPage.get(pageIndex) || []) {
+        tokens.push(entry);
+      }
+      if (labelsByPage.has(pageIndex)) {
+        tokens.push(safeToken("L", labelsByPage.get(pageIndex)));
+      }
+      if (lineNumbersByPage.has(pageIndex)) {
+        tokens.push(safeToken("N", lineNumbersByPage.get(pageIndex)));
+      }
+      if (headerFooterSignature && headerFooterPage) {
+        tokens.push(`H:${headerFooterSignature(headerFooterPage)}`);
+      }
+      if (notesByPage.has(pageIndex)) {
+        tokens.push(safeToken("O", notesByPage.get(pageIndex)));
+      }
+      if (options.debug === true && page) {
+        tokens.push("D");
+      }
     }
-    if (command.layer === CANVAS_RENDER_LAYERS.diagnostics) {
-      diagnosticCount += 1;
+    let built = useCache ? pageCache.pages.get(pageIndex) : null;
+    if (built && pageTokensEqual(built.tokens, tokens)) {
+      built.tokens = tokens;
+      stats.hits += 1;
+    } else {
+      built = assemblePage({
+        pageIndex,
+        page,
+        headerFooterPage,
+        tokens,
+        bodyEntries: bodyByPage.get(pageIndex) || [],
+        labels: labelsByPage.get(pageIndex) || [],
+        lineNumbers: lineNumbersByPage.get(pageIndex) || [],
+        notes: notesByPage.get(pageIndex) || [],
+        documentModel,
+        textLayout,
+        totalPages,
+        options,
+        signingRoles,
+        reflow,
+        hideGuides
+      });
+      if (useCache) {
+        pageCache.pages.set(pageIndex, built);
+      }
+      stats.misses += 1;
+      stats.rebuiltPages.push(pageIndex);
+    }
+    for (const command of built.commands) {
+      commands.push(command);
+    }
+    pageCommands.set(pageIndex, built.commands);
+    for (const region of built.headerFooterRegions) {
+      headerFooterRegions.push(region);
+    }
+    textRunCount += built.counts.textRun;
+    mathEquationCount += built.counts.mathEquation;
+    contentControlCount += built.counts.contentControl;
+    diagnosticCount += built.counts.diagnostic;
+  }
+  if (useCache && textLayout.layoutComplete !== false) {
+    for (const key of Array.from(pageCache.pages.keys())) {
+      if (!pageIndexes.has(key)) {
+        pageCache.pages.delete(key);
+      }
     }
   }
   return {
@@ -11513,6 +12519,7 @@ function buildDisplayList(model, layout, options = {}) {
     layout: textLayout,
     pages,
     commands,
+    pageCommands,
     pageCount: pages.length,
     textRunCount,
     mathEquationCount,
@@ -11520,16 +12527,170 @@ function buildDisplayList(model, layout, options = {}) {
     diagnosticCount,
     textRects: textLayout.textRects,
     lineNumbers: textLayout.lineNumbers,
-    headerFooterRegions: headerFooterLayout.regions,
-    noteRegions: notesLayout.regions,
+    headerFooterRegions,
+    noteRegions: notes.regions,
     measurementStats: textLayout.measurementStats,
     layoutCacheStats: textLayout.cacheStats || null,
     commandCacheStats,
+    pageCacheStats: stats,
     // Perf plan N11.2: progressive layout state for the canvas stack / engine continuation loop.
     layoutComplete: textLayout.layoutComplete !== false,
     layoutResume: textLayout.resume || null,
     layoutProgress: textLayout.progress || null
   };
+}
+function assemblePage(input) {
+  const { pageIndex, page, headerFooterPage, options } = input;
+  const out = [];
+  const add = (command) => {
+    out.push(withSequence(command, out.length));
+  };
+  if (page) {
+    for (const command of buildPageFrameCommands(page, options.theme || {}, input.documentModel, { reflow: input.reflow, hideGuides: input.hideGuides })) {
+      add(command);
+    }
+  }
+  for (const entry of input.bodyEntries) {
+    for (const command of entry.byPage.get(pageIndex) || []) {
+      add(command);
+    }
+  }
+  for (const command of input.labels) {
+    add(command);
+  }
+  for (const command of input.lineNumbers) {
+    add(command);
+  }
+  let headerFooterRegions = [];
+  if (!input.reflow && headerFooterPage && Array.isArray(input.documentModel.headersFooters) && input.documentModel.headersFooters.length > 0) {
+    const headerFooter = buildHeaderFooterLayout(input.documentModel, { pages: [headerFooterPage] }, {
+      fontMetrics: options.fontMetrics,
+      totalPages: input.totalPages
+    });
+    headerFooterRegions = headerFooter.regions;
+    for (const command of headerFooter.commands) {
+      if (input.hideGuides === true && command.type === "headerFooterFrame") {
+        continue;
+      }
+      add(command);
+    }
+  }
+  for (const command of input.notes) {
+    add(command);
+  }
+  if (options.debug === true && page) {
+    add({
+      id: `page-${page.index || 0}-diagnostic`,
+      type: "diagnosticOverlay",
+      layer: CANVAS_RENDER_LAYERS.diagnostics,
+      pageIndex: Number(page.index) || 0,
+      x: page.body.x,
+      y: page.body.y,
+      width: page.body.width,
+      height: page.body.height,
+      stroke: "#0ea5e9",
+      lineWidth: 1,
+      dash: [3, 3]
+    });
+  }
+  const counts = { textRun: 0, mathEquation: 0, contentControl: 0, diagnostic: 0 };
+  for (const command of out) {
+    if (command.type === "signingField") {
+      command.roleColor = resolveSigningRoleColor(command.submitterUuid, input.signingRoles, command.fieldUuid);
+    } else if (command.type === "textRun") {
+      counts.textRun += 1;
+    } else if (command.type === "mathEquation") {
+      counts.mathEquation += 1;
+    } else if (command.type === "formControl") {
+      counts.contentControl += 1;
+    }
+    if (command.layer === CANVAS_RENDER_LAYERS.diagnostics) {
+      counts.diagnostic += 1;
+    }
+  }
+  return { tokens: input.tokens, commands: out, headerFooterRegions, counts };
+}
+function pageTokensEqual(left, right) {
+  if (left.length !== right.length) {
+    return false;
+  }
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index];
+    const b = right[index];
+    if (a === b) {
+      continue;
+    }
+    if (typeof a === "object" && typeof b === "object" && a !== null && b !== null) {
+      const signature = entrySignature(a);
+      if (signature !== null && signature === entrySignature(b)) {
+        continue;
+      }
+    }
+    return false;
+  }
+  return true;
+}
+function entrySignature(entry) {
+  if (entry.signature === void 0) {
+    entry.signature = hashJson(entry.commands);
+  }
+  return entry.signature;
+}
+function displayCacheContext(options, contentControlRenderMode, signingRoles, reflow = null, hideGuides = false) {
+  const metrics = options.fontMetrics;
+  let metricsId = "none";
+  if (metrics && (typeof metrics === "object" || typeof metrics === "function")) {
+    if (!metricsIdentities.has(metrics)) {
+      metricsIdentities.set(metrics, ++uniqueTokenCounter);
+    }
+    metricsId = String(metricsIdentities.get(metrics));
+  }
+  return safeToken("C", [
+    options.theme || null,
+    contentControlRenderMode,
+    signingRoles,
+    options.debug === true,
+    metricsId,
+    options.fontMetricsOptions || null,
+    reflow ? reflow.signature : "",
+    hideGuides
+  ]);
+}
+function pushTo(map, key, value) {
+  const list = map.get(key);
+  if (list) {
+    list.push(value);
+  } else {
+    map.set(key, [value]);
+  }
+}
+function groupByPage(commands) {
+  const byPage = /* @__PURE__ */ new Map();
+  for (const command of commands) {
+    pushTo(byPage, Number(command.pageIndex) || 0, command);
+  }
+  return byPage;
+}
+function safeToken(prefix, value) {
+  const hash = hashJson(value);
+  return hash === null ? `${prefix}!${++uniqueTokenCounter}` : `${prefix}:${hash}`;
+}
+function buildListLabelCommands(textLayout) {
+  return (textLayout.listLabels || []).map((label) => ({
+    id: label.id,
+    type: "listLabel",
+    layer: CANVAS_RENDER_LAYERS.content,
+    pageIndex: Number(label.pageIndex) || 0,
+    blockId: label.blockId || "",
+    runId: label.id,
+    text: label.text,
+    x: label.x,
+    y: label.y,
+    baseline: label.baseline,
+    width: label.width,
+    height: label.height,
+    style: label.style
+  }));
 }
 function buildLineNumberCommands(textLayout) {
   return (textLayout.lineNumbers || []).map((lineNumber, index) => ({
@@ -11546,102 +12707,81 @@ function buildLineNumberCommands(textLayout) {
     width: lineNumber.width,
     height: lineNumber.height,
     style: lineNumber.style || {},
-    columnIndex: Number(lineNumber.columnIndex || 0) || 0,
-    sequence: index
+    columnIndex: Number(lineNumber.columnIndex || 0) || 0
   }));
 }
-function buildBodyCommands(textLayout, options = {}, stats = null) {
-  const commands = [];
-  let localSequence = 0;
-  const contentControlRenderMode = normalizeContentControlRenderMode(options.contentControlRenderMode);
-  const commandCache = options.commandCache instanceof WeakMap ? options.commandCache : null;
-  for (const block of textLayout.blocks || []) {
-    if (block.type === "table") {
-      commands.push({
-        id: `${block.blockId || `block-${localSequence}`}-table`,
-        type: "tableBox",
-        layer: CANVAS_RENDER_LAYERS.content,
-        pageIndex: Number(block.pageIndex) || 0,
-        blockId: block.blockId || "",
-        x: block.rect.x,
-        y: block.rect.y,
-        width: block.rect.width,
-        height: block.rect.height,
-        stroke: "#cbd5e1",
-        fill: "rgba(241, 245, 249, 0.42)",
-        sequence: localSequence++
-      });
-      for (const cell of block.table?.cells || []) {
-        commands.push({
-          id: `${cell.tableId || block.blockId || "table"}-${cell.cellId || `${cell.rowIndex}-${cell.columnIndex}`}-p${Number(cell.pageIndex ?? block.pageIndex) || 0}-cell${cell.isRepeatedHeader ? "-repeat" : ""}`,
-          type: "tableCell",
-          layer: CANVAS_RENDER_LAYERS.content,
-          pageIndex: Number(cell.pageIndex ?? block.pageIndex) || 0,
-          blockId: block.blockId || "",
-          tableId: cell.tableId || block.blockId || "",
-          cellId: cell.cellId || "",
-          rowIndex: Number(cell.rowIndex || 0) || 0,
-          columnIndex: Number(cell.columnIndex || 0) || 0,
-          x: cell.rect.x,
-          y: cell.rect.y,
-          width: cell.rect.width,
-          height: cell.rect.height,
-          stroke: cell.borderColor || "#94a3b8",
-          fill: cell.backgroundColor || "rgba(255, 255, 255, 0.96)",
-          lineWidth: cell.isHeader ? 1.25 : 1,
-          isRepeatedHeader: cell.isRepeatedHeader === true,
-          isTotal: cell.isTotal === true,
-          bandedRow: cell.bandedRow === true,
-          bandedColumn: cell.bandedColumn === true,
-          sequence: localSequence++
-        });
-      }
-      continue;
+function bodyBlockEntry(block, bodyIndex, textLayout, options, contentControlRenderMode, commandCache, stats) {
+  if (block.type === "table") {
+    const cachedTable = block.blockId ? reuseParagraphCommands(commandCache, block, "table") : null;
+    if (cachedTable) {
+      return cachedTable;
     }
-    if (block.type === "image") {
-      const imageCommands = imageDisplayCommands(block, localSequence, {
-        ...options,
-        objectLayouts: textLayout.objectLayouts || []
-      });
-      commands.push(...imageCommands);
-      localSequence += imageCommands.length;
-      continue;
+    const entry2 = createBodyEntry("table", buildTableBlockCommands(block, bodyIndex));
+    if (block.blockId) {
+      storeParagraphCommands(commandCache, block, "table", entry2);
     }
-    const cachedBlockCommands = reuseParagraphCommands(commandCache, block, contentControlRenderMode);
-    if (cachedBlockCommands) {
-      if (stats) {
-        stats.hits += 1;
-      }
-      for (const command of cachedBlockCommands) {
-        commands.push(command);
-      }
-      continue;
-    }
-    if (stats) {
-      stats.misses += 1;
-    }
-    const blockCommands = buildParagraphBlockCommands(block, options, contentControlRenderMode);
-    storeParagraphCommands(commandCache, block, contentControlRenderMode, blockCommands);
-    for (const command of blockCommands) {
-      commands.push(command);
-    }
+    return entry2;
   }
-  for (const label of textLayout.listLabels || []) {
+  if (block.type === "image") {
+    return createBodyEntry("image", imageDisplayCommands(block, 0, {
+      ...options,
+      objectLayouts: textLayout.objectLayouts || []
+    }));
+  }
+  const cached = reuseParagraphCommands(commandCache, block, contentControlRenderMode);
+  if (cached) {
+    stats.hits += 1;
+    return cached;
+  }
+  stats.misses += 1;
+  const entry = createBodyEntry(contentControlRenderMode, buildParagraphBlockCommands(block, options, contentControlRenderMode));
+  storeParagraphCommands(commandCache, block, contentControlRenderMode, entry);
+  return entry;
+}
+function createBodyEntry(mode, commands) {
+  const byPage = /* @__PURE__ */ new Map();
+  for (const command of commands) {
+    pushTo(byPage, Number(command.pageIndex) || 0, command);
+  }
+  return { mode, commands, byPage, signature: void 0 };
+}
+function buildTableBlockCommands(block, bodyIndex) {
+  const commands = [];
+  commands.push({
+    id: `${block.blockId || `block-${bodyIndex}`}-table`,
+    type: "tableBox",
+    layer: CANVAS_RENDER_LAYERS.content,
+    pageIndex: Number(block.pageIndex) || 0,
+    blockId: block.blockId || "",
+    x: block.rect.x,
+    y: block.rect.y,
+    width: block.rect.width,
+    height: block.rect.height,
+    stroke: "#cbd5e1",
+    fill: "rgba(241, 245, 249, 0.42)"
+  });
+  for (const cell of block.table?.cells || []) {
     commands.push({
-      id: label.id,
-      type: "listLabel",
+      id: `${cell.tableId || block.blockId || "table"}-${cell.cellId || `${cell.rowIndex}-${cell.columnIndex}`}-p${Number(cell.pageIndex ?? block.pageIndex) || 0}-cell${cell.isRepeatedHeader ? "-repeat" : ""}`,
+      type: "tableCell",
       layer: CANVAS_RENDER_LAYERS.content,
-      pageIndex: Number(label.pageIndex) || 0,
-      blockId: label.blockId || "",
-      runId: label.id,
-      text: label.text,
-      x: label.x,
-      y: label.y,
-      baseline: label.baseline,
-      width: label.width,
-      height: label.height,
-      style: label.style,
-      sequence: localSequence++
+      pageIndex: Number(cell.pageIndex ?? block.pageIndex) || 0,
+      blockId: block.blockId || "",
+      tableId: cell.tableId || block.blockId || "",
+      cellId: cell.cellId || "",
+      rowIndex: Number(cell.rowIndex || 0) || 0,
+      columnIndex: Number(cell.columnIndex || 0) || 0,
+      x: cell.rect.x,
+      y: cell.rect.y,
+      width: cell.rect.width,
+      height: cell.rect.height,
+      stroke: cell.borderColor || "#94a3b8",
+      fill: cell.backgroundColor || "rgba(255, 255, 255, 0.96)",
+      lineWidth: cell.isHeader ? 1.25 : 1,
+      isRepeatedHeader: cell.isRepeatedHeader === true,
+      isTotal: cell.isTotal === true,
+      bandedRow: cell.bandedRow === true,
+      bandedColumn: cell.bandedColumn === true
     });
   }
   return commands;
@@ -11651,11 +12791,11 @@ function reuseParagraphCommands(cache, block, contentControlRenderMode) {
     return null;
   }
   const entry = cache.get(block);
-  return entry && entry.mode === contentControlRenderMode ? entry.commands : null;
+  return entry && entry.mode === contentControlRenderMode ? entry : null;
 }
-function storeParagraphCommands(cache, block, contentControlRenderMode, commands) {
+function storeParagraphCommands(cache, block, contentControlRenderMode, entry) {
   if (cache && block && typeof block === "object") {
-    cache.set(block, { mode: contentControlRenderMode, commands });
+    cache.set(block, entry);
   }
 }
 function buildParagraphBlockCommands(block, options, contentControlRenderMode) {
@@ -11674,7 +12814,7 @@ function buildParagraphBlockCommands(block, options, contentControlRenderMode) {
     height: block.rect.height,
     sequence: localSequence++
   });
-  for (const line of block.lines || []) {
+  for (const [lineIndex, line] of (block.lines || []).entries()) {
     for (const leader of line.tabLeaders || []) {
       commands.push({
         id: leader.id || `${block.blockId || "block"}-tab-leader-${localSequence}`,
@@ -11766,6 +12906,9 @@ function buildParagraphBlockCommands(block, options, contentControlRenderMode) {
         hyphenation: segment.hyphenation || null,
         start: Number(segment.start || 0) || 0,
         end: Number(segment.end || 0) || 0,
+        // The line this run sits on (its index in the paragraph fragment): the review markers group the runs of ONE line by it, because runs of different
+        // font sizes on one baseline have different tops.
+        lineIndex,
         sequence: localSequence++
       };
       commands.push(command);
@@ -11924,6 +13067,7 @@ function annotationCommandsForRun(textCommand2, run) {
         height: textCommand2.height,
         start: textCommand2.start,
         end: textCommand2.end,
+        lineIndex: textCommand2.lineIndex,
         commentId: mark.commentAnchor?.commentId || ""
       });
     }
@@ -11936,8 +13080,12 @@ function annotationCommandsForRun(textCommand2, run) {
         blockId: textCommand2.blockId,
         runId: textCommand2.runId,
         x: textCommand2.x,
+        y: textCommand2.y,
         width: textCommand2.width,
         height: textCommand2.height,
+        start: textCommand2.start,
+        end: textCommand2.end,
+        lineIndex: textCommand2.lineIndex,
         revisionId: mark.revisionId || ""
       });
     }
@@ -11972,17 +13120,6 @@ function withSequence(command, sequence) {
   };
   normalized.layer = normalized.layer || layerForDisplayCommand(normalized);
   return normalized;
-}
-function compareDisplayCommands(left, right) {
-  const page = (Number(left.pageIndex) || 0) - (Number(right.pageIndex) || 0);
-  if (page !== 0) {
-    return page;
-  }
-  const sequence = (Number(left.sequence) || 0) - (Number(right.sequence) || 0);
-  if (sequence !== 0) {
-    return sequence;
-  }
-  return String(left.id || "").localeCompare(String(right.id || ""));
 }
 
 // src/Tempo.Blazor.DocumentEditor/wwwroot/js/document-editor-canvas/annotations/revision-render.mjs

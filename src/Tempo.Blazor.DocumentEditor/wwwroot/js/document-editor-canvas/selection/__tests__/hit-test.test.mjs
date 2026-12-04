@@ -21,6 +21,28 @@ test('point hit-test resolves exact caret stops on the requested canvas page', (
     assert.equal(hit.pageIndex, firstStop.pageIndex);
 });
 
+test('a click on a page without any caret stop (a bare trailing page break) falls back to the last caret stop before it', () => {
+    const model = {
+        documentId: 'phase30-bare-break',
+        pageSettings: { width: 600, height: 500, marginTop: 48, marginRight: 48, marginBottom: 48, marginLeft: 48 },
+        theme: { bodyFontFamily: 'Arial', bodyFontSize: 12, paragraphSpacingAfter: 8 },
+        body: {
+            blocks: [
+                { id: 'only', type: 'paragraph', order: 1, content: { type: 'paragraph', runs: [{ id: 'only-run', type: 'text', text: 'Last text of the document', marks: [] }] } },
+                { id: 'bare-break', type: 'pageBreak', order: 2, content: { type: 'pageBreak' } },
+            ],
+        },
+    };
+    const layout = normalizeSelectionLayout(layoutCanvasDocument(model, { fontMetrics: createDeterministicMetrics() }));
+    assert.equal(layout.pages.length, 2, 'the bare break opens a second, empty page');
+    assert.ok(layout.blocks.every(block => (block.caretStops || []).every(stop => stop.pageIndex === 0)), 'no caret stop lives on page 2');
+
+    const hit = hitTestOnPage(layout, 1, 100, 100);
+    assert.equal(hit?.blockId, 'only', 'the click lands on the last stop before the empty page');
+    assert.equal(hit.offset, 'Last text of the document'.length);
+    assert.equal(hitTestOnPage(layout, 0, 100, 60)?.blockId, 'only', 'a page with stops is unchanged');
+});
+
 test('model position maps back to a measurable caret rectangle', () => {
     const { layout } = createSelectionTestLayout();
     const selectionLayout = normalizeSelectionLayout(layout);

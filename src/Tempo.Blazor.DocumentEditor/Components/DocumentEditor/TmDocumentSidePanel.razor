@@ -1,121 +1,78 @@
 @namespace Tempo.Blazor.Components.DocumentEditor
 @inherits Tempo.Blazor.Components.TmComponentBase
 @using Microsoft.AspNetCore.Components.Web
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
 
-@if (IsOpen)
+@if (IsOpen && HasContext)
+{
+    @* Phase 6 (DE-2.2 / DE-2.3, decision DE2): a selected object or an open find owns the inspector. The tab bar is gone, the
+       header names the context and leads back to the tabs ("<-") or closes it (X). No new DocumentSidePanelTab value exists. *@
+    <aside class="tm-document-side-panel tm-document-side-panel--context"
+           data-testid="@TestId("document-side-panel")"
+           data-panel-layout="docked-tabs"
+           data-active-tab="@GetTabDataValue(EffectiveActiveTab)"
+           data-context="@ContextKind"
+           data-visible-panel-count="1"
+           data-tab-style="@(TextTabs ? "text" : "icon")"
+           role="complementary"
+           aria-label="@Loc["TmDocumentEditor_SidePanelLabel"]">
+        <TmDocumentInspectorHeader TitleId="@_contextTitleId"
+                                   Class="tm-document-side-panel__context-header"
+                                   DataTestId="@TestId("document-side-panel-context-header")"
+                                   Title="@ContextTitle"
+                                   Icon="@ContextIcon"
+                                   TestIdPrefix="@TestIdPrefix"
+                                   BackTestId="document-side-panel-context-back"
+                                   OnBack="OnContextBack"
+                                   CloseTestId="@(string.IsNullOrWhiteSpace(ContextCloseTestId) ? "document-side-panel-context-close" : ContextCloseTestId)"
+                                   OnClose="@(OnContextClose.HasDelegate ? OnContextClose : OnClose)" />
+
+        <section @ref="_contextBody"
+                 tabindex="-1"
+                 class="tm-document-side-panel__body tm-document-side-panel__body--context"
+                 role="region"
+                 aria-labelledby="@_contextTitleId"
+                 data-active-tab="@GetTabDataValue(EffectiveActiveTab)"
+                 data-visible-panel-count="1"
+                 data-testid="@TestId("document-side-panel-body")">
+            @ContextContent
+        </section>
+    </aside>
+}
+else if (IsOpen)
 {
     <aside class="tm-document-side-panel"
            data-testid="@TestId("document-side-panel")"
            data-panel-layout="docked-tabs"
            data-active-tab="@GetTabDataValue(EffectiveActiveTab)"
            data-visible-panel-count="1"
+           data-tab-style="@(TextTabs ? "text" : "icon")"
            role="complementary"
            aria-label="@Loc["TmDocumentEditor_SidePanelLabel"]">
         <header class="tm-document-side-panel__header">
             <div class="tm-document-side-panel__tabs"
+                 @ref="_tabList"
                  role="tablist"
                  aria-label="@Loc["TmDocumentEditor_SidePanelTabsLabel"]">
-                @if (ShowComments)
+                @if (TextTabs)
                 {
-                    <button type="button"
-                            @ref="_commentsTab"
-                            id="@GetTabId(DocumentSidePanelTab.Comments)"
-                            class="@GetTabClass(DocumentSidePanelTab.Comments)"
-                            role="tab"
-                            aria-selected="@GetTabSelected(DocumentSidePanelTab.Comments)"
-                            aria-controls="@PanelId"
-                            data-testid="@TestId("document-side-panel-tab-comments")"
-                            @onclick="() => SelectTabAsync(DocumentSidePanelTab.Comments)">
-                        <TmIcon Name="message-square" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_Comments"]</span>
-                        @if (CommentsCount > 0)
-                        {
-                            <span class="tm-document-side-panel__badge">@CommentsCount</span>
-                        }
-                    </button>
+                    @PropertiesTab
+                    @CommentsTab
+                    @RevisionsTab
+                    @VersionsTab
+                    @OutlineTab
+                    @PagesTab
                 }
-                @if (ShowRevisions)
+                else
                 {
-                    <button type="button"
-                            @ref="_revisionsTab"
-                            id="@GetTabId(DocumentSidePanelTab.Revisions)"
-                            class="@GetTabClass(DocumentSidePanelTab.Revisions)"
-                            role="tab"
-                            aria-selected="@GetTabSelected(DocumentSidePanelTab.Revisions)"
-                            aria-controls="@PanelId"
-                            data-testid="@TestId("document-side-panel-tab-revisions")"
-                            @onclick="() => SelectTabAsync(DocumentSidePanelTab.Revisions)">
-                        <TmIcon Name="file-diff" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_Revisions"]</span>
-                        @if (RevisionsCount > 0)
-                        {
-                            <span class="tm-document-side-panel__badge">@RevisionsCount</span>
-                        }
-                    </button>
-                }
-                @if (ShowVersions)
-                {
-                    <button type="button"
-                            @ref="_versionsTab"
-                            id="@GetTabId(DocumentSidePanelTab.Versions)"
-                            class="@GetTabClass(DocumentSidePanelTab.Versions)"
-                            role="tab"
-                            aria-selected="@GetTabSelected(DocumentSidePanelTab.Versions)"
-                            aria-controls="@PanelId"
-                            data-testid="@TestId("document-side-panel-tab-versions")"
-                            @onclick="() => SelectTabAsync(DocumentSidePanelTab.Versions)">
-                        <TmIcon Name="clock" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_Versions"]</span>
-                        @if (VersionsCount > 0)
-                        {
-                            <span class="tm-document-side-panel__badge">@VersionsCount</span>
-                        }
-                    </button>
-                }
-                @if (ShowProperties)
-                {
-                    <button type="button"
-                            @ref="_propertiesTab"
-                            id="@GetTabId(DocumentSidePanelTab.Properties)"
-                            class="@GetTabClass(DocumentSidePanelTab.Properties)"
-                            role="tab"
-                            aria-selected="@GetTabSelected(DocumentSidePanelTab.Properties)"
-                            aria-controls="@PanelId"
-                            data-testid="@TestId("document-side-panel-tab-properties")"
-                            @onclick="() => SelectTabAsync(DocumentSidePanelTab.Properties)">
-                        <TmIcon Name="settings" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_Properties"]</span>
-                    </button>
-                }
-                @if (ShowOutline)
-                {
-                    <button type="button"
-                            @ref="_outlineTab"
-                            id="@GetTabId(DocumentSidePanelTab.Outline)"
-                            class="@GetTabClass(DocumentSidePanelTab.Outline)"
-                            role="tab"
-                            aria-selected="@GetTabSelected(DocumentSidePanelTab.Outline)"
-                            aria-controls="@PanelId"
-                            data-testid="@TestId("document-side-panel-tab-outline")"
-                            @onclick="() => SelectTabAsync(DocumentSidePanelTab.Outline)">
-                        <TmIcon Name="list" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_Outline"]</span>
-                    </button>
-                }
-                @if (ShowPages)
-                {
-                    <button type="button"
-                            @ref="_pagesTab"
-                            id="@GetTabId(DocumentSidePanelTab.Pages)"
-                            class="@GetTabClass(DocumentSidePanelTab.Pages)"
-                            role="tab"
-                            aria-selected="@GetTabSelected(DocumentSidePanelTab.Pages)"
-                            aria-controls="@PanelId"
-                            data-testid="@TestId("document-side-panel-tab-pages")"
-                            @onclick="() => SelectTabAsync(DocumentSidePanelTab.Pages)">
-                        <TmIcon Name="files" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_Pages"]</span>
-                    </button>
+                    @CommentsTab
+                    @RevisionsTab
+                    @VersionsTab
+                    @PropertiesTab
+                    @OutlineTab
+                    @PagesTab
                 }
             </div>
             <button type="button"
@@ -152,7 +109,207 @@ else if (ShowEdgeToggle)
 }
 
 @code {
+
+    // The tab buttons are templates so the tablist can render them in two orders (see TextTabs) without a second copy of each.
+    private RenderFragment CommentsTab => @<text>
+        @if (ShowComments)
+        {
+            <button type="button"
+                    @ref="_commentsTab"
+                    title="@(TextTabs ? null : Loc["TmDocumentEditor_Comments"].ToString())"
+                    id="@GetTabId(DocumentSidePanelTab.Comments)"
+                    class="@GetTabClass(DocumentSidePanelTab.Comments)"
+                    role="tab"
+                    aria-selected="@GetTabSelected(DocumentSidePanelTab.Comments)"
+                    aria-controls="@PanelId"
+                    data-testid="@TestId("document-side-panel-tab-comments")"
+                    @onclick="() => SelectTabAsync(DocumentSidePanelTab.Comments)">
+                @if (!TextTabs)
+                {
+                    <TmIcon Name="message-square" Size="IconSize.Sm" />
+                }
+                <span class="@TabLabelClass">@Loc["TmDocumentEditor_Comments"]</span>
+                @if (CommentsCount > 0)
+                {
+                    <span class="tm-document-side-panel__badge">@CommentsCount</span>
+                }
+            </button>
+        }
+    </text>;
+
+    private RenderFragment RevisionsTab => @<text>
+        @if (ShowRevisions)
+        {
+            <button type="button"
+                    @ref="_revisionsTab"
+                    title="@(TextTabs ? null : Loc["TmDocumentEditor_Revisions"].ToString())"
+                    id="@GetTabId(DocumentSidePanelTab.Revisions)"
+                    class="@GetTabClass(DocumentSidePanelTab.Revisions)"
+                    role="tab"
+                    aria-selected="@GetTabSelected(DocumentSidePanelTab.Revisions)"
+                    aria-controls="@PanelId"
+                    data-testid="@TestId("document-side-panel-tab-revisions")"
+                    @onclick="() => SelectTabAsync(DocumentSidePanelTab.Revisions)">
+                @if (!TextTabs)
+                {
+                    <TmIcon Name="file-diff" Size="IconSize.Sm" />
+                }
+                <span class="@TabLabelClass">@Loc["TmDocumentEditor_Revisions"]</span>
+                @if (RevisionsCount > 0)
+                {
+                    <span class="tm-document-side-panel__badge">@RevisionsCount</span>
+                }
+            </button>
+        }
+    </text>;
+
+    private RenderFragment VersionsTab => @<text>
+        @if (ShowVersions)
+        {
+            <button type="button"
+                    @ref="_versionsTab"
+                    title="@(TextTabs ? null : Loc["TmDocumentEditor_Versions"].ToString())"
+                    id="@GetTabId(DocumentSidePanelTab.Versions)"
+                    class="@GetTabClass(DocumentSidePanelTab.Versions)"
+                    role="tab"
+                    aria-selected="@GetTabSelected(DocumentSidePanelTab.Versions)"
+                    aria-controls="@PanelId"
+                    data-testid="@TestId("document-side-panel-tab-versions")"
+                    @onclick="() => SelectTabAsync(DocumentSidePanelTab.Versions)">
+                @if (!TextTabs)
+                {
+                    <TmIcon Name="clock" Size="IconSize.Sm" />
+                }
+                <span class="@TabLabelClass">@Loc["TmDocumentEditor_Versions"]</span>
+                @if (VersionsCount > 0)
+                {
+                    <span class="tm-document-side-panel__badge">@VersionsCount</span>
+                }
+            </button>
+        }
+    </text>;
+
+    private RenderFragment PropertiesTab => @<text>
+        @if (ShowProperties)
+        {
+            <button type="button"
+                    @ref="_propertiesTab"
+                    title="@(TextTabs ? null : Loc["TmDocumentEditor_Properties"].ToString())"
+                    id="@GetTabId(DocumentSidePanelTab.Properties)"
+                    class="@GetTabClass(DocumentSidePanelTab.Properties)"
+                    role="tab"
+                    aria-selected="@GetTabSelected(DocumentSidePanelTab.Properties)"
+                    aria-controls="@PanelId"
+                    data-testid="@TestId("document-side-panel-tab-properties")"
+                    @onclick="() => SelectTabAsync(DocumentSidePanelTab.Properties)">
+                @if (!TextTabs)
+                {
+                    <TmIcon Name="settings" Size="IconSize.Sm" />
+                }
+                <span class="@TabLabelClass">@Loc["TmDocumentEditor_Properties"]</span>
+            </button>
+        }
+    </text>;
+
+    private RenderFragment OutlineTab => @<text>
+        @if (ShowOutline)
+        {
+            <button type="button"
+                    @ref="_outlineTab"
+                    title="@(TextTabs ? null : Loc["TmDocumentEditor_Outline"].ToString())"
+                    id="@GetTabId(DocumentSidePanelTab.Outline)"
+                    class="@GetTabClass(DocumentSidePanelTab.Outline)"
+                    role="tab"
+                    aria-selected="@GetTabSelected(DocumentSidePanelTab.Outline)"
+                    aria-controls="@PanelId"
+                    data-testid="@TestId("document-side-panel-tab-outline")"
+                    @onclick="() => SelectTabAsync(DocumentSidePanelTab.Outline)">
+                @if (!TextTabs)
+                {
+                    <TmIcon Name="list" Size="IconSize.Sm" />
+                }
+                <span class="@TabLabelClass">@Loc["TmDocumentEditor_Outline"]</span>
+            </button>
+        }
+    </text>;
+
+    private RenderFragment PagesTab => @<text>
+        @if (ShowPages)
+        {
+            <button type="button"
+                    @ref="_pagesTab"
+                    title="@(TextTabs ? null : Loc["TmDocumentEditor_Pages"].ToString())"
+                    id="@GetTabId(DocumentSidePanelTab.Pages)"
+                    class="@GetTabClass(DocumentSidePanelTab.Pages)"
+                    role="tab"
+                    aria-selected="@GetTabSelected(DocumentSidePanelTab.Pages)"
+                    aria-controls="@PanelId"
+                    data-testid="@TestId("document-side-panel-tab-pages")"
+                    @onclick="() => SelectTabAsync(DocumentSidePanelTab.Pages)">
+                @if (!TextTabs)
+                {
+                    <TmIcon Name="files" Size="IconSize.Sm" />
+                }
+                <span class="@TabLabelClass">@Loc["TmDocumentEditor_Pages"]</span>
+            </button>
+        }
+    </text>;
+
     private const string PanelId = "document-side-panel-content";
+    private const string TabScrollerModulePath = "./_content/Tempo.Blazor.DocumentEditor/js/document-editor/interop/side-panel-tabs.mjs";
+    private ElementReference _tabList;
+    // The region of a contextual inspector (the Image tools): it has no tabs, so it is what a caller's "focus the inspector" lands on.
+    private ElementReference _contextBody;
+    private IJSObjectReference? _tabScrollerModule;
+    private ElementReference _attachedTabList;
+
+    // The text tabs scroll sideways in a narrow inspector. After EVERY render of the tab bar - so after an ActiveTab change from any source,
+    // a click or code (the review summary, find) - the active tab is scrolled into the row and the overflow cue is refreshed.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!IsOpen || HasContext || !TextTabs || _tabList.Id is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _tabScrollerModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", TabScrollerModulePath);
+            if (_attachedTabList.Id != _tabList.Id)
+            {
+                _attachedTabList = _tabList;
+                await _tabScrollerModule.InvokeVoidAsync("attachTabScroller", _tabList);
+            }
+
+            await _tabScrollerModule.InvokeVoidAsync("syncTabScroller", _tabList);
+        }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException or JSDisconnectedException
+                                                or TaskCanceledException or ObjectDisposedException)
+        {
+            // Best effort: without JS the row still scrolls by hand.
+            _tabScrollerModule = null;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        var module = _tabScrollerModule;
+        _tabScrollerModule = null;
+        if (module is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await module.DisposeAsync();
+        }
+        catch
+        {
+            // The JS runtime may already be disconnected during teardown.
+        }
+    }
+    private readonly string _contextTitleId = $"tm-document-side-panel-context-title-{Guid.NewGuid():N}";
     private ElementReference _commentsTab;
     private ElementReference _revisionsTab;
     private ElementReference _versionsTab;
@@ -187,6 +344,12 @@ else if (ShowEdgeToggle)
     /// <summary>Whether the page navigator tab is available.</summary>
     [Parameter] public bool ShowPages { get; set; }
 
+    /// <summary>
+    /// Text-only tabs in the reference order (Properties, Comments, Revisions, Versions) instead of the icon + text
+    /// tabs. The desktop editor sets it: its inspector is a text-tab surface and Outline/Pages live in the left column.
+    /// </summary>
+    [Parameter] public bool TextTabs { get; set; }
+
     /// <summary>Whether to show the right-edge reopen button when closed.</summary>
     [Parameter] public bool ShowEdgeToggle { get; set; } = true;
 
@@ -217,11 +380,41 @@ else if (ShowEdgeToggle)
     /// <summary>Content rendered for the pages tab.</summary>
     [Parameter] public RenderFragment? PagesContent { get; set; }
 
+    /// <summary>
+    /// Contextual content (a selected image or table, an open find). While it is bound the tab bar is replaced by a header with
+    /// <see cref="ContextTitle"/>, a back arrow (<see cref="OnContextBack"/>) and an X (<see cref="OnContextClose"/>), and this
+    /// fragment is the body. The editor binds it on a desktop layout only; the tablet and phone inspectors keep the tabs.
+    /// </summary>
+    [Parameter] public RenderFragment? ContextContent { get; set; }
+
+    /// <summary>Title of the contextual header (for example "Image tools").</summary>
+    [Parameter] public string? ContextTitle { get; set; }
+
+    /// <summary>Optional leading icon of the contextual header.</summary>
+    [Parameter] public string? ContextIcon { get; set; }
+
+    /// <summary>Kind of the context (<c>image</c>, <c>table</c>, <c>find</c>), exposed as <c>data-context</c> for CSS and E2E.</summary>
+    [Parameter] public string? ContextKind { get; set; }
+
+    /// <summary>Unprefixed test id of the contextual X button. Defaults to <c>document-side-panel-context-close</c>.</summary>
+    [Parameter] public string? ContextCloseTestId { get; set; }
+
+    /// <summary>Raised by the back arrow of the contextual header. The arrow is rendered only when a handler is bound.</summary>
+    [Parameter] public EventCallback OnContextBack { get; set; }
+
+    /// <summary>Raised by the X of the contextual header. When unbound the X raises <see cref="OnClose"/> instead.</summary>
+    [Parameter] public EventCallback OnContextClose { get; set; }
+
     /// <summary>Raised when the side panel should close.</summary>
     [Parameter] public EventCallback OnClose { get; set; }
 
     /// <summary>Raised when the side panel should reopen.</summary>
     [Parameter] public EventCallback OnOpen { get; set; }
+
+    private bool HasContext => ContextContent is not null;
+
+    // Icon tabs keep their label as the accessible name (and a title tooltip); the visible text is the text-tab style's.
+    private string? TabLabelClass => TextTabs ? null : "tm-document-editor__sr-only";
 
     private DocumentSidePanelTab EffectiveActiveTab =>
         IsTabAvailable(ActiveTab)
@@ -235,7 +428,7 @@ else if (ShowEdgeToggle)
 
     /// <summary>Moves keyboard focus to the active side-panel tab.</summary>
     public ValueTask FocusActiveTabAsync()
-        => EffectiveActiveTab switch
+        => HasContext ? _contextBody.FocusAsync(preventScroll: true) : EffectiveActiveTab switch
         {
             DocumentSidePanelTab.Comments => _commentsTab.FocusAsync(),
             DocumentSidePanelTab.Revisions => _revisionsTab.FocusAsync(),

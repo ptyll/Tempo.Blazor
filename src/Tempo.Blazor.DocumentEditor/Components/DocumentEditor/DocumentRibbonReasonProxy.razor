@@ -1,0 +1,62 @@
+@namespace Tempo.Blazor.Components.DocumentEditor
+@using System.ComponentModel
+@using Tempo.Blazor.Components.Toolbar
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@implements IDisposable
+@implements IDocumentReasonCard
+
+@* Redesign 146c7e1b, phase 29 (DE-RIBBON-DISABLED-REASON-ACCESSIBLE), moved into the core by phase 39 (TOOLBAR-DISABLED-REASON-CORE): a thin wrapper over the core TmToolbarReasonProxy - the
+   keyboard / touch / screen-reader handle of a DISABLED ribbon control that is not a button (a select, a colour picker, a dropdown). All the behaviour (the mirrored role, the description,
+   the tooltip, the Escape rule, the roving hooks) lives in the core; this wrapper only supplies what is the editor's: the reason resolved through the ribbon's one source
+   (DocumentRibbonDisabledReasons), the editor's coordinator (one tapped card at a time across the ribbon and the header, the dismissing Escape marks it) and the stable class and
+   data-command hooks hosts and tests read. Infrastructure of the ribbon: not part of the public surface. *@
+<TmToolbarReasonProxy @ref="_proxy"
+                      Disabled="@Disabled"
+                      Label="@Label"
+                      Reason="@EffectiveReason"
+                      Kind="@(Kind == DocumentRibbonProxyKind.Select ? ToolbarReasonProxyKind.Select : ToolbarReasonProxyKind.Picker)"
+                      PopupKind="@PopupKind"
+                      Class="tm-document-editor__ribbon-reason-proxy"
+                      DataTestId="@TestId"
+                      OnReasonRevealed="@(() => Coordinator?.Activate(this))"
+                      OnReasonDismissed="@(() => Coordinator?.MarkEscapeConsumed())"
+                      data-command="@Command" />
+
+@code {
+    private TmToolbarReasonProxy? _proxy;
+
+    [CascadingParameter] private DocumentRibbonDisabledReasons? Reasons { get; set; }
+
+    [CascadingParameter] private DocumentReasonTooltipCoordinator? Coordinator { get; set; }
+
+    /// <summary>Whether the control underneath is disabled. The proxy renders only then.</summary>
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>The ribbon command name; resolves the reason through the ribbon when <see cref="Reason"/> is not given.</summary>
+    [Parameter] public string? Command { get; set; }
+
+    /// <summary>The control's accessible name (the proxy is the one stop a reader meets, so it carries it).</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+
+    /// <summary>The reason, when the host knows a more specific one than the ribbon's.</summary>
+    [Parameter] public string? Reason { get; set; }
+
+    /// <summary>What the hidden control is: a select (a combobox) or a picker / dropdown (a button that opens a popup). The proxy mirrors its role.</summary>
+    [Parameter] public DocumentRibbonProxyKind Kind { get; set; } = DocumentRibbonProxyKind.Select;
+
+    /// <summary>The <c>aria-haspopup</c> of the real trigger a picker / dropdown proxy mirrors (<c>dialog</c> for a colour picker, <c>true</c> for a dropdown). Ignored for a select.</summary>
+    [Parameter] public string? PopupKind { get; set; }
+
+    /// <summary>The proxy's <c>data-testid</c>.</summary>
+    [Parameter] public string? TestId { get; set; }
+
+    private string EffectiveReason => !string.IsNullOrWhiteSpace(Reason)
+        ? Reason
+        : Reasons?.For(Command) is { Length: > 0 } resolved ? resolved : Loc["TmDocumentEditor_CommandDisabledUnavailable"];
+
+    /// <inheritdoc />
+    void IDocumentReasonCard.CloseReason() => _proxy?.CloseReason();
+
+    /// <inheritdoc />
+    public void Dispose() => Coordinator?.Release(this);
+}

@@ -2,7 +2,7 @@
   "itemName": "TmDocumentPageNavigator",
   "kind": "Component",
   "category": "Document Editor",
-  "description": "Page navigator showing the total page count and a list of clickable page thumbnails. Marks the active page, indicates virtual or overflow pages, and raises OnNavigateToPage when a page is chosen.",
+  "description": "Page navigator showing the total page count and a grid of clickable page cards. Each card is a real, lazily painted, scaled-down picture of the page or a paper placeholder; the buttons are named \"Page N of M\", the active page is framed and is the single tab stop while the thumbnails are attached (arrows / Home / End move between pages). Raises OnNavigateToPage when a page is chosen. ShowHeader=false drops the \"Pages / N pages\" header (the print preview names the list itself).",
   "packageId": "Tempo.Blazor.DocumentEditor",
   "namespace": "Tempo.Blazor.Components.DocumentEditor",
   "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentPageNavigator.razor",
@@ -28,6 +28,19 @@
       "type": "EventCallback<int>",
       "isRequired": false,
       "description": "Raised when a page thumbnail is selected."
+    },
+    {
+      "name": "ShowHeader",
+      "type": "bool",
+      "isRequired": false,
+      "default": "true",
+      "description": "Whether the \"Pages / N pages\" header renders. Defaults to true; the print preview passes false because its own header (\"Print preview\", the page total) already names the list."
+    },
+    {
+      "name": "ThumbnailSource",
+      "type": "IDocumentPageThumbnailSource?",
+      "isRequired": false,
+      "description": "Paints the thumbnails of this navigator and moves its focus with the arrow keys (the editor passes its canvas host, which also decides - from the editor's PageThumbnailMode - whether the pictures are painted or the placeholder stays). Without a source the navigator is a plain list of page buttons, each one its own tab stop."
     }
   ]
 }

@@ -119,6 +119,12 @@
       "type": "EventCallback<string?>",
       "isRequired": false,
       "description": "Raised with the palette token name, never a hex, when a background swatch is picked."
+    },
+    {
+      "name": "CurrentBlockType",
+      "type": "BlockType",
+      "isRequired": false,
+      "description": "The type of the block the selection sits in: the turn-into switcher marks it as the current one."
     }
   ],
   "subcategory": "UI"

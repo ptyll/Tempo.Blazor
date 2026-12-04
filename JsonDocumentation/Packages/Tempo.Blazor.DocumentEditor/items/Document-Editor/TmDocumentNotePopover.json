@@ -1,0 +1,33 @@
+{
+  "itemName": "TmDocumentNotePopover",
+  "kind": "Component",
+  "category": "Document Editor",
+  "description": "The note behind a footnote or endnote reference of the phone's reading reflow (phase 41, DE-REFLOW-NOTES-BLOCK), on the shared floating frame: a popover anchored to the reference marker, a bottom sheet on a phone. Read-only text (phase 50, DE-REFLOW-NOTES-RICH-INLINE: with the inline formatting and the allow-listed hyperlinks of the note, rendered by components from the structured Content model - strong, em, u, s, sup, sub, code and a with noopener noreferrer, never a MarkupString; an unsafe link is plain text) with a localized title (\"Footnote 1\"), a line for a note without text and a visible Close; a scroll or resize of the canvas closes it because the marker it is anchored to has moved. The editor opens it for a tap on the marker or Ctrl+Enter with the caret next to it.",
+  "packageId": "Tempo.Blazor.DocumentEditor",
+  "namespace": "Tempo.Blazor.Components.DocumentEditor",
+  "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentNotePopover.razor",
+  "documentationStatus": "generated",
+  "requiredImports": [
+    "@using Tempo.Blazor.Components.DocumentEditor"
+  ],
+  "parameters": [
+    {
+      "name": "Note",
+      "type": "TmDocumentCanvasEngineHost.CanvasEngineNoteActivation?",
+      "isRequired": false,
+      "description": "The note to show: what the canvas engine reports for the reference the reader activated (its Anchor is the viewport rectangle of the marker the popover anchors to). Null renders nothing."
+    },
+    {
+      "name": "OnClose",
+      "type": "EventCallback<DocumentFloatingCloseReason>",
+      "isRequired": false,
+      "description": "Raised when the popover asks to close, with the reason: the X and the footer Close are Button, Escape is Escape, a press outside (or a canvas scroll) is Outside. The host gives focus back to its canvas only for Button and Escape."
+    },
+    {
+      "name": "OnRestoreFocus",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised when the popover closes through Escape or its X / Close button, so the host can give the keyboard back to the canvas (the anchor span is not focusable)."
+    }
+  ]
+}

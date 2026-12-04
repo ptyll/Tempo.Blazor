@@ -1,0 +1,74 @@
+@namespace Tempo.Blazor.Components.DocumentEditor
+@inherits Tempo.Blazor.Components.TmComponentBase
+@using Tempo.Blazor.Localization
+@implements IDisposable
+@inject IServiceProvider Services
+
+@* The relative "last saved" stamp of the editor (redesign 146c7e1b, phase 18): "Last saved 2 min ago" with the absolute moment in the title, re-read from the
+   TimeProvider on the minute boundary while the document is in the saved state. The stamp is the ONE rendering of the save time - the header shows it and, when the
+   header is hidden, the status bar does - and it never sits in a live region, so the minute tick is not announced. The test id is the one of TmComponentBase
+   (DataTestId); the editor passes its own TestId(...) name through it. *@
+@if (LastSavedAt is { } savedAt)
+{
+    <span class="@Class"
+          data-testid="@DataTestId"
+          title="@Formatter.Absolute(savedAt)">@Text(savedAt)</span>
+}
+
+@code {
+    private static readonly TimeSpan TickInterval = TimeSpan.FromMinutes(1);
+
+    private ITmRelativeTimeFormatter? _formatter;
+    private TimeProvider? _clock;
+    private ITimer? _timer;
+    private DateTimeOffset? _timerSavedAt;
+
+    /// <summary>The moment of the last successful save; nothing is rendered (and no timer runs) while it is <see langword="null"/>.</summary>
+    [Parameter] public DateTimeOffset? LastSavedAt { get; set; }
+
+    /// <summary>CSS class of the rendered span.</summary>
+    [Parameter] public string? Class { get; set; }
+
+    private ITmRelativeTimeFormatter Formatter => _formatter ??= TmRelativeTime.Resolve(Services, Loc);
+
+    private TimeProvider Clock => _clock ??= Services.GetService(typeof(TimeProvider)) as TimeProvider ?? TimeProvider.System;
+
+    // Under a minute the sentence is one whole key ("Last saved just now"); later the formatter's relative text is a tail of the sentence ("Last saved 2 min ago",
+    // "Last saved yesterday at 10:24"). The formatter's output is never case-folded: no language rule is guessed here.
+    private string Text(DateTimeOffset savedAt)
+        => Clock.GetUtcNow() - savedAt < TickInterval
+            ? Loc["TmDocumentEditor_LastSavedJustNow"]
+            : Loc["TmDocumentEditor_LastSavedRelative", Formatter.Format(savedAt)];
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (LastSavedAt is not { } savedAt)
+        {
+            DisposeTimer();
+            return;
+        }
+
+        if (_timer is not null && _timerSavedAt == savedAt)
+        {
+            return;
+        }
+
+        // A new save time re-phases the timer: the next tick is the minute boundary after THIS save (so "just now" turns into "1 min ago" when it is one), then every minute.
+        DisposeTimer();
+        var elapsed = Clock.GetUtcNow() - savedAt;
+        var due = elapsed < TimeSpan.Zero ? TickInterval : TickInterval - TimeSpan.FromTicks(elapsed.Ticks % TickInterval.Ticks);
+        _timerSavedAt = savedAt;
+        _timer = Clock.CreateTimer(_ => _ = InvokeAsync(StateHasChanged), null, due, TickInterval);
+    }
+
+    private void DisposeTimer()
+    {
+        _timer?.Dispose();
+        _timer = null;
+        _timerSavedAt = null;
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => DisposeTimer();
+}

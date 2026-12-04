@@ -3339,6 +3339,16 @@ public sealed class BuiltInComponentSchemas : IWireframeSchemaSource
             [
                 P("title",     "Title",      PropType.String, "Document", cat: "Content"),
                 P("showRuler", "Show Ruler", PropType.Bool,   true,       cat: "Appearance"),
+                // Maps to TmDocumentEditor.ShowHeader (title, save state and document actions above the ribbon). Opt-in in the
+                // wireframe so existing documents keep their look; the live editor defaults to a visible header.
+                P("showHeader",     "Show Header",     PropType.Bool, false, cat: "Appearance"),
+                // The desktop layout's left column (document structure + pages). A tablet / phone container has none.
+                P("showNavigation", "Show Navigation", PropType.Bool, false, cat: "Appearance"),
+                // Maps to TmDocumentEditor.LayoutMode (TmLayoutMode), the same values as TmNotionEditor.layoutMode. "mobile" paints the phone
+                // variant (compact header, tabs, one tools row, action bar); "desktop" and "tablet" the ribbon variant; "auto" lets the
+                // frame width decide (a frame narrower than the default size is a phone).
+                P("layoutMode", "Layout Mode", PropType.Enum, "auto", cat: "Behavior",
+                    opts: ["auto", "desktop", "tablet", "mobile"]),
             ]
         };
 

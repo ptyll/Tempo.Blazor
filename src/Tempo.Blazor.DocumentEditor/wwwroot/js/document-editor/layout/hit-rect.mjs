@@ -1,7 +1,7 @@
 // Phase D — layout/hit-rect.mjs
-// `hitRectFromAny(rect)` / `hitRectContains(rect, x, y)` — companion to
-// `render/rect-helpers.mjs` but in the layout-coordinate space (camel-case shape
-// `{x, y, width, height}` instead of the Pascal-cased event/DOM shape). Used by
+// `hitRectFromAny(rect)` / `hitRectContains(rect, x, y)` — rectangle helpers in the
+// layout-coordinate space (camel-case shape `{x, y, width, height}` instead of the
+// Pascal-cased event/DOM shape of the deleted legacy `render/rect-helpers.mjs`). Used by
 // the hit-test pipeline for caret-interval lookups + drawing-object hit detection.
 
 import { finiteNumber } from './caret-math.mjs';

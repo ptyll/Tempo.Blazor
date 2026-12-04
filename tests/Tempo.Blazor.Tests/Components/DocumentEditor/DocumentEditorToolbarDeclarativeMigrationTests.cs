@@ -32,10 +32,7 @@ public class DocumentEditorToolbarDeclarativeMigrationTests : LocalizationTestBa
         AssertCommand(cut, "document-underline", "underline");
         AssertCommand(cut, "document-link", "link");
         AssertCommand(cut, "document-clear-formatting", "clearFormatting");
-        AssertCommand(cut, "document-align-left", "alignLeft");
-        AssertCommand(cut, "document-align-center", "alignCenter");
-        AssertCommand(cut, "document-align-right", "alignRight");
-        AssertCommand(cut, "document-align-justify", "alignJustify");
+        AssertCommand(cut, "document-align", "alignment");
         AssertCommand(cut, "document-decrease-indent", "decreaseIndent");
         AssertCommand(cut, "document-increase-indent", "increaseIndent");
 
@@ -44,8 +41,12 @@ public class DocumentEditorToolbarDeclarativeMigrationTests : LocalizationTestBa
         cut.Find("[data-testid='document-font-color-trigger']").Should().NotBeNull();
         cut.Find("[data-testid='document-highlight-color-trigger']").Should().NotBeNull();
         cut.Find("[data-testid='document-line-spacing']").Should().NotBeNull();
-        cut.Find("[data-testid='document-spacing-before']").Should().NotBeNull();
-        cut.Find("[data-testid='document-spacing-after']").Should().NotBeNull();
+
+        // Paragraph spacing before/after are less frequent: they live in the core "More" menu (OverflowOnly), never on the bar.
+        cut.FindAll("[data-testid='document-spacing-before']").Should().BeEmpty();
+        cut.Find("[data-testid='document-ribbon-toolbar'] .tm-toolbar-more").Click();
+        cut.FindAll("[role='menu'] [role='group']").Select(group => group.GetAttribute("aria-label"))
+            .Should().Contain(["Spacing before", "Spacing after"]);
     }
 
     [Fact]
@@ -114,8 +115,13 @@ public class DocumentEditorToolbarDeclarativeMigrationTests : LocalizationTestBa
         AssertCommand(cut, "document-toolbar-symbol", "insertSymbol");
         cut.Find("[data-testid='document-toolbar-symbol']").Click();
 
-        cut.Find("[role='group'][aria-label='Special characters']").Should().NotBeNull();
-        cut.Find("[role='group'][aria-label='Emoji']").Should().NotBeNull();
+        // Phase 5: each section has a VISIBLE heading and its group is named by it (aria-labelledby).
+        var headings = cut.FindAll(".tm-document-palette-grid__heading").Select(h => h.TextContent).ToList();
+        headings.Should().Contain(["Special characters", "Emoji"]);
+        foreach (var group in cut.FindAll(".tm-document-palette-grid [role='group']"))
+        {
+            cut.Find($"#{group.GetAttribute("aria-labelledby")}").TextContent.Should().NotBeNullOrWhiteSpace();
+        }
         cut.Find("[data-testid='document-symbol-em-dash']").Click();
 
         insertedPreset.Should().Be("emDash");
@@ -134,8 +140,8 @@ public class DocumentEditorToolbarDeclarativeMigrationTests : LocalizationTestBa
         AssertCommand(cut, "document-toolbar-equation", "insertEquation");
         cut.Find("[data-testid='document-toolbar-equation']").Click();
 
-        cut.Find("[role='group'][aria-label='Structures']").Should().NotBeNull();
-        cut.Find("[role='group'][aria-label='Symbols']").Should().NotBeNull();
+        cut.FindAll(".tm-document-palette-grid__heading").Select(h => h.TextContent).Should().Contain(["Structures", "Symbols"]);
+        cut.FindAll(".tm-document-palette-grid[data-columns='6']").Should().HaveCount(2, "the equation palette is a 6-column grid");
         cut.Find("[data-testid='document-equation-sum']").Click();
 
         insertedPreset.Should().Be("sum");
@@ -161,6 +167,40 @@ public class DocumentEditorToolbarDeclarativeMigrationTests : LocalizationTestBa
     }
 
     [Fact]
+    public void Toolbar_PageWidthIcon_DiffersFromTheFullscreenIcon()
+    {
+        // Phase 18 UX / phase 20: both used to wear the same four-arrow glyph (maximize-2 and maximize draw identically).
+        var cut = Render<TmDocumentEditorToolbar>(parameters => parameters.Add(p => p.ShowFullscreenButton, true));
+        cut.Find("[data-testid='document-ribbon-tab-view']").Click();
+
+        var pageWidth = cut.Find("[data-testid='document-zoom-page-width'] svg").InnerHtml;
+        var fullscreen = cut.Find("[data-testid='document-fullscreen'] svg").InnerHtml;
+
+        pageWidth.Should().NotBe(fullscreen);
+        pageWidth.Should().Contain("points=\"18 8 22 12 18 16\"", "Page width is the double-headed horizontal arrow (move-horizontal)");
+    }
+
+    [Fact]
+    public void Toolbar_AutomaticZoom_WearsItsOwnGlyph_NotTheScanOfAnotherZoomButton()
+    {
+        var cut = Render<TmDocumentEditorToolbar>(parameters => parameters.Add(p => p.ShowAutomaticZoom, true));
+        cut.Find("[data-testid='document-ribbon-tab-view']").Click();
+
+        var automatic = cut.Find("[data-testid='document-zoom-automatic'] svg").InnerHtml;
+        foreach (var other in new[] { "document-zoom-page-width", "document-zoom-in", "document-zoom-out" })
+        {
+            cut.Find($"[data-testid='{other}'] svg").InnerHtml.Should().NotBe(automatic, other);
+        }
+
+        automatic.Should().Be(new IconProbe().Glyph("wand-sparkles"), "Automatic is the wand: the page sizes itself");
+    }
+
+    private sealed class IconProbe : LocalizationTestBase
+    {
+        public string Glyph(string name) => Render<Tempo.Blazor.Components.Icons.TmIcon>(p => p.Add(c => c.Name, name)).Find("svg").InnerHtml;
+    }
+
+    [Fact]
     public void Toolbar_ViewTabRendersRegistryBackedCommands()
     {
         var cut = Render<TmDocumentEditorToolbar>(parameters => parameters
@@ -177,9 +217,13 @@ public class DocumentEditorToolbarDeclarativeMigrationTests : LocalizationTestBa
         AssertCommand(cut, "document-fullscreen", "fullscreen");
         AssertCommand(cut, "document-open-print-preview", "openPrintPreview");
         AssertCommand(cut, "document-print-document", "printDocument");
-        AssertCommand(cut, "document-view-json", "viewDocumentJson");
-        AssertCommand(cut, "document-view-clipboard-html", "viewClipboardHtml");
         AssertCommand(cut, "document-open-versions", "openVersions");
+
+        // The debug tools are OverflowOnly: no bar button (the old siblings overlapped them), a "More" entry that owns the test id.
+        cut.FindAll("button[data-testid='document-view-json']").Should().BeEmpty();
+        cut.Find("[data-testid='document-ribbon-toolbar'] .tm-toolbar-more").Click();
+        cut.Find("[role='menu'] [data-testid='document-view-json']").Should().NotBeNull();
+        cut.Find("[role='menu'] [data-testid='document-view-clipboard-html']").Should().NotBeNull();
     }
 
     [Fact]

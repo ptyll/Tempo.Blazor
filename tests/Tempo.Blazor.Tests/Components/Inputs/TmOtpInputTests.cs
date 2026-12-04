@@ -2,6 +2,7 @@ using AngleSharp.Dom;
 using Bunit;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Tempo.Blazor.Components.Inputs;
 using Tempo.Blazor.Tests.Localization;
 
@@ -814,5 +815,25 @@ public class TmOtpInputTests : LocalizationTestBase
         module.Invocations.Where(i => i.Identifier == "setCellValues").Should().HaveCount(1);
         module.Invocations.Where(i => i.Identifier == "setCellValues")
             .Single().Arguments[1].Should().BeEquivalentTo(new[] { "1", "2", "3", "4", "", "" });
+    }
+
+    [Theory]
+    [InlineData(typeof(JSDisconnectedException))]
+    [InlineData(typeof(TaskCanceledException))]
+    [InlineData(typeof(OperationCanceledException))]
+    public async Task DisposeAsync_WhenTheClosingCircuitFailsTheDetach_DoesNotThrow(Type exceptionType)
+    {
+        // Closing a circuit fails the in-flight interop with a JSDisconnectedException or cancels it (decision DISPOSE-JS-CANCELLATION).
+        var module = JSInterop.SetupModule(ModulePath);
+        module.Mode = JSRuntimeMode.Loose;
+        var failure = (Exception)Activator.CreateInstance(exceptionType, exceptionType == typeof(JSDisconnectedException) ? ["gone"] : [])!;
+        module.SetupVoid("detach", _ => true).SetException(failure);
+        var cut = Render<TmOtpInput>();
+        module.Invocations.Should().Contain(i => i.Identifier == "attach");
+
+        Func<Task> dispose = async () => await cut.Instance.DisposeAsync();
+
+        await dispose.Should().NotThrowAsync();
+        module.Invocations.Should().Contain(i => i.Identifier == "detach");
     }
 }

@@ -141,7 +141,7 @@
                         @if (MentionCommentCount > 0)
                         {
                             <span class="tm-document-page-viewer__mention-badge">
-                                <span class="tm-document-page-viewer__mention-badge-name">@Loc["TmDocumentComments_MentionCount", MentionCommentCount]</span>
+                                <span class="tm-document-page-viewer__mention-badge-name">@Loc.Plural("TmDocumentComments_MentionCount", MentionCommentCount)</span>
                                 <span aria-hidden="true">@MentionCommentCount</span>
                             </span>
                         }

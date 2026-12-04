@@ -819,6 +819,51 @@ window.tmNotionEditor = (function () {
         tryFocus();
     }
 
+    // A roving listbox / tab strip owns ArrowUp / ArrowDown / Home / End / PageUp / PageDown: the
+    // browser's default for them is to scroll the page, so an arrow that moves the focus through the
+    // turn-into list would also push the page. Blazor cannot prevent a default per KEY (preventDefault
+    // is registered per element and event), so the container carries one listener that does. Pure
+    // predicate + an idempotent attach (the listener dies with the element).
+    const LISTBOX_SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+    const _guardedListboxes = new WeakSet();
+
+    function isListboxScrollKey(e) {
+        return !!e && LISTBOX_SCROLL_KEYS.has(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+    }
+
+    function guardListboxKeys(el) {
+        if (!el || _guardedListboxes.has(el)) return;
+        _guardedListboxes.add(el);
+        el.addEventListener('keydown', (e) => {
+            if (!isListboxScrollKey(e)) return;
+            const target = e.target;
+            // A text control inside the container keeps its own caret keys.
+            if (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? '')) return;
+            e.preventDefault();
+        });
+    }
+
+    // The combobox half of the same contract (the page settings menu's Move to dialog): the input drives a listbox with
+    // ArrowUp / ArrowDown, whose browser default is to jump the caret to the start / end of the text. Blazor cannot cancel a
+    // default per key, so the input carries one keydown listener that cancels exactly those two keys (never a modified chord;
+    // Home / End stay the caret's). A key typed during an IME composition (isComposing, or the legacy keyCode 229) is stopped
+    // before it reaches Blazor's delegated handler, so Enter that commits a composition never picks the active option.
+    const _guardedComboboxes = new WeakSet();
+
+    function guardComboboxKeys(el) {
+        if (!el || _guardedComboboxes.has(el)) return;
+        _guardedComboboxes.add(el);
+        el.addEventListener('keydown', (e) => {
+            if (e.isComposing || e.keyCode === 229) {
+                e.stopPropagation();
+                return;
+            }
+            if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+                e.preventDefault();
+            }
+        });
+    }
+
     // Positions a fixed overlay menu at its anchor's viewport rect. The menu is
     // position:fixed (see .tm-notion-ctx) so that scrolling the notion-main column
     // cannot drag it out from under the pointer — an absolute menu inside the
@@ -3649,6 +3694,14 @@ window.tmNotionEditor = (function () {
         return window.location.origin + window.location.pathname + '#' + pageId;
     }
 
+    // Opens the native file chooser of a hidden <input type="file"> from inside the click that asked for it
+    // (the page settings menu's Import formats). A named function instead of an `eval` string keeps a strict CSP.
+    function clickElement(element) {
+        if (element && typeof element.click === 'function') {
+            element.click();
+        }
+    }
+
     // ═══════════════════════════════════════════════════════════════════════════
     // 26.10 — Scroll to first unresolved comment (header badge click)
     // ═══════════════════════════════════════════════════════════════════════════
@@ -3686,7 +3739,7 @@ window.tmNotionEditor = (function () {
         // 26.1
         initBlock, destroyBlock, getHtml, getEditableHtml, getCaretOffset, setCaretOffset, setHtml,
         focus, focusAtEnd, focusAtStart, focusAtOffset,
-        initFocusTrap, destroyFocusTrap, positionContextMenu, emojiGridColumns, focusFirstMenuItem, focusMenuInput,
+        initFocusTrap, destroyFocusTrap, positionContextMenu, emojiGridColumns, focusFirstMenuItem, focusMenuInput, guardListboxKeys, guardComboboxKeys, isListboxScrollKey,
         initEditorKeyHandler, destroyEditorKeyHandler,
         // 26.2
         getSelectionRange, getSelectionRect, applyFormat,
@@ -3750,7 +3803,7 @@ window.tmNotionEditor = (function () {
         // 87.1
         registerPageSearch, destroyPageSearch,
         // 88.1
-        downloadFileStream, copyToClipboard, getPageUrl,
+        downloadFileStream, copyToClipboard, getPageUrl, clickElement,
         // 26.11
         initMentionClickHandler, destroyMentionClickHandler,
         getMentionDropdownPosition, clampFixedElementToViewport,

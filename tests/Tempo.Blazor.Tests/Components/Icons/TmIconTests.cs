@@ -25,6 +25,17 @@ public class TmIconTests : LocalizationTestBase
     }
 
     [Fact]
+    public void TmIcon_MoveHorizontal_DrawsADoubleHeadedHorizontalArrow_DistinctFromMaximize()
+    {
+        var moveHorizontal = Render<TmIcon>(p => p.Add(c => c.Name, IconNames.MoveHorizontal)).Find("svg").InnerHtml;
+        var maximize = Render<TmIcon>(p => p.Add(c => c.Name, "maximize")).Find("svg").InnerHtml;
+
+        IconNames.MoveHorizontal.Should().Be("move-horizontal");
+        moveHorizontal.Should().NotBeEmpty().And.NotBe(maximize);
+        moveHorizontal.Should().Contain("<line x1=\"2\" y1=\"12\" x2=\"22\" y2=\"12\"");
+    }
+
+    [Fact]
     public void TmIcon_Has_AriaHidden_True()
     {
         var cut = Render<TmIcon>(p => p

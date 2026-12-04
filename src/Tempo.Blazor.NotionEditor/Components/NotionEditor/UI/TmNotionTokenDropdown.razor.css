@@ -198,7 +198,8 @@
 
 .tm-notion-token-dropdown__footer {
     border-top: 1px solid var(--tm-border-color);
-    padding:    4px;
+    padding:    var(--tm-space-1);
+    background: var(--tm-bg-surface);
     flex-shrink: 0;
 }
 

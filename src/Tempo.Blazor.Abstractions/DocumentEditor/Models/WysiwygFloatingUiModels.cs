@@ -97,7 +97,17 @@ public sealed class WysiwygMiniToolbarRequest : WysiwygFloatingUiPosition
     /// <summary>
     /// Preferred vertical placement relative to the anchored object: "below" renders the panel under
     /// the anchor (growing down), "above" anchors the panel's bottom edge to the top of the object
-    /// (growing up). Null keeps the default top-anchored behavior.
+    /// (growing up). The canvas also reports "side" (beside the object, to its right or left, when neither the space below nor above holds the card)
+    /// and "overlap" (room on no side: the card lies on the object, so a host that shows the same controls elsewhere may collapse it).
+    /// Null keeps the default top-anchored behavior.
     /// </summary>
     public string? Placement { get; set; }
+
+    /// <summary>
+    /// Where an object selection report comes from: <c>pointer</c> (a click on the object that did not drag) or
+    /// <c>keyboard</c> (object cycling) are the reader's deliberate selections; <c>layout</c> (a re-layout, a drag preview,
+    /// a state re-render) is a re-report of what is already selected. Null for a report that carries no object selection
+    /// or from an engine that does not stamp the source.
+    /// </summary>
+    public string? ObjectSelectionSource { get; set; }
 }

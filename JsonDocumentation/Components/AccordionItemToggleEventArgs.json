@@ -24,7 +24,7 @@
       "name": "Index",
       "kind": "Property",
       "type": "int",
-      "description": "The item's index within the accordion (registration order — DOM order for a static item list; an item inserted conditionally later is appended)."
+      "description": "The item's index within the accordion in DOM order, also for an item inserted conditionally and for a pure re-order of retained keyed items (read from the browser right after the render that may have moved the items, or at the toggle when still stale; the render-pass order without JavaScript). Captured before any host callback runs, so removing an item inside OnItemToggled never yields -1."
     }
   ],
   "usageExample": "<TmAccordion OnItemToggled=\"OnToggled\">\n    <TmAccordionItem Key=\"install\" Title=\"Install\">...</TmAccordionItem>\n</TmAccordion>\n\n@code {\n    private void OnToggled(AccordionItemToggleEventArgs args)\n    {\n        // args.Key = \"install\", args.Expanded = true, args.Index = 0\n    }\n}"

@@ -207,10 +207,10 @@ public partial class TmNotionDbTableView : IAsyncDisposable
         var session = _resizeSession;
         _resizeSession = null;
         try { await session.InvokeVoidAsync("detach"); }
-        catch (JSDisconnectedException) { }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException) { } // the closing circuit cancels the call: nothing to log
         catch (Exception ex) { Console.Error.WriteLine($"column resize detach failed: {ex.Message}"); }
         try { await session.DisposeAsync(); }
-        catch (JSDisconnectedException) { }
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException) { }
     }
 
     /// <summary>JS callback. Commits a finished resize — never called per pointermove.</summary>
@@ -225,7 +225,7 @@ public partial class TmNotionDbTableView : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         try { await DetachResizeAsync(); }
-        catch (JSDisconnectedException) { }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException) { } // the closing circuit cancels the call: nothing to log
         catch (Exception ex) { Console.Error.WriteLine($"column resize dispose failed: {ex.Message}"); }
         _dotNetRef?.Dispose();
     }

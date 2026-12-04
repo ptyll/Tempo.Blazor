@@ -406,4 +406,38 @@ public class TmTextInputAriaAndLabelSlotTests : LocalizationTestBase
             long.Parse(numberOfSameProcess["tm-numberinput-".Length..]),
             "both components draw from the same process-wide counter");
     }
+
+    // ── A locked input raises no ValueChanged (plan 146c7e1b, phase 35) ──────────────────
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void TmTextInput_ReadOnlyOrDisabled_RaisesNoValueChanged(bool readOnly, bool disabled)
+    {
+        var raised = new List<string>();
+        var cut = Render<TmTextInput>(p => p
+            .Add(c => c.Value, "locked")
+            .Add(c => c.ReadOnly, readOnly)
+            .Add(c => c.Disabled, disabled)
+            .Add(c => c.ValueChanged, EventCallback.Factory.Create<string>(this, v => raised.Add(v))));
+
+        // a browser fires neither event on such a control; a stray / synthetic one must still be ignored
+        cut.Find("input").Input("typed");
+        cut.Find("input").Change("pasted");
+
+        raised.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void TmTextInput_Editable_StillRaisesValueChanged()
+    {
+        var raised = new List<string>();
+        var cut = Render<TmTextInput>(p => p
+            .Add(c => c.ValueChanged, EventCallback.Factory.Create<string>(this, v => raised.Add(v))));
+
+        cut.Find("input").Input("a");
+        cut.Find("input").Change("ab");
+
+        raised.Should().Equal("a", "ab");
+    }
 }

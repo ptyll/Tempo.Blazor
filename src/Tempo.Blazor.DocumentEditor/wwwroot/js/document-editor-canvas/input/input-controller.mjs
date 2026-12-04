@@ -129,6 +129,14 @@ export function createCanvasInputController(options = {}) {
             return true;
         }
 
+        // Phase 41 (DE-REFLOW-NOTES-BLOCK): Ctrl+Enter with the caret next to a note reference of the reading reflow opens the note (the engine answers "handled" only then);
+        // anywhere else it is the plain Enter below.
+        if (event.key === 'Enter' && (event.ctrlKey === true || event.metaKey === true) && event.shiftKey !== true && event.altKey !== true
+            && executeCommand?.('openNoteAtCaret', { source: 'keyboard' }) === true) {
+            preventAndClear(event);
+            return true;
+        }
+
         if (event.key === 'Enter') {
             preventAndClear(event);
             return applyEdit({ type: event.shiftKey ? 'insertLineBreak' : 'insertParagraph', source: 'keydown' });

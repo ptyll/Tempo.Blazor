@@ -1,9 +1,8 @@
-// Tempo.Blazor toolbar module (ES module) - the generalised toolbar overflow mechanism of the core
-// TmToolbar (F4). It generalises the DocumentEditor's toolbar-overflow.mjs (which measures which
-// ribbon commands are scrolled out of view): the core toolbar measures how many of its buttons FIT
-// and reports that single number; C# (ToolbarOverflowLayout, over the shared ActionOverflowLayout
-// partition) decides WHICH buttons leave, so the ordering rule exists once. The DocumentEditor
-// migrates onto this module in its own plan (DE-1.2).
+// Tempo.Blazor toolbar module (ES module) - the toolbar overflow mechanism of the core TmToolbar (F4). The
+// core toolbar measures how many of its buttons FIT and reports that single number; C# (ToolbarOverflowLayout,
+// over the shared ActionOverflowLayout partition) decides WHICH buttons leave, so the ordering rule exists once.
+// It is the mechanism the DocumentEditor ribbon runs on (its own scroll-measuring module was deleted in the
+// DE-1.2 migration, redesign plan 146c7e1b phase 4) and the DiagramEditor, Wireframe and Spreadsheet toolbars.
 //
 // This file holds the pure maths (testable without a DOM), the bar measurement and the DOM wiring:
 //   - fit/collapse: ResizeObserver + MutationObserver, rAF-coalesced, signature dedup - .NET is
@@ -75,10 +74,19 @@ const ITEM_WRAPPER = '.tm-toolbar-item';
 // Controls that are not reachable: a collapsed bar copy (visibility:hidden) or anything inside the
 // open More menu / its panel (the menu has its own keyboard, tm-menu-nav.js).
 const COLLAPSED_SELECTOR = '.tm-toolbar-item--collapsed';
+const GROUP_SELECTOR = '[data-tm-toolbar-group]';
 const EXCLUDED_SELECTOR = '.tm-toolbar-item--collapsed, [role="menu"], .tm-overlay-panel';
 
+/** The reason a control states for being disabled (the data-tm-reason value: TmToolbarButton.DisabledReason, a reason proxy), or '' when it states none. */
+function reasonOf(control) {
+    return control.getAttribute?.('data-tm-reason') ?? '';
+}
+
 function isDisabled(control) {
-    return control.disabled === true || control.getAttribute?.('aria-disabled') === 'true';
+    if (control.disabled === true) return true;
+    // A disabled control that states its reason is aria-disabled ON PURPOSE - it stays focusable so a keyboard and a screen reader reach the reason - so it stays in the
+    // roving order. Any other aria-disabled control is skipped, as before.
+    return control.getAttribute?.('aria-disabled') === 'true' && reasonOf(control) === '';
 }
 
 /**
@@ -91,7 +99,8 @@ function isDisabled(control) {
  * @returns {Element|null} the control to rove, or null
  */
 function itemControl(wrapper) {
-    const marked = wrapper.querySelector?.('[data-tm-toolbar-control], [data-tm-toolbar-roved]');
+    // The first marked control that is NOT disabled: a disabled marked trigger (a colour picker that became disabled) must not hide the reason proxy that follows it.
+    const marked = Array.from(wrapper.querySelectorAll?.('[data-tm-toolbar-control], [data-tm-toolbar-roved]') ?? []).find(el => !isDisabled(el));
     if (marked) return marked;
     const focusables = wrapper.querySelectorAll?.('button:not([disabled]), [tabindex]:not([tabindex="-1"]), a[href]') ?? [];
     return Array.from(focusables).find(el => !isTextEntry(el)) ?? null;
@@ -104,15 +113,44 @@ function itemControl(wrapper) {
  * @param {ParentNode} root the toolbar body
  */
 export function rovingItems(root) {
+    return rovingSets(root).items;
+}
+
+/**
+ * The roving set AND the reason stops that dropped out of it. A group whose controls are ALL disabled for the SAME reason (a read-only ribbon: every command of a group states
+ * "Read-only document") contributes ONE roving stop - its first control - so the keyboard does not walk a dozen identical dead ends. The others stay aria-disabled with the
+ * reason (hover, tap and a screen reader's browse mode still reach it), but they are no stops: `dropped` lets the caller take them out of the Tab order.
+ * @param {ParentNode} root the toolbar body
+ * @returns {{items: Element[], dropped: Element[]}}
+ */
+export function rovingSets(root) {
     const seen = new Set();
-    const out = [];
+    const all = [];
     for (const el of Array.from(root.querySelectorAll(`${CONTROL_SELECTOR}, ${ITEM_WRAPPER}`))) {
         const control = el.classList?.contains('tm-toolbar-item') ? itemControl(el) : el;
         if (!control || seen.has(control) || isDisabled(control) || control.closest(EXCLUDED_SELECTOR)) continue;
         seen.add(control);
-        out.push(control);
+        all.push(control);
     }
-    return out;
+
+    const groups = new Map();
+    for (const control of all) {
+        const group = control.closest?.(GROUP_SELECTOR) ?? null;
+        if (!group) continue;
+        if (!groups.has(group)) groups.set(group, []);
+        groups.get(group).push(control);
+    }
+
+    const dropped = new Set();
+    for (const members of groups.values()) {
+        // EVERY roving control of the group must state the same reason: one enabled control keeps the whole group's stops.
+        const reason = reasonOf(members[0]);
+        if (members.length > 1 && reason !== '' && members.every(member => reasonOf(member) === reason)) {
+            for (const member of members.slice(1)) dropped.add(member);
+        }
+    }
+
+    return { items: all.filter(control => !dropped.has(control)), dropped: Array.from(dropped) };
 }
 
 function px(value) {
@@ -234,7 +272,33 @@ export function computeFit(bar) {
 
     const available = bar.clientWidth - padding - fixed;
     const maxVisible = chooseVisibleCount(items, available, gap, triggerWidth, hasPinned);
-    return { maxVisible, hasPinned, signature: `${maxVisible}|${items.length}|${hasPinned}|${ids.join(',')}`, ids, unmeasured: false };
+    return {
+        maxVisible,
+        hasPinned,
+        collapsing: maxVisible < items.length,
+        signature: `${maxVisible}|${items.length}|${hasPinned}|${bar.hasAttribute?.(LABELS_COLLAPSED) === true}|${ids.join(',')}`,
+        ids,
+        unmeasured: false,
+    };
+}
+
+const LABELS_COLLAPSED = 'data-tm-labels-collapsed';
+
+/**
+ * ToolbarLabels.ShrinkBeforeOverflow: measures the bar with its labels first; when a button would have to leave, the labels
+ * of the icon+text buttons go first (the root carries data-tm-labels-collapsed, which the stylesheet turns into icon-only) and the
+ * bar is measured again. The marker is re-evaluated on EVERY pass, so a widened bar takes its labels back - there is no sticky state.
+ * @param {HTMLElement} bar the toolbar row
+ */
+export function computeFitLabelsFirst(bar) {
+    bar.removeAttribute?.(LABELS_COLLAPSED);
+    let fit = computeFit(bar);
+    if (!fit.unmeasured && fit.collapsing) {
+        bar.setAttribute?.(LABELS_COLLAPSED, 'true');
+        fit = computeFit(bar);
+    }
+
+    return fit;
 }
 
 function outerWidth(element) {
@@ -294,7 +358,17 @@ function writeTabStop(state, item, value) {
 }
 
 function refreshTabStops(state) {
-    const items = rovingItems(state.root);
+    const { items, dropped } = rovingSets(state.root);
+    // A reason stop that dropped out of the roving set (its group states ONE shared reason) is no Tab stop either - nor is any other reason control the roving set does not
+    // contain (a freshly rendered proxy authors tabindex="0" until the first pass reaches it).
+    for (const control of dropped) {
+        writeTabStop(state, control, '-1');
+    }
+
+    for (const control of Array.from(state.root.querySelectorAll?.('[data-tm-reason]') ?? [])) {
+        if (!items.includes(control) && control.getAttribute?.('tabindex') === '0') writeTabStop(state, control, '-1');
+    }
+
     if (items.length === 0) return;
     const stop = items.find(item => item.getAttribute('tabindex') === '0') ?? items[0];
     for (const item of items) {
@@ -302,26 +376,76 @@ function refreshTabStops(state) {
     }
 }
 
+const REASON_MAX_WIDTH_REM = 16;
+const REASON_MARGIN_PX = 8;
+
+/**
+ * Places the reason tooltip of a control (the `.tm-toolbar-btn-reason` card, data-tm-reason) with `position: fixed` coordinates the CSS reads (--tm-reason-left / --tm-reason-top,
+ * data-tm-reason-placed): clamped into the viewport horizontally (the first and the last button of a row, a phone's 390 px) and flipped above the control when there is no room
+ * below, so a row that scrolls or clips its overflow (the phone ribbon) cannot cut it off. (A size container - `container-type: inline-size` - does NOT contain fixed
+ * descendants: only `contain: layout` / a transform would; the coordinates are plain viewport coordinates.)
+ * @param {Element} control the [data-tm-reason] control
+ */
+export function placeReason(control) {
+    const win = globalThis;
+    if (!control?.getBoundingClientRect || !control.style) return;
+    const rect = control.getBoundingClientRect();
+    const rem = parseFloat(win.getComputedStyle?.(win.document?.documentElement)?.fontSize) || 16;
+    const gap = rem * 0.25;
+    const width = REASON_MAX_WIDTH_REM * rem;
+    const viewportWidth = win.innerWidth || 0;
+    const viewportHeight = win.innerHeight || 0;
+    const left = Math.max(REASON_MARGIN_PX, Math.min(rect.left, viewportWidth - width - REASON_MARGIN_PX));
+    const above = rect.bottom + gap + rem * 4 > viewportHeight && rect.top - gap - rem * 4 >= 0;
+    const top = above ? rect.top - gap : rect.bottom + gap;
+    control.style.setProperty('--tm-reason-left', `${left}px`);
+    control.style.setProperty('--tm-reason-top', `${top}px`);
+    if (above) control.setAttribute('data-tm-reason-above', ''); else control.removeAttribute('data-tm-reason-above');
+    control.setAttribute('data-tm-reason-placed', '');
+}
+
 function isTextEntry(target) {
     const tag = String(target?.tagName ?? '').toUpperCase();
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable === true;
 }
 
+/**
+ * Publishes the MEASURED state on the toolbar root: data-tm-toolbar-measured is "false" from the moment a pass is scheduled until its result has been
+ * delivered to .NET (the call returned, i.e. the collapsed set the fit decided is rendered) and "true" otherwise. A host or a test that must act on which
+ * commands are on the bar waits for "true" instead of a delay: the split is computed AFTER the render, so right after a tab switch or a resize the DOM
+ * still shows the previous answer. The attribute is not in the MutationObserver's filter, so writing it never schedules a pass.
+ */
+function markMeasured(state, measured) {
+    if (state.disposed) return;
+    state.root.setAttribute?.('data-tm-toolbar-measured', measured ? 'true' : 'false');
+}
+
 function measure(state) {
     state.frame = 0;
-    if (state.disposed || !state.options.overflow) return;
+    if (state.disposed || !state.options.overflow) { markMeasured(state, true); return; }
     // The root IS the measured row; the selector exists so a host can point at an inner row.
     const bar = state.root.querySelector('[data-tm-toolbar-row]') ?? state.root;
-    const fit = computeFit(bar);
+    const fit = state.options.labelsFirst ? computeFitLabelsFirst(bar) : computeFit(bar);
+    // A bar that is not rendered (clientWidth 0) has nothing to measure: it stays "not measured" until it is laid out and a pass runs again.
     if (fit.unmeasured) return;
     markRedundantDividers(bar);
-    if (fit.signature === state.lastSignature) return;
+    if (fit.signature === state.lastSignature) { if (!state.frame) markMeasured(state, true); return; }
     state.lastSignature = fit.signature;
     // The count and the DOM order of the items cross the interop boundary; C# decides which buttons leave
     // (ToolbarOverflowLayout, the shared partition) from that order, so the ordering rule exists once.
+    // "Measured" is only true when THIS answer is the newest: a pass scheduled while the call is in flight (or already queued) keeps the bar "measuring".
+    const seq = state.measureSeq ?? 0;
+    const settle = () => { if (seq === (state.measureSeq ?? 0) && !state.frame && !state.disposed) markMeasured(state, true); };
+    markMeasured(state, false);
     try {
-        state.dotNetRef?.invokeMethodAsync('OnFitChanged', fit.maxVisible, fit.ids)?.catch(() => {});
-    } catch { /* the circuit is gone */ }
+        const call = state.dotNetRef?.invokeMethodAsync('OnFitChanged', fit.maxVisible, fit.ids);
+        if (call && typeof call.then === 'function') {
+            // Measured once .NET has taken the answer (settled either way - a lost circuit must not leave the bar "measuring" for ever).
+            call.then(settle, settle);
+        } else {
+            settle();
+        }
+    } catch { settle(); /* the circuit is gone */ }
 }
 
 /**
@@ -341,7 +465,19 @@ function restoreLostFocus(state) {
         state.lastFocus = state.root.contains?.(active) === true ? active : null;
         return;
     }
-    const unreachable = last.isConnected === false || Boolean(last.closest?.(COLLAPSED_SELECTOR));
+    // A control that was replaced by another one of the same item (a select that became disabled and is covered by its reason proxy, or the other way round) hands the
+    // focus to the replacement, so a keyboard reader is not dropped onto <body> by a disabled-state change.
+    const item = state.lastFocusItem;
+    if ((last.isConnected === false || last.disabled === true) && item?.isConnected) {
+        const replacement = itemControl(item) ?? item.querySelector?.('select:not([disabled]), input:not([disabled]), textarea:not([disabled])');
+        if (replacement) {
+            state.lastFocus = null;
+            replacement.focus?.();
+            return;
+        }
+    }
+
+    const unreachable = last.isConnected === false || last.disabled === true || Boolean(last.closest?.(COLLAPSED_SELECTOR));
     state.lastFocus = unreachable ? state.lastFocus : null;
     if (!unreachable) return;
     state.lastFocus = null;
@@ -352,6 +488,9 @@ function restoreLostFocus(state) {
 
 function schedule(state) {
     if (state.disposed || state.frame) return;
+    // A newer pass invalidates the answer of one that is still in flight (see measure()).
+    state.measureSeq = (state.measureSeq ?? 0) + 1;
+    markMeasured(state, false);
     state.frame = globalThis.requestAnimationFrame(() => {
         state.frame = 0;
         if (state.disposed) return;
@@ -369,7 +508,7 @@ function schedule(state) {
  * measurement when options.overflow is set. Idempotent: attaching again replaces the registration.
  * @param {HTMLElement} root the .tm-toolbar element
  * @param {{invokeMethodAsync:Function}|null} dotNetRef receives OnFitChanged(maxVisible)
- * @param {{overflow?:boolean}} [options]
+ * @param {{overflow?:boolean, labelsFirst?:boolean}} [options] labelsFirst: icon+text buttons drop their text before any button leaves
  */
 export function attach(root, dotNetRef, options) {
     if (!root) return;
@@ -378,7 +517,7 @@ export function attach(root, dotNetRef, options) {
     const state = {
         root,
         dotNetRef,
-        options: { overflow: Boolean(options?.overflow) },
+        options: { overflow: Boolean(options?.overflow), labelsFirst: Boolean(options?.labelsFirst) },
         lastSignature: null,
         frame: 0,
         disposed: false,
@@ -390,6 +529,12 @@ export function attach(root, dotNetRef, options) {
 
     const onKeyDown = event => {
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+        // A reason proxy is a span that Enter / Space reveal (the component does it): Space must not also scroll the page.
+        if (event.key === ' ' && event.target?.closest?.('.tm-toolbar-reason-proxy')) {
+            event.preventDefault();
+            return;
+        }
+
         if (isTextEntry(event.target)) return;
         const items = rovingItems(root);
         const current = items.indexOf(event.target);
@@ -402,8 +547,28 @@ export function attach(root, dotNetRef, options) {
         event.preventDefault();
         items[target].focus();
     };
+    const placeFrom = event => {
+        const control = event.target?.closest?.('[data-tm-reason]');
+        if (control && root.contains?.(control)) {
+            state.activeReason = control;
+            placeReason(control);
+        }
+    };
+    // A moving pointer re-places the control it is over once (a page that scrolled under a still pointer changes what is hovered without a pointerover of its own).
+    const placeOnMove = event => {
+        const control = event.target?.closest?.('[data-tm-reason]');
+        if (control && control !== state.activeReason) placeFrom(event);
+    };
+    // The card is fixed, the page may move under it (a scroll, a resize): every card that is showing follows its control.
+    const followReason = () => {
+        const shown = Array.from(root.querySelectorAll?.('[data-tm-reason]:hover, [data-tm-reason]:focus-visible, [data-tm-reason][data-tm-reason-open]') ?? []);
+        if (state.activeReason?.isConnected && !shown.includes(state.activeReason)) shown.push(state.activeReason);
+        for (const control of shown) placeReason(control);
+    };
     const onFocusIn = event => {
         state.lastFocus = event.target;
+        state.lastFocusItem = event.target?.closest?.(ITEM_WRAPPER) ?? null;
+        placeFrom(event);
         const items = rovingItems(root);
         if (!items.includes(event.target)) return;
         state.lastRoving = event.target;
@@ -420,6 +585,15 @@ export function attach(root, dotNetRef, options) {
     root.addEventListener('keydown', onKeyDown);
     root.addEventListener('focusin', onFocusIn);
     root.addEventListener('focusout', onFocusOut);
+    // The reason tooltip is placed when it is about to show: on hover and on a tap (focus is placed in onFocusIn).
+    root.addEventListener('pointerover', placeFrom);
+    root.addEventListener('pointermove', placeOnMove, { passive: true });
+    root.addEventListener('click', placeFrom, true);
+    state.placeFrom = placeFrom;
+    state.placeOnMove = placeOnMove;
+    state.followReason = followReason;
+    globalThis.addEventListener?.('scroll', followReason, { capture: true, passive: true });
+    globalThis.addEventListener?.('resize', followReason, { passive: true });
     state.onKeyDown = onKeyDown;
     state.onFocusIn = onFocusIn;
     state.onFocusOut = onFocusOut;
@@ -436,7 +610,7 @@ export function attach(root, dotNetRef, options) {
         // measurement follow the DOM, coalesced into one frame.
         const mutation = new globalThis.MutationObserver(schedulePass);
         // data-tm-divider-redundant is deliberately NOT in the filter: the measurement sets it (no loop).
-        mutation.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'disabled', 'data-rank', 'data-pin'] });
+        mutation.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'disabled', 'aria-disabled', 'data-rank', 'data-pin'] });
         state.observers.push(mutation);
     }
 
@@ -458,9 +632,15 @@ export function detach(root) {
     for (const observer of state.observers) observer.disconnect();
     if (state.frame) globalThis.cancelAnimationFrame?.(state.frame);
     state.frame = 0;
+    root.removeAttribute?.('data-tm-toolbar-measured');
     root.removeEventListener('keydown', state.onKeyDown);
     root.removeEventListener('focusin', state.onFocusIn);
     root.removeEventListener('focusout', state.onFocusOut);
+    root.removeEventListener('pointerover', state.placeFrom);
+    root.removeEventListener('pointermove', state.placeOnMove);
+    root.removeEventListener('click', state.placeFrom, true);
+    globalThis.removeEventListener?.('scroll', state.followReason, true);
+    globalThis.removeEventListener?.('resize', state.followReason);
     for (const [control, original] of state.managed) {
         if (original === null) control.removeAttribute('tabindex');
         else control.setAttribute('tabindex', original);

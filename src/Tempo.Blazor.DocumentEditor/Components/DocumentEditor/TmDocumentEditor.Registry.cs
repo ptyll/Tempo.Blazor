@@ -78,7 +78,8 @@ public partial class TmDocumentEditor
             tooltipKey: "TmDocumentEditor_Undo",
             category: "Edit",
             defaultShortcut: "Ctrl+Z",
-            icon: "undo-2"));
+            icon: "undo-2",
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledNothingToUndo"));
 
         _commandRegistry.Register(new FuncDocumentEditorCommandEntry(
             "redo", affectsData: true,
@@ -89,7 +90,8 @@ public partial class TmDocumentEditor
             tooltipKey: "TmDocumentEditor_Redo",
             category: "Edit",
             defaultShortcut: "Ctrl+Y",
-            icon: "redo-2"));
+            icon: "redo-2",
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledNothingToRedo"));
 
         // ── Insert ───────────────────────────────────────────────────────────
         _commandRegistry.Register(new FuncDocumentEditorCommandEntry(
@@ -249,7 +251,7 @@ public partial class TmDocumentEditor
             tooltipKey: "TmDocumentEditor_PageBreak",
             category: "Insert",
             icon: "separator-horizontal",
-            disabledReasonKey: "TmDocumentEditor_CommandDisabledUnavailable"));
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledBodyOnly"));
 
         RegisterHeaderFooterFieldCommand("insertPageNumber", "TmDocumentEditor_InsertPageNumber", "hash", DocumentFieldType.PageNumber);
         RegisterHeaderFooterFieldCommand("insertPageCount", "TmDocumentEditor_InsertPageCount", "files", DocumentFieldType.PageCount);
@@ -265,7 +267,7 @@ public partial class TmDocumentEditor
             tooltipKey: "TmDocumentEditor_InsertFootnote",
             category: "References",
             icon: "list-plus",
-            disabledReasonKey: "TmDocumentEditor_CommandDisabledUnavailable"));
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledBodyOnly"));
 
         _commandRegistry.Register(new FuncDocumentEditorCommandEntry(
             "insertEndnote", affectsData: true,
@@ -275,7 +277,7 @@ public partial class TmDocumentEditor
             tooltipKey: "TmDocumentEditor_InsertEndnote",
             category: "References",
             icon: "list-end",
-            disabledReasonKey: "TmDocumentEditor_CommandDisabledUnavailable"));
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledBodyOnly"));
 
         RegisterCanvasReferenceCommand("insertCaption", "TmDocumentEditor_InsertCaption", "captions", InsertCaptionAsync);
         RegisterCanvasReferenceCommand("insertCrossReference", "TmDocumentEditor_CrossReference", "scan-line", InsertCrossReferenceAsync);
@@ -608,7 +610,7 @@ public partial class TmDocumentEditor
             descriptionKey: "TmDocumentEditor_PrintPreview",
             tooltipKey: "TmDocumentEditor_PrintPreview",
             category: "View",
-            icon: "printer"));
+            icon: "book-open"));
 
         _commandRegistry.Register(new FuncDocumentEditorCommandEntry(
             "printDocument", affectsData: false,
@@ -692,8 +694,8 @@ public partial class TmDocumentEditor
                 ? "mixed"
                 : ctx.FormattingState.SpacingBefore.ToString("0.##", CultureInfo.InvariantCulture),
             execute: (_, payload) => payload is double spacing ? ApplySpacingBeforeAsync(spacing) : Task.CompletedTask,
-            descriptionKey: "TmDocumentEditor_SpacingBefore",
-            tooltipKey: "TmDocumentEditor_SpacingBefore",
+            descriptionKey: "TmDocumentEditor_SpacingBeforeCommand",
+            tooltipKey: "TmDocumentEditor_SpacingBeforeCommand",
             category: "Paragraph",
             icon: "arrow-up-from-line"));
 
@@ -704,8 +706,8 @@ public partial class TmDocumentEditor
                 ? "mixed"
                 : ctx.FormattingState.SpacingAfter.ToString("0.##", CultureInfo.InvariantCulture),
             execute: (_, payload) => payload is double spacing ? ApplySpacingAfterAsync(spacing) : Task.CompletedTask,
-            descriptionKey: "TmDocumentEditor_SpacingAfter",
-            tooltipKey: "TmDocumentEditor_SpacingAfter",
+            descriptionKey: "TmDocumentEditor_SpacingAfterCommand",
+            tooltipKey: "TmDocumentEditor_SpacingAfterCommand",
             category: "Paragraph",
             icon: "arrow-down-to-line"));
 
@@ -740,12 +742,23 @@ public partial class TmDocumentEditor
         _commandRegistry.Register(new FuncDocumentEditorCommandEntry(
             "zoomPageWidth", affectsData: false,
             computeEnabled: ctx => ctx.HasDocument && UsingCanvasEngine,
-            computeValue: _ => _zoomPageWidth ? "active" : "inactive",
+            computeValue: _ => ZoomPageWidthPressed ? "active" : "inactive",
             execute: (_, _) => SetZoomPageWidthAsync(),
             descriptionKey: "TmDocumentEditor_PageWidth",
             tooltipKey: "TmDocumentEditor_PageWidth",
             category: "View",
             icon: "panel-top"));
+
+        // Phase 11 (fix round): back to the automatic zoom (Ctrl+0). Offered only while the host lets the engine fit the page.
+        _commandRegistry.Register(new FuncDocumentEditorCommandEntry(
+            "resetZoom", affectsData: false,
+            computeEnabled: ctx => ctx.HasDocument && UsingCanvasEngine && PageFitMode != DocumentPageFitMode.Off,
+            computeValue: _ => ZoomFittedAutomatically ? "active" : "inactive",
+            execute: (_, _) => SetZoomAutomaticAsync(),
+            descriptionKey: "TmDocumentEditor_ZoomAutomatic",
+            tooltipKey: "TmDocumentEditor_ZoomAutomatic",
+            category: "View",
+            icon: "scan"));
 
         _commandRegistry.Register(new FuncDocumentEditorCommandEntry(
             "differentFirstPage", affectsData: true,
@@ -828,6 +841,8 @@ public partial class TmDocumentEditor
                 && IsFeatureEnabled(DocumentEditorFeatureNames.TrackChanges),
             CanAddComment = CanStartComment,
             CanCompareDocuments = CanCompareDocuments,
+            IsPhoneLayout = IsMobileLayout,
+            IsComparing = DiffModeActive,
             IsProtected = _isDocumentProtected,
             IsInEditableRegion = _isCaretInEditableRegion
         };
@@ -854,7 +869,7 @@ public partial class TmDocumentEditor
             context.HasDocument, context.IsReadOnly, context.IsProtected, context.IsInEditableRegion,
             context.IsSaving, context.ActiveRegion,
             context.CanExportPdf, context.CanImportDocx, context.CanExportDocx,
-            context.CanTrackChanges, context.CanAddComment, context.CanCompareDocuments,
+            context.CanTrackChanges, context.CanAddComment, context.CanCompareDocuments, context.IsPhoneLayout, context.IsComparing,
             undo.CanUndo, undo.CanRedo, undo.NextUndoDescription, undo.NextRedoDescription,
             formatting.Bold, formatting.Italic, formatting.Underline, formatting.Strikethrough,
             formatting.FontFamily, formatting.FontFamilyMixed, formatting.FontSize, formatting.FontSizeMixed,
@@ -867,7 +882,7 @@ public partial class TmDocumentEditor
             formatting.DoubleStrikethrough,
             formatting.SpacingBefore, formatting.SpacingBeforeMixed,
             formatting.SpacingAfter, formatting.SpacingAfterMixed,
-            _showRuler, _zoomPageWidth, DifferentFirstPageHeaderFooter, DifferentOddAndEvenHeaderFooter,
+            _showRuler, _zoomPageWidth, _zoomAutoFit, PageFitMode, DifferentFirstPageHeaderFooter, DifferentOddAndEvenHeaderFooter,
             selection?.ActiveTableCellId, selection?.ActiveObjectId, selection?.ObjectSelection?.ObjectId,
             _selection.ActiveTableCellId, _selection.ActiveObjectId, _selection.ObjectSelection?.ObjectId,
             // Fáze 10 (command-layer plán): HasActiveImage nově čte i canvas-side aktivní obrázek.
@@ -910,7 +925,7 @@ public partial class TmDocumentEditor
             tooltipKey: key,
             category: "HeaderFooter",
             icon: icon,
-            disabledReasonKey: "TmDocumentEditor_CommandDisabledUnavailable"));
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledHeaderFooterOnly"));
     }
 
     private void RegisterCanvasReferenceCommand(string name, string key, string icon, Func<Task> execute)
@@ -924,7 +939,7 @@ public partial class TmDocumentEditor
             tooltipKey: key,
             category: "References",
             icon: icon,
-            disabledReasonKey: "TmDocumentEditor_CommandDisabledUnavailable"));
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledNeedsCanvasEngine"));
     }
 
     private static bool IsHeaderFooterRegion(string? region) =>

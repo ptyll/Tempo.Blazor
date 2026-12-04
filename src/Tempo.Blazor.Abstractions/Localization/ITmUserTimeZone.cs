@@ -8,7 +8,8 @@ namespace Tempo.Blazor.Localization;
 /// The scoped instance is shared by every consumer, so the browser is read only once per circuit.
 /// <see cref="Zone"/> is UTC on Blazor Server until the browser reports its zone after the first
 /// interactive render; on WebAssembly it is the runtime's local zone, which already is the
-/// browser's zone.
+/// browser's zone. <c>TmTimeline</c> exposes <see cref="IsResolved"/> as <c>data-tz-resolved</c> on its root
+/// so a host or an E2E spec can wait for the zone explicitly.
 /// </summary>
 public interface ITmUserTimeZone
 {

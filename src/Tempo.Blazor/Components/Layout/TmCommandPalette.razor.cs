@@ -76,6 +76,9 @@ public partial class TmCommandPalette : IAsyncDisposable
     private TmFocusScope? _scope;
     private ElementReference _backdrop;
     private ElementReference _input;
+    private string? _scrolledOptionId;
+    private bool _scrollSeeded;
+    private ActiveOptionScrollInterop? _optionScroller;
 
     // Set by the retry: the retry button unmounts with the alert, so focus would fall to <body>;
     // the next render moves it to the search input instead.
@@ -168,6 +171,18 @@ public partial class TmCommandPalette : IAsyncDisposable
 
     /// <summary>Overrides the footer content; renders even without <see cref="ShowFooter"/>.</summary>
     [Parameter] public RenderFragment? FooterTemplate { get; set; }
+
+    /// <summary>
+    /// Per-item attributes splatted on the option element (a test id, a <c>data-*</c> hook). Evaluated on every render. The component's
+    /// own <c>role</c>, <c>id</c>, <c>class</c> and <c>aria-*</c> win over a clashing key. Null (the default) adds nothing.
+    /// </summary>
+    [Parameter] public Func<ICommandPaletteAction, IReadOnlyDictionary<string, object>?>? ItemAttributes { get; set; }
+
+    /// <summary>Additional attributes of the search input (a test id). The component's own <c>role</c>, <c>aria-*</c> and <c>class</c> win.</summary>
+    [Parameter] public IReadOnlyDictionary<string, object>? InputAttributes { get; set; }
+
+    /// <summary>Additional attributes of the close button (a test id).</summary>
+    [Parameter] public IReadOnlyDictionary<string, object>? CloseButtonAttributes { get; set; }
 
     /// <summary>Additional CSS class for the root element.</summary>
     [Parameter] public string? Class { get; set; }
@@ -432,7 +447,8 @@ public partial class TmCommandPalette : IAsyncDisposable
             ? source
             : source.Where(a => a.Title.Contains(_query, StringComparison.OrdinalIgnoreCase)
                              || (a.Description?.Contains(_query, StringComparison.OrdinalIgnoreCase) == true)
-                             || (a.Code?.Contains(_query, StringComparison.OrdinalIgnoreCase) == true));
+                             || (a.Code?.Contains(_query, StringComparison.OrdinalIgnoreCase) == true)
+                             || (a.SearchTerms?.Any(t => t.Contains(_query, StringComparison.OrdinalIgnoreCase)) == true));
 
         // Local matches always come first; the async results are appended after them (O3).
         // Grouping keeps the caller's order and only pulls a category's items together, so a list
@@ -509,6 +525,12 @@ public partial class TmCommandPalette : IAsyncDisposable
 
     private async Task ExecuteAsync(ICommandPaletteAction action)
     {
+        // A disabled action stays reachable (arrows, hover) but never runs, and the palette stays open so the reason can be read.
+        if (action.IsDisabled)
+        {
+            return;
+        }
+
         // Close through the same path as Escape/backdrop: it cancels a possibly in-flight search
         // before the host unmounts us.
         await CloseAsync();
@@ -593,6 +615,31 @@ public partial class TmCommandPalette : IAsyncDisposable
         {
             StateHasChanged();
         }
+
+        // The highlight follows the arrow keys while the focus stays in the input: bring the active option into the list's view (block: nearest,
+        // so a visible row never jumps; the list's scroll-padding keeps it clear of the edges). It runs AFTER the promote above - an unpromoted
+        // popover root is not laid out yet - and never on the opening render: the first option is already in view, and the seed keeps
+        // the first interop of a session for a real arrow press.
+        var activeId = IsOpen && _filtered.Count > 0 && _highlightedIndex >= 0 && _highlightedIndex < _filtered.Count ? OptionId(_highlightedIndex) : null;
+        if (!IsOpen)
+        {
+            _scrolledOptionId = null;
+            _scrollSeeded = false;
+        }
+        else if (!_scrollSeeded)
+        {
+            _scrollSeeded = true;
+            _scrolledOptionId = activeId;
+        }
+        else if (activeId is not null && !string.Equals(activeId, _scrolledOptionId, StringComparison.Ordinal))
+        {
+            _scrolledOptionId = activeId;
+            await (_optionScroller ??= new ActiveOptionScrollInterop(JS)).ScrollAsync(activeId);
+        }
+        else if (activeId is null)
+        {
+            _scrolledOptionId = null;
+        }
     }
 
     /// <inheritdoc />
@@ -602,5 +649,6 @@ public partial class TmCommandPalette : IAsyncDisposable
         CancelRequest();
         if (_scope is not null) await _scope.DisposeAsync();
         if (_gate is not null) await _gate.DisposeAsync();
+        if (_optionScroller is not null) await _optionScroller.DisposeAsync();
     }
 }

@@ -1,0 +1,84 @@
+{
+  "itemName": "DocumentReasonButton",
+  "kind": "Component",
+  "category": "Document Editor",
+  "description": "DocumentEditor infrastructure (hidden from the editor, not part of the public surface). A plain editor button - the header's Save / Undo / Redo - whose disabled state states its reason (decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE, widened to the header). Disabled it is aria-disabled instead of the native disabled (it stays in the Tab order; a click, Enter and Space run nothing), has no native title, a plain aria-label and the reason as its description and as a tooltip on focus, hover and a tap that Escape dismisses. Enabled it is an ordinary button with its title hint.",
+  "packageId": "Tempo.Blazor.DocumentEditor",
+  "namespace": "Tempo.Blazor.Components.DocumentEditor",
+  "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentReasonButton.razor",
+  "documentationStatus": "generated",
+  "requiredImports": [
+    "@using Tempo.Blazor.Components.DocumentEditor"
+  ],
+  "parameters": [
+    {
+      "name": "ChildContent",
+      "type": "RenderFragment?",
+      "isRequired": false,
+      "description": "The button's content (the icon and label)."
+    },
+    {
+      "name": "Class",
+      "type": "string?",
+      "isRequired": false,
+      "description": "CSS classes of the button."
+    },
+    {
+      "name": "Command",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The command name (data-command)."
+    },
+    {
+      "name": "Disabled",
+      "type": "bool",
+      "isRequired": false,
+      "description": "Whether the command is unavailable. The button is then aria-disabled and states Reason."
+    },
+    {
+      "name": "EnabledTitle",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The title and accessible name while the button is enabled (the label, plus for Undo / Redo the step it would run). Defaults to Label."
+    },
+    {
+      "name": "KeyShortcuts",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The aria-keyshortcuts."
+    },
+    {
+      "name": "Label",
+      "type": "string",
+      "isRequired": true,
+      "description": "The plain label: the accessible name while the button is disabled, and the visible prefix of the reason tooltip."
+    },
+    {
+      "name": "OnClick",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised when the enabled button is activated. Never raised while it is disabled."
+    },
+    {
+      "name": "Reason",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The words behind a disabled command; never blank for a disabled button (a blank one falls back to \"unavailable\")."
+    },
+    {
+      "name": "TestId",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The data-testid."
+    },
+    {
+      "name": "TooltipAlign",
+      "type": "string?",
+      "isRequired": false,
+      "description": "end grows the tooltip inward from the trailing edge (a button at the right end of the header); default start."
+    }
+  ],
+  "cssClasses": [
+    "tm-toolbar-btn-reason"
+  ]
+}

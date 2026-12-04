@@ -36,7 +36,9 @@ public sealed class DocumentEditorCanvasCommandRegistryE2ETests : WasmTestBase
         var output = CreateOutputDirectory("phase16-superscript");
         await SelectCanvasTextRangeAsync(page, AgreementBlockId, 0, 12);
 
-        var superscript = page.GetByTestId("document-superscript");
+        // Superscript is OverflowOnly (DE-1.2): it lives in the core More menu as a check-marked entry.
+        await DocumentEditorRedesignE2EHelpers.OpenMoreAsync(page);
+        var superscript = page.Locator("[role='menu'] [data-testid='document-superscript']");
         Assert.IsFalse(
             await superscript.IsDisabledAsync(),
             "superscript musí být enabled — nově registrovaný v command registry (dřív jen callback fallback).");
@@ -47,7 +49,9 @@ public sealed class DocumentEditorCanvasCommandRegistryE2ETests : WasmTestBase
             """, 10_000);
         await ViewportScreenshotAsync(page, Path.Combine(output, "00-superscript-applied.png"));
 
-        await Assertions.Expect(superscript).ToHaveAttributeAsync("aria-pressed", "true", new() { Timeout = 5_000 });
+        await DocumentEditorRedesignE2EHelpers.OpenMoreAsync(page);
+        await Assertions.Expect(page.Locator("[role='menu'] [data-testid='document-superscript']"))
+            .ToHaveAttributeAsync("aria-checked", "true", new() { Timeout = 5_000 });
     }
 
     /// <summary>Edge case: header/footer kontextové toggly (differentFirstPage, closeHeaderFooter) — enabled jen v HF módu.</summary>
@@ -60,13 +64,12 @@ public sealed class DocumentEditorCanvasCommandRegistryE2ETests : WasmTestBase
         await OpenDocumentAsync(page);
 
         var output = CreateOutputDirectory("phase16-header-footer");
-        await page.EvaluateAsync(
+        await CanvasInteropBridge.EvaluateAsync(page,
             """
             () => {
                 const host = document.querySelector('[data-testid="document-canvas-engine-host"]');
                 const handle = host?.getAttribute('data-canvas-engine-handle') || '';
-                return import('/_content/Tempo.Blazor.DocumentEditor/js/document-editor-canvas/interop.mjs')
-                    .then(module => module.editHeaderFooter(handle, 'Header'));
+                return window.__tmCanvasInterop.editHeaderFooter(handle, 'Header');
             }
             """);
         await page.GetByTestId("document-ribbon-tab-header-footer").WaitForAsync(new LocatorWaitForOptions { Timeout = 10_000 });
@@ -135,13 +138,19 @@ public sealed class DocumentEditorCanvasCommandRegistryE2ETests : WasmTestBase
             """,
             null,
             new PageWaitForFunctionOptions { Timeout = 10_000 });
+        // The in-table flag reaches the root through the editor's debounced selection sync: once it is there that sync (and the command state it
+        // rebuilds) has rendered, so a palette opened now is not re-created by a late editor render under the fill.
+        await page.WaitForFunctionAsync(
+            """
+            () => document.querySelector('[data-testid="document-canvas-engine-root"]')
+                ?.getAttribute('data-canvas-selection-in-table') === 'true'
+            """,
+            null,
+            new PageWaitForFunctionOptions { Timeout = 15_000 });
 
         // Command palette → "Table properties" opens the Properties side panel (no engine no-op).
-        await page.GetByTestId("document-canvas-hidden-input").FocusAsync();
-        await page.Keyboard.PressAsync("Control+Shift+P");
-        await Assertions.Expect(page.GetByTestId("document-command-palette")).ToBeVisibleAsync(new() { Timeout = 10_000 });
-        await page.GetByTestId("document-command-palette-search").FillAsync("tableProperties");
-        var tablePropertiesItem = page.Locator("[data-testid='document-command-palette-item'][data-command='tableProperties'] button");
+        await OpenCommandPaletteAndSearchAsync(page, "tableProperties");
+        var tablePropertiesItem = page.Locator("[data-testid='document-command-palette-item'][data-command='tableProperties']");
         await Assertions.Expect(tablePropertiesItem).ToBeEnabledAsync(new() { Timeout = 10_000 });
         await tablePropertiesItem.ClickAsync();
 
@@ -153,8 +162,7 @@ public sealed class DocumentEditorCanvasCommandRegistryE2ETests : WasmTestBase
 
         // Edge case: close the panel, select the inline image and run "Replace image" — the SAME
         // panel-opening contract must hold for the image properties commands.
-        await page.GetByTestId("document-side-panel-close").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("document-side-panel")).ToBeHiddenAsync(new() { Timeout = 10_000 });
+        await CloseInspectorAsync(page);
 
         var imagePoint = await ScrollToCanvasElementAsync(page, "[data-canvas-object][data-object-id='contract-inline-image']");
         await page.Mouse.ClickAsync((float)imagePoint.X, (float)imagePoint.Y);
@@ -169,20 +177,15 @@ public sealed class DocumentEditorCanvasCommandRegistryE2ETests : WasmTestBase
             null,
             new PageWaitForFunctionOptions { Timeout = 10_000 });
 
-        // Selecting an object may auto-open the panel — close it so the palette command's own
-        // panel-opening behaviour is what the assertion proves.
-        var panelOpen = await page.GetByTestId("document-side-panel").IsVisibleAsync();
-        if (panelOpen)
-        {
-            await page.GetByTestId("document-side-panel-close").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("document-side-panel")).ToBeHiddenAsync(new() { Timeout = 10_000 });
-        }
+        // Selecting an object opens the inspector as its image CONTEXT on a desktop (the engine's selection report reaches Blazor
+        // after the canvas attribute above flips). Wait for that STATE, then close it, so the palette command's own panel-opening
+        // behaviour is what the assertion proves - a one-shot IsVisible read right after the click raced the report.
+        await Assertions.Expect(page.Locator("[data-testid='document-side-panel'][data-context='image']"))
+            .ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await CloseInspectorAsync(page);
 
-        await page.GetByTestId("document-canvas-hidden-input").FocusAsync();
-        await page.Keyboard.PressAsync("Control+Shift+P");
-        await Assertions.Expect(page.GetByTestId("document-command-palette")).ToBeVisibleAsync(new() { Timeout = 10_000 });
-        await page.GetByTestId("document-command-palette-search").FillAsync("replaceImage");
-        var replaceImageItem = page.Locator("[data-testid='document-command-palette-item'][data-command='replaceImage'] button");
+        await OpenCommandPaletteAndSearchAsync(page, "replaceImage");
+        var replaceImageItem = page.Locator("[data-testid='document-command-palette-item'][data-command='replaceImage']");
         await Assertions.Expect(replaceImageItem).ToBeEnabledAsync(new() { Timeout = 10_000 });
         await replaceImageItem.ClickAsync();
 
@@ -194,6 +197,56 @@ public sealed class DocumentEditorCanvasCommandRegistryE2ETests : WasmTestBase
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Opens the command palette from the canvas and types the query, waiting for the STATE each step produces: the palette is up, its
+    /// search input holds the focus (the core palette focuses it on open), and after the fill the input still holds the query - a fill into
+    /// a palette that was re-created by a late editor render would leave an empty field, which the value assertion catches.
+    /// </summary>
+    private static async Task OpenCommandPaletteAndSearchAsync(IPage page, string query)
+    {
+        await page.GetByTestId("document-canvas-hidden-input").FocusAsync();
+        await page.Keyboard.PressAsync("Control+Shift+P");
+        var search = page.GetByTestId("document-command-palette-search");
+        await Assertions.Expect(page.GetByTestId("document-command-palette")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        try
+        {
+            await Assertions.Expect(search).ToBeFocusedAsync(new() { Timeout = 10_000 });
+        }
+        catch (PlaywrightException ex)
+        {
+            var active = await page.EvaluateAsync<string>(
+                "() => { const a = document.activeElement; return a ? a.tagName + '|' + (a.getAttribute('data-testid') || '') + '|' + (a.className || '') : 'none'; }");
+            throw new PlaywrightException($"The command palette opened but its search input never took the focus; the focus is on [{active}]. {ex.Message}", ex);
+        }
+
+        await search.FillAsync(query);
+        await Assertions.Expect(search).ToHaveValueAsync(query, new() { Timeout = 10_000 });
+    }
+
+    /// <summary>
+    /// Closes the inspector: a selected object shows it as the CONTEXT (desktop dock, tablet side sheet), whose X only dismisses the context and
+    /// returns to the tabs; the tabs' own X then closes the panel. Every step waits for the STATE the previous click produces (the context
+    /// header gone, the tabs' X rendered) - a one-shot <c>CountAsync</c> straight after the click races the Blazor re-render and, on a loaded
+    /// machine, skipped the second X and timed out on "panel hidden".
+    /// </summary>
+    private static async Task CloseInspectorAsync(IPage page)
+    {
+        var panel = page.GetByTestId("document-side-panel");
+        var contextPanel = page.Locator("[data-testid='document-side-panel'][data-context]");
+        if (await contextPanel.CountAsync() > 0)
+        {
+            await page.GetByTestId("document-side-panel-context-close").ClickAsync();
+            await Assertions.Expect(contextPanel).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+        }
+
+        if (await panel.CountAsync() > 0)
+        {
+            await page.GetByTestId("document-side-panel-close").ClickAsync(new() { Timeout = 10_000 });
+        }
+
+        await Assertions.Expect(panel).ToBeHiddenAsync(new() { Timeout = 10_000 });
+    }
 
     /// <summary>
     /// Scrolls until the selector's element exists (hit rects render only for VISIBLE pages),
@@ -228,13 +281,44 @@ public sealed class DocumentEditorCanvasCommandRegistryE2ETests : WasmTestBase
             var delta = point is null ? 900 : Math.Clamp(point.Y - 500, -800, 800);
             await page.Mouse.MoveAsync(700, 500);
             await page.Mouse.WheelAsync(0, (float)delta);
-            await page.WaitForTimeoutAsync(200);
+            await WaitForCanvasScrollToSettleAsync(page);
         }
     }
 
+    /// <summary>
+    /// Waits until the canvas stopped moving after a wheel scroll: a snapshot of the rendered hit rects (how many there are, where the first one
+    /// sits on screen) plus the window scroll offset is unchanged for eight consecutive animation frames. A wheel scroll is applied
+    /// asynchronously (and on a loaded machine the visible pages re-render a few frames later), so a point read - or a click - straight after
+    /// it can land on a layout that is still moving. This replaces a fixed 200 ms pause with the state it was guessing at. It gives up after
+    /// 180 frames and answers false: the caller re-reads the point and decides, so a layer that never settles cannot hang the spec.
+    /// </summary>
+    private static Task<bool> WaitForCanvasScrollToSettleAsync(IPage page)
+        => page.EvaluateAsync<bool>(
+            """
+            () => new Promise(resolve => {
+                const snapshot = () => {
+                    const rects = document.querySelectorAll('[data-canvas-text-rect], [data-canvas-table-cell], [data-canvas-object]');
+                    const first = rects[0]?.getBoundingClientRect();
+                    return rects.length + ':' + (first ? Math.round(first.top) + ',' + Math.round(first.left) : '-') + ':' + Math.round(window.scrollY);
+                };
+                let last = snapshot();
+                let stable = 0;
+                let frames = 0;
+                const tick = () => {
+                    const now = snapshot();
+                    stable = now === last ? stable + 1 : 0;
+                    last = now;
+                    if (stable >= 8) resolve(true);
+                    else if (++frames >= 180) resolve(false);
+                    else requestAnimationFrame(tick);
+                };
+                requestAnimationFrame(tick);
+            })
+            """);
+
     private async Task OpenDocumentAsync(IPage page)
     {
-        await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?documentId={ContractDocumentId}", WaitUntilState.DOMContentLoaded);
+        await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?bounded=false&documentId={ContractDocumentId}", WaitUntilState.DOMContentLoaded);
         await page.WaitForSelectorAsync(
             "[data-testid='document-canvas-engine-host'][data-canvas-engine-ready='true']",
             new PageWaitForSelectorOptions { State = WaitForSelectorState.Attached, Timeout = 120_000 });

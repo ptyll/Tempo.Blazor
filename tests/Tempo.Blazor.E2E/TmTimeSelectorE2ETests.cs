@@ -323,13 +323,22 @@ public sealed class TmTimeSelectorE2ETests : WasmTestBase
     {
         var page = await OpenTimeInputAsync(399, 844, touch: true);
         var card = page.Locator("[data-testid='time-selector-inline-card']");
+        var root = card.Locator("[data-testid='time-selector']");
         await page.SetViewportSizeAsync(399, 93);
+
+        // The window `resize` event is delivered on the page's next frame, not when
+        // SetViewportSizeAsync returns. Fit is measured from that event and is LOCKED once the
+        // keyboard is open (focused editable + visualViewport < 0.6 x its max), so focusing the
+        // input before the shrink was measured makes the resize the keyboard-open signal and fit
+        // stays "regular". A real keyboard opens on an already-measured small frame; wait for the
+        // measurement so the test models that order instead of racing it.
+        await Assertions.Expect(root).ToHaveAttributeAsync("data-tm-time-fit", "square");
+        await Assertions.Expect(root).Not.ToHaveAttributeAsync("data-tm-time-keyboard", "open");
+
         await card.Locator("[data-testid='time-selector-host-input']").FocusAsync();
 
-        await Assertions.Expect(card.Locator("[data-testid='time-selector']"))
-            .ToHaveAttributeAsync("data-tm-time-keyboard", "open");
-        await Assertions.Expect(card.Locator("[data-testid='time-selector']"))
-            .ToHaveAttributeAsync("data-tm-time-fit", "square");
+        await Assertions.Expect(root).ToHaveAttributeAsync("data-tm-time-keyboard", "open");
+        await Assertions.Expect(root).ToHaveAttributeAsync("data-tm-time-fit", "square");
         await Assertions.Expect(card.Locator("[data-testid='time-selector-grid-hours']")).ToHaveCountAsync(0);
         await Assertions.Expect(card.Locator("[data-testid='time-selector-presets']")).ToHaveCountAsync(0);
         await Assertions.Expect(card.Locator("[data-testid='time-selector-increase-hours']")).ToHaveCountAsync(0);
@@ -645,17 +654,46 @@ public sealed class TmTimeSelectorE2ETests : WasmTestBase
         // synthetic PointerEvent is cancelled by lostpointercapture (setPointerCapture is a
         // no-op for untrusted events). Playwright's mouse drag is a trusted pointer pipeline
         // through the same pointer-drag.js bind. 48 px up = 2 hour steps.
-        var box = await hours.BoundingBoxAsync();
-        Assert.IsNotNull(box, "hours spinbutton must be measurable");
-        Assert.IsTrue(box!.Y > 48, $"hours must sit below y=48 so the swipe-up stays on-screen (y={box.Y})");
-        var x = (int)Math.Round(box.X + box.Width / 2);
-        var startY = (int)Math.Round(box.Y + box.Height / 2);
-        await page.Mouse.MoveAsync(x, startY);
-        await page.Mouse.DownAsync();
-        await page.Mouse.MoveAsync(x, startY - 48, new MouseMoveOptions { Steps = 8 });
-        await page.Mouse.UpAsync();
+        var echo = page.Locator("[data-testid='time-selector-swipe-echo']");
+        // The swipe session is attached from the component's first render through a lazily imported module and nothing on the page says when it is bound: a drag
+        // that lands before that is not a swipe at all (the echo stays 14:30). Repeat the drag only while NOTHING moved; a half-moved echo is a real failure.
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            // The page is still scrolling for a moment after the scroll-into-view (late layout shifts above the card move the spin by tens of pixels), so the box is
+            // measured again for every attempt and only once it stood still between two reads.
+            var box = await hours.BoundingBoxAsync();
+            for (var settle = 0; settle < 20; settle++)
+            {
+                await page.WaitForTimeoutAsync(100);
+                var again = await hours.BoundingBoxAsync();
+                var still = box is not null && again is not null && Math.Abs(again.Y - box.Y) < 0.5 && Math.Abs(again.X - box.X) < 0.5;
+                box = again;
+                if (still)
+                {
+                    break;
+                }
+            }
 
-        await Assertions.Expect(page.Locator("[data-testid='time-selector-swipe-echo']"))
-            .ToContainTextAsync("16:30", new() { Timeout = 20_000 });
+            Assert.IsNotNull(box, "hours spinbutton must be measurable");
+            Assert.IsTrue(box!.Y > 48, $"hours must sit below y=48 so the swipe-up stays on-screen (y={box.Y})");
+            var x = (int)Math.Round(box.X + box.Width / 2);
+            var startY = (int)Math.Round(box.Y + box.Height / 2);
+            await page.Mouse.MoveAsync(x, startY);
+            await page.Mouse.DownAsync();
+            await page.Mouse.MoveAsync(x, startY - 48, new MouseMoveOptions { Steps = 8 });
+            await page.Mouse.UpAsync();
+            try
+            {
+                await Assertions.Expect(echo).ToContainTextAsync("16:30", new() { Timeout = 3_000 });
+                return;
+            }
+            catch (PlaywrightException)
+            {
+                // the drag was not recognised yet (bind pending): try again - but only while nothing moved
+                Assert.IsTrue((await echo.InnerTextAsync()).Contains("14:30", StringComparison.Ordinal), "a swipe that moved the value must reach 16:30");
+            }
+        }
+
+        await Assertions.Expect(echo).ToContainTextAsync("16:30", new() { Timeout = 5_000 });
     }
 }

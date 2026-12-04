@@ -51,7 +51,7 @@ public sealed class DocumentEditorCanvasAccessibilityE2ETests : WasmTestBase
         await OpenCanvasDocumentAsync(page, "phase-17-canvas-comments-revisions");
         var searchToken = await ReadFirstMirrorSearchTokenAsync(page);
         Assert.IsFalse(string.IsNullOrWhiteSpace(searchToken), "Phase 17 mirror should expose searchable text.");
-        await ExecuteCanvasCommandAsync(page, "find", new { query = searchToken });
+        await ExecuteCanvasFindAsync(page, searchToken);
         await Assertions.Expect(page.GetByTestId("document-canvas-live-region"))
             .ToHaveAttributeAsync("data-canvas-live-kind", "find", new() { Timeout = 10_000 });
         await Assertions.Expect(page.GetByTestId("document-canvas-live-region"))
@@ -160,21 +160,22 @@ public sealed class DocumentEditorCanvasAccessibilityE2ETests : WasmTestBase
         await page.Keyboard.PressAsync("Control+Shift+P");
         await Assertions.Expect(page.GetByTestId("document-command-palette"))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });
-        await Assertions.Expect(page.GetByTestId("document-command-palette-dialog"))
-            .ToHaveAttributeAsync("data-focus-trap-active", "true", new() { Timeout = 10_000 });
+        // Phase 5: the palette is a core TmModal - the trap is the core focus scope (the dialog element inside the overlay).
+        await Assertions.Expect(page.Locator("[data-testid='document-command-palette'] [role='dialog']"))
+            .ToHaveAttributeAsync("data-tm-focus-trap-active", "true", new() { Timeout = 10_000 });
         await Assertions.Expect(page.GetByTestId("document-command-palette-search"))
             .ToBeFocusedAsync(new() { Timeout = 10_000 });
 
         await page.Keyboard.PressAsync("Shift+Tab");
-        Assert.IsTrue(await ActiveElementIsInsideAsync(page, "document-command-palette-dialog"), await ActiveElementDebugAsync(page));
+        Assert.IsTrue(await ActiveElementIsInsideAsync(page, "document-command-palette"), await ActiveElementDebugAsync(page));
         await page.EvaluateAsync(
             """
             () => document.querySelector('[data-testid="document-canvas-hidden-input"]')?.focus()
             """);
         await WaitForPredicateAsync(page, """
-            () => document.querySelector('[data-testid="document-command-palette-dialog"]')?.contains(document.activeElement) === true
+            () => document.querySelector('[data-testid="document-command-palette"]')?.contains(document.activeElement) === true
             """, 10_000);
-        Assert.IsTrue(await ActiveElementIsInsideAsync(page, "document-command-palette-dialog"), await ActiveElementDebugAsync(page));
+        Assert.IsTrue(await ActiveElementIsInsideAsync(page, "document-command-palette"), await ActiveElementDebugAsync(page));
 
         var output = CreateOutputDirectory(nameof(Phase21_CanvasFocusManagementAndDialogTrap_AreKeyboardReady));
         var screenshotPath = Path.Combine(output, "phase21-focus-management-command-palette.png");
@@ -206,6 +207,59 @@ public sealed class DocumentEditorCanvasAccessibilityE2ETests : WasmTestBase
         await DocumentEditorCanvasVisualAssert.AssertNoUiOverlapAsync(page);
     }
 
+    [TestMethod]
+    [Description("Phase 18: the page region's focus ring is the keyboard's - Tab into the canvas draws it, a mouse click into the page does not (the hidden textarea always matches :focus-visible)")]
+    public async Task Phase18_CanvasFocusRing_ShowsForTheKeyboard_NotForTheMouse()
+    {
+        var context = await CreateContextAsync(new BrowserNewContextOptions
+        {
+            ViewportSize = new ViewportSize { Width = 1440, Height = 1000 },
+            Locale = "en-US",
+            IgnoreHTTPSErrors = true
+        });
+        var page = await context.NewPageAsync();
+        await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?bounded=false&documentId=contract-demo", WaitUntilState.DOMContentLoaded);
+        await WaitForPredicateAsync(page, """
+            () => document.querySelector('[data-testid="document-canvas-engine-host"][data-canvas-engine-ready="true"]')
+                && document.querySelectorAll('[data-canvas-text-rect]').length >= 1
+            """, 60_000);
+        await page.WaitForTimeoutAsync(600);
+
+        // A mouse click into the text: the caret is there, the ring is not.
+        var point = await page.EvaluateAsync<CanvasPoint>("""
+            () => {
+                const rect = document.querySelector('[data-canvas-text-rect]').getBoundingClientRect();
+                return { x: rect.left + Math.min(8, rect.width / 2), y: rect.top + rect.height / 2 };
+            }
+            """);
+        await page.Mouse.ClickAsync((float)point.X, (float)point.Y);
+        await Assertions.Expect(page.GetByTestId("document-canvas-hidden-input")).ToBeFocusedAsync(new() { Timeout = 10_000 });
+        Assert.AreEqual("none", await SurfaceOutlineStyleAsync(page), "a mouse click into the page does not draw the focus ring");
+        Assert.IsNull(await page.GetByTestId("document-canvas-engine-mount").GetAttributeAsync("data-focus-visible"));
+
+        // Tab from the ribbon into the canvas: the focus arrives from the keyboard, the ring appears.
+        await page.GetByTestId("document-ribbon-tab-home").FocusAsync();
+        var reached = false;
+        for (var step = 0; step < 120 && !reached; step++)
+        {
+            await page.Keyboard.PressAsync("Tab");
+            reached = await page.EvaluateAsync<bool>("() => document.activeElement?.getAttribute('data-testid') === 'document-canvas-hidden-input'");
+        }
+
+        Assert.IsTrue(reached, "Tab reaches the canvas input");
+        Assert.AreEqual("true", await page.GetByTestId("document-canvas-engine-mount").GetAttributeAsync("data-focus-visible"), "a keyboard focus marks the canvas mount");
+        Assert.AreEqual("solid", await SurfaceOutlineStyleAsync(page), "and the page surface draws the focus ring");
+
+        // Back to the mouse: the next click into the page takes the ring away.
+        await page.Mouse.ClickAsync((float)point.X, (float)point.Y);
+        await WaitForPredicateAsync(page, "() => !document.querySelector('[data-testid=\"document-canvas-engine-mount\"]').hasAttribute('data-focus-visible')", 10_000);
+        Assert.AreEqual("none", await SurfaceOutlineStyleAsync(page));
+        await page.Context.CloseAsync();
+    }
+
+    private static Task<string> SurfaceOutlineStyleAsync(IPage page)
+        => page.EvaluateAsync<string>("() => getComputedStyle(document.querySelector('.tm-document-editor__page-surface')).outlineStyle");
+
     private async Task OpenCanvasDocumentAsync(IPage page, string documentId)
     {
         await GotoAppReadyAsync(page, $"{BaseUrl}/canvas-engine-host?documentId={documentId}&showToolbar=true", WaitUntilState.DOMContentLoaded);
@@ -219,18 +273,58 @@ public sealed class DocumentEditorCanvasAccessibilityE2ETests : WasmTestBase
         await WaitForPredicateAsync(page, "() => document.querySelector('[data-testid=\"document-canvas-a11y-mirror\"]')?.children.length > 0", 30_000);
     }
 
-    private static async Task ExecuteCanvasCommandAsync(IPage page, string commandId, object argument)
+    /// <summary>
+    /// Runs the engine's <c>find</c> on the mounted canvas the way an automation seam can: through the engine module, by handle.
+    /// <para>
+    /// Mitigation, not a root-cause fix (Phase 10 diagnosis, 5 of 8 runs on a CPU-loaded machine): a plain <c>page.EvaluateAsync</c> that
+    /// calls <c>execCommand</c> was torn down by Chromium with "Execution context was destroyed, most likely because of a navigation"
+    /// although the page never navigates - no frame navigation, no <c>Runtime.executionContextDestroyed</c>/<c>Cleared</c> CDP event,
+    /// the same document and URL afterwards; the smaller evaluates around it (readyState, the module import, the handle read) all
+    /// succeeded and only the one that runs the engine command died, so the product is not the trigger. <c>WaitForPredicateAsync</c> re-issues the evaluate
+    /// on the live context until it reports success (an async predicate is really awaited there - R8; Playwright's own
+    /// <c>WaitForFunctionAsync</c> would take the Promise object for already-truthy).
+    /// </para>
+    /// <para>
+    /// The retry may re-run a function that already executed the command before it died, so this seam is for IDEMPOTENT queries ONLY
+    /// (<c>find</c> re-selects the same match) - never a mutating command. A run-once guard keyed by this call's nonce on <c>window</c>
+    /// makes the retry a no-op after a run that did reach the engine; the guard entry is removed again once the call returned.
+    /// </para>
+    /// </summary>
+    private static async Task ExecuteCanvasFindAsync(IPage page, string query)
     {
-        await page.EvaluateAsync(
-            """
-            async ([commandId, argument]) => {
-                const host = document.querySelector('[data-testid="document-canvas-engine-host"]');
-                const handle = host?.getAttribute('data-canvas-engine-handle') || '';
-                const module = await import('/_content/Tempo.Blazor.DocumentEditor/js/document-editor-canvas/interop.mjs');
-                module.execCommand(handle, commandId, JSON.stringify(argument));
+        var nonce = Guid.NewGuid().ToString("N");
+        await page.WaitForSelectorAsync("[data-testid='document-canvas-engine-host'][data-canvas-engine-ready='true']", new PageWaitForSelectorOptions { Timeout = 30_000 });
+        try
+        {
+            await WaitForPredicateAsync(
+                page,
+                """
+                async ([nonce, query]) => {
+                    const host = document.querySelector('[data-testid="document-canvas-engine-host"]');
+                    const handle = host?.getAttribute('data-canvas-engine-handle') || '';
+                    if (!handle) return false;
+                    const ran = window.__tmFindRuns || (window.__tmFindRuns = new Set());
+                    if (ran.has(nonce)) return true;
+                    ran.add(nonce);
+                    const module = await import('/_content/Tempo.Blazor.DocumentEditor/js/document-editor-canvas/interop.mjs');
+                    module.execCommand(handle, 'find', JSON.stringify({ query }));
+                    return true;
+                }
+                """,
+                new object[] { nonce, query },
+                30_000);
+        }
+        finally
+        {
+            try
+            {
+                await page.EvaluateAsync("nonce => window.__tmFindRuns?.delete(nonce)", nonce);
             }
-            """,
-            new object[] { commandId, argument });
+            catch (PlaywrightException)
+            {
+                // The page went away with the test: nothing left to clean.
+            }
+        }
     }
 
     private static async Task ClickCanvasBlockAsync(IPage page, string blockId, int offset)
@@ -335,7 +429,7 @@ public sealed class DocumentEditorCanvasAccessibilityE2ETests : WasmTestBase
         """
         () => ({
             toolbarKeyboardMode: document.querySelector('[data-testid="document-toolbar"]')?.getAttribute('data-keyboard-mode') || '',
-            commandPaletteTrap: document.querySelector('[data-testid="document-command-palette-dialog"]')?.getAttribute('data-focus-trap-active') || '',
+            commandPaletteTrap: document.querySelector('[data-testid="document-command-palette"] [role="dialog"]')?.getAttribute('data-tm-focus-trap-active') || '',
             canvasShortcutLast: document.querySelector('[data-testid="document-canvas-engine-root"]')?.getAttribute('data-canvas-shortcut-last') || '',
             activeSidePanelTab: document.querySelector('[data-testid="document-side-panel"]')?.getAttribute('data-active-tab') || '',
             activeElementTestId: document.activeElement?.getAttribute('data-testid') || '',

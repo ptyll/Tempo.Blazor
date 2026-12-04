@@ -134,8 +134,9 @@
                 else if (_selectedCategory == "Number")
                 {
                     <div class="tm-fcd__field-row">
-                        <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_DecimalPlaces"]</label>
+                        <label class="tm-fcd__field-label" for="@FieldId("decimals")">@Loc["TmSpreadsheet_DecimalPlaces"]</label>
                         <TmNumberInput Class="tm-fcd__decimal"
+                                       Id="@FieldId("decimals")"
                                        Min="0" Max="30"
                                        Value="_numDecimalPlaces"
                                        ValueChanged="OnDecimalPlacesChanged" />
@@ -151,15 +152,16 @@
                 else if (_selectedCategory == "Currency" || _selectedCategory == "Accounting")
                 {
                     <div class="tm-fcd__field-row">
-                        <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_DecimalPlaces"]</label>
+                        <label class="tm-fcd__field-label" for="@FieldId("decimals")">@Loc["TmSpreadsheet_DecimalPlaces"]</label>
                         <TmNumberInput Class="tm-fcd__decimal"
+                                       Id="@FieldId("decimals")"
                                        Min="0" Max="30"
                                        Value="_numDecimalPlaces"
                                        ValueChanged="OnDecimalPlacesChanged" />
                     </div>
                     <div class="tm-fcd__field-row">
-                        <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_CurrencySymbol"]</label>
-                        <select class="tm-fcd__input" @onchange="OnCurrencySymbolChange">
+                        <label class="tm-fcd__field-label" for="@FieldId("currency")">@Loc["TmSpreadsheet_CurrencySymbol"]</label>
+                        <select class="tm-fcd__input" id="@FieldId("currency")" @onchange="OnCurrencySymbolChange">
                             <option value="Kč" selected="@(_currencySymbol == "Kč")">Kč</option>
                             <option value="$" selected="@(_currencySymbol == "$")">$</option>
                             <option value="€" selected="@(_currencySymbol == "€")">€</option>
@@ -186,8 +188,9 @@
                 else if (_selectedCategory == "Percentage")
                 {
                     <div class="tm-fcd__field-row">
-                        <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_DecimalPlaces"]</label>
+                        <label class="tm-fcd__field-label" for="@FieldId("decimals")">@Loc["TmSpreadsheet_DecimalPlaces"]</label>
                         <TmNumberInput Class="tm-fcd__decimal"
+                                       Id="@FieldId("decimals")"
                                        Min="0" Max="30"
                                        Value="_numDecimalPlaces"
                                        ValueChanged="OnDecimalPlacesChanged" />
@@ -196,8 +199,8 @@
                 else if (_selectedCategory == "Custom")
                 {
                     <div class="tm-fcd__field-row">
-                        <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_FormatCode"]</label>
-                        <input class="tm-fcd__input" value="@_workingStyle.NumberFormat"
+                        <label class="tm-fcd__field-label" for="@FieldId("format-code")">@Loc["TmSpreadsheet_FormatCode"]</label>
+                        <input class="tm-fcd__input" id="@FieldId("format-code")" value="@_workingStyle.NumberFormat"
                                @oninput="e => _workingStyle.NumberFormat = e.Value?.ToString() ?? _workingStyle.NumberFormat" />
                     </div>
                     <div class="tm-fcd__listbox tm-fcd__listbox--sm">
@@ -222,8 +225,8 @@
     {
         <div class="tm-fcd__form">
             <div class="tm-fcd__field-row">
-                <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_HorizontalAlign"]</label>
-                <select class="tm-fcd__input" value="@_workingStyle.HorizontalAlign.ToString()"
+                <label class="tm-fcd__field-label" for="@FieldId("halign")">@Loc["TmSpreadsheet_HorizontalAlign"]</label>
+                <select class="tm-fcd__input" id="@FieldId("halign")" value="@_workingStyle.HorizontalAlign.ToString()"
                         @onchange="e => _workingStyle.HorizontalAlign = Enum.TryParse<SpreadsheetHorizontalAlign>(e.Value?.ToString(), out var v) ? v : SpreadsheetHorizontalAlign.General">
                     <option value="General">@Loc["TmSpreadsheet_AlignGeneral"]</option>
                     <option value="Left">@Loc["TmSpreadsheet_AlignLeft"]</option>
@@ -233,8 +236,8 @@
                 </select>
             </div>
             <div class="tm-fcd__field-row">
-                <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_VerticalAlign"]</label>
-                <select class="tm-fcd__input" value="@_workingStyle.VerticalAlign.ToString()"
+                <label class="tm-fcd__field-label" for="@FieldId("valign")">@Loc["TmSpreadsheet_VerticalAlign"]</label>
+                <select class="tm-fcd__input" id="@FieldId("valign")" value="@_workingStyle.VerticalAlign.ToString()"
                         @onchange="e => _workingStyle.VerticalAlign = Enum.TryParse<SpreadsheetVerticalAlign>(e.Value?.ToString(), out var v) ? v : SpreadsheetVerticalAlign.Bottom">
                     <option value="Top">@Loc["TmSpreadsheet_VAlignTop"]</option>
                     <option value="Middle">@Loc["TmSpreadsheet_VAlignMiddle"]</option>
@@ -242,14 +245,14 @@
                 </select>
             </div>
             <div class="tm-fcd__field-row">
-                <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_Indent"] (0–15)</label>
-                <input class="tm-fcd__input tm-fcd__input--sm" type="number" min="0" max="15"
+                <label class="tm-fcd__field-label" for="@FieldId("indent")">@Loc["TmSpreadsheet_Indent"] (0–15)</label>
+                <input class="tm-fcd__input tm-fcd__input--sm" id="@FieldId("indent")" type="number" min="0" max="15"
                        value="@_workingStyle.Indent"
                        @oninput="e => _workingStyle.Indent = int.TryParse(e.Value?.ToString(), out var v) ? Math.Clamp(v, 0, 15) : 0" />
             </div>
             <div class="tm-fcd__field-row">
-                <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_TextRotation"] (−90–90)</label>
-                <input class="tm-fcd__input tm-fcd__input--sm" type="number" min="-90" max="90"
+                <label class="tm-fcd__field-label" for="@FieldId("rotation")">@Loc["TmSpreadsheet_TextRotation"] (−90–90)</label>
+                <input class="tm-fcd__input tm-fcd__input--sm" id="@FieldId("rotation")" type="number" min="-90" max="90"
                        value="@_workingStyle.TextRotation"
                        @oninput="e => _workingStyle.TextRotation = int.TryParse(e.Value?.ToString(), out var v) ? Math.Clamp(v, -90, 90) : 0" />
             </div>
@@ -274,43 +277,54 @@
     {
         <div class="tm-fcd__form">
             <div class="tm-fcd__field-row">
-                <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_FontFamily"]</label>
-                <input class="tm-fcd__input" list="tm-fcd-fonts"
+                <label class="tm-fcd__field-label" for="@FieldId("font-family")">@Loc["TmSpreadsheet_FontFamily"]</label>
+                <input class="tm-fcd__input" id="@FieldId("font-family")" list="@FieldId("fonts")"
                        value="@_workingStyle.FontFamily"
                        @oninput="e => _workingStyle.FontFamily = e.Value?.ToString() ?? _workingStyle.FontFamily" />
-                <datalist id="tm-fcd-fonts">
+                <datalist id="@FieldId("fonts")">
                     @foreach (var f in _fontFamilies) { <option value="@f" /> }
                 </datalist>
             </div>
             <div class="tm-fcd__field-row">
-                <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_FontSize"]</label>
-                <input class="tm-fcd__input tm-fcd__input--sm" list="tm-fcd-font-sizes" type="number" min="4" max="400"
+                <label class="tm-fcd__field-label" for="@FieldId("font-size")">@Loc["TmSpreadsheet_FontSize"]</label>
+                <input class="tm-fcd__input tm-fcd__input--sm" id="@FieldId("font-size")" list="@FieldId("font-sizes")" type="number" min="4" max="400"
                        value="@_workingStyle.FontSize"
                        @oninput="e => _workingStyle.FontSize = double.TryParse(e.Value?.ToString(), out var v) ? Math.Clamp(v, 4, 400) : 11" />
-                <datalist id="tm-fcd-font-sizes">
+                <datalist id="@FieldId("font-sizes")">
                     @foreach (var s in new[] { 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72 })
                     { <option value="@s" /> }
                 </datalist>
             </div>
             <div class="tm-fcd__field-row">
-                <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_FontStyle"]</label>
-                <div class="tm-fcd__btn-group">
-                    <button class="tm-fcd__btn @(_workingStyle.Bold ? "tm-fcd__btn--active" : "")" style="font-weight:bold"
-                            @onclick="() => _workingStyle.Bold = !_workingStyle.Bold">B</button>
-                    <button class="tm-fcd__btn @(_workingStyle.Italic ? "tm-fcd__btn--active" : "")" style="font-style:italic"
-                            @onclick="() => _workingStyle.Italic = !_workingStyle.Italic">I</button>
-                    <button class="tm-fcd__btn @(_workingStyle.Underline ? "tm-fcd__btn--active" : "")" style="text-decoration:underline"
-                            @onclick="() => { _workingStyle.Underline = !_workingStyle.Underline; if (_workingStyle.Underline) _workingStyle.DoubleUnderline = false; }">U</button>
-                    <button class="tm-fcd__btn @(_workingStyle.DoubleUnderline ? "tm-fcd__btn--active" : "")" style="text-decoration:underline double"
-                            @onclick="() => { _workingStyle.DoubleUnderline = !_workingStyle.DoubleUnderline; if (_workingStyle.DoubleUnderline) _workingStyle.Underline = false; }">U̳</button>
-                    <button class="tm-fcd__btn @(_workingStyle.StrikeThrough ? "tm-fcd__btn--active" : "")" style="text-decoration:line-through"
-                            @onclick="() => _workingStyle.StrikeThrough = !_workingStyle.StrikeThrough">S̶</button>
+                @* A set of toggle buttons is a group, not a form control: a span names it (a label[for] has nothing to point at). *@
+                <span class="tm-fcd__field-label" id="@FieldId("style-label")">@Loc["TmSpreadsheet_FontStyle"]</span>
+                <div class="tm-fcd__btn-group" role="group" aria-labelledby="@FieldId("style-label")">
+                    <button type="button" class="tm-fcd__btn @(_workingStyle.Bold ? "tm-fcd__btn--active" : "")" style="font-weight:bold"
+                            aria-pressed="@(_workingStyle.Bold ? "true" : "false")"
+                            aria-label="@Loc["TmSpreadsheet_Bold"]" title="@Loc["TmSpreadsheet_Bold"]"
+                            @onclick="() => _workingStyle.Bold = !_workingStyle.Bold"><span aria-hidden="true">B</span></button>
+                    <button type="button" class="tm-fcd__btn @(_workingStyle.Italic ? "tm-fcd__btn--active" : "")" style="font-style:italic"
+                            aria-pressed="@(_workingStyle.Italic ? "true" : "false")"
+                            aria-label="@Loc["TmSpreadsheet_Italic"]" title="@Loc["TmSpreadsheet_Italic"]"
+                            @onclick="() => _workingStyle.Italic = !_workingStyle.Italic"><span aria-hidden="true">I</span></button>
+                    <button type="button" class="tm-fcd__btn @(_workingStyle.Underline ? "tm-fcd__btn--active" : "")" style="text-decoration:underline"
+                            aria-pressed="@(_workingStyle.Underline ? "true" : "false")"
+                            aria-label="@Loc["TmSpreadsheet_Underline"]" title="@Loc["TmSpreadsheet_Underline"]"
+                            @onclick="() => { _workingStyle.Underline = !_workingStyle.Underline; if (_workingStyle.Underline) _workingStyle.DoubleUnderline = false; }"><span aria-hidden="true">U</span></button>
+                    <button type="button" class="tm-fcd__btn @(_workingStyle.DoubleUnderline ? "tm-fcd__btn--active" : "")" style="text-decoration:underline double"
+                            aria-pressed="@(_workingStyle.DoubleUnderline ? "true" : "false")"
+                            aria-label="@Loc["TmSpreadsheet_DoubleUnderline"]" title="@Loc["TmSpreadsheet_DoubleUnderline"]"
+                            @onclick="() => { _workingStyle.DoubleUnderline = !_workingStyle.DoubleUnderline; if (_workingStyle.DoubleUnderline) _workingStyle.Underline = false; }"><span aria-hidden="true">U̳</span></button>
+                    <button type="button" class="tm-fcd__btn @(_workingStyle.StrikeThrough ? "tm-fcd__btn--active" : "")" style="text-decoration:line-through"
+                            aria-pressed="@(_workingStyle.StrikeThrough ? "true" : "false")"
+                            aria-label="@Loc["TmSpreadsheet_Strikethrough"]" title="@Loc["TmSpreadsheet_Strikethrough"]"
+                            @onclick="() => _workingStyle.StrikeThrough = !_workingStyle.StrikeThrough"><span aria-hidden="true">S̶</span></button>
                 </div>
             </div>
             <div class="tm-fcd__field-row">
-                <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_TextColor"]</label>
+                <label class="tm-fcd__field-label" for="@FieldId("text-color")">@Loc["TmSpreadsheet_TextColor"]</label>
                 <div class="tm-fcd__color-row">
-                    <input type="color" class="tm-fcd__color-input"
+                    <input type="color" class="tm-fcd__color-input" id="@FieldId("text-color")"
                            value="@_workingStyle.ForeColor"
                            @oninput="e => _workingStyle.ForeColor = e.Value?.ToString() ?? _workingStyle.ForeColor" />
                     <span class="tm-fcd__color-hex">@_workingStyle.ForeColor</span>
@@ -344,8 +358,8 @@
                 </div>
             </div>
             <div class="tm-fcd__field-row">
-                <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_BorderStyle"]</label>
-                <select class="tm-fcd__input" value="@_borderStyle.ToString()"
+                <label class="tm-fcd__field-label" for="@FieldId("border-style")">@Loc["TmSpreadsheet_BorderStyle"]</label>
+                <select class="tm-fcd__input" id="@FieldId("border-style")" value="@_borderStyle.ToString()"
                         @onchange="e => _borderStyle = Enum.TryParse<SpreadsheetBorderStyle>(e.Value?.ToString(), out var v) ? v : SpreadsheetBorderStyle.Thin">
                     <option value="None">@Loc["TmSpreadsheet_BorderStyleNone"]</option>
                     <option value="Thin">@Loc["TmSpreadsheet_BorderStyleThin"]</option>
@@ -357,9 +371,9 @@
                 </select>
             </div>
             <div class="tm-fcd__field-row">
-                <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_BorderColor"]</label>
+                <label class="tm-fcd__field-label" for="@FieldId("border-color")">@Loc["TmSpreadsheet_BorderColor"]</label>
                 <div class="tm-fcd__color-row">
-                    <input type="color" class="tm-fcd__color-input"
+                    <input type="color" class="tm-fcd__color-input" id="@FieldId("border-color")"
                            value="@_borderColor"
                            @oninput="e => _borderColor = e.Value?.ToString() ?? _borderColor" />
                     <span class="tm-fcd__color-hex">@_borderColor</span>
@@ -402,9 +416,9 @@
                         @onclick="ClearBackgroundColor">∅</button>
             </div>
             <div class="tm-fcd__field-row" style="margin-top:var(--tm-space-3)">
-                <label class="tm-fcd__field-label">@Loc["TmSpreadsheet_CustomColor"]</label>
+                <label class="tm-fcd__field-label" for="@FieldId("fill-color")">@Loc["TmSpreadsheet_CustomColor"]</label>
                 <div class="tm-fcd__color-row">
-                    <input type="color" class="tm-fcd__color-input"
+                    <input type="color" class="tm-fcd__color-input" id="@FieldId("fill-color")"
                            value="@(_workingStyle.BackgroundColor == "transparent" ? "#ffffff" : _workingStyle.BackgroundColor)"
                            @oninput="e => _workingStyle.BackgroundColor = e.Value?.ToString() ?? _workingStyle.BackgroundColor" />
                     <span class="tm-fcd__color-hex">@_workingStyle.BackgroundColor</span>

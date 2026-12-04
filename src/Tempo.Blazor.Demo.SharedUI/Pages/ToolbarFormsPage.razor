@@ -682,8 +682,9 @@
         _preserveFocusLog = action;
         try
         {
-            _preserveFocusSelection = await JS.InvokeAsync<string>("eval",
-                "() => { const a = document.activeElement; return a && a.selectionStart != null ? a.selectionStart + ' – ' + a.selectionEnd : '–'; }");
+            await using var module = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./_content/Tempo.Blazor.Demo.SharedUI/js/demo-interop.js");
+            _preserveFocusSelection = await module.InvokeAsync<string>("readFocusedSelection");
         }
         catch (InvalidOperationException)
         {

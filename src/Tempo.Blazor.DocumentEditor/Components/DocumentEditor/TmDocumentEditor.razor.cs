@@ -1,10 +1,13 @@
+using Tempo.Blazor.Localization;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Tempo.Blazor.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
+using Tempo.Blazor.Abstractions.Layout;
 using Tempo.Blazor.Abstractions.Shared;
 using Tempo.Blazor.Components.DocumentEditor.Clipboard;
 using Tempo.Blazor.Components.DocumentEditor.Commands;
@@ -67,8 +70,76 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     /// <summary>Whether the Word-like toolbar/ribbon is displayed.</summary>
     [Parameter] public bool ShowToolbar { get; set; } = true;
 
+    /// <summary>
+    /// How the editor chooses its layout. <see cref="TmLayoutMode.Auto"/> (default) measures the editor's own container through
+    /// the shared <c>TmLayoutObserver</c> - a narrow host on a wide screen is a phone layout; the first frame is Desktop. A forced
+    /// value pins the layout and never imports the observer. Desktop (container of 1024 px and more) renders the regions
+    /// navigation | document | inspector; Tablet (640-1023 px) renders document | inspector with Outline and Pages as inspector
+    /// tabs; Mobile (below 640 px) renders a single column. The resolved mode is the <c>data-layout</c> attribute on the root.
+    /// </summary>
+    [Parameter] public TmLayoutMode LayoutMode { get; set; } = TmLayoutMode.Auto;
+
+    /// <summary>
+    /// Whether the editor renders its header: the document title, the save state and the document actions (search, undo, redo,
+    /// print preview, print to PDF when an export provider exists, save) plus the <see cref="HeaderStart"/> and
+    /// <see cref="HeaderActions"/> host slots. Defaults to <c>true</c>. With <c>false</c> there is no header and Save / Undo / Redo
+    /// stay in the ribbon quick-access group (the pre-redesign look, minus the in-surface page header).
+    /// </summary>
+    [Parameter] public bool ShowHeader { get; set; } = true;
+
+    /// <summary>Header title. Defaults to the title stored in the document metadata (a localized "Untitled document" when empty).</summary>
+    [Parameter] public string? Title { get; set; }
+
+    /// <summary>Optional second line of the header (a document type, a project name). Hidden when empty.</summary>
+    [Parameter] public string? Subtitle { get; set; }
+
+    /// <summary>Host content rendered at the start of the header, before the title (a back link, a logo).</summary>
+    [Parameter] public RenderFragment? HeaderStart { get; set; }
+
+    /// <summary>Host actions rendered at the end of the header, after Save (Share and similar). The editor itself offers no Share.</summary>
+    [Parameter] public RenderFragment? HeaderActions { get; set; }
+
     /// <summary>Visual mode used by the document editor toolbar.</summary>
     [Parameter] public DocumentToolbarMode ToolbarMode { get; set; } = DocumentToolbarMode.Ribbon;
+
+    /// <summary>
+    /// How the canvas engine fits the page to the document column. <see cref="DocumentPageFitMode.Auto"/> (default) fits the page only when
+    /// the column is narrower than the page (desktop 1024 - 1400 px next to the docked inspector, a tablet, a phone) and never enlarges it;
+    /// <see cref="DocumentPageFitMode.Off"/> leaves the zoom alone; <see cref="DocumentPageFitMode.FitWidth"/> always follows the width.
+    /// The reader's own zoom wins over the fit until "Automatic" (Ctrl+0) or "Page width" is chosen. Changing this parameter after the editor is mounted
+    /// applies the new mode at once and REPLACES the reader's zoom (a host that flips the mode asks for that fit).
+    /// </summary>
+    [Parameter] public DocumentPageFitMode PageFitMode { get; set; } = DocumentPageFitMode.Auto;
+
+    /// <summary>
+    /// How the document is shown by default on a PHONE layout (decision <c>DE-PHONE-READING-REFLOW</c>). <see cref="DocumentPhoneReadingMode.Reflow"/> (default) lays the text out at
+    /// the width of the column - the body text at least 16 CSS pixels (a scale of at most 1.25 over the document's own size when its body is smaller), no sideways scrolling - while the model, its page settings, the export and the print stay the paged A4 page;
+    /// <see cref="DocumentPhoneReadingMode.FitPage"/> keeps the A4 page fitted to the column. Tablet and desktop layouts are not affected. The reader can switch with the zoom pill at
+    /// any time; a change of this parameter applies at once on a phone. Canvas engine only.
+    /// </summary>
+    [Parameter] public DocumentPhoneReadingMode PhoneReadingMode { get; set; } = DocumentPhoneReadingMode.Reflow;
+
+    /// <summary>
+    /// How the page navigator (the "Pages" list of the left column, the tablet / phone Pages sheet and the print preview's page strip) pictures a
+    /// page. <see cref="DocumentPageThumbnailMode.Auto"/> (default) paints a scaled-down picture of the real page, lazily and only for the pages
+    /// that change; <see cref="DocumentPageThumbnailMode.Placeholder"/> keeps the static paper placeholder and paints nothing - for hosts that open giant
+    /// documents. Canvas engine only; the page buttons, their "Page N of M" names, the active-page marker and the keyboard model are the same in both modes.
+    /// </summary>
+    [Parameter] public DocumentPageThumbnailMode PageThumbnailMode { get; set; } = DocumentPageThumbnailMode.Auto;
+
+    /// <summary>
+    /// A CSS length (<c>600px</c>, <c>100%</c>, <c>calc(100dvh - 5rem)</c>, <c>clamp(20rem, 80dvh, 60rem)</c>, <c>var(--host-height)</c>) that bounds the height of the
+    /// editor frame. <c>null</c> (default) keeps the editor in the flow of the page: it is as tall as its document and the page scrolls. With a value the frame is
+    /// a flex column of that height - the header and the ribbon on top, the workspace in the middle, the status bar at the bottom - and the document region
+    /// of the workspace is the one scroller (both axes), so the status bar is always visible, the horizontal scrollbar of a wide page is reachable without
+    /// scrolling to the end of the document and the page itself does not scroll. The root gets <c>data-frame="bounded"</c>; the height is the custom property
+    /// <c>--tm-document-editor-height</c> on the observer wrapper (<c>.tm-document-editor-host</c>), and the root renders no style attribute of its own.
+    /// Only a number with a unit (<c>px</c>, <c>rem</c>, <c>%</c>, <c>vh</c>/<c>dvh</c>/<c>svh</c>/<c>lvh</c>, <c>cqh</c>, ...) or a <c>calc</c> / <c>min</c> / <c>max</c> / <c>clamp</c> /
+    /// <c>var</c> expression is accepted; anything else (<c>auto</c>, <c>none</c>, <c>inherit</c>, a value with a semicolon or a brace) is ignored and the editor flows.
+    /// A percentage needs a parent with a definite height - without one it resolves to <c>auto</c> and the editor flows at its natural height instead of collapsing.
+    /// Fullscreen is the same frame at <c>100dvh</c>; the reader's place in the document survives entering and leaving it and a change of <c>Height</c>.
+    /// </summary>
+    [Parameter] public string? Height { get; set; }
 
     /// <summary>Whether the comments rail is displayed.</summary>
     [Parameter] public bool ShowComments { get; set; } = true;
@@ -269,7 +340,10 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     private TmDocumentSidePanel? _sidePanel;
     private bool _canvasCanUndo;
     private bool _canvasCanRedo;
+    // DE-1.5: ONE image panel (From URL / Upload / Library tabs) in the floating root. The ribbon button, the "More" entries and the
+    // insertImage command all open it; the toolbar says where its trigger is (ImagePanelAnchor).
     private bool _canvasImageDialogOpen;
+    private DocumentImagePanelTab _imagePanelTab = DocumentImagePanelTab.Url;
     private string _canvasImageUrl = string.Empty;
     private ImageBlockContent? _canvasActiveImage;
     private string _currentBlockStyle = "Normal";
@@ -339,6 +413,26 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     private bool _versionDialogOpen;
     private bool _compareDialogOpen;
     private bool _sidePanelOpen = true;
+    // The layout the markup currently renders. Desktop until the observer measures; a forced LayoutMode wins from the first
+    // parameter pass. Written by ApplyLayout while the observer renders its content and by OnResolvedLayoutChangedAsync.
+    private TmLayoutMode _layout = TmLayoutMode.Desktop;
+    // F6 / Shift+F6 cycle header -> ribbon -> navigation -> document -> inspector. The browser default of F6 must be cancelled
+    // synchronously, so the handler lives in a small ES module registered on the root element.
+    private const string RegionCycleModulePath = "./_content/Tempo.Blazor.DocumentEditor/js/document-editor/interop/region-cycle.mjs";
+    private ElementReference _rootElement;
+    private IJSObjectReference? _regionCycleModule;
+    // The left navigation column (desktop). The reader's own fold / unfold wins; until then the column follows the container:
+    // a desktop container too narrow to give the page its room (see NavigationFoldWidth) folds it into its rail.
+    // Session state, never persisted by the editor.
+    private bool? _navUserCollapsed;
+    private double _containerWidth;
+    private TmDocumentNavigationPanel? _navigationPanel;
+    private bool _focusNavigationOnRender;
+    // The widest the side columns get (the clamp ceilings of the workspace tracks) and the workspace paddings / gaps, in CSS px.
+    private const double NavigationMaxWidth = 272;
+    private const double InspectorMaxWidth = 384;
+    private const double WorkspaceGutters = 96;
+    private const double DefaultPagePixelWidth = 794;
     private DocumentSidePanelTab _activeSidePanelTab = DocumentSidePanelTab.Versions;
     private bool _sidePanelTabManuallySelected;
     private bool _commentComposerOpen;
@@ -385,7 +479,8 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     private WysiwygSelectionSnapshot? _pendingLinkSelectionSnapshot;
     private bool _showRuler = true;
     private int _zoomPercent = 100;
-    private bool _zoomPageWidth = true;
+    private bool _zoomPageWidth;
+    private string _zoomPreset = "custom";
     private string _canvasViewMode = "print";
     private bool _canvasPrintPreviewActive;
     private bool _ribbonKeyboardMode;
@@ -401,7 +496,8 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     private WysiwygTableContextMenuRequest? _tableContextMenu;
     private WysiwygMiniToolbarRequest? _miniToolbar;
     private WysiwygMiniToolbarRequest? _lastMiniToolbarRequest;
-    private CanvasContentControlPopoverState? _activeCanvasContentControl;
+    private DocumentFieldPopoverControl? _activeCanvasContentControl;
+    private TmDocumentCanvasEngineHost.CanvasEngineViewportRect? _activeFieldAnchor;
     private bool _miniToolbarColorPickerOpen;
     private DateTimeOffset _keepMiniToolbarVisibleUntil;
     private DateTimeOffset _ignoreFloatingCollapsedSelectionUntil;
@@ -445,6 +541,25 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private int NextBlazorRenderCount => ++_blazorRenderCount;
 
+    // The viewport scope a forced LayoutMode cascades to the surfaces inside the editor (null with Auto: they resolve the viewport
+    // themselves). One instance per mode, so the cascade does not re-render its consumers on every editor render.
+    private TmLayoutContext? _forcedViewport;
+
+    private TmLayoutContext? ForcedViewport
+    {
+        get
+        {
+            if (LayoutMode == TmLayoutMode.Auto)
+            {
+                return null;
+            }
+
+            return _forcedViewport is not null && _forcedViewport.Mode == LayoutMode
+                ? _forcedViewport
+                : _forcedViewport = new TmLayoutContext(LayoutMode, LayoutMode);
+        }
+    }
+
     private string? LiveRegionMessage => _liveRegionMessage;
 
     /// <inheritdoc />
@@ -465,6 +580,41 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         return true;
     }
 
+    private async Task AttachRegionCycleAsync()
+    {
+        try
+        {
+            _regionCycleModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", RegionCycleModulePath);
+            await _regionCycleModule.InvokeVoidAsync("attachRegionCycle", _rootElement);
+        }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException or JSDisconnectedException
+                                                or TaskCanceledException or ObjectDisposedException)
+        {
+            // Best effort: without JS (a disconnected circuit, a failed import) F6 simply keeps the browser default.
+            _regionCycleModule = null;
+        }
+    }
+
+    private async Task DetachRegionCycleAsync()
+    {
+        var module = _regionCycleModule;
+        _regionCycleModule = null;
+        if (module is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await module.InvokeVoidAsync("detachRegionCycle", _rootElement);
+            await module.DisposeAsync();
+        }
+        catch
+        {
+            // The JS runtime may already be disconnected during teardown.
+        }
+    }
+
     /// <summary>
     /// Installs the window.tmDocumentEditor browser global by importing the interop module.
     /// Safe to await from any interop call site; the import happens once and is cached.
@@ -478,6 +628,14 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // A floating panel that closed asked for the keyboard back (RestoreCanvasFocusAfterCloseAsync): the render that removed it has been applied now, so a bottom sheet's own focus return
+        // (core drawer) can no longer land AFTER the canvas took the focus.
+        if (_restoreCanvasFocusAfterRender)
+        {
+            _restoreCanvasFocusAfterRender = false;
+            await FocusCanvasAsync();
+        }
+
         if (firstRender)
         {
             try
@@ -489,6 +647,43 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
                 // Prerender/static rendering has no JS runtime; the guard/download call sites retry the import.
                 _browserGlobalsModule = null;
             }
+
+            await AttachRegionCycleAsync();
+        }
+
+        await SyncVisualViewportTrackingAsync();
+        await SyncFindLayoutWatchAsync();
+
+        if (_restoreReadingPositionOnRender)
+        {
+            _restoreReadingPositionOnRender = false;
+            await RestoreReadingPositionAfterFrameChangeAsync();
+        }
+
+        if (_restoreZoomOnRender)
+        {
+            _restoreZoomOnRender = false;
+            await RestoreEditingZoomAsync();
+        }
+
+        if (_autoFitRefreshPending)
+        {
+            await RefreshAutoFitAsync();
+        }
+
+        if (_fitPrintPreviewOnRender)
+        {
+            _fitPrintPreviewOnRender = false;
+            if (CanvasPrintPreviewActive && !_zoomPageWidth)
+            {
+                await SetZoomPageWidthAsync();
+            }
+        }
+
+        if (_focusNavigationOnRender && IsDesktopLayout && _navigationPanel is not null)
+        {
+            _focusNavigationOnRender = false;
+            await _navigationPanel.FocusAsync();
         }
 
         if (_focusSidePanelOnRender && _sidePanelOpen && _sidePanel is not null)
@@ -563,6 +758,339 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         }
     }
 
+    private bool IsDesktopLayout => _layout == TmLayoutMode.Desktop;
+
+    // The viewport-bounded frame (phase 12): the host's Height, or - while fullscreen - the whole viewport. Both are the SAME frame (data-frame="bounded"
+    // keys every rule), so fullscreen has no layout of its own. The height itself is the custom property --tm-document-editor-height on the observer
+    // wrapper (the root inherits it; a fullscreen root overrides it in CSS) - the root renders no inline style, so a host's own `style` attribute
+    // (AdditionalAttributes) can neither be clobbered by it nor clobber it.
+    private static readonly System.Text.RegularExpressions.Regex CssLengthPattern = new(
+        @"^(0|-?(\d+\.?\d*|\.\d+)(px|rem|em|%|vh|dvh|svh|lvh|vw|dvw|svw|lvw|vmin|vmax|cqh|cqw|ch|ex|pt|cm|mm|in))$",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly System.Text.RegularExpressions.Regex CssLengthFunctionPattern = new(
+        @"^(calc|min|max|clamp|var)\([A-Za-z0-9%.,()+\-*/ ]+\)$",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>Whether <paramref name="value"/> is a CSS length the frame accepts: a number with a unit (or 0), or a calc / min / max / clamp / var expression with balanced parentheses.</summary>
+    internal static bool IsCssLength(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var text = value.Trim();
+        if (CssLengthPattern.IsMatch(text))
+        {
+            return true;
+        }
+
+        if (!CssLengthFunctionPattern.IsMatch(text))
+        {
+            return false;
+        }
+
+        var depth = 0;
+        foreach (var character in text)
+        {
+            if (character == '(')
+            {
+                depth++;
+            }
+            else if (character == ')' && --depth < 0)
+            {
+                return false;
+            }
+        }
+
+        return depth == 0;
+    }
+
+    private string? EffectiveHeight => IsCssLength(Height) ? Height!.Trim() : null;
+
+    private string? FrameDataValue => _isFullscreen || EffectiveHeight is not null ? "bounded" : null;
+
+    // The observer wrapper keeps the HOST's height only: fullscreen lifts the root out of the flow, so the wrapper must not turn into a viewport-tall hole.
+    private string? HostFrameDataValue => EffectiveHeight is null ? null : "bounded";
+
+    private string? HostFrameStyle => EffectiveHeight is null ? null : $"--tm-document-editor-height: {EffectiveHeight}";
+
+    // The place of the reader across a change of the frame (fullscreen, a new Height): captured before, restored after the render.
+    private bool _restoreReadingPositionOnRender;
+    private string? _appliedFrameHeight;
+
+    private async Task RestoreReadingPositionAfterFrameChangeAsync()
+    {
+        if (_canvasHost is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _canvasHost.RestoreReadingPositionAsync();
+        }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        {
+            // the engine went away between the render and the restore
+        }
+    }
+
+    private async Task CaptureReadingPositionForFrameChangeAsync()
+    {
+        if (_canvasHost is null || !UsingCanvasEngine)
+        {
+            return;
+        }
+
+        try
+        {
+            await _canvasHost.CaptureReadingPositionAsync();
+            _restoreReadingPositionOnRender = true;
+        }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        {
+            // no engine yet (prerender, a disposed circuit): there is no place to keep
+        }
+    }
+
+    private bool _readableFloorSheet;
+
+    private bool NavCollapsed => _navUserCollapsed ?? AutoCollapsed;
+
+    // Before the first width report (and with a forced LayoutMode that never measures) the column is open.
+    private bool AutoCollapsed => _containerWidth > 0 && _containerWidth < NavigationFoldWidth;
+
+    // The container width at which the open column still leaves the page its whole width: navigation + inspector at their widest,
+    // the page of the active section (A4 = 794 px when unknown) and the gutters. Narrower: the column starts as a rail.
+    private double NavigationFoldWidth
+    {
+        get
+        {
+            var size = ActivePageSettings.Size;
+            var pagePx = size is { Width: > 0 } ? size.Width * 96d / 72d : DefaultPagePixelWidth;
+            return NavigationMaxWidth + InspectorMaxWidth + pagePx + WorkspaceGutters;
+        }
+    }
+
+    // The header replaces the quick-access group of the ribbon and the in-surface page header. Reading mode is chrome-less.
+    private bool HeaderVisible => ShowHeader && !CanvasReadingMode;
+
+    private string HeaderTitle => string.IsNullOrWhiteSpace(Title) ? DocumentTitle : Title!;
+
+    // A version / template preview is a state the reader must not miss: it rides the header as a chip.
+    private string? HeaderModeLabel => IsVersionPreview || IsTemplatePreview ? DocumentStatus : null;
+
+    // Phase 8 (DE-2.7): a tablet and a phone show the inspector as a sheet OVER the document, so it starts closed there - an open sheet
+    // would hide half of a page the reader has not seen yet. The first time a non-desktop layout is seen closes the docked default
+    // (the desktop container is the editor's first frame until the observer measures); later flips keep whatever the reader chose.
+    private bool _sheetLayoutSeen;
+    // The reader opened or closed a panel on purpose (a find, a tab, the edge toggle): a later flip to a narrower layout keeps what they chose.
+    private bool _sidePanelChosenByReader;
+
+    private void ApplyLayout(TmLayoutMode resolved)
+    {
+        _layout = resolved;
+        if (resolved != TmLayoutMode.Desktop && !_sheetLayoutSeen)
+        {
+            _sheetLayoutSeen = true;
+            if (!_sidePanelChosenByReader)
+            {
+                _sidePanelOpen = false;
+            }
+        }
+    }
+
+    // The inspector is presented as the side sheet over the document when the layout is a tablet / phone OR when the readable floor applies to a desktop
+    // (the print preview keeps its docked actions column: it is a mode of the document region, not the inspector).
+    private bool InspectorIsSheet => IsSheetLayout || (_readableFloorSheet && IsDesktopLayout && !CanvasPrintPreviewActive);
+
+    // The first time the readable floor turns the docked inspector into a sheet it starts closed (an open sheet would hide half of a page the reader has
+    // not seen yet), unless the reader chose the panel's state on purpose - the same rule as the first tablet / phone layout.
+    private bool _floorSheetSeen;
+
+    private void ApplyReadableFloor(bool floorSheet)
+    {
+        if (floorSheet == _readableFloorSheet)
+        {
+            return;
+        }
+
+        _readableFloorSheet = floorSheet;
+        if (floorSheet && !_floorSheetSeen)
+        {
+            _floorSheetSeen = true;
+            if (!_sidePanelChosenByReader)
+            {
+                _sidePanelOpen = false;
+            }
+        }
+    }
+
+    // The smallest scale of the automatic fit the editor accepts next to a DOCKED inspector (decision `DE-AUTO-FIT-READABLE-FLOOR`): text set at less than
+    // three quarters of its size is no longer comfortable to read, and a sheet that opens on request gives the page the whole column instead.
+    internal const double ReadableAutoFitScale = 0.75;
+
+    // Whether the page fitted next to the docked navigation and inspector would be smaller than the readable floor. A pure function of the container
+    // width (the navigation is counted as the container folds it, not as the reader toggled it: opening the column on purpose must not undock the
+    // inspector), NEVER of the current presentation or of whether the inspector is open: the sheet must not flip the answer back, or the editor would
+    // dock and undock on every report.
+    private bool EstimatedFitBelowReadableFloor(double width)
+    {
+        if (LayoutMode != TmLayoutMode.Auto || PageFitMode == DocumentPageFitMode.Off || width <= 0)
+        {
+            return false;
+        }
+
+        var size = ActivePageSettings.Size;
+        var pagePx = size is { Width: > 0 } ? size.Width * 96d / 72d : DefaultPagePixelWidth;
+        var nav = width < NavigationFoldWidth ? NavigationRailWidth : Math.Clamp(width * 0.18, 224, NavigationMaxWidth);
+        var inspector = Math.Clamp(width * 0.26, 352, InspectorMaxWidth);
+        var column = width - nav - inspector - WorkspaceChrome - FittedStagePadding;
+        var scale = (column) / pagePx;
+        // A little hysteresis (one percent of the scale) so a drag of the window across the threshold does not flicker the presentation.
+        return scale < (_readableFloorSheet ? ReadableAutoFitScale + 0.01 : ReadableAutoFitScale);
+    }
+
+    private const double NavigationRailWidth = 44;
+
+    // The workspace paddings and the two grid gaps (var(--tm-space-4) * 4) and the stage + root padding the fit leaves around the page (about 80 px).
+    private const double WorkspaceChrome = 64;
+    private const double FittedStagePadding = 80;
+
+    private async Task OnResolvedLayoutChangedAsync(TmLayoutMode resolved)
+    {
+        ApplyLayout(resolved);
+        // The observer re-renders its content (with the new mode) right after this callback; the implicit render of the editor
+        // itself would rebuild the same chrome a second time.
+        _suppressNextChromeRender = true;
+        // The tablet-and-up commands (decision G2) are disabled on a phone layout: the registry learns the layout.
+        await RefreshCommandRegistryAsync();
+
+        // A phone shows the reading reflow by default; leaving the phone layout gives the page its automatic fit back and forgets what the reader chose there.
+        if (!IsMobileLayout)
+        {
+            _phoneReadingOptOut = false;
+        }
+
+        await ApplyPhoneReadingModeAsync();
+
+        // The left column mounts with a desktop container: its outline and page thumbnails are pulled lazily, so a
+        // fresh mount asks the engine for them (a no-op before the canvas is ready).
+        if (resolved == TmLayoutMode.Desktop && _canvasHost is not null)
+        {
+            await SyncCanvasPageMetricsAsync();
+            await SyncCanvasNavigationAsync();
+        }
+
+        // The padding of the page column belongs to the layout, so the engine re-resolves its fit once this layout switch has RENDERED
+        // (OnAfterRenderAsync): the editor renders once more for it - a layout switch is rare, a width report is not.
+        if (RequestAutoFitRefresh())
+        {
+            _suppressNextChromeRender = false;
+        }
+    }
+
+    // The observer reports every rounded width change; only the crossing of the wide step matters, and a render per resize step
+    // would rebuild the whole editor for nothing - so a report that changes nothing suppresses its implicit render.
+    private async Task OnContainerWidthChangedAsync(double width)
+    {
+        var before = AutoCollapsed;
+        _containerWidth = width;
+
+        // The readable floor is a property of the width: crossing it swaps the docked inspector for the sheet over the document (a rare, deliberate re-render).
+        var floorSheet = EstimatedFitBelowReadableFloor(width);
+        if (floorSheet != _readableFloorSheet)
+        {
+            ApplyReadableFloor(floorSheet);
+            _suppressNextChromeRender = false;
+            RequestAutoFitRefresh();
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        // The page is fitted to the column by the ENGINE (its own resize observer on the scroll viewport), so a width report needs no render of ours.
+        if (AutoCollapsed == before)
+        {
+            _suppressNextChromeRender = true;
+            return;
+        }
+
+        if (!NavCollapsed && IsDesktopLayout)
+        {
+            await SyncCanvasPageMetricsAsync();
+            await SyncCanvasNavigationAsync();
+        }
+    }
+
+    private async Task SetNavigationCollapsedAsync(bool collapsed)
+    {
+        _navUserCollapsed = collapsed;
+        if (!collapsed)
+        {
+            await SyncCanvasPageMetricsAsync();
+            await SyncCanvasNavigationAsync();
+        }
+    }
+
+    private Task OpenFindFromChromeAsync() => OpenFindPanelAsync(replaceMode: false);
+
+    // The header's Search button is a toggle (aria-pressed): a second press closes find.
+    private Task ToggleFindFromChromeAsync() => _findPanelOpen ? CloseFindPanelAsync() : OpenFindPanelAsync(replaceMode: false);
+
+    // Phase 11 (decision `DE-ENGINE-AUTO-FIT`): the page is fitted to the document column by the ENGINE - zoom.autoFit with a resize observer on the
+    // scroll viewport - for every layout (a desktop container of 1024 - 1400 px next to the docked inspector, a tablet, a phone). Blazor only forwards
+    // PageFitMode and reflects what the engine reports (the zoom label and `data-page-fit`, which makes the ruler give way on a tablet / phone).
+    // The one thing the engine cannot see is the padding that belongs to a layout, so a layout switch asks it to resolve the fit again once the new
+    // layout has rendered. Focus is never taken: a focus on the canvas opens the virtual keyboard.
+    private bool _autoFitRefreshPending;
+    private bool _pageFitApplied;
+    private string _zoomAutoFit = "off";
+
+    // Phase 31 (DE-PHONE-READING-REFLOW): the phone's reading reflow. `_zoomReflow` is what the engine reports (the text is laid out at the column width); the reader's own
+    // choice of another zoom on a phone (Fit page, Fit text column, 100 %, a paged zoom) is remembered in `_phoneReadingOptOut`, so a layout report or a render never
+    // pulls them back into the reflow; leaving the phone layout forgets it. `_reflowBeforePrintPreview` brings the reflow back after the print preview.
+    private bool _zoomReflow;
+    private bool _phoneReadingOptOut;
+    private bool _reflowBeforePrintPreview;
+    private DocumentPhoneReadingMode _appliedPhoneReadingMode = DocumentPhoneReadingMode.Reflow;
+
+    // The editing zoom's automatic-fit state when the print preview was entered: a fit that was never the reader's zoom comes back with the editing view.
+    private string? _autoFitBeforePrintPreview;
+
+    // Marks a refresh as due and tells the caller whether the editor must render (it runs in OnAfterRenderAsync, after the layout it measures).
+    private bool RequestAutoFitRefresh()
+    {
+        // The reading reflow measures the column too: a layout switch re-lays it out even when the host switched the page fit off.
+        if (_disposed || (PageFitMode == DocumentPageFitMode.Off && !_zoomReflow) || !UsingCanvasEngine || _canvasHost is null)
+        {
+            return false;
+        }
+
+        _autoFitRefreshPending = true;
+        return true;
+    }
+
+    private async Task RefreshAutoFitAsync()
+    {
+        _autoFitRefreshPending = false;
+        if (_disposed || !UsingCanvasEngine || _canvasHost is null)
+        {
+            return;
+        }
+
+        try
+        {
+            // A no-op for the engine while the zoom is the reader's (autoFit off) or the fit did not change.
+            await RouteToCanvasEngineAsync("applyAutoFit", null, focus: false);
+        }
+        catch (Exception exception) when (exception is JSDisconnectedException or TaskCanceledException or ObjectDisposedException or JSException)
+        {
+            // The circuit or the canvas is gone: there is nothing left to fit.
+        }
+    }
+
     private string DocumentTitle => string.IsNullOrWhiteSpace(_document?.Metadata.Title)
         ? Loc["TmDocumentEditor_UntitledDocument"]
         : _document!.Metadata.Title;
@@ -614,15 +1142,15 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             && (string.Equals(block.Id, _selectionContext.ActiveTableId, StringComparison.Ordinal)
                 || string.Equals(block.Id, _selection.ActiveTableId, StringComparison.Ordinal)
                 || string.Equals(block.Id, _selection.ActiveBlockId, StringComparison.Ordinal)
-                || TableContainsCell(table, _selectionContext.ActiveTableCellId ?? _selection.ActiveTableCellId)));
+                || TableContainsCell(table, EffectiveActiveTableCellId)));
 
     private TableBlockContent? ActiveTableContent => ActiveTableBlock?.Content as TableBlockContent;
 
-    private TableCellContent? ActiveTableCell => string.IsNullOrWhiteSpace(_selectionContext.ActiveTableCellId ?? _selection.ActiveTableCellId)
+    private TableCellContent? ActiveTableCell => string.IsNullOrWhiteSpace(EffectiveActiveTableCellId)
         ? null
         : ActiveTableContent?.Rows
             .SelectMany(row => row.Cells)
-            .FirstOrDefault(cell => string.Equals(cell.Id, _selectionContext.ActiveTableCellId ?? _selection.ActiveTableCellId, StringComparison.Ordinal));
+            .FirstOrDefault(cell => string.Equals(cell.Id, EffectiveActiveTableCellId, StringComparison.Ordinal));
 
     private bool IsTemplatePreview => _templatePreviewEnabled;
 
@@ -689,7 +1217,9 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         && _formatCapabilities.Any(capability =>
             capability.Format == DocumentFormatProviderKind.Docx && capability.CanExport);
 
+    // Decision G2: comparing against sources is a tablet-and-up surface (a phone views the result, it does not set the comparison up).
     private bool CanCompareDocuments => _document is not null
+        && !IsMobileLayout
         && EffectivePermissions.CanRead
         && Provider is not null
         && !IsVersionPreview
@@ -734,9 +1264,31 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private int OpenCommentCount => _comments.Count(comment => comment.Status == DocumentCommentStatus.Open);
 
-    private string WorkspaceClass => _sidePanelOpen
-        ? "tm-document-editor__workspace tm-document-editor__workspace--side-panel-open"
-        : "tm-document-editor__workspace tm-document-editor__workspace--side-panel-closed";
+    private string WorkspaceClass
+    {
+        get
+        {
+            var classes = _sidePanelOpen
+                ? "tm-document-editor__workspace tm-document-editor__workspace--side-panel-open"
+                : "tm-document-editor__workspace tm-document-editor__workspace--side-panel-closed";
+            if (IsDesktopLayout && NavCollapsed && !CanvasPrintPreviewActive)
+            {
+                classes += " tm-document-editor__workspace--nav-collapsed";
+            }
+
+            if (CanvasPrintPreviewActive)
+            {
+                classes += " tm-document-editor__workspace--print-preview";
+            }
+
+            if (DiffModeActive)
+            {
+                classes += " tm-document-editor__workspace--diff";
+            }
+
+            return classes;
+        }
+    }
 
     private DocumentSidePanelTab ActiveSidePanelTab => NormalizeSidePanelTab(_activeSidePanelTab);
 
@@ -926,9 +1478,58 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         ?? _pendingActions.GetMessage(PendingActionId.AutosaveWaiting)
         ?? _pendingActions.FirstMessage;
 
-    private string ZoomStatusLabel => _zoomPageWidth
-        ? Loc["TmDocumentEditor_ZoomPageWidth"]
-        : string.Create(CultureInfo.InvariantCulture, $"{_zoomPercent}%");
+    // The percent in the language of the UI: "62%" in English, "62 %" with a non-breaking space in Czech / Slovak / French.
+    private string ZoomPercentText => DocumentZoomMath.FormatPercent(_zoomPercent, Loc.Culture);
+
+    // The automatic mode ("Fit 62 %") fitted the page the way the host configured it; "Page width" is the reader's own explicit fit, which keeps
+    // following the column (enlarging included). A fit alone says nothing about how small the text got, so both carry the percent they resulted in.
+    // The pressed entries of the phone's zoom pill. "Fit text column" is an engine zoom the preset cannot name (it reports "custom"), so the editor remembers the percent
+    // that command ended at (the first view-state report after it) and the entry stays pressed only while the zoom still equals it - a pinch or a button drops it.
+    private readonly DocumentTextColumnMemory _textColumn = new();
+
+    // Every other zoom command (percent, buttons, automatic, whole page, page width, 100 %) ends the memory of "Fit text column", and so does a command the engine refused.
+    private void ForgetTextColumn() => _textColumn.Forget();
+
+    private static readonly HashSet<string> ZoomEngineCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "setZoom", "fitWidth", "fitPage", "zoomIn", "zoomOut", "zoom", "zoomPageWidth", "resetZoom", "pinchZoom", "enterReflow", "exitReflow",
+    };
+    private bool ReaderZoomActive => !_zoomReflow && !_zoomPageWidth && string.Equals(_zoomAutoFit, "off", StringComparison.Ordinal) && string.Equals(_zoomPreset, "custom", StringComparison.Ordinal);
+    private bool ZoomIsTextColumn => ReaderZoomActive && _textColumn.IsAt(_zoomPercent);
+    private bool ZoomIsExactly100 => ReaderZoomActive && _zoomPercent == 100 && !ZoomIsTextColumn;
+
+    // The accessible name of the pill: in the reflow it names the text size and the ORIGINAL page the reader is on ("Text size 110 %, fitted to screen, page 3 of 12").
+    private string? ZoomPillAccessibleName => !_zoomReflow
+        ? null
+        : DocumentPageCount > 0
+            ? Loc["TmDocumentEditor_ZoomReflowPillLabelPage", ZoomPercentText, _activePageIndex + 1, DocumentPageCount]
+            : Loc["TmDocumentEditor_ZoomReflowPillLabel", ZoomPercentText];
+
+    private bool ZoomFittedAutomatically => _zoomPageWidth && string.Equals(_zoomAutoFit, "narrow", StringComparison.Ordinal);
+
+    // In the reflow the number is the reader's TEXT size ("Text 110 %"), not a page zoom.
+    private string ZoomStatusLabel => _zoomReflow
+        ? Loc["TmDocumentEditor_ZoomReflowPercent", ZoomPercentText]
+        : !_zoomPageWidth
+        ? ZoomPercentText
+        : ZoomFittedAutomatically
+            ? Loc["TmDocumentEditor_ZoomAutoFitPercent", ZoomPercentText]
+            : Loc["TmDocumentEditor_ZoomPageWidthPercent", ZoomPercentText];
+
+    // A fitted page is announced as a fit ("Zoom 62 percent, fitted to width"), not as a bare percent.
+    private string ZoomStatusAriaLabel => _zoomPageWidth
+        ? Loc["TmDocumentEditor_ZoomStatusFitted", _zoomPercent]
+        : Loc["TmDocumentEditor_ZoomStatus", ZoomStatusLabel];
+
+    // "Automatic" is offered only while the host lets the engine fit the page narrowly: with PageFitMode Off there is no automatic zoom to return to,
+    // with FitWidth the "Page width" entry already is that behaviour.
+    // Fáze 16: the canvas host paints the page-navigator thumbnails from its engine (null for the legacy renderer, which has no display list).
+    private IDocumentPageThumbnailSource? PageThumbnailSource => UsingCanvasEngine ? _canvasHost : null;
+
+    private bool ShowAutomaticZoom => PageFitMode == DocumentPageFitMode.Auto && UsingCanvasEngine;
+
+    // "Page width" is pressed only for the reader's own explicit fit (zoom.autoFit == always), not for the automatic fit that merely happens to be narrow.
+    private bool ZoomPageWidthPressed => _zoomPageWidth && !string.Equals(_zoomAutoFit, "narrow", StringComparison.Ordinal);
 
     private bool CanvasReadingMode
         => EffectiveRenderEngine == DocumentEditorRenderEngine.CanvasEnginePreview
@@ -951,6 +1552,44 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
+        if (LayoutMode != TmLayoutMode.Auto)
+        {
+            _layout = LayoutMode;
+        }
+
+        // A runtime change of Height changes the frame around the document (flow <-> bounded, another size): the reader keeps their place.
+        var frameHeight = EffectiveHeight;
+        if (frameHeight != _appliedFrameHeight)
+        {
+            var firstPass = _appliedFrameHeight is null && frameHeight is null;
+            _appliedFrameHeight = frameHeight;
+            if (!firstPass && _canvasHost is not null)
+            {
+                await CaptureReadingPositionForFrameChangeAsync();
+            }
+        }
+
+        // A host that flips PageFitMode (or pins a LayoutMode) changes whether the readable floor applies at the width it already has.
+        ApplyReadableFloor(EstimatedFitBelowReadableFloor(_containerWidth));
+
+        // A host that changes how a phone reads by default (decision DE-PHONE-READING-REFLOW) applies it at once; the reader's own choice is forgotten.
+        if (PhoneReadingMode != _appliedPhoneReadingMode)
+        {
+            _appliedPhoneReadingMode = PhoneReadingMode;
+            _phoneReadingOptOut = false;
+            if (IsMobileLayout && _canvasHost is { IsReady: true })
+            {
+                if (PhoneReadingMode == DocumentPhoneReadingMode.FitPage && _zoomReflow)
+                {
+                    await RouteToCanvasEngineAsync("resetZoom", null, focus: false);
+                }
+                else
+                {
+                    await ApplyPhoneReadingModeAsync();
+                }
+            }
+        }
+
         _trackChangesEnabled = TrackChangesEnabled || _trackChangesEnabled || RequiresTrackedEditing;
         _suggestionsEnabled = SuggestionProvider is not null && (SuggestionsEnabled || _suggestionsEnabled);
         if (SuggestionProvider is null)
@@ -1006,6 +1645,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             _loadedFontProvider = null;
             _compareDialogOpen = false;
             _compareDocumentSnapshot = null;
+            _diffRequest = null;
             _lastSavedAt = null;
             _offlineDraft = null;
             _offlineConflict = null;
@@ -1043,6 +1683,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             _loadedFontProvider = null;
             _compareDialogOpen = false;
             _compareDocumentSnapshot = null;
+            _diffRequest = null;
             _lastSavedAt = null;
             _offlineDraft = null;
             _offlineConflict = null;
@@ -1181,6 +1822,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             _currentDocument = _document;
             _concurrencyToken = result.ConcurrencyToken;
             _selection = new DocumentEditorSelectionState();
+            ResetInspectorSelectionMemory();
             _activeImageInspectorBlockId = null;
             _activeWysiwygRegion = "Body";
             _lastBodySelectionSnapshot = null;
@@ -1211,7 +1853,10 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             _versionDialogOpen = false;
             _compareDialogOpen = false;
             _compareDocumentSnapshot = null;
-            _sidePanelOpen = ShowComments || ShowVersionHistory || _trackChangesEnabled;
+            _diffRequest = null;
+            // A phone and a tablet open their inspector sheet on request only (see ApplyLayout).
+            _sidePanelOpen = !InspectorIsSheet && (ShowComments || ShowVersionHistory || _trackChangesEnabled);
+            _contextSheetOpen = false;
             _activeSidePanelTab = _trackChangesEnabled
                 ? DocumentSidePanelTab.Revisions
                 : ShowVersionHistory
@@ -1506,6 +2151,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         }
 
         _tokenInsertMenuOpen = true;
+        _tokenPanelOpenSeq++;
         _tokenInsertQuery = string.Empty;
         _tokenInsertHighlight = 0;
         _floatingLayerStack.Push(new DocumentFloatingLayerState
@@ -1528,6 +2174,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     private void CloseTokenInsertMenu()
     {
         _tokenInsertMenuOpen = false;
+        _tokenInsertActiveDescendant = null;
         _tokenInsertItems = [];
         _tokenInsertQuery = string.Empty;
         _floatingLayerStack.Remove(FloatingLayerId.TokenInsertMenu);
@@ -1564,6 +2211,73 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         {
             _tokenInsertLoading = false;
         }
+    }
+
+    private ElementReference _tokenFilterInput;
+    private TmDocumentTokenMenu? _tokenMenu;
+    private readonly string _tokenListId = $"tm-doc-token-list-{Guid.NewGuid():N}";
+    private string? _tokenInsertActiveDescendant;
+
+    // The filter input keeps the focus (a combobox over the token listbox): the arrows move the highlight, Enter inserts the highlighted token,
+    // and the listbox names the highlighted option through aria-activedescendant (reported by the core TokenAutocomplete after its render).
+    private async Task HandleTokenFilterKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (_tokenMenu is null || args.CtrlKey || args.AltKey || args.MetaKey)
+        {
+            return;
+        }
+
+        switch (args.Key)
+        {
+            case "ArrowDown":
+                await _tokenMenu.MoveHighlightDownAsync();
+                break;
+            case "ArrowUp":
+                await _tokenMenu.MoveHighlightUpAsync();
+                break;
+            case "Enter":
+                await _tokenMenu.SelectHighlightedAsync();
+                break;
+        }
+    }
+
+    private Task SetTokenInsertActiveDescendant(string? id)
+    {
+        if (string.Equals(_tokenInsertActiveDescendant, id, StringComparison.Ordinal))
+        {
+            return Task.CompletedTask;
+        }
+
+        // The callback is an EventCallback of this component: its dispatcher re-renders the owner after the handler, so no StateHasChanged here.
+        _tokenInsertActiveDescendant = id;
+        return Task.CompletedTask;
+    }
+
+    private async Task FocusTokenFilterAsync()
+    {
+        try
+        {
+            await _tokenFilterInput.FocusAsync(preventScroll: true);
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            // The panel closed before the focus move ran.
+        }
+    }
+
+    // Every open of the token / image panel is a new numbered instance. A close report that belongs to an earlier open (an outside press
+    // the core overlay reported late, after the user already re-opened the panel) is ignored instead of closing the new panel.
+    private int _tokenPanelOpenSeq;
+    private int _imagePanelOpenSeq;
+
+    private Task HandleTokenPanelClosedAsync(int openSeq, DocumentFloatingCloseReason reason)
+    {
+        if (openSeq == _tokenPanelOpenSeq)
+        {
+            CloseTokenInsertMenu();
+        }
+
+        return Task.CompletedTask;
     }
 
     private async Task HandleTokenInsertQueryChangedAsync(ChangeEventArgs args)
@@ -1795,6 +2509,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             _documentOutline = _outlineService.GetOutline(_document);
             _currentDocument = imported;
             _selection = new DocumentEditorSelectionState();
+            ResetInspectorSelectionMemory();
             _activeImageInspectorBlockId = null;
             _activeWysiwygRegion = "Body";
             _lastBodySelectionSnapshot = null;
@@ -2103,7 +2818,17 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         };
     }
 
-    private async Task OpenImageDialogAsync()
+    private Task OpenImageDialogAsync() => OpenImagePanelAsync(DocumentImagePanelTab.Url);
+
+    private Task OpenImageUploadPanelAsync() => OpenImagePanelAsync(DocumentImagePanelTab.Upload);
+
+    private Task OpenImageLibraryPanelAsync() => OpenImagePanelAsync(DocumentImagePanelTab.Library);
+
+    /// <summary>
+    /// Opens the image panel on <paramref name="tab"/>. A second request for the tab that is already open closes the panel (the
+    /// ribbon button toggles); a request for another tab switches to it.
+    /// </summary>
+    private async Task OpenImagePanelAsync(DocumentImagePanelTab tab)
     {
         if (!IsFeatureEnabled(DocumentEditorFeatureNames.Image))
         {
@@ -2112,12 +2837,150 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
         if (UsingCanvasEngine)
         {
-            _canvasImageUrl = string.Empty;
+            if (_canvasImageDialogOpen && _imagePanelTab == tab)
+            {
+                CancelCanvasImageDialog();
+                await InvokeAsync(StateHasChanged);
+                return;
+            }
+
+            if (!_canvasImageDialogOpen)
+            {
+                _canvasImageUrl = string.Empty;
+                _imagePanelOpenSeq++;
+            }
+
+            _imagePanelTab = tab;
             _canvasImageDialogOpen = true;
             await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private Task SelectImagePanelTabAsync(DocumentImagePanelTab tab)
+    {
+        _imagePanelTab = tab;
+        return Task.CompletedTask;
+    }
+
+    private async Task HandleImagePanelClosedAsync(int openSeq, DocumentFloatingCloseReason reason)
+    {
+        if (openSeq != _imagePanelOpenSeq)
+        {
             return;
         }
 
+        // The sheet has no core Done (decision DE-SHEET-SINGLE-CONFIRM): the footer's Insert is the confirmation, so a close that reaches here is a cancel.
+        CancelCanvasImageDialog();
+    }
+
+    private Task FocusCanvasAsync() => _canvasHost?.FocusAsync() ?? Task.CompletedTask;
+
+    // The popovers and sheets that hand the keyboard back (the field popover, the note popover) do it ONCE, after the render that removes them: a bottom sheet returns the focus to where it came
+    // from when it is torn down, and a canvas focus made before that render would be taken away again.
+    private bool _restoreCanvasFocusAfterRender;
+
+    private Task RestoreCanvasFocusAfterCloseAsync()
+    {
+        _restoreCanvasFocusAfterRender = true;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    // Where focus goes when a dialog closes: the canvas input (null until the canvas host exists, which keeps the core restore).
+    private string? CanvasInputId => _canvasHost?.InputId;
+
+    private bool CanBrowseImageLibrary => ImageAssetOptions.Count > 0;
+
+    private bool CanUploadImagePanel => ImageProvider is not null;
+
+    private string _imagePreviewUrl = string.Empty;
+    private readonly string _imagePanelIdPrefix = $"tm-document-image-panel-{Guid.NewGuid():N}";
+
+    private string ImagePanelBodyId => $"{_imagePanelIdPrefix}-body";
+
+    private string ImageTabId(DocumentImagePanelTab tab) => $"{_imagePanelIdPrefix}-tab-{tab.ToString().ToLowerInvariant()}";
+
+    private IReadOnlyList<DocumentImagePanelTab> ImagePanelTabs
+    {
+        get
+        {
+            var tabs = new List<DocumentImagePanelTab> { DocumentImagePanelTab.Url };
+            if (CanUploadImagePanel)
+            {
+                tabs.Add(DocumentImagePanelTab.Upload);
+            }
+
+            if (CanBrowseImageLibrary)
+            {
+                tabs.Add(DocumentImagePanelTab.Library);
+            }
+
+            return tabs;
+        }
+    }
+
+    /// <summary>Left/Right (wrapping), Home and End move between the image tabs; the focus follows the selection (automatic activation).</summary>
+    private async Task HandleImageTabKeyDownAsync(KeyboardEventArgs args, DocumentImagePanelTab current)
+    {
+        var tabs = ImagePanelTabs;
+        var index = tabs.ToList().IndexOf(current);
+        var next = args.Key switch
+        {
+            "ArrowRight" => (index + 1) % tabs.Count,
+            "ArrowLeft" => (index - 1 + tabs.Count) % tabs.Count,
+            "Home" => 0,
+            "End" => tabs.Count - 1,
+            _ => -1,
+        };
+
+        if (next < 0 || next == index)
+        {
+            return;
+        }
+
+        _imagePanelTab = tabs[next];
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            await (tabs[next] switch
+            {
+                DocumentImagePanelTab.Upload => _imageTabUpload,
+                DocumentImagePanelTab.Library => _imageTabLibrary,
+                _ => _imageTabUrl,
+            }).FocusAsync(preventScroll: true);
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            // The panel closed before the focus move ran.
+        }
+    }
+
+    private ElementReference _imageTabUrl;
+    private ElementReference _imageTabUpload;
+    private ElementReference _imageTabLibrary;
+
+    // The preview is requested only when the field is committed (blur / Enter), never per keystroke: typing must not fire a request
+    // for every prefix of the address, and only an http(s) address is previewed at all.
+    private void HandleImageUrlCommitted(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString()?.Trim() ?? string.Empty;
+        _canvasImageUrl = value;
+        _imagePreviewUrl = Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+            ? uri.AbsoluteUri
+            : string.Empty;
+    }
+
+    private async Task HandleImageUrlKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter" && !string.IsNullOrWhiteSpace(_canvasImageUrl))
+        {
+            await InsertCanvasImageFromDialogAsync();
+        }
+    }
+
+    private Task CancelImagePanelAsync()
+    {
+        CancelCanvasImageDialog();
+        return FocusCanvasAsync();
     }
 
     private async Task InsertCanvasImageFromDialogAsync()
@@ -2143,6 +3006,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     {
         _canvasImageDialogOpen = false;
         _canvasImageUrl = string.Empty;
+        _imagePreviewUrl = string.Empty;
     }
 
     private async Task HandleCanvasImageFileAsync(InputFileChangeEventArgs e)
@@ -2242,6 +3106,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             return;
         }
 
+        await LeaveComparisonForCommandAsync("insertImage");
         await _canvasHost.ExecCommandAsync("insertImage", payload);
         _canvasImageDialogOpen = false;
         _canvasImageUrl = string.Empty;
@@ -2326,23 +3191,14 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         };
     }
 
-    private async Task InsertImageAssetAsync()
-    {
-        if (!IsFeatureEnabled(DocumentEditorFeatureNames.Image))
-        {
-            return;
-        }
+    // A change made with the arrow keys of an image radio group (the wrap modes, the position) keeps the focus on the radio, like the table and cell panels above: the
+    // panels report it through an internal flag read on their @ref (no parameter, no callback, no extra host render). A click returns the focus to the document.
+    private TmDocumentImageInspector? _imageInspector;
+    private TmDocumentImageWrapPanel? _imageWrapPanel;
 
-        var asset = ImageAssetOptions.FirstOrDefault();
-        if (asset is null)
-        {
-            return;
-        }
+    private bool ImageRadioKeyboardEdit => _imageInspector?.IsKeyboardEdit == true || _imageWrapPanel?.IsKeyboardEdit == true;
 
-        await InsertCanvasImageAssetAsync(asset);
-    }
-
-    private async Task ExecuteImageRuntimeCommandAsync(string command, object? payload = null)
+    private async Task ExecuteImageRuntimeCommandAsync(string command, object? payload = null, bool focus = true)
     {
         if (!IsFeatureEnabled(DocumentEditorFeatureNames.Image))
         {
@@ -2351,7 +3207,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
         if (UsingCanvasEngine && _canvasHost is not null)
         {
-            await RouteToCanvasEngineAsync(command, payload, focus: true);
+            await RouteToCanvasEngineAsync(command, payload, focus);
             return;
         }
 
@@ -2416,7 +3272,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             ObjectId = ActiveImageCommandObjectId,
             BlockId = ActiveImageCommandBlockId,
             RunId = ActiveImageCommandRunId
-        });
+        }, focus: !ImageRadioKeyboardEdit);
     }
 
     private async Task ApplyBlockStyleAsync(string styleName)
@@ -2589,7 +3445,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             ObjectId = ActiveImageCommandObjectId,
             BlockId = ActiveImageCommandBlockId,
             RunId = ActiveImageCommandRunId
-        });
+        }, focus: !ImageRadioKeyboardEdit);
     }
 
     private async Task SetActiveImageSizeFromPanelAsync(DocumentImageSize size)
@@ -2765,6 +3621,8 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     private Task FocusActiveImageOptionsFromMiniToolbarAsync()
     {
         OpenSidePanel(DocumentSidePanelTab.Properties);
+        // The card may drop the button that was pressed once the inspector is open (it shrinks to its first row), so the focus goes to the inspector, not nowhere.
+        _focusSidePanelOnRender = true;
         return InvokeAsync(StateHasChanged);
     }
 
@@ -2790,41 +3648,69 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         });
     }
 
+    // A change made with the arrow keys of an alignment radio group keeps the focus on the radio (a radio group moves its own focus with the choice): returning it to
+    // the document after every arrow would drop a keyboard reader out of the group. A click keeps the old behaviour - the focus goes back to the document.
+    // The panels report an arrow-key choice through an internal flag read on their @ref (set before the change callback and cleared in a finally there): no parameter, no
+    // EventCallback and so no extra render of the host.
+    private TmDocumentTablePropertiesPanel? _tablePropertiesPanel;
+    private TmDocumentCellPropertiesPanel? _cellPropertiesPanel;
+
     private async Task SetActiveTablePropertiesFromPanelAsync(TableLayoutContent layout)
     {
+        var keepFocus = _tablePropertiesPanel?.IsKeyboardEdit == true;
         await RouteToCanvasEngineAsync("setTableProperties", new
         {
-            CellId = _selectionContext.ActiveTableCellId ?? _selection.ActiveTableCellId,
+            CellId = EffectiveActiveTableCellId,
             layout.Width,
             Alignment = layout.Alignment.ToString(),
             layout.CellPadding,
             layout.BackgroundColor,
             layout.Borders
-        }, focus: true);
+        }, focus: !keepFocus);
 
         // The panel binds the C# mirror's layout — without a refresh the NEXT panel edit would
         // send the stale pre-edit values and silently revert this one (change alignment, then
         // change background → alignment snapped back).
-        await GetCurrentDocumentForProviderExportAsync();
+        await RefreshMirrorAfterPanelEditAsync();
         await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// Re-syncs the C# mirror after a PANEL edit and tells the engine that the model push this causes is only that mirror refresh, so the
+    /// caret the engine had (the cell the reader edits) survives it. No other path asks for this: accept / reject, templates, imports and
+    /// version preview / restore replace the document on purpose.
+    /// </summary>
+    private async Task RefreshMirrorAfterPanelEditAsync()
+    {
+        await GetCurrentDocumentForProviderExportAsync();
+        _canvasHost?.PreserveSelectionOnNextModelPush();
     }
 
     private async Task SetActiveCellPropertiesFromPanelAsync(TableCellContent cell)
     {
+        var keepFocus = _cellPropertiesPanel?.IsKeyboardEdit == true;
         await RouteToCanvasEngineAsync("setCellProperties", new
         {
-            CellId = _selectionContext.ActiveTableCellId ?? _selection.ActiveTableCellId,
+            CellId = EffectiveActiveTableCellId,
             cell.Width,
             cell.BackgroundColor,
             VerticalAlignment = cell.VerticalAlignment.ToString(),
             cell.Padding,
             cell.Borders
-        }, focus: true);
+        }, focus: !keepFocus);
 
         // Same stale-mirror hazard as the table panel above.
-        await GetCurrentDocumentForProviderExportAsync();
+        await RefreshMirrorAfterPanelEditAsync();
         await InvokeAsync(StateHasChanged);
     }
+
+    private static DocumentImageAlignment? ParseEngineAlignment(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        "start" or "left" => DocumentImageAlignment.Start,
+        "center" => DocumentImageAlignment.Center,
+        "end" or "right" => DocumentImageAlignment.End,
+        _ => null,
+    };
 
     private static DocumentImageHorizontalPosition ToHorizontalPosition(DocumentImageAlignment alignment) =>
         alignment switch
@@ -2844,66 +3730,6 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         if (await RouteToCanvasEngineAsync(command, payload, focus: true))
         {
             return;
-        }
-    }
-
-    private async Task UploadDemoImageAsync()
-    {
-        if (!IsFeatureEnabled(DocumentEditorFeatureNames.Image))
-        {
-            return;
-        }
-
-        if (UsingCanvasEngine && _canvasHost is not null)
-        {
-            await InsertCanvasProviderDemoImageAsync();
-        }
-    }
-
-    private async Task InsertCanvasProviderDemoImageAsync()
-    {
-        if (ImageProvider is null)
-        {
-            _runtimeMessage = Loc["TmDocumentEditor_ImageProviderMissing"];
-            await InvokeAsync(StateHasChanged);
-            return;
-        }
-
-        var bytes = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=");
-        const string contentType = "image/png";
-        await HandleImageUploadStateChangedAsync(true);
-        try
-        {
-            await using var stream = new MemoryStream(bytes);
-            var upload = await ImageProvider.UploadAsync(new DocumentImageUploadRequest
-            {
-                DocumentId = _document?.DocumentId ?? DocumentId,
-                FileName = "demo-image.png",
-                ContentType = contentType,
-                SizeBytes = bytes.Length
-            }, stream);
-
-            if (!upload.Success || string.IsNullOrWhiteSpace(upload.AssetId))
-            {
-                _runtimeMessage = string.IsNullOrWhiteSpace(upload.ErrorMessage)
-                    ? Loc["TmDocumentEditor_ImageUploadFailed"]
-                    : upload.ErrorMessage;
-                await InvokeAsync(StateHasChanged);
-                return;
-            }
-
-            await InsertCanvasImageAsync(new
-            {
-                assetId = upload.AssetId,
-                url = upload.Url,
-                altText = Loc["TmDocumentEditor_ImageCaption"],
-                width = 240,
-                height = 160
-            });
-        }
-        finally
-        {
-            await HandleImageUploadStateChangedAsync(false);
         }
     }
 
@@ -3198,6 +4024,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         var activeSectionId = string.IsNullOrWhiteSpace(setup.SectionId) ? ActiveSection?.Id : setup.SectionId;
         if (UsingCanvasEngine && _canvasHost is not null)
         {
+            await LeaveComparisonForCommandAsync("setPageSetup");
             var command = await _canvasHost.ExecCommandAsync("setPageSetup", new
             {
                 sectionId = activeSectionId,
@@ -3537,6 +4364,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             PageIndex = snapshot.PageIndex
         };
 
+        TrackStickyTableCell(snapshot);
         _formattingState = await ResolveRuntimeFormattingStateAsync(snapshot);
         _selectionContext = DocumentEditorSelectionContext.FromSnapshot(snapshot, _formattingState, GetActiveObjectPropertiesSnapshot(snapshot));
         ApplySelectionContextToSidePanel(_selectionContext);
@@ -3560,6 +4388,13 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     {
         if (!string.IsNullOrWhiteSpace(context.ActiveImageId))
         {
+            if (IsMobileLayout)
+            {
+                // A phone never pops a modal sheet because a finger landed on an object; "Properties" asks for it.
+                _activeImageInspectorBlockId = context.Selection.ObjectSelection?.AnchorBlockId ?? context.Selection.AnchorBlockId;
+                return;
+            }
+
             _activeImageInspectorBlockId = context.Selection.ObjectSelection?.AnchorBlockId ?? context.Selection.AnchorBlockId;
             OpenSidePanel(DocumentSidePanelTab.Properties, preserveManualChoice: false);
             return;
@@ -3568,7 +4403,11 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         if (!string.IsNullOrWhiteSpace(context.ActiveTableCellId) || !string.IsNullOrWhiteSpace(context.ActiveTableId))
         {
             _activeImageInspectorBlockId = null;
-            OpenSidePanel(DocumentSidePanelTab.Properties, preserveManualChoice: false);
+            if (!IsMobileLayout)
+            {
+                OpenSidePanel(DocumentSidePanelTab.Properties, preserveManualChoice: false);
+            }
+
             return;
         }
 
@@ -4002,6 +4841,13 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         }
 
         var reason = request?.Reason ?? string.Empty;
+        // A selection that scrolled out of the bounded frame's scroller must hide the toolbar even while its colour picker is open: the
+        // picker would float over the ribbon and the header.
+        if (string.Equals(reason, "canvas-selection-scrolled-out", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
         if (reason.Contains("editable-pointerdown", StringComparison.OrdinalIgnoreCase)
             || reason.Contains("outside-pointerdown", StringComparison.OrdinalIgnoreCase)
             || reason.Contains("api-hide", StringComparison.OrdinalIgnoreCase))
@@ -4261,6 +5107,19 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     private Task InsertTableRowBeforeFromContextAsync()
         => RunTableContextCommandAsync("insertTableRowBefore");
 
+    // The row / column buttons of a phone's table sheet: the command runs against the cell the inspector shows (the selection toolbar behind the sheet
+    // is not involved) and the sheet stays open, so a reader can add several rows.
+    private async Task RunTableSheetCommandAsync(string command)
+    {
+        if (!UsingCanvasEngine || _canvasHost is null || ActiveTableCell is null)
+        {
+            return;
+        }
+
+        await _canvasHost.ExecCommandAsync(command, new { cellId = ActiveTableCell.Id, tableId = ActiveTableBlock?.Id });
+        await SyncCanvasEngineStateAsync();
+    }
+
     private Task InsertTableRowFromContextAsync()
         => RunTableContextCommandAsync("insertTableRowAfter");
 
@@ -4302,8 +5161,10 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         var selection = context.SelectionSnapshot ?? NormalizeTableContextSelection() ?? _lastBodySelectionSnapshot;
         if (selection is not null)
         {
+            var resolvedSelection = await ResolveActiveTableSelectionAsync(selection);
+            TrackStickyTableCell(resolvedSelection);
             _selectionContext = DocumentEditorSelectionContext.FromSnapshot(
-                await ResolveActiveTableSelectionAsync(selection),
+                resolvedSelection,
                 _formattingState,
                 GetActiveObjectPropertiesSnapshot(selection));
         }
@@ -4323,8 +5184,10 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         var selection = NormalizeTableContextSelection();
         if (selection is not null)
         {
+            var resolvedSelection = await ResolveActiveTableSelectionAsync(selection);
+            TrackStickyTableCell(resolvedSelection);
             _selectionContext = DocumentEditorSelectionContext.FromSnapshot(
-                await ResolveActiveTableSelectionAsync(selection),
+                resolvedSelection,
                 _formattingState,
                 GetActiveObjectPropertiesSnapshot(selection));
             OpenSidePanel(DocumentSidePanelTab.Properties);
@@ -4438,6 +5301,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         var commandPayload = commandName == "clearFormatting" && payload is null && selection is not null
             ? selection
             : payload;
+        await LeaveComparisonForRegistryCommandAsync(commandName);
         await _commandRegistry.ExecuteAsync(commandName, BuildCommandContext(), commandPayload);
         if (closeAfterCommand)
         {
@@ -5116,8 +5980,18 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             endOffset = m.EndOffset
         }) ?? [];
 
+    // The page-surface commands have nothing to act on while the comparison replaces the page. The ribbon and the palette show them disabled; this is the same
+    // contract for every OTHER entry (the "More" menu, a keyboard route, a direct call): refused, the comparison stays, the state is unchanged.
+    private bool IsRefusedWhileComparing(string command)
+        => DiffModeActive && DocumentEditorCommandRegistry.ComparisonDisabledCommands.Contains(command);
+
     private async Task ToggleShowBlocksAsync()
     {
+        if (IsRefusedWhileComparing("showBlocks"))
+        {
+            return;
+        }
+
         _showBlocks = !_showBlocks;
         if (await RouteToCanvasEngineAsync("showBlocks", _showBlocks))
         {
@@ -5130,6 +6004,11 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private async Task ToggleNonPrintingCharactersAsync()
     {
+        if (IsRefusedWhileComparing("toggleNonPrintingCharacters"))
+        {
+            return;
+        }
+
         _showNonPrintingCharacters = !_showNonPrintingCharacters;
         if (await RouteToCanvasEngineAsync("toggleNonPrintingCharacters", _showNonPrintingCharacters))
         {
@@ -5140,6 +6019,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private async Task ToggleFullscreenAsync()
     {
+        await CaptureReadingPositionForFrameChangeAsync();
         _isFullscreen = !_isFullscreen;
         await ApplyFullscreenAsync(_isFullscreen);
         await RefreshCommandRegistryAsync();
@@ -5207,6 +6087,11 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     {
         _selection.ActiveTableCellId = string.IsNullOrWhiteSpace(selection.CellId) ? null : selection.CellId;
         _selection.ActiveTableId = string.IsNullOrWhiteSpace(selection.TableId) ? null : selection.TableId;
+        TrackStickyTableCell(
+            selection.CellId,
+            selection.AnchorBlockId,
+            selection.FocusBlockId,
+            !string.IsNullOrWhiteSpace(selection.AnchorBlockId) || !string.IsNullOrWhiteSpace(selection.FocusBlockId));
     }
 
     /// <summary>Pulls the live canvas selection into <c>_selection</c> before a registry refresh, so
@@ -5237,6 +6122,51 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             // Keep the status-bar page count (driven by _canvasPushedPageCount) consistent with the navigator —
             // the engine's lightweight uiState.pageCount can lag the real paginated total (B9).
             _canvasPushedPageCount = metrics.TotalPages;
+        }
+    }
+
+    // Phase 17 (DE-2.3): "Page N" on the find results. One interop call over the visible results; the engine answers from its current display list - the
+    // rectangles "go to result" scrolls to - so the number is the page the reader lands on. Unknown (null) for a block the layout has not reached yet.
+    private async Task<IReadOnlyList<int?>> ResolveFindResultPagesAsync(IReadOnlyList<DocumentSearchResult> results, CancellationToken cancellationToken)
+    {
+        if (_canvasHost is null || !UsingCanvasEngine)
+        {
+            return new int?[results.Count];
+        }
+
+        var map = await _canvasHost.GetBlockPageMapAsync(
+            results.Select(result => (result.BlockId, result.BlockTextOffset, result.Length)).ToList(), cancellationToken);
+        return map.Pages;
+    }
+
+    // The engine tells us when the layout moved (the progressive layout reached more pages or finished, an edit re-paginated; debounced there, reported only
+    // when it really changed). Only while find is open does anybody listen: no find, no subscription, no interop traffic.
+    private async Task HandleCanvasLayoutProgressAsync()
+    {
+        if (_findPanelOpen && _findPanel is not null)
+        {
+            await _findPanel.RefreshPageNumbersAsync();
+        }
+    }
+
+    private bool _layoutProgressSubscribed;
+
+    private async Task SyncFindLayoutWatchAsync()
+    {
+        if (_canvasHost is null || !UsingCanvasEngine)
+        {
+            return;
+        }
+
+        if (_findPanelOpen && !_layoutProgressSubscribed)
+        {
+            // Only a subscription that really exists counts: find opened before the engine is mounted subscribes on a later render (the engine's ready report renders).
+            _layoutProgressSubscribed = await _canvasHost.SubscribeLayoutProgressAsync();
+        }
+        else if (!_findPanelOpen && _layoutProgressSubscribed)
+        {
+            _layoutProgressSubscribed = false;
+            await _canvasHost.UnsubscribeLayoutProgressAsync();
         }
     }
 
@@ -5999,6 +6929,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private Task OpenSidePanelAsync()
     {
+        _sidePanelChosenByReader = true;
         _sidePanelOpen = true;
         _activeSidePanelTab = NormalizeSidePanelTab(_activeSidePanelTab);
         _focusSidePanelOnRender = true;
@@ -6007,20 +6938,23 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private async Task OpenCommentsPanelAsync()
     {
+        await LeaveComparisonForPanelAsync();
         OpenSidePanel(DocumentSidePanelTab.Comments, manual: true);
         await InvokeAsync(StateHasChanged);
     }
 
-    private Task OpenRevisionsPanelAsync()
+    private async Task OpenRevisionsPanelAsync()
     {
+        await LeaveComparisonForPanelAsync();
         OpenSidePanel(DocumentSidePanelTab.Revisions, manual: true);
-        return InvokeAsync(StateHasChanged);
+        await InvokeAsync(StateHasChanged);
     }
 
-    private Task OpenVersionsPanelAsync()
+    private async Task OpenVersionsPanelAsync()
     {
+        await LeaveComparisonForPanelAsync();
         OpenSidePanel(DocumentSidePanelTab.Versions, manual: true);
-        return InvokeAsync(StateHasChanged);
+        await InvokeAsync(StateHasChanged);
     }
 
     private Task SetCommentFilterAsync(DocumentCommentFilter filter)
@@ -6127,6 +7061,11 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private async Task SetRulerVisibleAsync(bool visible)
     {
+        if (IsRefusedWhileComparing("showRuler"))
+        {
+            return;
+        }
+
         _showRuler = visible;
         if (await RouteToCanvasEngineAsync("showRuler", visible))
         {
@@ -6137,10 +7076,50 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         await InvokeAsync(StateHasChanged);
     }
 
+    // A zoom moves every field on the page: the field popovers are anchored to a viewport rectangle taken before the zoom, so they close.
+    // The next selection sync reopens the one that is still selected, at the new rectangle (a fresh epoch is a fresh component).
+    private int _fieldPopoverEpoch;
+
+    private void CloseFieldPopoversForViewportChange()
+    {
+        _activeCanvasContentControl = null;
+        _activeCanvasSigningField = null;
+        // The note popover is anchored to a viewport rectangle too (phase 41).
+        _activeNote = null;
+        _fieldPopoverEpoch++;
+    }
+
+    // Phase 41 (DE-REFLOW-NOTES-BLOCK): the note the reader activated in the phone's reading reflow (a tap on its marker, or Ctrl+Enter with the caret next to it). Read-only text, so it opens in a
+    // read-only editor too. Every activation is a fresh popover (the sequence is part of its key), so the same marker tapped again anchors at its new place.
+    private TmDocumentCanvasEngineHost.CanvasEngineNoteActivation? _activeNote;
+    private int _noteOpenSeq;
+
+    private bool CanvasNotePopoverVisible => _activeNote is not null && UsingCanvasEngine;
+
+    private Task HandleCanvasNoteActivatedAsync(TmDocumentCanvasEngineHost.CanvasEngineNoteActivation note)
+    {
+        _activeNote = note;
+        _noteOpenSeq++;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    // The canvas takes the keyboard back through the panel's OnRestoreFocus (Escape, X / Close, the sheet's Done) - once; an outside press leaves the focus to the click.
+    private Task CloseNotePopoverAsync(DocumentFloatingCloseReason reason)
+    {
+        _activeNote = null;
+        return Task.CompletedTask;
+    }
+
+    // The reader's zoom range is 50 - 200 percent; the AUTOMATIC fit may show a smaller page on a narrow phone (the engine's own floor is 25), and the
+    // first step of the buttons from such a page lands on 50.
     private async Task SetZoomPercentAsync(int percent)
     {
+        CloseFieldPopoversForViewportChange();
         _zoomPercent = Math.Clamp(percent, 50, 200);
         _zoomPageWidth = false;
+        _zoomAutoFit = "off";
+        _zoomPreset = "custom";
+        // The engine turns its automatic fit off for an explicit zoom (setZoom): the reader's choice wins until "Fit width" / "Reset zoom".
         if (await RouteToCanvasEngineAsync("setZoom", new { percent = _zoomPercent }, focus: true))
         {
             return;
@@ -6151,9 +7130,158 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private async Task SetZoomPageWidthAsync()
     {
+        CloseFieldPopoversForViewportChange();
         _zoomPageWidth = true;
+        _zoomAutoFit = "always";
+        _zoomPreset = "fitWidth";
         _zoomPercent = 100;
         if (await RouteToCanvasEngineAsync("fitWidth", null, focus: true))
+        {
+            return;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // "Automatic zoom" / Ctrl+0: back to the configured automatic fit from a clean 100 percent. A no-op while the host switched the fit off.
+    private async Task SetZoomAutomaticAsync()
+    {
+        if (PageFitMode == DocumentPageFitMode.Off || !UsingCanvasEngine)
+        {
+            return;
+        }
+
+        CloseFieldPopoversForViewportChange();
+        if (await RouteToCanvasEngineAsync("resetZoom", null, focus: true))
+        {
+            return;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // "Fit text column" (the phone's zoom pill): the page margins are cropped so the text fills the column - a reader's zoom (the automatic fit lets go).
+    private async Task SetZoomTextColumnAsync()
+    {
+        CloseFieldPopoversForViewportChange();
+        _zoomPageWidth = false;
+        _zoomAutoFit = "off";
+        _zoomPreset = "custom";
+        // Armed BEFORE the route: the command's own answer carries the new zoom and is applied inside it. The percent the page had is kept, so a report that still
+        // carries it (the engine had not moved yet) is not taken for the result.
+        _textColumn.Arm(_zoomPercent);
+        if (await RouteToCanvasEngineAsync("fitTextColumn", null, focus: true))
+        {
+            // The answer was applied inside the route: whatever percent it carried is the result, so a command that left the zoom where it was
+            // does not stay armed for a later pinch to be taken for its result.
+            _textColumn.Report(_zoomPercent, string.Equals(_zoomPreset, "custom", StringComparison.OrdinalIgnoreCase), isAnswer: true);
+            return;
+        }
+
+        ForgetTextColumn();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // "Fit text to screen" (the phone's zoom pill entry "Reflow", decision DE-PHONE-READING-REFLOW): the text is laid out at the width of the column, the body at least 16 css px,
+    // no sideways scrolling. The reader asked for it, so an earlier choice of a paged zoom is forgotten.
+    private async Task SetZoomReflowAsync()
+    {
+        _phoneReadingOptOut = false;
+        await EnterReflowCoreAsync();
+    }
+
+    // `scale` is the reader's own text size to come back to (after the print preview); null = the engine's reading size. The percent is NOT guessed here: the engine's report
+    // carries the scale it chose (110 % for an 11 pt body), so the pill never flickers from 100 to 110.
+    private async Task EnterReflowCoreAsync(double? scale = null)
+    {
+        CloseFieldPopoversForViewportChange();
+        ForgetTextColumn();
+        _zoomPageWidth = false;
+        _zoomAutoFit = "off";
+        _zoomPreset = "custom";
+        _zoomReflow = true;
+        if (await RouteToCanvasEngineAsync("enterReflow", scale is { } size ? new { scale = size } : null, focus: false))
+        {
+            return;
+        }
+
+        _zoomReflow = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // The pill's "100 %" is the PAGE at 100 percent (it scrolls sideways on a phone - that is what the reader asked for); while the reflow is on, a typed percent or a
+    // pinch is the TEXT size instead, so this entry leaves the reflow explicitly.
+    private async Task SetZoomHundredFromPillAsync()
+    {
+        if (!_zoomReflow)
+        {
+            await SetZoomPercentAsync(100);
+            return;
+        }
+
+        CloseFieldPopoversForViewportChange();
+        ForgetTextColumn();
+        _phoneReadingOptOut = IsMobileLayout;
+        _zoomReflow = false;
+        _zoomPageWidth = false;
+        _zoomAutoFit = "off";
+        _zoomPreset = "custom";
+        _zoomPercent = 100;
+        if (await RouteToCanvasEngineAsync("exitReflow", null, focus: true))
+        {
+            return;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // Whether the phone should be showing the reading reflow right now: the host's default, a phone layout, the canvas engine, and the reader has not chosen a paged zoom.
+    private bool WantsPhoneReflow => UsingCanvasEngine
+        && IsMobileLayout
+        && PhoneReadingMode == DocumentPhoneReadingMode.Reflow
+        && !_phoneReadingOptOut
+        && !CanvasPrintPreviewActive;
+
+    // Brings the engine's view in line with the host's phone reading mode (called when the engine is ready, when the layout resolves, when the parameter changes and after
+    // the print preview): enters the reflow on a phone that wants it, and leaves it when the layout is no longer a phone.
+    private async Task ApplyPhoneReadingModeAsync()
+    {
+        if (_disposed || !UsingCanvasEngine || _canvasHost is not { IsReady: true })
+        {
+            return;
+        }
+
+        try
+        {
+            if (WantsPhoneReflow && !_zoomReflow)
+            {
+                await EnterReflowCoreAsync();
+            }
+            else if (_zoomReflow && !IsMobileLayout)
+            {
+                // Tablet / desktop never show the reflow: the automatic fit of the page comes back.
+                _phoneReadingOptOut = false;
+                CloseFieldPopoversForViewportChange();
+                if (!await RouteToCanvasEngineAsync("resetZoom", null, focus: false))
+                {
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is JSDisconnectedException or TaskCanceledException or ObjectDisposedException or JSException)
+        {
+            // The circuit or the canvas is gone: there is no view left to adjust.
+        }
+    }
+
+    // "Whole page": the whole page fits the document region (the engine's fitPage preset - a reader zoom, the automatic fit is off).
+    private async Task SetZoomWholePageAsync()
+    {
+        CloseFieldPopoversForViewportChange();
+        _zoomPageWidth = false;
+        _zoomAutoFit = "off";
+        _zoomPreset = "fitPage";
+        if (await RouteToCanvasEngineAsync("fitPage", null, focus: true))
         {
             return;
         }
@@ -6182,6 +7310,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         await _canvasHost.ExecCommandAsync("closePrintPreview");
         _canvasPrintPreviewActive = false;
         await SyncCanvasEngineStateAsync();
+        await RestoreEditingZoomAsync();
         await _canvasHost.FocusAsync();
         await InvokeAsync(StateHasChanged);
     }
@@ -6200,10 +7329,33 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private void OpenSidePanel(DocumentSidePanelTab tab, bool preserveManualChoice = true, bool manual = false)
     {
+        if (IsDesktopLayout && tab is DocumentSidePanelTab.Outline or DocumentSidePanelTab.Pages)
+        {
+            // The compatibility tabs lead to the left column; the inspector keeps whatever it showed, and the focus follows the reader there.
+            _navUserCollapsed = false;
+            _focusNavigationOnRender = true;
+            return;
+        }
+
+        if (IsMobileLayout && !_sidePanelOpen && tab == DocumentSidePanelTab.Properties && ContextSheetKind is not null)
+        {
+            // An image or a table on a phone is not a tab of the inspector sheet but its own short bottom sheet.
+            OpenContextSheet();
+            return;
+        }
+
         _activeSidePanelTab = NormalizeSidePanelTab(tab);
         _sidePanelOpen = true;
+        if (IsMobileLayout)
+        {
+            // One sheet at a time on a phone: the inspector replaces find and the object sheet.
+            _contextSheetOpen = false;
+            CloseFindForSheetSwap();
+        }
+
         if (manual)
         {
+            _sidePanelChosenByReader = true;
             _sidePanelTabManuallySelected = true;
             _focusSidePanelOnRender = true;
         }
@@ -6215,9 +7367,68 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private void CloseSidePanel()
     {
+        _sidePanelChosenByReader = true;
         _sidePanelOpen = false;
         _focusDocumentOnRender = true;
     }
+
+    // ── Phase 8 (DE-2.7): the sheets of a phone ────────────────────────────
+
+    // The object whose short bottom sheet is offered: an image first (it is a deliberate selection), then a table. Null when nothing is selected.
+    // A phone's sheet (the inspector, find, the image / table sheet) covers the page: the floating selection toolbar and the zoom pill give way to it and come
+    // back (the selection is kept) when it is closed.
+    private bool IsPhoneSheetOpen => IsMobileLayout && (_contextSheetOpen || _sidePanelOpen || _findPanelOpen);
+
+    private string? ContextSheetKind => HasImageInspector ? "image" : HasTableInspector ? "table" : null;
+
+    private bool _contextSheetOpen;
+
+    private void OpenContextSheet()
+    {
+        _contextSheetOpen = true;
+        _sidePanelOpen = false;
+        CloseFindForSheetSwap();
+    }
+
+    private Task CloseContextSheetAsync()
+    {
+        _contextSheetOpen = false;
+        _focusDocumentOnRender = true;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    // The phone shows ONE sheet at a time: opening the inspector (or the object sheet) while find is up closes find, markers and all.
+    private void CloseFindForSheetSwap()
+    {
+        if (!_findPanelOpen)
+        {
+            return;
+        }
+
+        _findPanelOpen = false;
+        _findOpenedTheSidePanel = false;
+        _floatingLayerStack.Remove(FloatingLayerId.FindPanel);
+        _ = ClearSearchMarkersAsync();
+    }
+
+    private Task CloseSidePanelFromSheetAsync()
+    {
+        CloseSidePanel();
+        return InvokeAsync(StateHasChanged);
+    }
+
+    // The title of the inspector sheet follows the tab the reader stands on.
+    private string InspectorSheetTitle => ActiveSidePanelTab switch
+    {
+        DocumentSidePanelTab.Comments => Loc["TmDocumentEditor_Comments"],
+        DocumentSidePanelTab.Revisions => Loc["TmDocumentEditor_Revisions"],
+        DocumentSidePanelTab.Versions => Loc["TmDocumentEditor_Versions"],
+        DocumentSidePanelTab.Outline => Loc["TmDocumentEditor_Outline"],
+        DocumentSidePanelTab.Pages => Loc["TmDocumentEditor_Pages"],
+        _ => Loc["TmDocumentEditor_Properties"]
+    };
+
+    private string ContextSheetTitle => ContextSheetKind == "table" ? Loc["TmDocumentEditor_TableInspector"] : Loc["TmDocumentEditor_ImageTools"];
 
     private DocumentSidePanelTab NormalizeSidePanelTab(DocumentSidePanelTab tab)
     {
@@ -6227,6 +7438,9 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             DocumentSidePanelTab.Revisions => DocumentSidePanelTab.Revisions,
             DocumentSidePanelTab.Versions when ShowVersionHistory => DocumentSidePanelTab.Versions,
             DocumentSidePanelTab.Properties => DocumentSidePanelTab.Properties,
+            // DE1: on a desktop container Outline and Pages live in the left column, not in the inspector. The enum values stay
+            // for compatibility; opening one expands the column (OpenSidePanel) and the inspector keeps a real tab.
+            DocumentSidePanelTab.Outline or DocumentSidePanelTab.Pages when IsDesktopLayout => DocumentSidePanelTab.Properties,
             DocumentSidePanelTab.Outline => DocumentSidePanelTab.Outline,
             DocumentSidePanelTab.Pages => DocumentSidePanelTab.Pages,
             _ when ShowVersionHistory => DocumentSidePanelTab.Versions,
@@ -6789,8 +8003,8 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
                 _isDirty = true;
                 await PullCanvasAnnotationsAsync();
                 _revisionMessage = action == DocumentRevisionAction.Accepted
-                    ? Loc["TmDocumentEditor_AllRevisionsAccepted", reviewedCount]
-                    : Loc["TmDocumentEditor_AllRevisionsRejected", reviewedCount];
+                    ? Loc.Plural("TmDocumentEditor_AllRevisionsAccepted", reviewedCount)
+                    : Loc.Plural("TmDocumentEditor_AllRevisionsRejected", reviewedCount);
                 return;
             }
 
@@ -6838,8 +8052,8 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             }
 
             _revisionMessage = action == DocumentRevisionAction.Accepted
-                ? Loc["TmDocumentEditor_AllRevisionsAccepted", revisions.Count]
-                : Loc["TmDocumentEditor_AllRevisionsRejected", revisions.Count];
+                ? Loc.Plural("TmDocumentEditor_AllRevisionsAccepted", revisions.Count)
+                : Loc.Plural("TmDocumentEditor_AllRevisionsRejected", revisions.Count);
         }
         finally
         {
@@ -7431,6 +8645,17 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             return false;
         }
 
+        if (IsRefusedWhileComparing(command))
+        {
+            return false;
+        }
+
+        await LeaveComparisonForCommandAsync(command);
+        if (ZoomEngineCommands.Contains(command))
+        {
+            ForgetTextColumn();
+        }
+
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var result = await _canvasHost!.ExecCommandAsync(command, argument);
         _routeExecMs = sw.Elapsed.TotalMilliseconds;
@@ -7468,6 +8693,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private async Task HandleCanvasMiniToolbarChangedAsync(WysiwygMiniToolbarRequest? request)
     {
+        NoteCanvasSelectionReport(request);
         // HandleMiniToolbarChangedAsync only re-renders when the mini toolbar actually shows/hides; the
         // formatting-state readback + collaboration cursor broadcast are debounced (the selection changes
         // on every keystroke, so doing them synchronously here froze typing).
@@ -7640,7 +8866,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     /// </summary>
     private async Task SyncCanvasNavigationAsync()
     {
-        if (_canvasHost is null || ActiveSidePanelTab != DocumentSidePanelTab.Outline)
+        if (_canvasHost is null || !(ActiveSidePanelTab == DocumentSidePanelTab.Outline || (IsDesktopLayout && !NavCollapsed)))
         {
             return;
         }
@@ -7673,7 +8899,11 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         _comments = annotations.Comments.Select(CloneForEditor).ToList();
         _canvasRevisions = annotations.Revisions;
         _canvasPushedWordCount = annotations.WordCount;
-        _canvasPushedPageCount = annotations.PageCount;
+        // 0 = the engine does not know the original page count yet (the screen is the reading reflow's galley and no paged layout was built): keep what we have.
+        if (annotations.PageCount > 0)
+        {
+            _canvasPushedPageCount = annotations.PageCount;
+        }
     }
 
     /// <summary>Maps a canvas formatting snapshot onto the toolbar/view state. Shared by the interop pull
@@ -7733,7 +8963,35 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             _zoomPercent = Math.Clamp(fmt.ZoomPercent, 25, 400);
         }
 
+        // The reader left the reading reflow for a paged zoom on a phone (not the print preview, which fits the page by itself): that is their choice to keep.
+        if (_zoomReflow && !fmt.ZoomReflow && IsMobileLayout && !fmt.PrintPreviewActive && !_canvasPrintPreviewActive)
+        {
+            _phoneReadingOptOut = true;
+        }
+
+        _zoomReflow = fmt.ZoomReflow;
         _zoomPageWidth = string.Equals(fmt.ZoomPreset, "fitWidth", StringComparison.OrdinalIgnoreCase);
+        _zoomPreset = string.IsNullOrWhiteSpace(fmt.ZoomPreset) ? "custom" : fmt.ZoomPreset;
+        _zoomAutoFit = string.IsNullOrWhiteSpace(fmt.ZoomAutoFit) ? "off" : fmt.ZoomAutoFit;
+        // The report that moved the zoom to a custom percent after "Fit text column" carries the percent the text column landed on.
+        _textColumn.Report(fmt.ZoomPercent > 0 ? _zoomPercent : 0, string.Equals(_zoomPreset, "custom", StringComparison.OrdinalIgnoreCase), isAnswer: false);
+
+        // data-page-fit on the root: a page fitted SMALLER than itself is narrower than the ruler (as wide as the page at 100 percent), which gives way on a tablet / phone.
+        _pageFitApplied = _zoomPageWidth && _zoomPercent < 100;
+
+        // Entering the print preview fits the page to the (now narrower) document region once, like a browser's print preview does.
+        if (fmt.PrintPreviewActive && !_canvasPrintPreviewActive && !_zoomPageWidth)
+        {
+            _fitPrintPreviewOnRender = true;
+            _zoomBeforePrintPreview = _zoomPercent;
+            _autoFitBeforePrintPreview = _zoomAutoFit;
+            _reflowBeforePrintPreview = fmt.ZoomReflow;
+        }
+        else if (!fmt.PrintPreviewActive && _canvasPrintPreviewActive && _zoomBeforePrintPreview is not null)
+        {
+            _restoreZoomOnRender = true;
+        }
+
         _canvasPrintPreviewActive = fmt.PrintPreviewActive;
         SyncCanvasActiveImage(fmt.Image);
     }
@@ -7773,11 +9031,20 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     {
         if (image is null || string.IsNullOrWhiteSpace(image.ObjectId))
         {
+            ForgetDismissedContext("image:");
             _activeCanvasImageObjectId = null;
             _activeCanvasImageBlockId = null;
             _activeCanvasImageRunId = null;
             _canvasActiveImage = null;
             return;
+        }
+
+        // The engine state read-back (the debounced toolbar sync) re-reports the SAME selected image after every edit or caret move; only a
+        // different object is a new selection that may open the inspector - otherwise a reader who just closed the panel sees it pop back up.
+        var isNewSelection = !string.Equals(_activeCanvasImageObjectId, image.ObjectId, StringComparison.Ordinal);
+        if (isNewSelection)
+        {
+            ForgetDismissedContext("image:");
         }
 
         _activeCanvasImageObjectId = image.ObjectId;
@@ -7792,19 +9059,31 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             Caption = image.Caption,
             IsDecorative = image.IsDecorative,
             Size = new DocumentImageSize { Width = image.Width, Height = image.Height, LockAspectRatio = true },
+            // What the picture has on the page, as the engine reports it: the alignment radio group of the inspector checks it (without a report the inspector keeps its default).
+            Alignment = ParseEngineAlignment(image.HorizontalAlignment) ?? DocumentImageAlignment.Center,
             Layout = new DocumentObjectLayout
             {
                 Wrap = new DocumentObjectWrap { Mode = ParseEngineWrapMode(image.WrapMode) },
                 Transform = new DocumentObjectTransform { Width = image.Width, Height = image.Height },
-                Position = new DocumentObjectPosition { X = image.X, Y = image.Y },
+                Position = new DocumentObjectPosition { X = image.X, Y = image.Y, HorizontalAlignment = ParseEngineAlignment(image.HorizontalAlignment) is { } reported ? ToHorizontalPosition(reported) : null },
                 Stacking = new DocumentObjectStacking { ZIndex = (int)Math.Round(image.ZIndex) }
             }
         };
-        OpenSidePanel(DocumentSidePanelTab.Properties);
+        if (isNewSelection && !IsMobileLayout)
+        {
+            // A phone never pops a modal sheet because a finger landed on an object: "Properties" asks for its short sheet.
+            OpenSidePanel(DocumentSidePanelTab.Properties);
+        }
     }
+
+    // The read-back below awaits an interop call and may be started again (a debounced sync, a command's fast sync, a document swap) before
+    // the first one answers: only the NEWEST read may write the popover state, or an older answer about a previous caret would overwrite it
+    // and the field popover would flicker or vanish under the selection that is really there.
+    private int _contentControlSyncVersion;
 
     private async Task SyncCanvasContentControlPopoverAsync()
     {
+        var version = ++_contentControlSyncVersion;
         if (_canvasHost is null || !UsingCanvasEngine || EffectiveReadOnly)
         {
             _activeCanvasContentControl = null;
@@ -7812,22 +9091,74 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         }
 
         var selection = await _canvasHost.GetSelectionStateAsync();
-        if (string.IsNullOrWhiteSpace(selection.FocusBlockId))
+        if (version != _contentControlSyncVersion || _disposed)
         {
-            _activeCanvasContentControl = null;
             return;
         }
 
-        _activeCanvasSigningField = selection.SigningFieldSelected ? selection.SigningField : null;
+        if (string.IsNullOrWhiteSpace(selection.FocusBlockId))
+        {
+            _activeCanvasContentControl = null;
+            _dismissedFieldKey = null;
+            return;
+        }
+
+        var signingField = selection.SigningFieldSelected ? selection.SigningField : null;
 
         // Perf plan N2: the engine locates the control over the focused block only and ships it with
         // the selection state — no more RequestDocumentAsync (full marshal) per settled edit.
-        _activeCanvasContentControl = selection.ContentControlSelected
-            ? CanvasContentControlPopoverState.From(selection.ContentControl)
+        var contentControl = selection.ContentControlSelected
+            ? DocumentFieldPopoverControl.From(selection.ContentControl)
+            : null;
+
+        // Decision DE-FIELD-POPOVER-DISMISSED-KEY: a popover the reader dismissed (Escape, Close, a press outside) stays dismissed while the caret is still in THAT field - the next
+        // sync reports the same field and would open it again. The memory ends when the selection reports another field, or none.
+        // The memory is the field AND the caret (anchor and focus) the sync last saw: a click or a caret move inside the same field is the reader asking for it again.
+        _lastSyncedCaret = $"{selection.AnchorBlockId}:{selection.AnchorOffset}|{selection.FocusBlockId}:{selection.FocusOffset}";
+        var reportedKey = FieldKey(contentControl, signingField) is { } fieldKey ? $"{fieldKey}@{_lastSyncedCaret}" : null;
+        if (reportedKey is not null && reportedKey == _dismissedFieldKey)
+        {
+            contentControl = null;
+            signingField = null;
+        }
+        else
+        {
+            _dismissedFieldKey = null;
+        }
+
+        _activeCanvasSigningField = signingField;
+        _activeCanvasContentControl = contentControl;
+        // Where the field is in the viewport: the popover anchors to it (null leaves the anchor where it was).
+        _activeFieldAnchor = (_activeCanvasContentControl is not null || _activeCanvasSigningField is not null)
+            ? selection.FieldAnchor ?? _activeFieldAnchor
             : null;
     }
 
     private TmDocumentCanvasEngineHost.CanvasEngineSigningFieldSelection? _activeCanvasSigningField;
+
+    // The field (content control or signing field) whose popover the reader dismissed; see SyncCanvasContentControlPopoverAsync.
+    private string? _dismissedFieldKey;
+
+    // anchor and focus (block:offset) of the selection the last field sync reported
+    private string _lastSyncedCaret = string.Empty;
+
+    private static string? FieldKey(DocumentFieldPopoverControl? contentControl, TmDocumentCanvasEngineHost.CanvasEngineSigningFieldSelection? signingField)
+        => contentControl is not null ? $"cc:{contentControl.ControlId}" : signingField is not null ? $"sf:{signingField.Uuid}" : null;
+
+    // Closes whichever field popover is open and remembers it as dismissed. The version bump drops the answer of a read-back that was already in flight (it was asked before the
+    // dismissal and would open the popover again).
+    private void DismissFieldPopovers(DocumentFloatingCloseReason reason)
+    {
+        // A viewport close (scroll / resize) is not the reader's decision: nothing is remembered, the next sync reopens the field the caret is in.
+        if (reason != DocumentFloatingCloseReason.Viewport && FieldKey(_activeCanvasContentControl, _activeCanvasSigningField) is { } fieldKey)
+        {
+            _dismissedFieldKey = $"{fieldKey}@{_lastSyncedCaret}";
+        }
+
+        _activeCanvasContentControl = null;
+        _activeCanvasSigningField = null;
+        _contentControlSyncVersion++;
+    }
 
     private bool CanvasSigningFieldPopoverVisible
         => _activeCanvasSigningField is not null && UsingCanvasEngine && !EffectiveReadOnly;
@@ -7865,47 +9196,45 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         StateHasChanged();
     }
 
-    private Task CloseSigningFieldPopoverAsync()
+    // The canvas takes the keyboard back through the panel's OnRestoreFocus (Escape, X / Close, the sheet's Done) - once; an outside press leaves the focus to the click.
+    private Task CloseSigningFieldPopoverAsync(DocumentFloatingCloseReason reason)
     {
-        _activeCanvasSigningField = null;
-        return _canvasHost?.FocusAsync() ?? Task.CompletedTask;
+        DismissFieldPopovers(reason);
+        return Task.CompletedTask;
     }
 
-    private async Task CloseCanvasContentControlPopoverAsync()
+    private Task CloseCanvasContentControlPopoverAsync(DocumentFloatingCloseReason reason)
     {
-        _activeCanvasContentControl = null;
-        if (_canvasHost is not null)
-        {
-            await _canvasHost.FocusAsync();
-        }
+        DismissFieldPopovers(reason);
+        return Task.CompletedTask;
     }
 
-    private Task SetCanvasContentControlDateAsync(ChangeEventArgs args)
+    private Task SetCanvasContentControlDateAsync(string dateIso)
         => RunCanvasContentControlCommandAsync("setContentControlDate", new
         {
             controlId = _activeCanvasContentControl?.ControlId,
-            dateIso = Convert.ToString(args.Value, CultureInfo.InvariantCulture) ?? string.Empty
+            dateIso
         });
 
-    private Task SetCanvasContentControlChoiceAsync(ChangeEventArgs args)
+    private Task SetCanvasContentControlChoiceAsync(string selectedValue)
         => RunCanvasContentControlCommandAsync("selectContentControlOption", new
         {
             controlId = _activeCanvasContentControl?.ControlId,
-            selectedValue = Convert.ToString(args.Value, CultureInfo.InvariantCulture) ?? string.Empty
+            selectedValue
         });
 
-    private Task SetCanvasContentControlComboTextAsync(ChangeEventArgs args)
+    private Task SetCanvasContentControlComboTextAsync(string text)
         => RunCanvasContentControlCommandAsync("setContentControlComboText", new
         {
             controlId = _activeCanvasContentControl?.ControlId,
-            text = Convert.ToString(args.Value, CultureInfo.InvariantCulture) ?? string.Empty
+            text
         });
 
-    private Task SetCanvasContentControlPictureAsync(ChangeEventArgs args)
+    private Task SetCanvasContentControlPictureAsync(string assetId)
         => RunCanvasContentControlCommandAsync("setContentControlPicture", new
         {
             controlId = _activeCanvasContentControl?.ControlId,
-            assetId = Convert.ToString(args.Value, CultureInfo.InvariantCulture) ?? string.Empty
+            assetId
         });
 
     private async Task RunCanvasContentControlCommandAsync(string command, object payload)
@@ -7917,22 +9246,6 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
         await RouteToCanvasEngineAsync(command, payload, focus: true);
     }
-
-    private static bool IsPopoverContentControlKind(DocumentContentControlKind kind)
-        => kind is DocumentContentControlKind.Date
-            or DocumentContentControlKind.ComboBox
-            or DocumentContentControlKind.DropDown
-            or DocumentContentControlKind.Picture;
-
-    private string ContentControlKindLabel(DocumentContentControlKind kind)
-        => kind switch
-        {
-            DocumentContentControlKind.Date => Loc["TmDocumentEditor_ContentControlKindDate"],
-            DocumentContentControlKind.ComboBox => Loc["TmDocumentEditor_ContentControlKindCombo"],
-            DocumentContentControlKind.DropDown => Loc["TmDocumentEditor_ContentControlKindDropdown"],
-            DocumentContentControlKind.Picture => Loc["TmDocumentEditor_ContentControlKindPicture"],
-            _ => Loc["TmDocumentEditor_ContentControlKindField"]
-        };
 
     private IReadOnlyList<DocumentImageAsset> CanvasContentControlImageAssetOptions
     {
@@ -7974,60 +9287,13 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     private static string FirstNonEmpty(params string?[] values)
         => values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)) ?? string.Empty;
 
-    private sealed class CanvasContentControlPopoverState
+    private async Task HandleCanvasEngineReadyAsync(TmDocumentCanvasEngineHost host)
     {
-        public string ControlId { get; init; } = string.Empty;
-
-        public DocumentContentControlKind Kind { get; init; }
-
-        public string Title { get; init; } = string.Empty;
-
-        public bool IsRequired { get; init; }
-
-        public bool LockContent { get; init; }
-
-        public string Text { get; init; } = string.Empty;
-
-        public string SelectedValue { get; init; } = string.Empty;
-
-        public string DateIso { get; init; } = string.Empty;
-
-        public string AssetId { get; init; } = string.Empty;
-
-        public IReadOnlyList<DocumentContentControlItem> Items { get; init; } = [];
-
-        /// <summary>
-        /// Maps the engine-computed selection payload (perf plan N2). Returns null for kinds that do
-        /// not open the popover (or unknown kinds from a newer engine), mirroring the old document walk.
-        /// </summary>
-        public static CanvasContentControlPopoverState? From(
-            TmDocumentCanvasEngineHost.CanvasEngineContentControlState? state)
-        {
-            if (state is null
-                || !Enum.TryParse<DocumentContentControlKind>(state.Kind, ignoreCase: true, out var kind)
-                || !IsPopoverContentControlKind(kind))
-            {
-                return null;
-            }
-
-            return new CanvasContentControlPopoverState
-            {
-                ControlId = state.ControlId,
-                Kind = kind,
-                Title = FirstNonEmpty(state.Title, state.ControlId),
-                IsRequired = state.IsRequired,
-                LockContent = state.LockContent,
-                Text = state.Text,
-                SelectedValue = state.SelectedValue,
-                DateIso = FirstNonEmpty(state.DateIso, state.Text),
-                AssetId = state.AssetId,
-                Items = state.Items
-            };
-        }
+        // The engine fitted the page to the column at mount (before it reported ready); the state sync reads the zoom it chose.
+        await SyncCanvasEngineStateAsync();
+        // A phone shows the reading reflow by default (decision DE-PHONE-READING-REFLOW).
+        await ApplyPhoneReadingModeAsync();
     }
-
-    private Task HandleCanvasEngineReadyAsync(TmDocumentCanvasEngineHost _)
-        => SyncCanvasEngineStateAsync();
 
     private async Task HandleCanvasEngineChangedAsync(TmDocumentCanvasEngineHost.CanvasEngineChangedState state)
     {
@@ -8091,7 +9357,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     {
         try
         {
-            await Task.Delay(CanvasToolbarSyncDebounce);
+            await Task.Delay(CanvasToolbarSyncDebounce, Clock);
         }
         catch (TaskCanceledException)
         {
@@ -8159,7 +9425,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         // registration (B6, formerly done by the always-rendering document reconcile) re-render the comment
         // rail / revision + suggestion panels and the autosave/pending status when they change.
         var annotations = $"{_comments.Count}:{_canvasRevisions?.Count ?? 0}:{PendingRevisionCount}:{_pendingActions.Count}:{_pendingActions.FirstMessage}";
-        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{_isDirty}|{u.CanUndo}|{u.CanRedo}|{_isSaving}|{_saveMessage}|{f.Bold}|{f.Italic}|{f.Underline}|{f.Strikethrough}|{f.Superscript}|{f.Subscript}|{f.SmallCaps}|{f.AllCaps}|{f.DoubleStrikethrough}|{f.FontFamily}|{f.FontFamilyMixed}|{f.FontSize}|{f.FontSizeMixed}|{f.TextColor}|{f.TextColorMixed}|{f.HighlightColor}|{f.HighlightColorMixed}|{f.ParagraphAlignment}|{f.ParagraphAlignmentMixed}|{f.LineSpacing}|{f.LineSpacingMixed}|{f.SpacingBefore}|{f.SpacingAfter}|{f.LeftIndent}|{f.IsBulletList}|{f.IsNumberedList}|{f.ListMixed}|{_currentBlockStyle}|{_showRuler}|{_showBlocks}|{_showNonPrintingCharacters}|{_canvasViewMode}|{_miniToolbar is not null}|{annotations}");
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{_isDirty}|{u.CanUndo}|{u.CanRedo}|{_isSaving}|{_saveMessage}|{f.Bold}|{f.Italic}|{f.Underline}|{f.Strikethrough}|{f.Superscript}|{f.Subscript}|{f.SmallCaps}|{f.AllCaps}|{f.DoubleStrikethrough}|{f.FontFamily}|{f.FontFamilyMixed}|{f.FontSize}|{f.FontSizeMixed}|{f.TextColor}|{f.TextColorMixed}|{f.HighlightColor}|{f.HighlightColorMixed}|{f.ParagraphAlignment}|{f.ParagraphAlignmentMixed}|{f.LineSpacing}|{f.LineSpacingMixed}|{f.SpacingBefore}|{f.SpacingAfter}|{f.LeftIndent}|{f.IsBulletList}|{f.IsNumberedList}|{f.ListMixed}|{_currentBlockStyle}|{_showRuler}|{_showBlocks}|{_showNonPrintingCharacters}|{_canvasViewMode}|{_zoomPercent}|{_zoomPageWidth}|{_zoomAutoFit}|{_zoomPreset}|{_zoomReflow}|{_miniToolbar is not null}|{annotations}");
     }
 
     // B6: ScheduleCanvasDocumentReconcile / DebouncedCanvasReconcileAsync / ReconcileCanvasDocumentAsync —
@@ -8596,8 +9862,18 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         return Task.FromResult<WysiwygLinkInfo?>(null);
     }
 
+    // Decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE: ONE per editor (never static). The reason cards of the ribbon and the header report through it: one tapped card at a time, and the
+    // Escape that dismissed a showing card does not also run the editor's own Escape handling. No other key is ever consumed.
+    private readonly DocumentReasonTooltipCoordinator _reasonCoordinator = new();
+
     private async Task HandleEditorKeyDownAsync(KeyboardEventArgs args)
     {
+        if (args.Key == "Escape" && _reasonCoordinator.TryConsumeEscape())
+        {
+            _suppressNextChromeRender = true;
+            return;
+        }
+
         // B7.1d: a plain typing key (or caret/edit key handled entirely by the canvas input surface — Arrows,
         // Backspace, Enter, …) is NOT an editor shortcut, so this handler does nothing for it. Blazor still
         // implicitly re-renders the whole editor after the @onkeydown handler completes, which on the typing
@@ -8635,6 +9911,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
                 return;
             }
 
+
             var state = _commandRegistry.GetState(registryName);
             if (state?.IsEnabled != true)
             {
@@ -8657,11 +9934,17 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             return;
         }
 
-        switch (_keyboardManager.GetCommand(args))
+        var keyboardCommand = _keyboardManager.GetCommand(args);
+        if (DiffModeActive && keyboardCommand is not (DocumentEditorKeyboardCommand.ClosePanel or DocumentEditorKeyboardCommand.OpenVersions))
+        {
+            return;
+        }
+
+        switch (keyboardCommand)
         {
             case DocumentEditorKeyboardCommand.OpenVersions:
-                OpenSidePanel(DocumentSidePanelTab.Versions, manual: true);
-                await InvokeAsync(StateHasChanged);
+                // the panel command leaves a comparison first (see LeaveComparisonForPanelAsync) and renders
+                await OpenVersionsPanelAsync();
                 break;
             case DocumentEditorKeyboardCommand.ActivateRibbon:
                 await ActivateRibbonKeyboardModeAsync();
@@ -8685,7 +9968,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     private bool IsHandledEditorKeyDown(KeyboardEventArgs args)
     {
         if (args.Key == "Escape"
-            && (_textContextMenu is not null || _tableContextMenu is not null || _miniToolbar is not null || _commandPaletteOpen || _sidePanelOpen || _isFullscreen))
+            && (_textContextMenu is not null || _tableContextMenu is not null || _miniToolbar is not null || _commandPaletteOpen || _sidePanelOpen || _isFullscreen || DiffModeActive))
         {
             return true;
         }
@@ -8736,6 +10019,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             return;
         }
 
+        await LeaveComparisonForRegistryCommandAsync(commandName);
         await _commandRegistry.ExecuteAsync(commandName, BuildCommandContext());
         await RefreshCommandRegistryAsync();
     }
@@ -8748,8 +10032,28 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private async Task OpenFindPanelAsync(bool replaceMode)
     {
+        _sidePanelChosenByReader = true;
         _findReplaceMode = replaceMode;
         _findPanelOpen = true;
+        if (UsingCanvasEngine && _canvasHost is not null)
+        {
+            await _canvasHost.SetFindStepEnabledAsync(true);
+        }
+
+        // Phase 6 (DE2) + phase 8: on a desktop AND a tablet layout find is the inspector's context (a desktop dock, a tablet side sheet), so a
+        // closed inspector opens for it - and closes again with it; an open one is REPLACED by find (one side sheet at a time). A phone
+        // shows find as its own sheet and closes the inspector and the object sheet.
+        if (IsMobileLayout)
+        {
+            _sidePanelOpen = false;
+            _contextSheetOpen = false;
+        }
+        else if (!_sidePanelOpen)
+        {
+            _sidePanelOpen = true;
+            _findOpenedTheSidePanel = true;
+        }
+
         _floatingLayerStack.Push(new DocumentFloatingLayerState
         {
             LayerId = FloatingLayerId.FindPanel,
@@ -8760,6 +10064,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             CloseAsync = async () =>
             {
                 _findPanelOpen = false;
+                RestoreSidePanelAfterFind();
                 await ClearSearchMarkersAsync();
             }
         });
@@ -8862,15 +10167,29 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             RememberBodySelection(selection);
         }
 
+        // The core palette reports its own close (OnClose -> CloseCommandPaletteAsync, which asks for the canvas focus) BEFORE it runs the
+        // chosen command. The command decides where focus goes (a dialog opens and takes it), so the focus request of that close is withdrawn.
         _commandPaletteOpen = false;
+        _focusDocumentOnRender = false;
+        await LeaveComparisonForRegistryCommandAsync(commandName);
         await _commandRegistry.ExecuteAsync(commandName, BuildCommandContext());
         await RefreshCommandRegistryAsync();
         await InvokeAsync(StateHasChanged);
     }
 
+    private void RestoreSidePanelAfterFind()
+    {
+        if (_findOpenedTheSidePanel)
+        {
+            _findOpenedTheSidePanel = false;
+            _sidePanelOpen = false;
+        }
+    }
+
     private async Task CloseFindPanelAsync()
     {
         _findPanelOpen = false;
+        RestoreSidePanelAfterFind();
         _floatingLayerStack.Remove(FloatingLayerId.FindPanel);
         await ClearSearchMarkersAsync();
         await InvokeAsync(StateHasChanged);
@@ -8922,6 +10241,25 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         }
     }
 
+    // F3 / Shift+F3 with the focus in the DOCUMENT while the find panel is open. The engine has ALREADY cancelled the browser's find bar for this key, so the step is
+    // never dropped: the panel steps (it owns the active result index and raises HandleFindNavigateAsync / HandleActiveSearchResultChangedAsync, which drive the
+    // engine), and a panel that is not mounted (its sheet is closed) falls back to the engine's own next / previous.
+    private async Task StepFindResultFromDocumentAsync(int direction)
+    {
+        if (!_findPanelOpen)
+        {
+            return;
+        }
+
+        if (_findPanel is null)
+        {
+            await HandleFindNavigateAsync(direction);
+            return;
+        }
+
+        await _findPanel.StepAsync(direction);
+    }
+
     private async Task HandleFindNavigateAsync(int direction)
     {
         if (UsingCanvasEngine && _canvasHost is not null)
@@ -8935,6 +10273,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     {
         if (UsingCanvasEngine && _canvasHost is not null)
         {
+            await LeaveComparisonForCommandAsync("replaceCurrent");
             await _canvasHost.ExecCommandAsync("replaceCurrent", new { replacement = request.Replacement });
             await SyncCanvasEngineStateAsync();
             return;
@@ -8945,6 +10284,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     {
         if (UsingCanvasEngine && _canvasHost is not null)
         {
+            await LeaveComparisonForCommandAsync("replaceAll");
             await _canvasHost.ExecCommandAsync("replaceAll", new
             {
                 query = request.Query.Text,
@@ -8960,13 +10300,16 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
     {
         if (UsingCanvasEngine && _canvasHost is not null)
         {
+            // Every close path of the find panel comes through here: the panel disarms F3 in the document together with its search.
+            await _canvasHost.SetFindStepEnabledAsync(false);
             await _canvasHost.ExecCommandAsync("clearFind");
         }
     }
 
     private async Task ActivateRibbonKeyboardModeAsync()
     {
-        if (!ShowToolbar || _toolbar is null)
+        // The print preview has no ribbon, so there is nothing for Alt / F10 to enter.
+        if (!ShowToolbar || _toolbar is null || CanvasPrintPreviewActive)
         {
             return;
         }
@@ -8983,6 +10326,12 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             await _floatingLayerStack.CloseTopmostAsync();
             await FocusDocumentAsync();
             await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        if (DiffModeActive)
+        {
+            await CloseDiffModeAsync();
             return;
         }
 
@@ -11002,7 +12351,9 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             _previewVersion = version;
             _document = DocumentEditorJson.Deserialize(version.Snapshot.Json);
             _selection = new DocumentEditorSelectionState();
-            _versionMessage = Loc["TmDocumentEditor_PreviewingVersion", GetVersionTitle(version)];
+            ResetInspectorSelectionMemory();
+            // The strip of the doc region says "You are viewing version X" - a second status line in the panel would only repeat it.
+            _versionMessage = null;
             await _commandStack.ClearAsync();
         }
         catch
@@ -11019,6 +12370,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         _document = _currentDocument;
         _versionMessage = null;
         _selection = new DocumentEditorSelectionState();
+        ResetInspectorSelectionMemory();
         await _commandStack.ClearAsync();
     }
 
@@ -11035,6 +12387,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             _templatePreviewDocument = null;
             _templatePreviewMessage = null;
             _selection = new DocumentEditorSelectionState();
+            ResetInspectorSelectionMemory();
             _isDirty = true;
             _versionMessage = Loc["TmDocumentEditor_VersionRestored"];
             await _commandStack.ClearAsync();
@@ -11761,7 +13114,11 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         return Math.Max(1, 1 + document.Blocks.Count(block => block.Content is PageBreakBlockContent));
     }
 
-    private static int CountWords(DocumentEditorDocument? document)
+    /// <summary>
+    /// The status bar's word count (decision DE-STATUS-COUNTS-ONE-SOURCE): the C# twin of the engine's <c>countModelWords</c> (<c>annotations-state.mjs</c>), both
+    /// asserted against <c>tests/TestData/document-editor/word-count-cases.json</c>. Change one, change the other.
+    /// </summary>
+    internal static int CountWords(DocumentEditorDocument? document)
     {
         if (document is null)
         {
@@ -11827,7 +13184,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
                     yield return tokenRun.DisplayName;
                     break;
                 case DocumentFieldRun fieldRun:
-                    var fieldText = ResolveFieldDisplayText(fieldRun);
+                    var fieldText = ResolveFieldWordCountText(fieldRun);
                     if (!string.IsNullOrWhiteSpace(fieldText))
                     {
                         yield return fieldText;
@@ -11837,13 +13194,28 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         }
     }
 
+    // The text a field contributes to the WORD COUNT: its display text, but a date has a fixed placeholder (3 words) - the real one depends on the culture
+    // and the clock, and the engine's twin cannot know either.
+    private static string ResolveFieldWordCountText(DocumentFieldRun field)
+    {
+        if (string.IsNullOrWhiteSpace(field.DisplayText)
+            && string.IsNullOrWhiteSpace(field.FallbackText)
+            && field.FieldType is DocumentFieldType.Date or DocumentFieldType.LastSaved)
+        {
+            return "2000-01-01";
+        }
+
+        return ResolveFieldDisplayText(field);
+    }
+
+    // A word is a run of letters, digits and combining marks (rune by rune: an astral-plane letter is ONE letter, a decomposed e + U+0301 stays in its word).
     private static int CountWords(string text)
     {
         var count = 0;
         var inWord = false;
-        foreach (var character in text)
+        foreach (var rune in text.EnumerateRunes())
         {
-            if (char.IsLetterOrDigit(character))
+            if (IsWordRune(rune))
             {
                 if (!inWord)
                 {
@@ -11859,6 +13231,11 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
         return count;
     }
+
+    private static bool IsWordRune(Rune rune) => Rune.GetUnicodeCategory(rune) is
+        UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter
+        or UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter or UnicodeCategory.DecimalDigitNumber
+        or UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
     /// <inheritdoc />
     public void Dispose()
@@ -11885,6 +13262,8 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         }
 
         await DisableBeforeUnloadGuardAsync();
+        await DetachRegionCycleAsync();
+        await ReleaseVisualViewportTrackingAsync();
         await ExitFullscreenOnDisposeAsync();
         if (collaborationSync is not null)
         {

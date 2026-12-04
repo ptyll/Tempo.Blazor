@@ -1,0 +1,69 @@
+{
+  "itemName": "TmToolbarReasonProxy",
+  "kind": "Component",
+  "category": "Toolbar",
+  "description": "Opt-in companion of a TmToolbar control that is NOT a button (a select, a colour picker, a dropdown). A natively disabled control is out of the Tab order, so the reason it is unavailable cannot be reached; while the host passes Disabled, this proxy covers the control with ONE focusable stop that mirrors its role (a combobox for a select, a button with the real trigger's aria-haspopup for a picker or dropdown), is named by Label, is aria-disabled and states the reason as its accessible description and as a tooltip that opens on keyboard focus, hover and a tap and that Escape dismisses (the reason tooltip of TmToolbarButton.DisabledReason). It carries data-tm-reason and data-tm-toolbar-control, so tm-toolbar.js keeps it in the roving order. It renders nothing while the control is enabled, so a toolbar that never uses it keeps its DOM.",
+  "requiredImports": [
+    "@using Tempo.Blazor.Components.Toolbar"
+  ],
+  "parameters": [
+    {
+      "name": "Disabled",
+      "type": "bool",
+      "isRequired": false,
+      "description": "Whether the control underneath is disabled. The proxy renders only then."
+    },
+    {
+      "name": "Label",
+      "type": "string",
+      "isRequired": true,
+      "description": "The control's accessible name (the proxy is the one stop a reader meets, so it carries it) and the visible prefix of the reason tooltip."
+    },
+    {
+      "name": "Reason",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The words behind the disabled control. Blank falls back to the localized \"Not available\"."
+    },
+    {
+      "name": "Kind",
+      "type": "ToolbarReasonProxyKind",
+      "isRequired": false,
+      "description": "What the hidden control is: a select (a combobox) or a picker / dropdown (a button that opens a popup). The proxy mirrors its role. Default Select."
+    },
+    {
+      "name": "PopupKind",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The aria-haspopup of the real trigger a Picker proxy mirrors: one of true, menu, listbox, tree, grid or dialog (dialog for a colour picker, true for a dropdown). Case and surrounding spaces are ignored; anything else, false included, renders true. Ignored for a select."
+    },
+    {
+      "name": "Class",
+      "type": "string?",
+      "isRequired": false,
+      "description": "Additional CSS class for the proxy. This is the way to add a class: a class attribute is not taken from the unmatched attributes."
+    },
+    {
+      "name": "OnReasonRevealed",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised when a tap (or Enter / Space) reveals the reason. A host that keeps ONE reason card open across several surfaces closes the previous one from here; inside one TmToolbar the toolbar already does."
+    },
+    {
+      "name": "OnReasonDismissed",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised when Escape dismisses the reason tooltip while it shows. No key is ever swallowed by the proxy: a host that must not run its OWN Escape handling for that one keydown marks it from here."
+    }
+  ],
+  "cssClasses": [
+    "tm-toolbar-reason-proxy",
+    "tm-toolbar-btn-reason"
+  ],
+  "examples": [
+    {
+      "title": "A disabled select that still states why",
+      "code": "<TmToolbar Overflow=\"ToolbarOverflow.Menu\" AriaLabel=\"Format\">\n    <TmToolbarItem Disabled=\"@ReadOnly\" DisabledReason=\"@(ReadOnly ? \"Read-only document\" : null)\">\n        <select disabled=\"@ReadOnly\" aria-hidden=\"@(ReadOnly ? \"true\" : null)\" tabindex=\"@(ReadOnly ? -1 : 0)\" aria-label=\"Font\">...</select>\n        <TmToolbarReasonProxy Disabled=\"@ReadOnly\" Label=\"Font\" Reason=\"Read-only document\" />\n    </TmToolbarItem>\n</TmToolbar>"
+    }
+  ]
+}

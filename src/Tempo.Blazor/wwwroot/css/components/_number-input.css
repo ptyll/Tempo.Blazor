@@ -120,6 +120,15 @@
     cursor: not-allowed;
 }
 
+/* ── Readonly state: the value stays readable (full ink) and focusable; the steppers are disabled ── */
+.tm-number-input--readonly {
+    background-color: var(--tm-bg-surface-secondary);
+}
+
+.tm-number-input--readonly .tm-number-input__input {
+    cursor: default;
+}
+
 /* Must come after the dark base rule above: that selector is more specific than the plain
    --error modifier, so without this the invalid border would be repainted neutral in dark mode. */
 [data-theme="dark"] .tm-number-input--error,

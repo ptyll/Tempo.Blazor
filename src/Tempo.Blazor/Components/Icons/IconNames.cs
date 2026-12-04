@@ -367,6 +367,8 @@ public static class IconNames
     public const string Type          = "type";
     /// <summary>Icon name for: Maximize2, Expand.</summary>
     public const string Maximize2     = "maximize-2";
+    /// <summary>Icon name for: MoveHorizontal, a double-headed horizontal arrow (fit to width, resize along the row).</summary>
+    public const string MoveHorizontal = "move-horizontal";
     /// <summary>Icon name for: Minimize2, Collapse.</summary>
     public const string Minimize2     = "minimize-2";
     /// <summary>Icon name for: RotateCw, Refresh.</summary>
@@ -475,6 +477,12 @@ public static class IconNames
     public const string AlignHorizontalDistributeCenter = "align-horizontal-distribute-center";
     /// <summary>Icon name for: AlignVerticalDistributeCenter.</summary>
     public const string AlignVerticalDistributeCenter = "align-vertical-distribute-center";
+    /// <summary>Icon name for: SquareDashed.</summary>
+    public const string SquareDashed = "square-dashed";
+    /// <summary>Icon name for: AlignVerticalJustifyStart.</summary>
+    public const string AlignVerticalJustifyStart = "align-vertical-justify-start";
+    /// <summary>Icon name for: AlignVerticalJustifyEnd.</summary>
+    public const string AlignVerticalJustifyEnd = "align-vertical-justify-end";
     /// <summary>Icon name for: AlignVerticalJustifyCenter.</summary>
     public const string AlignVerticalJustifyCenter = "align-vertical-justify-center";
     /// <summary>Icon name for: AlignVerticalSpaceBetween.</summary>

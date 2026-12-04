@@ -121,6 +121,13 @@
       "description": "Whether the sheet header's Done action is enabled. A consumer mid-task can keep Done disabled until its input is complete — TmDateRangePicker disables it until BOTH dates are picked, so a half range can never close the sheet silently (Escape, the backdrop click and the swipe still close and keep the partial selection). Sheet mode only (since 2.9.1)."
     },
     {
+      "name": "ShowSheetDone",
+      "type": "bool",
+      "isRequired": false,
+      "default": "true",
+      "description": "Whether the sheet header renders its Done action. A consumer whose body carries its own Apply / Cancel footer passes false so the sheet has ONE set of actions; the title stays, and Escape, the backdrop click and the swipe still close it. Sheet mode only (DocumentEditor link and image insert sheets)."
+    },
+    {
       "name": "OnSheetDone",
       "type": "EventCallback",
       "isRequired": false,
@@ -203,6 +210,12 @@
       "description": "Raised when the resolved layout changes (the initial value is not a change). Never pair with LayoutMode — a two-way bind would pin the mode (since 2.9.1)."
     },
     {
+      "name": "IsSheetChanged",
+      "type": "EventCallback<bool>",
+      "isRequired": false,
+      "description": "Raised with the sheet-versus-popover answer (IsSheet). The first answer is reported from the first parameter set (a forced LayoutMode, a viewport scope or InitialMode resolves at once; an Auto panel with no scope reports the InitialMode answer first and its probe measurement afterwards, as a change) and again on every change of the resolved presentation, never twice for the same value. Unlike ResolvedLayoutChanged the initial value is reported. A notification, not a binding: never pair it with MobilePresentation or LayoutMode in a two-way bind (since 2.14.0)."
+    },
+    {
       "name": "ChildContent",
       "type": "RenderFragment?",
       "isRequired": false,
@@ -213,6 +226,12 @@
       "type": "string?",
       "isRequired": false,
       "description": "Additional CSS class(es) for the panel element — components pass their own panel class here."
+    },
+    {
+      "name": "FlipMinRoom",
+      "type": "int",
+      "isRequired": false,
+      "description": "With Flip: the minimum room in pixels the preferred side must offer before the panel stays on it. A panel capped to the room it gets (ConstrainHeight) needs a useful height, not its natural one: with 240 it stays below its trigger whenever 240 px are free there and flips above only when they are not. 0 (the default) keeps the classic rule - flip when the natural size does not fit."
     }
   ],
   "cssClasses": [

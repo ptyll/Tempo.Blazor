@@ -1,0 +1,17 @@
+{
+  "itemName": "ToolbarReasonProxyKind",
+  "kind": "Enum",
+  "category": "Components",
+  "namespace": "Tempo.Blazor.Components.Toolbar",
+  "description": "What a disabled toolbar control is, so its TmToolbarReasonProxy can mirror the role of the control it covers.",
+  "values": [
+    {
+      "name": "Select",
+      "description": "A native select: the proxy is a combobox (aria-expanded=\"false\")."
+    },
+    {
+      "name": "Picker",
+      "description": "Any popup trigger - a colour picker, a dropdown, a menu button: the proxy is a button with the real trigger's aria-haspopup (TmToolbarReasonProxy.PopupKind)."
+    }
+  ]
+}

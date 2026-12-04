@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CANVAS_LAYER_KINDS, createCanvasDocumentEngine } from './entry.mjs';
+import { CANVAS_LAYER_KINDS, CanvasDocumentEngine, createCanvasDocumentEngine, scrollElementIntoViewWithin } from './entry.mjs';
+import { COMPACT_ROOT_PADDING_INLINE, resolveRootPaddingInline } from './render/canvas-stack.mjs';
 
 test('createCanvasDocumentEngine mounts a canvas-per-visible-page stack without Blazor', () => {
     const doc = createFakeDocument();
@@ -36,6 +37,107 @@ test('createCanvasDocumentEngine mounts a canvas-per-visible-page stack without 
     assert.equal(host.getAttribute('data-canvas-engine-page-strategy'), 'canvas-per-visible-page');
     assert.equal(findAll(host, node => node.tagName === 'CANVAS').length, CANVAS_LAYER_KINDS.length);
     assert.equal(findAll(host, node => node.getAttribute('contenteditable') === 'true').length, 0);
+});
+
+test('the ruler is mounted in the rulerHost slot in front of the host (outside its scroller), not inside the host', () => {
+    const doc = createFakeDocument();
+    const host = doc.createElement('div');
+    const rulerHost = doc.createElement('div');
+    createCanvasDocumentEngine({
+        host,
+        rulerHost,
+        document: doc,
+        model: { documentId: 'phase-14-ruler-slot', body: { blocks: [{ id: 'p1', type: 'paragraph', content: { runs: [{ text: 'Ruler slot' }] } }] } },
+    }).render();
+
+    const isRuler = node => node.getAttribute?.('data-testid') === 'document-canvas-ruler-shell';
+    assert.equal(findAll(rulerHost, isRuler).length, 1, 'the ruler shell is in the slot');
+    assert.equal(findAll(host, isRuler).length, 0, 'the ruler shell is not inside the host (a sticky element sticks to the nearest scroll container)');
+});
+
+test('without a rulerHost the ruler stays in the host (a bare mount keeps working)', () => {
+    const doc = createFakeDocument();
+    const host = doc.createElement('div');
+    createCanvasDocumentEngine({
+        host,
+        document: doc,
+        model: { documentId: 'phase-14-ruler-bare', body: { blocks: [{ id: 'p1', type: 'paragraph', content: { runs: [{ text: 'Bare' }] } }] } },
+    }).render();
+
+    assert.equal(findAll(host, node => node.getAttribute?.('data-testid') === 'document-canvas-ruler-shell').length, 1);
+});
+
+test('the ruler follows the page: the scroll viewport and the column are watched while the ruler is in a slot, and released with the engine', () => {
+    const h = createAutoFitHarness(900);
+    const events = [];
+    h.scroller.addEventListener = (type, handler, options) => events.push({ type, added: true, handler, options });
+    h.scroller.removeEventListener = (type, handler) => events.push({ type, added: false, handler });
+    const rulerHost = h.doc.createElement('div');
+    const engine = createCanvasDocumentEngine({
+        host: h.host,
+        rulerHost,
+        document: h.doc,
+        model: createTextModel('Ruler alignment', 0),
+        autoFit: 'off',
+    });
+    engine.render();
+
+    const added = events.filter(event => event.type === 'scroll' && event.added);
+    assert.equal(added.length, 1, 'the host scroll moves the page under a ruler that sits outside it, so the ruler re-aligns on it');
+    assert.equal(h.observers.filter(observer => !observer.disconnected).length >= 1, true, 'the column is observed (inspector open / close, resize)');
+
+    engine.destroy();
+    assert.equal(events.filter(event => event.type === 'scroll' && !event.added).length, 1, 'the listener is released with the engine');
+    assert.equal(h.observers.every(observer => observer.disconnected), true, 'every observer is released with the engine');
+});
+
+test('without a ruler slot the engine adds no ruler listener (the ruler is inside the host and scrolls with it)', () => {
+    const h = createAutoFitHarness(900);
+    const events = [];
+    h.scroller.addEventListener = (type, handler) => events.push({ type, handler });
+    const engine = createCanvasDocumentEngine({ host: h.host, document: h.doc, model: createTextModel('Bare ruler', 0), autoFit: 'off' });
+    engine.render();
+
+    assert.equal(events.filter(event => event.type === 'scroll').length, 0);
+    engine.destroy();
+});
+
+test('the ruler pickers are named from the localized labels of the options', () => {
+    const doc = createFakeDocument();
+    const host = doc.createElement('div');
+    const rulerHost = doc.createElement('div');
+    createCanvasDocumentEngine({
+        host,
+        rulerHost,
+        document: doc,
+        model: createTextModel('Labels', 0),
+        rulerLabels: { tabType: 'Typ zarážky', tabLeader: 'Výplň zarážky' },
+    }).render();
+
+    const picker = findAll(rulerHost, node => node.getAttribute?.('data-testid') === 'document-canvas-ruler-tab-picker')[0];
+    assert.equal(picker.getAttribute('aria-label'), 'Typ zarážky');
+    assert.equal(findAll(rulerHost, node => node.getAttribute?.('data-testid') === 'document-canvas-ruler-leader-picker')[0].getAttribute('aria-label'), 'Výplň zarážky');
+});
+
+test('scrollElementIntoViewWithin keeps the element clear of the scroll padding of the scroller (a sticky ruler covers the top of the viewport)', () => {
+    const h = createAutoFitHarness(1200);
+    markAsBoundedScroller(h, { top: 100, clientHeight: 600 });
+    h.host.ownerDocument = h.doc;
+    h.doc.defaultView.getComputedStyle = node => ({ scrollPaddingTop: node?.scrollPaddingTop ?? 'auto' });
+    h.scroller.scrollPaddingTop = '60px';
+    h.scroller.scrollLeft = 0;
+    h.scroller.clientWidth = 1200;
+    h.scroller.scrollTop = 1000;
+    h.scroller.getBoundingClientRect = () => ({ top: 100, left: 0, height: 600, width: 1200 });
+    const target = fakeScrollTarget(() => ({ top: 900, bottom: 940, left: 10, right: 60, height: 40, width: 50 }));
+
+    scrollElementIntoViewWithin(h.host, target, { block: 'start', inline: 'nearest' });
+    assert.equal(h.scroller.scrollTop, 1000 + (900 - 160), 'the top of the element lands below the padding, not under the ruler');
+
+    h.scroller.scrollTop = 1000;
+    const under = fakeScrollTarget(() => ({ top: 120, bottom: 160, left: 10, right: 60, height: 40, width: 50 }));
+    scrollElementIntoViewWithin(h.host, under, { block: 'nearest', inline: 'nearest' });
+    assert.equal(h.scroller.scrollTop, 1000 + (120 - 160), 'an element that sits under the ruler is scrolled out from under it');
 });
 
 test('updateOptions applies proofing word lists at runtime and re-analyzes immediately', () => {
@@ -392,6 +494,436 @@ test('view zoom commands rerender page surfaces without marking document dirty',
     assert.equal(page.getAttribute('data-canvas-page-css-width'), '602');
     assert.ok(Number(page.getAttribute('data-canvas-painted-command-count') || '0') > 0);
     assert.equal(engine.getSnapshot().modelVersion, 0);
+});
+
+// ── Phase 11: engine auto-fit (reader lock, fitWidth, resize observer, destroy) ─────────────────────────────────────
+
+function createAutoFitHarness(initialWidth) {
+    const observers = [];
+    class FakeResizeObserver {
+        constructor(callback) {
+            this.callback = callback;
+            this.disconnected = false;
+            observers.push(this);
+        }
+
+        observe() {}
+
+        disconnect() {
+            this.disconnected = true;
+        }
+
+        emit(width) {
+            this.callback([{ contentRect: { width } }]);
+        }
+    }
+
+    const frames = [];
+    const view = {
+        ResizeObserver: FakeResizeObserver,
+        innerWidth: 1440,
+        innerHeight: 900,
+        requestAnimationFrame: callback => frames.push(callback),
+        cancelAnimationFrame: () => {},
+        getComputedStyle: node => ({
+            overflowX: node?.isScroller ? 'auto' : 'visible',
+            overflowY: node?.isScroller ? 'auto' : 'visible',
+            paddingLeft: '0px',
+            paddingRight: '0px',
+        }),
+    };
+    const doc = createFakeDocument();
+    doc.defaultView = view;
+    const scroller = { isScroller: true, clientWidth: initialWidth, clientHeight: 900, scrollTop: 0, scrollHeight: 4000, getBoundingClientRect: () => ({ width: scroller.clientWidth, height: 900 }) };
+    const host = doc.createElement('div');
+    host.parentElement = scroller;
+    return {
+        doc,
+        host,
+        scroller,
+        observers,
+        frames,
+        flush() {
+            // animation frames of the observer AND of the engine repaint run in order, a frame may schedule another one
+            for (let guard = 0; guard < 10 && frames.length > 0; guard += 1) {
+                frames.splice(0, frames.length).forEach(callback => callback());
+            }
+        },
+        resize(width) {
+            scroller.clientWidth = width;
+            observers[0].emit(width);
+        },
+    };
+}
+
+function zoomOf(engine) {
+    return engine.commandRuntime.getViewState().zoom;
+}
+
+test('auto fit: a narrow column is fitted at mount and follows a width change once per frame, reporting the change', () => {
+    const h = createAutoFitHarness(650);
+    const reports = [];
+    const engine = createCanvasDocumentEngine({
+        host: h.host,
+        document: h.doc,
+        model: createTextModel('Auto fit keeps the page inside a narrow column.', 0),
+        autoFit: 'narrow',
+        onViewChanged: zoom => reports.push(zoom),
+    });
+    engine.render();
+    engine.setAutoFitMode('narrow');
+
+    assert.equal(zoomOf(engine).preset, 'fitWidth', 'the 650 px column fits the page at once');
+    assert.ok(zoomOf(engine).scale < 1);
+    assert.equal(zoomOf(engine).autoFit, 'narrow');
+
+    h.flush();
+    reports.length = 0;
+    h.scroller.clientWidth = 1200;
+    h.observers[0].emit(1200);
+    h.observers[0].emit(1200);
+    assert.equal(h.frames.length, 1, 'repeated reports within a frame schedule one fit');
+    h.flush();
+    assert.equal(zoomOf(engine).scale, 1, 'a column that holds the page shows it at 100 percent');
+    assert.equal(zoomOf(engine).preset, 'custom');
+    assert.equal(zoomOf(engine).autoFit, 'narrow');
+    assert.equal(reports.length, 1, 'the host learns about the fit once');
+    engine.destroy();
+});
+
+test('auto fit: a reader zoom switches the fit off, fitWidth switches it on, resetZoom restores the configured mode', () => {
+    const h = createAutoFitHarness(650);
+    const engine = createCanvasDocumentEngine({
+        host: h.host,
+        document: h.doc,
+        model: createTextModel('Reader zoom wins.', 0),
+        autoFit: 'narrow',
+    });
+    engine.render();
+    engine.setAutoFitMode('narrow');
+
+    engine.execCommand('setZoom', { percent: 120 });
+    assert.equal(zoomOf(engine).autoFit, 'off');
+    assert.equal(zoomOf(engine).percent, 120);
+
+    h.resize(500);
+    h.flush();
+    assert.equal(zoomOf(engine).percent, 120, 'the reader zoom wins over the resize');
+    assert.equal(zoomOf(engine).autoFit, 'off');
+
+    engine.execCommand('fitWidth');
+    assert.equal(zoomOf(engine).autoFit, 'always');
+    assert.equal(zoomOf(engine).preset, 'fitWidth');
+
+    h.resize(900);
+    h.flush();
+    assert.equal(zoomOf(engine).preset, 'fitWidth', 'the explicit fit follows the column again');
+    assert.ok(zoomOf(engine).percent > 80);
+
+    engine.execCommand('resetZoom');
+    assert.equal(zoomOf(engine).autoFit, 'narrow', 'Reset zoom brings back the configured automatic mode');
+    engine.destroy();
+});
+
+test('auto fit: a scroll position is kept in proportion when the scale changes', () => {
+    const h = createAutoFitHarness(1200);
+    const engine = createCanvasDocumentEngine({
+        host: h.host,
+        document: h.doc,
+        model: createTextModel('Reading position.', 0),
+        autoFit: 'narrow',
+    });
+    engine.render();
+    engine.setAutoFitMode('narrow');
+    assert.equal(zoomOf(engine).scale, 1);
+
+    h.scroller.scrollTop = 1000;
+    h.resize(600);
+    h.flush();
+    const scale = zoomOf(engine).scale;
+    assert.ok(scale < 1);
+    assert.equal(Math.round(h.scroller.scrollTop), Math.round(1000 * scale), 'the same place of the document stays at the top');
+    engine.destroy();
+});
+
+test('auto fit: the reading position follows the page the reader is on, not a proportional pixel offset', () => {
+    const h = createAutoFitHarness(1200);
+    const engine = createCanvasDocumentEngine({
+        host: h.host,
+        document: h.doc,
+        model: createTextModel('Anchored reading position.', 0),
+        autoFit: 'narrow',
+    });
+    engine.render();
+    engine.setAutoFitMode('narrow');
+    const page = engine.canvasStack.pages.get('0').pageElement;
+    const pageHeight = () => 1123 * zoomOf(engine).scale;
+    // the page starts 24 px below the top of the scroller and scrolls with it
+    page.getBoundingClientRect = () => ({ top: 24 - h.scroller.scrollTop, height: pageHeight(), bottom: 24 - h.scroller.scrollTop + pageHeight() });
+    h.scroller.scrollTop = 500;
+    const fraction = (500 - 24) / 1123;
+
+    h.resize(600);
+    h.flush();
+    const scale = zoomOf(engine).scale;
+    assert.ok(scale < 1);
+    // the same fraction of the page is at the top: 24 px gutter + fraction of the SCALED page (a proportional offset would give 500 * scale)
+    assert.ok(Math.abs(h.scroller.scrollTop - (24 + fraction * 1123 * scale)) < 1.5, `scrollTop ${h.scroller.scrollTop}`);
+    assert.ok(Math.abs(h.scroller.scrollTop - 500 * scale) > 5, 'the page gutter is not scaled, so the anchored position differs from the proportional one');
+    engine.destroy();
+});
+
+test('auto fit: the reading position is restored on the real vertical scroller when the horizontal viewport is a clipping wrapper', () => {
+    const h = createAutoFitHarness(1200);
+    // the observed viewport clips (overflow hidden) but does not scroll vertically; the document itself scrolls
+    h.scroller.scrollHeight = 900;
+    h.scroller.getBoundingClientRect = () => ({ top: 0, width: h.scroller.clientWidth, height: 900 });
+    const scrollingElement = { scrollTop: 800, scrollHeight: 6000, clientHeight: 900, getBoundingClientRect: () => ({ top: 0 }) };
+    h.doc.scrollingElement = scrollingElement;
+    h.host.ownerDocument = h.doc;
+    const engine = createCanvasDocumentEngine({
+        host: h.host,
+        document: h.doc,
+        model: createTextModel('Window scroll.', 0),
+        autoFit: 'narrow',
+    });
+    engine.render();
+    engine.setAutoFitMode('narrow');
+    const page = engine.canvasStack.pages.get('0').pageElement;
+    page.getBoundingClientRect = () => ({ top: 24 - scrollingElement.scrollTop, height: 1123 * zoomOf(engine).scale, bottom: 24 - scrollingElement.scrollTop + 1123 * zoomOf(engine).scale });
+    scrollingElement.scrollTop = 800;
+
+    h.resize(500);
+    h.flush();
+    const scale = zoomOf(engine).scale;
+    assert.ok(Math.abs(scrollingElement.scrollTop - (24 + ((800 - 24) / 1123) * 1123 * scale)) < 1.5, `document scrollTop ${scrollingElement.scrollTop}`);
+    engine.destroy();
+});
+
+test('auto fit: a fit at the top of the document keeps the page where it was (the lead above page one is not scrolled away)', () => {
+    for (const lead of [24, 290]) {
+        const h = createAutoFitHarness(1200);
+        const engine = createCanvasDocumentEngine({
+            host: h.host,
+            document: h.doc,
+            model: createTextModel('Fit at the top.', 0),
+            autoFit: 'narrow',
+        });
+        engine.render();
+        engine.setAutoFitMode('narrow');
+        const page = engine.canvasStack.pages.get('0').pageElement;
+        const pageHeight = () => 1123 * zoomOf(engine).scale;
+        page.getBoundingClientRect = () => ({ top: lead - h.scroller.scrollTop, height: pageHeight(), bottom: lead - h.scroller.scrollTop + pageHeight() });
+        h.scroller.scrollTop = 0;
+
+        h.resize(600);
+        h.flush();
+        assert.ok(zoomOf(engine).scale < 1);
+        assert.equal(Math.round(h.scroller.scrollTop), 0, `lead ${lead}: the page stays ${lead} px below the top of the view`);
+        engine.destroy();
+    }
+});
+
+test('auto fit: a fit at the top with the window as the scroller does not scroll the window', () => {
+    const h = createAutoFitHarness(1200);
+    h.scroller.scrollHeight = 900;
+    h.scroller.getBoundingClientRect = () => ({ top: 0, width: h.scroller.clientWidth, height: 900 });
+    const scrollingElement = { scrollTop: 0, scrollHeight: 6000, clientHeight: 900, getBoundingClientRect: () => ({ top: 0 }) };
+    h.doc.scrollingElement = scrollingElement;
+    h.host.ownerDocument = h.doc;
+    const engine = createCanvasDocumentEngine({
+        host: h.host,
+        document: h.doc,
+        model: createTextModel('Window fit at the top.', 0),
+        autoFit: 'narrow',
+    });
+    engine.render();
+    engine.setAutoFitMode('narrow');
+    const page = engine.canvasStack.pages.get('0').pageElement;
+    const pageHeight = () => 1123 * zoomOf(engine).scale;
+    page.getBoundingClientRect = () => ({ top: 290 - scrollingElement.scrollTop, height: pageHeight(), bottom: 290 - scrollingElement.scrollTop + pageHeight() });
+
+    h.resize(500);
+    h.flush();
+    assert.equal(Math.round(scrollingElement.scrollTop), 0);
+    engine.destroy();
+});
+
+test('auto fit: a width that grows by no more than a scrollbar keeps the fit, a larger one fits again', () => {
+    const h = createAutoFitHarness(700);
+    const engine = createCanvasDocumentEngine({
+        host: h.host,
+        document: h.doc,
+        model: createTextModel('Oscillation.', 0),
+        autoFit: 'narrow',
+    });
+    engine.render();
+    engine.setAutoFitMode('narrow');
+    const fitted = zoomOf(engine).scale;
+    assert.equal(zoomOf(engine).preset, 'fitWidth');
+
+    h.resize(715);
+    h.flush();
+    assert.equal(zoomOf(engine).scale, fitted, 'W + 15 px (the scrollbar that left with the shorter document) does not enlarge the page');
+
+    h.resize(740);
+    h.flush();
+    assert.ok(zoomOf(engine).scale > fitted, 'W + 40 px is a real width change');
+    engine.destroy();
+});
+
+test('auto fit: the observer follows a replaced scroll viewport', () => {
+    const h = createAutoFitHarness(650);
+    const engine = createCanvasDocumentEngine({
+        host: h.host,
+        document: h.doc,
+        model: createTextModel('Rebind.', 0),
+        autoFit: 'narrow',
+    });
+    engine.render();
+    engine.setAutoFitMode('narrow');
+    assert.equal(h.observers.length, 1);
+    assert.equal(engine.autoFitObserver.target, h.scroller);
+
+    const replacement = { isScroller: true, clientWidth: 650, clientHeight: 900, scrollTop: 0, scrollHeight: 4000, getBoundingClientRect: () => ({ width: replacement.clientWidth, height: 900 }) };
+    h.host.parentElement = replacement;
+    engine.applyAutoFit();
+    assert.equal(h.observers.length, 2, 'a new observer is bound to the new scroller');
+    assert.equal(h.observers[0].disconnected, true, 'the old one is released');
+    assert.equal(engine.autoFitObserver.target, replacement);
+    engine.destroy();
+});
+
+test('auto fit: the configured mode is seeded into the zoom at construction, so setting it at mount is no view change of its own', () => {
+    const h = createAutoFitHarness(1200);
+    const engine = createCanvasDocumentEngine({
+        host: h.host,
+        document: h.doc,
+        model: createTextModel('Seeded.', 0),
+        autoFit: 'narrow',
+    });
+    assert.equal(zoomOf(engine).autoFit, 'narrow', 'before the first render');
+    engine.render();
+    const reports = [];
+    engine.onViewChanged = zoom => reports.push(zoom);
+    const renders = engine.performanceMetrics.snapshot().renderCount;
+    assert.ok(renders >= 1);
+    engine.setAutoFitMode('narrow');
+    assert.equal(zoomOf(engine).scale, 1);
+    assert.equal(reports.length, 0, 'the column holds the page: nothing changed, nothing is reported');
+    assert.equal(engine.performanceMetrics.snapshot().renderCount, renders, 'and nothing is painted again');
+
+    assert.equal(engine.canvasStack.root.getAttribute('data-canvas-zoom-auto-fit'), 'narrow');
+    engine.destroy();
+});
+
+test('auto fit: a mode-only change updates the zoom-auto-fit attribute without a repaint', () => {
+    const h = createAutoFitHarness(1200);
+    const engine = createCanvasDocumentEngine({
+        host: h.host,
+        document: h.doc,
+        model: createTextModel('Mode only.', 0),
+        autoFit: 'narrow',
+    });
+    engine.render();
+    engine.setAutoFitMode('narrow');
+    const renders = engine.performanceMetrics.snapshot().renderCount;
+    const reports = [];
+    engine.onViewChanged = zoom => reports.push(zoom);
+    engine.setAutoFitMode('off');
+    assert.equal(zoomOf(engine).autoFit, 'off');
+    assert.equal(engine.canvasStack.root.getAttribute('data-canvas-zoom-auto-fit'), 'off');
+    assert.equal(engine.performanceMetrics.snapshot().renderCount, renders, 'the mode alone draws nothing');
+    assert.equal(reports.length, 1, 'but the host still learns the mode');
+    engine.destroy();
+});
+
+test('auto fit: resetZoom reads the configured mode from the engine context, not from the argument', () => {
+    const h = createAutoFitHarness(650);
+    const engine = createCanvasDocumentEngine({ host: h.host, document: h.doc, model: createTextModel('Reset.', 0), autoFit: 'narrow' });
+    engine.render();
+    engine.setAutoFitMode('narrow');
+    engine.execCommand('setZoom', { percent: 150 });
+    engine.execCommand('resetZoom');
+    assert.equal(zoomOf(engine).autoFit, 'narrow');
+    assert.equal(zoomOf(engine).preset, 'fitWidth');
+    engine.destroy();
+});
+
+test('auto fit: Ctrl+0 is the Reset zoom shortcut', () => {
+    const h = createAutoFitHarness(650);
+    const engine = createCanvasDocumentEngine({ host: h.host, document: h.doc, model: createTextModel('Ctrl 0.', 0), autoFit: 'narrow' });
+    engine.render();
+    engine.setAutoFitMode('narrow');
+    engine.execCommand('setZoom', { percent: 150 });
+    assert.equal(zoomOf(engine).autoFit, 'off');
+    let prevented = false;
+    const handlers = [];
+    const root = engine.canvasStack.root;
+    root.addEventListener = (type, handler) => handlers.push({ type, handler });
+    engine.shortcutManager.destroy();
+    engine.shortcutManager.mount();
+    handlers.filter(item => item.type === 'keydown').forEach(item => item.handler({ key: '0', code: 'Digit0', ctrlKey: true, preventDefault: () => { prevented = true; }, stopPropagation() {} }));
+    assert.equal(prevented, true);
+    assert.equal(zoomOf(engine).autoFit, 'narrow', 'Ctrl+0 returns to the automatic fit');
+    engine.destroy();
+});
+
+test('auto fit: a slow 20 step resize never changes the zoom more often than the width changed', () => {
+    const h = createAutoFitHarness(900);
+    const engine = createCanvasDocumentEngine({
+        host: h.host,
+        document: h.doc,
+        model: createTextModel('Slow resize.', 0),
+        autoFit: 'narrow',
+    });
+    engine.render();
+    engine.setAutoFitMode('narrow');
+    let changes = 0;
+    let last = zoomOf(engine).scale;
+    for (let step = 1; step <= 20; step += 1) {
+        h.resize(900 - step * 5);
+        h.flush();
+        const now = zoomOf(engine).scale;
+        if (now !== last) {
+            changes += 1;
+            last = now;
+        }
+    }
+
+    assert.ok(changes <= 20, `${changes} zoom changes for 20 width steps`);
+    engine.destroy();
+});
+
+test('auto fit: an off mode never touches the zoom and destroy disconnects the observer', () => {
+    const h = createAutoFitHarness(500);
+    const engine = createCanvasDocumentEngine({ host: h.host, document: h.doc, model: createTextModel('Off.', 0) });
+    engine.render();
+    assert.equal(zoomOf(engine).autoFit, 'off');
+    h.resize(300);
+    h.flush();
+    assert.equal(zoomOf(engine).percent, 100);
+    assert.equal(zoomOf(engine).preset, 'custom');
+
+    engine.destroy();
+    assert.equal(h.observers[0].disconnected, true);
+});
+
+test('auto fit: the snapshot reports zoomAutoFit next to the zoom preset and percent', () => {
+    const h = createAutoFitHarness(650);
+    const engine = createCanvasDocumentEngine({
+        host: h.host,
+        document: h.doc,
+        model: createTextModel('Snapshot.', 0),
+        autoFit: 'narrow',
+    });
+    engine.render();
+    engine.setAutoFitMode('narrow');
+    const view = engine.getSnapshot().formatting.view;
+    assert.equal(view.zoomAutoFit, 'narrow');
+    assert.equal(view.zoomPreset, 'fitWidth');
+    assert.ok(view.zoomPercent < 100);
+    engine.destroy();
 });
 
 test('proofing analysis and the accessibility mirror are deferred during incremental edits (Phase 6)', () => {
@@ -948,3 +1480,368 @@ function findAll(root, predicate) {
         }
     }
 }
+
+test('scrollMatchRectIntoView scrolls a transient probe at the match rectangle into the middle, then removes it', () => {
+    const calls = [];
+    const probes = [];
+    const pageElement = {
+        getAttribute: name => (name === 'data-canvas-page-zoom-scale' ? '2' : null),
+        appendChild: node => { probes.push(node); },
+    };
+    const fake = {
+        document: {
+            createElement: () => {
+                const node = {
+                    style: {},
+                    setAttribute() {},
+                    scrollIntoView: options => calls.push(['scroll', options, node.style.cssText]),
+                    remove: () => calls.push(['remove']),
+                };
+                return node;
+            },
+        },
+        canvasStack: { pages: new Map([['3', { pageElement }]]) },
+    };
+
+    CanvasDocumentEngine.prototype.scrollMatchRectIntoView.call(fake, { pageIndex: 3, x: 10, y: 400, width: 50, height: 20 });
+
+    assert.equal(probes.length, 1, 'a probe was placed inside the page');
+    assert.equal(calls[0][0], 'scroll');
+    assert.deepEqual(calls[0][1], { block: 'center', inline: 'nearest' });
+    assert.match(calls[0][2], /left:20px;top:800px;/, 'layout units are multiplied by the page zoom');
+    assert.equal(calls[1][0], 'remove', 'the probe never stays in the DOM');
+
+    // Nothing to scroll to: no page, no rectangle - and no throw.
+    assert.doesNotThrow(() => CanvasDocumentEngine.prototype.scrollMatchRectIntoView.call(fake, null));
+    assert.doesNotThrow(() => CanvasDocumentEngine.prototype.scrollMatchRectIntoView.call(fake, { pageIndex: 9, x: 0, y: 0, height: 1 }));
+});
+
+test('the page column of a tablet and a phone is padded by a hairline, a desktop keeps the view mode padding', () => {
+    const inLayout = layout => ({ closest: selector => (selector === '[data-layout]' ? { getAttribute: () => layout } : null) });
+
+    assert.equal(resolveRootPaddingInline(inLayout('desktop'), 24), 24);
+    assert.equal(resolveRootPaddingInline(inLayout('tablet'), 24), COMPACT_ROOT_PADDING_INLINE);
+    assert.equal(resolveRootPaddingInline(inLayout('mobile'), 24), COMPACT_ROOT_PADDING_INLINE);
+    // A narrower view-mode padding is never widened, an element outside any editor and a throwing probe fall back to the view mode's own.
+    assert.equal(resolveRootPaddingInline(inLayout('mobile'), 2), 2);
+    assert.equal(resolveRootPaddingInline({ closest: () => null }, 24), 24);
+    assert.equal(resolveRootPaddingInline({ closest: () => { throw new Error('detached'); } }, 24), 24);
+});
+
+test('getFitPaddingInline adds the mount padding to the root padding in every layout (a desktop never below 48)', () => {
+    const host = layout => ({ closest: () => ({ getAttribute: () => layout }) });
+    const withStyle = (layout, left, right) => {
+        const previous = globalThis.getComputedStyle;
+        globalThis.getComputedStyle = () => ({ paddingLeft: `${left}px`, paddingRight: `${right}px` });
+        try {
+            return CanvasDocumentEngine.prototype.getFitPaddingInline.call({ host: host(layout) });
+        } finally {
+            globalThis.getComputedStyle = previous;
+        }
+    };
+
+    // The mount's own padding counts on a desktop too: the page column is root padding + mount padding wide (16 px a side in the demo), and a
+    // fit that ignored it left the document column 32 px wider than its viewport.
+    assert.equal(withStyle('desktop', 8, 8), 8 + 8 + 48);
+    assert.equal(withStyle('desktop', 16, 16), 32 + 48);
+    assert.equal(withStyle('desktop', 0, 0), 48);
+    assert.equal(withStyle('mobile', 8, 8), 8 + 8 + 2 * COMPACT_ROOT_PADDING_INLINE);
+    assert.equal(withStyle('tablet', 8, 8), 8 + 8 + 2 * COMPACT_ROOT_PADDING_INLINE);
+});
+
+// ── Phase 12: the viewport-bounded frame - the document region is the scroller (data-scroll-viewport) ─────────────────
+
+function markAsBoundedScroller(h, { top = 100, clientHeight = 600 } = {}) {
+    h.scroller.getAttribute = name => (name === 'data-scroll-viewport' ? 'true' : null);
+    h.scroller.clientHeight = clientHeight;
+    h.scroller.scrollHeight = 9000;
+    h.scroller.getBoundingClientRect = () => ({ top, height: clientHeight, width: h.scroller.clientWidth });
+}
+
+function createBoundedEngine(h, options = {}) {
+    h.doc.defaultView.addEventListener = (type, listener, opts) => { (h.viewListeners ||= []).push({ type, listener, opts, added: true }); };
+    h.doc.defaultView.removeEventListener = (type, listener, opts) => { (h.viewListeners ||= []).push({ type, listener, opts, added: false }); };
+    h.doc.documentElement = { scrollTop: 0, scrollHeight: 900, clientHeight: 900, getBoundingClientRect: () => ({ top: 0 }) };
+    h.doc.scrollingElement = h.doc.documentElement;
+    h.host.ownerDocument = h.doc;
+    return createCanvasDocumentEngine({
+        host: h.host,
+        document: h.doc,
+        model: createTextModel('Bounded frame.', 0),
+        autoFit: 'off',
+        ...options,
+    });
+}
+
+test('bounded frame: readViewport measures the marked scroller, not the window', () => {
+    const h = createAutoFitHarness(1200);
+    markAsBoundedScroller(h, { top: 100, clientHeight: 600 });
+    const engine = createBoundedEngine(h);
+    engine.render();
+    // the engine root is 2400 px above the top edge of the scroller's visible area: the reader is 2400 px down the document
+    engine.canvasStack.root.getBoundingClientRect = () => ({ top: 100 - 2400 });
+
+    const viewport = engine.readViewport();
+
+    assert.equal(viewport.scrollTop, 2400);
+    assert.equal(viewport.height, 600, 'the height is the scroller\'s own, not window.innerHeight (900)');
+    engine.destroy();
+});
+
+test('bounded frame: without a marked scroller readViewport keeps the window measurements', () => {
+    const h = createAutoFitHarness(1200);
+    const engine = createBoundedEngine(h);
+    engine.render();
+    engine.canvasStack.root.getBoundingClientRect = () => ({ top: -700 });
+
+    const viewport = engine.readViewport();
+
+    assert.equal(viewport.scrollTop, 700);
+    assert.equal(viewport.height, 900, 'window.innerHeight - the page is the scroller');
+    engine.destroy();
+});
+
+test('bounded frame: an explicit viewport still wins over the measured one', () => {
+    const h = createAutoFitHarness(1200);
+    markAsBoundedScroller(h);
+    const engine = createBoundedEngine(h);
+    engine.render();
+    engine.viewport = { scrollTop: 50, height: 321 };
+
+    const viewport = engine.readViewport();
+
+    assert.equal(viewport.scrollTop, 50);
+    assert.equal(viewport.height, 321);
+    engine.destroy();
+});
+
+test('bounded frame: the scroll viewport the fit measures is the marked scroller', () => {
+    const h = createAutoFitHarness(1200);
+    markAsBoundedScroller(h);
+    const engine = createBoundedEngine(h);
+    engine.render();
+
+    const metrics = engine.getViewportMetrics();
+
+    assert.equal(metrics.viewportHeight, 600, 'fit-page fits the bounded frame, not the window');
+    assert.equal(metrics.viewportWidth, 1200);
+    engine.destroy();
+});
+
+test('bounded frame: a scroll of the marked scroller repaints (captured on the window), the scroll of anything else does not', () => {
+    const h = createAutoFitHarness(1200);
+    markAsBoundedScroller(h);
+    h.scroller.contains = node => node === h.host;
+    const engine = createBoundedEngine(h);
+    engine.render();
+    let scrolls = 0;
+    engine.handleScroll = () => { scrolls += 1; };
+    const captured = h.viewListeners.filter(entry => entry.type === 'scroll' && entry.added && entry.opts?.capture === true);
+    assert.equal(captured.length, 1, 'ONE capture-phase listener: scroll does not bubble, a scroller is found by its event target');
+
+    captured[0].listener({ target: h.scroller });
+    assert.equal(scrolls, 1);
+    captured[0].listener({ target: { getAttribute: () => null, contains: () => false } });
+    captured[0].listener({ target: h.doc });
+    assert.equal(scrolls, 1, 'a scrolled inspector panel or the page itself is not the document scroller');
+
+    engine.destroy();
+    const removed = h.viewListeners.filter(entry => entry.type === 'scroll' && entry.added === false && entry.opts?.capture === true);
+    assert.equal(removed.length, 1, 'the capture listener is removed with the same capture flag');
+    assert.equal(removed[0].listener, captured[0].listener);
+});
+
+test('bounded frame: scrollToPage of an unmounted page scrolls the marked scroller by the scaled page stride (never the window)', () => {
+    const h = createAutoFitHarness(1200);
+    markAsBoundedScroller(h, { top: 100, clientHeight: 600 });
+    const engine = createBoundedEngine(h);
+    engine.render();
+    let windowScrolls = 0;
+    h.doc.defaultView.scrollTo = () => { windowScrolls += 1; };
+    // a twelve page document at half scale, page 10 not mounted; the engine root sits 40 px below the scroller's top edge
+    engine.lastRender = { displayList: { pages: Array.from({ length: 12 }, () => ({ height: 1000 })) }, view: { zoomScale: 0.5 } };
+    engine.canvasStack.pages.delete('10');
+    engine.canvasStack.root.getBoundingClientRect = () => ({ top: 100 + 40 - h.scroller.scrollTop });
+    h.scroller.scrollTop = 0;
+
+    const result = engine.scrollToPage(10);
+
+    assert.deepEqual({ scrolled: result.scrolled, mounted: result.mounted, pageIndex: result.pageIndex }, { scrolled: true, mounted: false, pageIndex: 10 });
+    assert.equal(windowScrolls, 0, 'the window was not touched');
+    assert.equal(h.scroller.scrollTop, 40 + 24 + 10 * (1000 * 0.5 + 24), 'root offset + padding + the stride of the SCALED pages');
+    engine.destroy();
+});
+
+test('bounded frame: the reading position of a fit is kept on the marked scroller even when it does not overflow yet', () => {
+    const h = createAutoFitHarness(1200);
+    markAsBoundedScroller(h, { top: 0, clientHeight: 600 });
+    h.scroller.scrollHeight = 600; // a short document: nothing to scroll, but the marker still names the scroller
+    const engine = createBoundedEngine(h, { autoFit: 'narrow' });
+    engine.render();
+    h.doc.documentElement.scrollTop = 123;
+
+    const scroller = engine.resolveReadingScroller();
+
+    assert.equal(scroller.element, h.scroller);
+    assert.equal(scroller.isDocument, false);
+    engine.destroy();
+});
+
+// ── Phase 12 fix round: scrolling inside the marked scroller only, the settle loop yields to the reader, the reading position survives a frame change ──
+
+function fakeScrollTarget(rect) {
+    const target = { scrolled: [], getBoundingClientRect: () => rect(), scrollIntoView: options => target.scrolled.push(options) };
+    return target;
+}
+
+test('scrollElementIntoViewWithin scrolls only the marked scroller (the page and every other ancestor keep their position)', () => {
+    const h = createAutoFitHarness(1200);
+    markAsBoundedScroller(h, { top: 100, clientHeight: 600 });
+    h.scroller.scrollLeft = 0;
+    h.scroller.clientWidth = 1200;
+    h.scroller.scrollTop = 1000;
+    h.scroller.getBoundingClientRect = () => ({ top: 100, left: 0, height: 600, width: 1200 });
+    const target = fakeScrollTarget(() => ({ top: 900, bottom: 940, left: 10, right: 60, height: 40, width: 50 }));
+
+    scrollElementIntoViewWithin(h.host, target, { block: 'start', inline: 'nearest' });
+    assert.equal(h.scroller.scrollTop, 1000 + (900 - 100), 'the element top is brought to the top edge of the scroller');
+    assert.equal(target.scrolled.length, 0, 'the native scrollIntoView (which scrolls every ancestor, the window included) is not used');
+
+    h.scroller.scrollTop = 1000;
+    scrollElementIntoViewWithin(h.host, target, { block: 'center', inline: 'nearest' });
+    assert.equal(h.scroller.scrollTop, 1000 + (920 - (100 + 300)), 'center puts the middle of the element in the middle of the scroller');
+
+    h.scroller.scrollTop = 1000;
+    const inView = fakeScrollTarget(() => ({ top: 200, bottom: 240, left: 10, right: 60, height: 40, width: 50 }));
+    scrollElementIntoViewWithin(h.host, inView, { block: 'nearest', inline: 'nearest' });
+    assert.equal(h.scroller.scrollTop, 1000, 'nearest leaves an element that is already visible alone');
+    const below = fakeScrollTarget(() => ({ top: 760, bottom: 800, left: 10, right: 60, height: 40, width: 50 }));
+    scrollElementIntoViewWithin(h.host, below, { block: 'nearest', inline: 'nearest' });
+    assert.equal(h.scroller.scrollTop, 1000 + (800 - 700), 'nearest brings an element below the view just into it');
+});
+
+test('scrollElementIntoViewWithin falls back to the native scrollIntoView without a marked scroller', () => {
+    const h = createAutoFitHarness(1200);
+    const target = fakeScrollTarget(() => ({ top: 0, bottom: 10, left: 0, right: 10, height: 10, width: 10 }));
+
+    scrollElementIntoViewWithin(h.host, target, { block: 'center', inline: 'nearest' });
+
+    assert.deepEqual(target.scrolled, [{ block: 'center', inline: 'nearest' }]);
+});
+
+test('bounded frame: the settle loop of scrollToPage yields to a reader who scrolled in between', () => {
+    const h = createAutoFitHarness(1200);
+    markAsBoundedScroller(h, { top: 100, clientHeight: 600 });
+    h.scroller.getBoundingClientRect = () => ({ top: 100, left: 0, height: 600, width: 1200 });
+    const engine = createBoundedEngine(h);
+    engine.render();
+    engine.lastRender = { displayList: { pages: Array.from({ length: 12 }, () => ({ height: 1000 })) }, view: { zoomScale: 0.5 } };
+    engine.canvasStack.root.getBoundingClientRect = () => ({ top: 140 - h.scroller.scrollTop });
+    engine.canvasStack.pages.delete('10');
+    h.scroller.scrollTop = 0;
+
+    engine.scrollToPage(10);
+    const expected = h.scroller.scrollTop;
+    // the repaint mounts the page; meanwhile the reader scrolls elsewhere
+    const page = { getBoundingClientRect: () => ({ top: 5000, bottom: 5500, left: 0, right: 10, height: 500, width: 10 }), scrollIntoView: () => { throw new Error('native'); } };
+    engine.canvasStack.pages.set('10', { pageElement: page });
+    h.scroller.scrollTop = expected + 700;
+    h.flush();
+
+    assert.equal(h.scroller.scrollTop, expected + 700, 'the reader\'s own scroll is not yanked back to the page');
+    engine.destroy();
+});
+
+test('bounded frame: the reading position survives a change of the frame (fullscreen, a new Height)', () => {
+    const h = createAutoFitHarness(1200);
+    markAsBoundedScroller(h, { top: 100, clientHeight: 600 });
+    let viewTop = 100;
+    h.scroller.getBoundingClientRect = () => ({ top: viewTop, left: 0, height: 600, width: 1200 });
+    const engine = createBoundedEngine(h);
+    engine.render();
+    const pageTop = 2400; // the page starts 2400 px into the scroller's content
+    const page = engine.canvasStack.pages.get('0').pageElement;
+    page.getBoundingClientRect = () => ({ top: viewTop + pageTop - h.scroller.scrollTop, height: 1123, bottom: viewTop + pageTop - h.scroller.scrollTop + 1123 });
+    h.scroller.scrollTop = pageTop + 300;
+
+    assert.equal(engine.captureReadingPosition(), true);
+    // the frame changes: another scroller box, the scroll position is gone
+    viewTop = 0;
+    h.scroller.scrollTop = 0;
+    assert.equal(engine.restoreReadingPosition(), true);
+    h.flush();
+
+    assert.ok(Math.abs(h.scroller.scrollTop - (pageTop + 300)) < 2, `scrollTop ${h.scroller.scrollTop}`);
+    assert.equal(engine.restoreReadingPosition(), false, 'a restore is one-shot');
+    engine.destroy();
+});
+
+test('the engine owns the canvas palette: refreshTheme() re-resolves it on demand (a host that re-parents the editor), and destroy disposes it', () => {
+    const doc = createFakeDocument();
+    const host = doc.createElement('div');
+    const engine = createCanvasDocumentEngine({
+        host,
+        document: doc,
+        model: { documentId: 'p15-palette', body: { blocks: [{ id: 'p1', type: 'paragraph', content: { runs: [{ text: 'Palette' }] } }] } },
+    });
+    engine.render();
+    const calls = [];
+    const real = engine.canvasPalette.refresh;
+    engine.canvasPalette.refresh = (...args) => { calls.push('refresh'); return real.apply(engine.canvasPalette, args); };
+
+    assert.equal(typeof engine.refreshTheme, 'function');
+    engine.refreshTheme();
+    assert.deepEqual(calls, ['refresh']);
+    assert.doesNotThrow(() => engine.destroy());
+});
+
+test('the engine publishes the input modality of the last focus as data-focus-visible on the host and releases it on destroy', () => {
+    const doc = createFakeDocument();
+    const documentListeners = [];
+    doc.addEventListener = (type, handler) => documentListeners.push({ type, handler });
+    doc.removeEventListener = (type, handler) => documentListeners.splice(0, documentListeners.length, ...documentListeners.filter(item => !(item.type === type && item.handler === handler)));
+    const host = doc.createElement('div');
+    const engine = createCanvasDocumentEngine({
+        host,
+        document: doc,
+        model: { documentId: 'phase-18-modality', body: { blocks: [{ id: 'p1', type: 'paragraph', content: { runs: [{ text: 'Modality' }] } }] } },
+    });
+    engine.render();
+    assert.equal(host.getAttribute('data-focus-visible'), null, 'no marker before any keyboard focus');
+    assert.ok(documentListeners.some(item => item.type === 'keydown'), 'the engine listens for the keyboard modality on the document');
+    assert.ok(documentListeners.some(item => item.type === 'pointerdown'), 'and for the pointer modality');
+
+    engine.destroy();
+
+    assert.equal(documentListeners.filter(item => item.type === 'keydown' || item.type === 'pointerdown').length, 0, 'destroy releases the document listeners');
+});
+
+test('requestFindStep reports the step to the host only while the find panel ARMED it (setFindStepEnabled) and a search has matches', () => {
+    const steps = [];
+    const doc = createFakeDocument();
+    const host = doc.createElement('div');
+    const engine = createCanvasDocumentEngine({
+        host,
+        document: doc,
+        onFindStepRequested: direction => steps.push(direction),
+        model: { documentId: 'phase-18-find-step', body: { blocks: [{ id: 'p1', type: 'paragraph', content: { runs: [{ text: 'alpha beta alpha' }] } }] } },
+    });
+    engine.render();
+
+    // A search started by a command (not by the find panel) never takes F3: the browser keeps its find bar.
+    engine.execCommand('find', { query: 'alpha' });
+    assert.equal(engine.requestFindStep(1), false, 'matches but the panel has not armed the step');
+
+    engine.setFindStepEnabled(true);
+    assert.equal(engine.requestFindStep(1), true);
+    assert.equal(engine.requestFindStep(-1), true);
+
+    engine.execCommand('clearFind');
+    assert.equal(engine.requestFindStep(1), false, 'armed but nothing to step (the query is empty / cleared)');
+
+    engine.execCommand('find', { query: 'alpha' });
+    engine.setFindStepEnabled(false);
+    assert.equal(engine.requestFindStep(1), false, 'the panel closed: disarmed');
+
+    assert.deepEqual(steps, [1, -1]);
+});

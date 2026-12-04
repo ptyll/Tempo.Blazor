@@ -4,11 +4,12 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using System.Globalization;
 using Tempo.Blazor.Components.NotionEditor.Services;
+using Tempo.Blazor.Helpers;
 using Tempo.Blazor.Interfaces;
 
 namespace Tempo.Blazor.Components.NotionEditor.UI;
 
-public partial class TmNotionTokenDropdown : ComponentBase, IDisposable
+public partial class TmNotionTokenDropdown : ComponentBase, IAsyncDisposable
 {
     // ── DI ───────────────────────────────────────────────────────────────────
 
@@ -52,6 +53,15 @@ public partial class TmNotionTokenDropdown : ComponentBase, IDisposable
 
     private ElementReference _inputRef;
     private ElementReference _listRef;
+    private ActiveOptionScrollInterop? _scroller;
+    private bool _scrollPending;
+    private readonly string _listId = $"tm-token-dropdown-list-{Guid.NewGuid():N}";
+
+    /// <summary>Option id <c>{listId}-opt-{index}</c> — what the input names through aria-activedescendant.</summary>
+    private string OptionId(int index) => $"{_listId}-opt-{index}";
+
+    private string? ActiveOptionId
+        => !_isLoading && _selectedIndex >= 0 && _selectedIndex < _items.Count ? OptionId(_selectedIndex) : null;
 
     // aria-selected must carry the strings "true"/"false" — a Blazor bool renders the invalid
     // empty value (true) or drops the attribute (false).
@@ -78,10 +88,16 @@ public partial class TmNotionTokenDropdown : ComponentBase, IDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_scrollPending)
+        {
+            _scrollPending = false;
+            if (ActiveOptionId is { } active)
+                await (_scroller ??= new ActiveOptionScrollInterop(JS)).ScrollAsync(active);
+        }
+
         if (_needsFocus && Visible)
         {
             _needsFocus = false;
-            try { await JS.InvokeVoidAsync("eval", "void 0"); } catch { }
             // Same focus race as the mention/slash menus — re-assert across frames.
             try { await JS.InvokeVoidAsync("tmNotionEditor.focusMenuInput", _inputRef); } catch { }
         }
@@ -148,11 +164,11 @@ public partial class TmNotionTokenDropdown : ComponentBase, IDisposable
         {
             case "ArrowDown":
                 _selectedIndex = Math.Min(_selectedIndex + 1, _items.Count - 1);
-                await ScrollSelectedIntoViewAsync();
+                _scrollPending = true;
                 break;
             case "ArrowUp":
                 _selectedIndex = Math.Max(_selectedIndex - 1, 0);
-                await ScrollSelectedIntoViewAsync();
+                _scrollPending = true;
                 break;
             case "Enter":
                 if (_selectedIndex >= 0 && _selectedIndex < _items.Count)
@@ -162,17 +178,6 @@ public partial class TmNotionTokenDropdown : ComponentBase, IDisposable
                 await OnClosed.InvokeAsync();
                 break;
         }
-    }
-
-    private async Task ScrollSelectedIntoViewAsync()
-    {
-        try
-        {
-            await JS.InvokeVoidAsync("tmNotionEditor.scrollSlashItemIntoView",
-                _listRef, _selectedIndex);
-        }
-        catch { }
-        StateHasChanged();
     }
 
     // ── Selection ─────────────────────────────────────────────────────────────
@@ -192,9 +197,11 @@ public partial class TmNotionTokenDropdown : ComponentBase, IDisposable
 
     // ── Dispose ───────────────────────────────────────────────────────────────
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         _cts?.Cancel();
         _cts?.Dispose();
+        if (_scroller is not null)
+            await _scroller.DisposeAsync();
     }
 }

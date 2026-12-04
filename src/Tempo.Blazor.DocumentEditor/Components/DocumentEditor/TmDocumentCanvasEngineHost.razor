@@ -9,7 +9,15 @@
 @using Tempo.Blazor.DocumentEditor.Services
 @inject IJSRuntime JSRuntime
 @implements IAsyncDisposable
+@implements IDocumentPageThumbnailSource
 
+@* Phase 14: the ruler slot is OUTSIDE the host. The host is a horizontal scroller (a scroll container on both axes) and a sticky element sticks to its
+   nearest scroll container, so a ruler inside the host could never stick to the doc region (bounded frame) or to the window (flowing editor). The engine
+   mounts the ruler into this element (found as the previous sibling of the host). Blazor owns the empty element, the engine owns what is inside. *@
+<div @ref="_rulerSlot"
+     class="tm-document-canvas-ruler-slot"
+     data-canvas-ruler-slot="true"
+     data-testid="@TestId("document-canvas-ruler-slot")"></div>
 <div @ref="_host"
      class="@HostClass"
      data-testid="@TestId("document-canvas-engine-host")"
@@ -77,6 +85,13 @@
         "diagnostics"
     ];
 
+    /// <summary>
+    /// The id of the engine's hidden input - the element that receives the typing and the caret. A host hands it to a dialog as
+    /// <c>RestoreFocusTargetId</c> so closing the dialog puts the keyboard back in the document (not on whatever opened the dialog).
+    /// Unique per host instance.
+    /// </summary>
+    public string InputId { get; } = $"tm-document-canvas-input-{Guid.NewGuid():N}";
+
     private const string InteropModulePath = "./_content/Tempo.Blazor.DocumentEditor/js/document-editor-canvas/interop.mjs";
     private const double PointsToCssPixels = 96d / 72d;
     // Resolves through the source-generated CanvasEngineJsonContext first (perf plan N10.3);
@@ -93,6 +108,7 @@
 
     private ElementReference _host;
     private ElementReference _mount;
+    private ElementReference _rulerSlot;
     private IJSObjectReference? _module;
     private string? _handle;
     private string? _lastModelJson;
@@ -140,6 +156,13 @@
     /// <summary>Current canvas review display mode for tracked revisions.</summary>
     [Parameter] public DocumentReviewDisplayMode ReviewDisplayMode { get; set; } = DocumentReviewDisplayMode.AllMarkup;
 
+    /// <summary>
+    /// How the engine fits the page to the document column (a mode of the engine, re-applied by its own resize observer). Defaults to <see cref="DocumentPageFitMode.Auto"/>:
+    /// a bare canvas host that used to keep 100 percent in a narrow column now fits the page (never enlarging it); pass <see cref="DocumentPageFitMode.Off"/> for the old behaviour.
+    /// Changing it after mount replaces the reader's zoom with the new mode.
+    /// </summary>
+    [Parameter] public DocumentPageFitMode PageFitMode { get; set; } = DocumentPageFitMode.Auto;
+
     /// <summary>Accessible label for the canvas document surface.</summary>
     [Parameter] public string? AriaLabel { get; set; }
 
@@ -176,8 +199,20 @@
     /// </summary>
     [Parameter] public Func<CanvasEngineUiState?, Task>? OnUiStateChanged { get; set; }
 
+    /// <summary>
+    /// Raised (debounced, only when the layout really changed) after <see cref="SubscribeLayoutProgressAsync"/>: the progressive layout reached more pages or
+    /// finished, or an edit re-paginated. A plain delegate, like <see cref="OnUiStateChanged"/>.
+    /// </summary>
+    [Parameter] public Func<Task>? OnLayoutProgress { get; set; }
+
     /// <summary>Raised when a canvas comment or revision marker is selected.</summary>
     [Parameter] public EventCallback<CanvasEngineAnnotationSelection> OnAnnotationSelected { get; set; }
+
+    /// <summary>
+    /// Raised when the reader taps a footnote / endnote reference of the phone's reading reflow (or presses Ctrl+Enter with the caret next to one): the host shows the note
+    /// in a popover (a sheet on a phone). Decision <c>DE-REFLOW-NOTES-BLOCK</c>.
+    /// </summary>
+    [Parameter] public EventCallback<CanvasEngineNoteActivation> OnNoteActivated { get; set; }
 
     /// <summary>Raised when a canvas keyboard shortcut requests the command palette.</summary>
     [Parameter] public EventCallback OnCommandPaletteRequested { get; set; }
@@ -187,6 +222,14 @@
 
     /// <summary>Raised when a canvas keyboard shortcut requests the versions side panel.</summary>
     [Parameter] public EventCallback OnVersionsPanelRequested { get; set; }
+
+    /// <summary>
+    /// Raised when F3 (<c>1</c>) or Shift+F3 (<c>-1</c>) is pressed with the focus in the document while the find step is armed
+    /// (<see cref="SetFindStepEnabledAsync"/>) and a search has matches. The browser's find bar is ALREADY cancelled when this is raised, so the host must step - a handler
+    /// that does nothing swallows the key. The host steps its find panel, which owns the active result index and drives the engine (find next / previous), so the engine
+    /// and the panel stay in sync.
+    /// </summary>
+    [Parameter] public EventCallback<int> OnFindStepRequested { get; set; }
 
     /// <summary>Whether the host has completed its JavaScript mount lifecycle.</summary>
     public bool IsReady => _ready;
@@ -250,6 +293,12 @@
 
         if (_handle is not null)
         {
+            if (_appliedThumbnailMode != PageThumbnailMode)
+            {
+                // The mode changed after the navigators attached (attach is idempotent per root): they get the new session.
+                await ApplyPendingPageThumbnailsAsync();
+            }
+
             await UpdateMountedModelAsync();
             return;
         }
@@ -293,10 +342,12 @@
                 _mount,
                 _lastModelJson,
                 _lastOptionsJson,
-                _selfRef);
+                _selfRef,
+                _rulerSlot);
         }
         catch (JSException ex) when (_disposed || ex.Message.Contains("Canvas engine host element is required.", StringComparison.Ordinal))
         {
+            FailPendingPageThumbnails();
             return;
         }
 
@@ -310,6 +361,109 @@
         await SetReviewDisplayModeAsync(ReviewDisplayMode);
 
         await MarkReadyAsync();
+        await ApplyPendingPageThumbnailsAsync();
+    }
+
+    // Fáze 16: the navigators that asked for thumbnails. The navigator renders in the same pass as this host, so its attach can arrive BEFORE the engine is
+    // mounted: the root is remembered and attached the moment the handle exists (and again for a new handle after a remount). The attach does NOT report a
+    // success until the module really attached: the call waits on a completion source that ApplyPendingPageThumbnailsAsync completes with the real result
+    // (false when the host is disposed or the mount fails first).
+    private readonly List<ElementReference> _thumbnailRoots = [];
+    private readonly Dictionary<string, TaskCompletionSource<bool>> _pendingThumbnailAttaches = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// <see cref="DocumentPageThumbnailMode.Auto"/> (default) paints the navigator thumbnails; <see cref="DocumentPageThumbnailMode.Placeholder"/> attaches only
+    /// the keyboard part of the navigator (arrow keys, the active page) and paints nothing. Set by <see cref="TmDocumentEditor.PageThumbnailMode"/>.
+    /// </summary>
+    [Parameter] public DocumentPageThumbnailMode PageThumbnailMode { get; set; } = DocumentPageThumbnailMode.Auto;
+
+    private string ThumbnailOptionsJson => PageThumbnailMode == DocumentPageThumbnailMode.Auto ? "{\"paint\":true}" : "{\"paint\":false}";
+
+    /// <inheritdoc />
+    public Task<bool> AttachPageThumbnailsAsync(ElementReference navigatorRoot)
+    {
+        if (_disposed)
+        {
+            return Task.FromResult(false);
+        }
+
+        var key = navigatorRoot.Id ?? string.Empty;
+        _thumbnailRoots.RemoveAll(root => root.Id == navigatorRoot.Id);
+        _thumbnailRoots.Add(navigatorRoot);
+        if (_module is not null && _handle is not null)
+        {
+            return InvokeAttachPageThumbnailsAsync(navigatorRoot);
+        }
+
+        // Not mounted yet: wait for the real attach (a second attach of the same root supersedes the first).
+        if (_pendingThumbnailAttaches.Remove(key, out var superseded))
+        {
+            superseded.TrySetResult(false);
+        }
+
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pendingThumbnailAttaches[key] = completion;
+        return completion.Task;
+    }
+
+    /// <inheritdoc />
+    public async Task DetachPageThumbnailsAsync(ElementReference navigatorRoot)
+    {
+        _thumbnailRoots.RemoveAll(root => root.Id == navigatorRoot.Id);
+        if (_pendingThumbnailAttaches.Remove(navigatorRoot.Id ?? string.Empty, out var pending))
+        {
+            pending.TrySetResult(false);
+        }
+
+        if (_disposed || _module is null || _handle is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _module.InvokeVoidAsync("detachPageThumbnails", _handle, navigatorRoot);
+        }
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException) { }
+        catch (InvalidOperationException) { }
+        catch (JSException) { }
+    }
+
+    private DocumentPageThumbnailMode _appliedThumbnailMode = DocumentPageThumbnailMode.Auto;
+
+    private async Task ApplyPendingPageThumbnailsAsync()
+    {
+        _appliedThumbnailMode = PageThumbnailMode;
+        foreach (var root in _thumbnailRoots.ToArray())
+        {
+            var attached = await InvokeAttachPageThumbnailsAsync(root);
+            if (_pendingThumbnailAttaches.Remove(root.Id ?? string.Empty, out var pending))
+            {
+                pending.TrySetResult(attached);
+            }
+        }
+    }
+
+    // Nothing will attach any more (the host is disposed or its mount failed): every waiting navigator learns it.
+    private void FailPendingPageThumbnails()
+    {
+        foreach (var pending in _pendingThumbnailAttaches.Values)
+        {
+            pending.TrySetResult(false);
+        }
+
+        _pendingThumbnailAttaches.Clear();
+    }
+
+    private async Task<bool> InvokeAttachPageThumbnailsAsync(ElementReference navigatorRoot)
+    {
+        try
+        {
+            return await _module!.InvokeAsync<bool>("attachPageThumbnails", _handle, navigatorRoot, ThumbnailOptionsJson);
+        }
+        catch (JSDisconnectedException) { return false; }
+        catch (InvalidOperationException) { return false; }
+        catch (JSException) { return false; }
     }
 
     /// <summary>Returns the canonical document currently owned by the host boundary.</summary>
@@ -340,6 +494,15 @@
         return CanvasDocumentModelConverter.FromCanvasModel(model, Document);
     }
 
+    private bool _preserveSelectionOnNextModelPush;
+
+    /// <summary>
+    /// The next model push to the engine is the mirror refresh that follows a panel edit (the C# mirror re-synced after the engine applied the
+    /// edit): the engine keeps its caret instead of restarting at the top of the document. One-shot, consumed (or dropped) by the next push.
+    /// Every other replacement - accept / reject, a template, an import, a version preview or restore - leaves it unset.
+    /// </summary>
+    internal void PreserveSelectionOnNextModelPush() => _preserveSelectionOnNextModelPush = true;
+
     /// <summary>Replaces the mounted canvas engine model with an imported or provider-loaded document.</summary>
     public async Task ReplaceDocumentAsync(DocumentEditorDocument document)
     {
@@ -348,9 +511,10 @@
         var modelJson = JsonSerializer.Serialize(CanvasDocumentModelConverter.ToCanvasModel(document), CanvasJsonOptions);
         _lastModelJson = modelJson;
         _lastParameterModelJson = modelJson;
+        _preserveSelectionOnNextModelPush = false;
         if (_module is not null && _handle is not null)
         {
-            await _module.InvokeVoidAsync("replaceModel", _handle, modelJson);
+            await _module.InvokeVoidAsync("replaceModel", _handle, modelJson, new { preserveSelection = false });
         }
     }
 
@@ -618,6 +782,73 @@
         => ReadStateAsync("getPageMetricsJson", new WysiwygPageMetrics { TotalPages = 1, RenderedPages = 1, Pages = [new WysiwygPageMetric { PageIndex = 0, PageNumber = 1 }] });
 
     /// <summary>
+    /// Reads the page every <paramref name="locations"/> entry sits on in the engine's CURRENT layout: one interop call for the whole set (the engine indexes
+    /// its display list once). <see cref="CanvasEngineBlockPageMap.Pages"/> has one entry per location, in order: the 1-based page number "go to result" scrolls
+    /// to, or <c>null</c> when the block is not laid out (an unknown id, or a page the progressive first layout has not reached yet);
+    /// <see cref="CanvasEngineBlockPageMap.LayoutComplete"/> says whether a <c>null</c> can still change.
+    /// </summary>
+    /// <param name="locations">The block id, the block-text offset and the length of each match to resolve (a find result's <c>BlockId</c> / <c>BlockTextOffset</c> / <c>Length</c>).</param>
+    /// <param name="cancellationToken">Cancels the wait for the answer (a newer search or the end of the panel); the engine call itself is not interruptible.</param>
+    internal async Task<CanvasEngineBlockPageMap> GetBlockPageMapAsync(IReadOnlyList<(string BlockId, int Offset, int Length)> locations, CancellationToken cancellationToken = default)
+    {
+        if (locations.Count == 0)
+        {
+            return new CanvasEngineBlockPageMap { Pages = [], LayoutComplete = true };
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var requests = locations.Select(location => new { blockId = location.BlockId, offset = location.Offset, length = location.Length }).ToArray();
+        var answer = await ReadStateAsync<CanvasEngineBlockPageMap>("getBlockPageMapJson", new CanvasEngineBlockPageMap(), JsonSerializer.Serialize(requests, CanvasJsonOptions));
+        cancellationToken.ThrowIfCancellationRequested();
+        if (answer.Pages.Length == locations.Count)
+        {
+            return answer;
+        }
+
+        // A short or long answer cannot be matched to the locations: report "not known" for every one rather than shifting the page of a result.
+        return new CanvasEngineBlockPageMap { Pages = new int?[locations.Count], LayoutComplete = answer.LayoutComplete };
+    }
+
+    /// <summary>
+    /// Starts reporting layout progress (the progressive layout reached more pages or finished, an edit re-paginated) through <see cref="OnLayoutProgress"/>: the
+    /// engine debounces it (300 ms) and reports only when the layout really changed. The find panel uses it to refresh the pages of its results; call
+    /// <see cref="UnsubscribeLayoutProgressAsync"/> when nobody listens any more.
+    /// </summary>
+    /// <returns><c>true</c> when the subscription is in place; <c>false</c> when it could not be made (the engine is not mounted yet) - the caller asks again later.</returns>
+    public async Task<bool> SubscribeLayoutProgressAsync()
+    {
+        if (_module is null || _handle is null || _selfRef is null)
+        {
+            return false;
+        }
+
+        return await _module.InvokeAsync<bool>("subscribeLayoutProgress", _handle, _selfRef, null);
+    }
+
+    /// <summary>Ends <see cref="SubscribeLayoutProgressAsync"/> (a no-op when nothing is subscribed).</summary>
+    public async Task UnsubscribeLayoutProgressAsync()
+    {
+        if (_module is null || _handle is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _module.InvokeVoidAsync("unsubscribeLayoutProgress", _handle);
+        }
+        catch (Exception exception) when (exception is JSDisconnectedException or OperationCanceledException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The circuit or the module is already gone.
+        }
+    }
+
+    /// <summary>JavaScript callback: the layout moved (see <see cref="SubscribeLayoutProgressAsync"/>).</summary>
+    [JSInvokable]
+    public Task OnCanvasLayoutProgress(string? stateJson)
+        => _disposed || OnLayoutProgress is null ? Task.CompletedTask : OnLayoutProgress();
+
+    /// <summary>
     /// Exports each document page as a flat bitmap (plan S1) so the editor's output can be used as a
     /// signing-template page. Pulls one descriptor per page from the engine (it reuses the engine's
     /// current display list, so every page — including virtualized ones — is exported faithfully).
@@ -690,6 +921,45 @@
             required = field.Required,
             label = field.Title ?? string.Empty
         });
+    }
+
+    /// <summary>
+    /// Remembers the reader's place (the page at the top of the view and how far down it) before the frame around the document changes: fullscreen, a new
+    /// <c>Height</c>. Pair it with <see cref="RestoreReadingPositionAsync"/> after the render.
+    /// </summary>
+    public async Task CaptureReadingPositionAsync()
+    {
+        if (_module is null || _handle is null)
+        {
+            return;
+        }
+
+        await _module.InvokeAsync<bool>("captureReadingPosition", _handle);
+    }
+
+    /// <summary>Puts the document back at the place captured by <see cref="CaptureReadingPositionAsync"/> (one shot; a no-op without a capture).</summary>
+    public async Task RestoreReadingPositionAsync()
+    {
+        if (_module is null || _handle is null)
+        {
+            return;
+        }
+
+        await _module.InvokeAsync<bool>("restoreReadingPosition", _handle);
+    }
+
+    /// <summary>
+    /// Arms (<see langword="true"/>) or disarms F3 / Shift+F3 pressed in the document: while armed and a search has matches, the key raises <see cref="OnFindStepRequested"/>
+    /// instead of reaching the browser. The editor arms it when the find panel opens and disarms it when the panel closes.
+    /// </summary>
+    public async Task SetFindStepEnabledAsync(bool enabled)
+    {
+        if (_module is null || _handle is null)
+        {
+            return;
+        }
+
+        await _module.InvokeVoidAsync("setFindStepEnabled", _handle, enabled);
     }
 
     /// <summary>Scrolls a page into view from the navigator (handles virtualized pages) (B9).</summary>
@@ -879,12 +1149,38 @@
         }
     }
 
+    /// <summary>
+    /// JavaScript callback for a change of the VIEW the engine made on its own (the automatic fit after the document column was resized):
+    /// carries only the pushed UI snapshot, so the zoom label and the page-fit state follow without a selection event.
+    /// </summary>
+    [JSInvokable]
+    public Task OnCanvasViewChanged(string? stateJson)
+    {
+        if (_disposed)
+        {
+            return Task.CompletedTask;
+        }
+
+        var envelope = DeserializeState<CanvasEngineUiStateEnvelope?>(stateJson, null);
+        return OnUiStateChanged is not null && envelope?.UiState is not null
+            ? OnUiStateChanged(envelope.UiState)
+            : Task.CompletedTask;
+    }
+
     /// <summary>JavaScript callback for canvas context menu requests.</summary>
     [JSInvokable]
     public Task OnCanvasContextMenuRequested(string? stateJson)
     {
         var request = DeserializeState(stateJson, new CanvasEngineContextMenuRequest());
         return OnContextMenu.HasDelegate ? OnContextMenu.InvokeAsync(request) : Task.CompletedTask;
+    }
+
+    /// <summary>JavaScript callback for a tap (or Ctrl+Enter) on a note reference of the reading reflow.</summary>
+    [JSInvokable]
+    public Task OnCanvasNoteActivated(string? stateJson)
+    {
+        var request = DeserializeState<CanvasEngineNoteActivation?>(stateJson, null);
+        return !_disposed && request is not null && OnNoteActivated.HasDelegate ? OnNoteActivated.InvokeAsync(request) : Task.CompletedTask;
     }
 
     /// <summary>JavaScript callback for canvas mini toolbar placement changes.</summary>
@@ -929,6 +1225,27 @@
     [JSInvokable]
     public Task OnCanvasVersionsPanelRequested(string? stateJson)
         => OnVersionsPanelRequested.HasDelegate ? OnVersionsPanelRequested.InvokeAsync() : Task.CompletedTask;
+
+    /// <summary>JavaScript callback for F3 / Shift+F3 pressed in the document while a search is active.</summary>
+    [JSInvokable]
+    public Task OnCanvasFindStepRequested(string? stateJson)
+    {
+        if (!OnFindStepRequested.HasDelegate || string.IsNullOrWhiteSpace(stateJson))
+        {
+            return Task.CompletedTask;
+        }
+
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(stateJson);
+            var direction = document.RootElement.TryGetProperty("direction", out var value) && value.TryGetInt32(out var parsed) ? parsed : 1;
+            return OnFindStepRequested.InvokeAsync(direction < 0 ? -1 : 1);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return Task.CompletedTask;
+        }
+    }
 
     /// <summary>Uploads a canvas clipboard image through the configured host image provider.</summary>
     [JSInvokable]
@@ -991,6 +1308,7 @@
         }
 
         _disposed = true;
+        FailPendingPageThumbnails();
         try
         {
             if (_module is not null && _handle is not null)
@@ -998,7 +1316,7 @@
                 await _module.InvokeVoidAsync("dispose", _handle);
             }
         }
-        catch (JSDisconnectedException) { }
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException) { }
         catch (InvalidOperationException) { }
 
         try
@@ -1008,7 +1326,7 @@
                 await _module.DisposeAsync();
             }
         }
-        catch (JSDisconnectedException) { }
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException) { }
         catch (InvalidOperationException) { }
 
         _selfRef?.Dispose();
@@ -1190,6 +1508,10 @@
 
         _lastMountedDocumentRef = Document;
 
+        // One-shot: whatever this push is, the request does not outlive it.
+        var preserveSelection = _preserveSelectionOnNextModelPush;
+        _preserveSelectionOnNextModelPush = false;
+
         await EnsureAssetUrlsResolvedAsync();
         var modelJson = JsonSerializer.Serialize(BuildCanvasModel(), CanvasJsonOptions);
         if (string.Equals(_lastParameterModelJson, modelJson, StringComparison.Ordinal))
@@ -1204,7 +1526,7 @@
         }
 
         _lastModelJson = modelJson;
-        await _module.InvokeVoidAsync("replaceModel", _handle, modelJson);
+        await _module.InvokeVoidAsync("replaceModel", _handle, modelJson, new { preserveSelection });
     }
 
     private object BuildCanvasOptions()
@@ -1212,8 +1534,25 @@
         {
             ariaLabel = EffectiveAriaLabel,
             inputAriaLabel = EffectiveInputAriaLabel,
+            rulerLabels = new { tabType = Loc["TmDocumentEditor_RulerTabType"], tabLeader = Loc["TmDocumentEditor_RulerTabLeader"] },
+            // The closing notes block of the reading reflow and the accessible names of the note references (decision DE-REFLOW-NOTES-BLOCK).
+            reflowNotes = new
+            {
+                footnotes = Loc["TmDocumentEditor_ReflowNotesFootnotes"],
+                endnotes = Loc["TmDocumentEditor_ReflowNotesEndnotes"],
+                referenceFootnote = Loc["TmDocumentEditor_NoteReferenceFootnote"],
+                referenceEndnote = Loc["TmDocumentEditor_NoteReferenceEndnote"],
+                referenceHint = Loc["TmDocumentEditor_NoteReferenceHint"]
+            },
+            inputId = InputId,
             readOnly = ReadOnly,
             canEdit = EffectiveCanEdit,
+            autoFit = PageFitMode switch
+            {
+                DocumentPageFitMode.Off => "off",
+                DocumentPageFitMode.FitWidth => "always",
+                _ => "narrow"
+            },
             contentControlRenderMode = EffectiveContentControlRenderMode,
             signingRoles = (SigningRoles ?? []).Select(role => new
             {
@@ -1271,7 +1610,10 @@
 
     private async Task MarkReadyAsync()
     {
-        if (_ready)
+        // The engine may report readiness from inside the awaited mount, before the JS handle came back: every interop call of an OnReady
+        // consumer (the tablet / phone page fit, the first state sync) would then be an unhandled no-op. MountAsync marks the host ready
+        // once the handle is assigned.
+        if (_ready || _handle is null)
         {
             return;
         }

@@ -119,6 +119,31 @@
       "type": "string?",
       "isRequired": false,
       "description": "Additional CSS class(es)."
+    },
+    {
+      "name": "AllowExpand",
+      "type": "bool",
+      "isRequired": false,
+      "default": "false",
+      "description": "Opt-in fullscreen editor: an icon button at the top right of the field (and Ctrl+Shift+F in the textarea) opens the same value in a fullscreen TmModal. The big field is live and shares Value, ValueChanged, MaxLength, Error and ReadOnly with the inline one - there is no commit or cancel step; Done, Escape and the close button just return to the page, and focus and caret go back to the inline textarea. A disabled field gets no button. Without it the markup is unchanged."
+    },
+    {
+      "name": "ExpandedTitle",
+      "type": "string?",
+      "isRequired": false,
+      "description": "Title of the fullscreen editor. Falls back to Label, then to a localized generic title."
+    },
+    {
+      "name": "Expanded",
+      "type": "bool",
+      "isRequired": false,
+      "description": "Whether the fullscreen editor is open (@bind-Expanded). Uncontrolled without ExpandedChanged (seed + last-seen sync: only a real parameter change re-applies it); controlled with ExpandedChanged - then a click or close only requests the change and the parameter is the single source of truth. Never assigned inside the component."
+    },
+    {
+      "name": "ExpandedChanged",
+      "type": "EventCallback<bool>",
+      "isRequired": false,
+      "description": "Raised with the requested state when the user opens or closes the fullscreen editor. Presence makes Expanded controlled."
     }
   ],
   "cssClasses": [
@@ -131,7 +156,14 @@
     "tm-input-error",
     "tm-input-disabled",
     "tm-input-readonly",
-    "tm-input-error-message"
+    "tm-input-error-message",
+    "tm-input-wrapper--expandable",
+    "tm-textarea-field",
+    "tm-textarea__expand",
+    "tm-textarea-expand-modal",
+    "tm-textarea-expand__field",
+    "tm-textarea-expand__counter",
+    "tm-textarea-expand__error"
   ],
   "methods": [
     {
@@ -148,6 +180,10 @@
     {
       "title": "Textarea with max length and immediate mode",
       "code": "<TmTextArea @bind-Value=\"notes\" Label=\"Notes\" MaxLength=\"500\" Immediate=\"true\" Error=\"@notesError\" />"
+    },
+    {
+      "title": "Expand to fullscreen",
+      "code": "<TmTextArea @bind-Value=\"notes\" Label=\"Notes\" MaxLength=\"2000\" AllowExpand=\"true\" /> @* Ctrl+Shift+F opens it, Escape closes it *@"
     }
   ]
 }

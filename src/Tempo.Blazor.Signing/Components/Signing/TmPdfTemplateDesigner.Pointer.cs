@@ -291,7 +291,7 @@ public partial class TmPdfTemplateDesigner
                 await _fieldDrag.DisposeAsync();
             }
         }
-        catch (JSDisconnectedException)
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException)
         {
             // The circuit is already gone.
         }
@@ -308,7 +308,7 @@ public partial class TmPdfTemplateDesigner
             {
                 await _jsModule.DisposeAsync();
             }
-            catch (JSDisconnectedException)
+            catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException)
             {
                 // The circuit is already gone.
             }

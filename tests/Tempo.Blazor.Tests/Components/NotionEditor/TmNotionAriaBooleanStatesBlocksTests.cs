@@ -656,8 +656,9 @@ public sealed class TmNotionAriaBooleanStatesBlocksTests : LocalizationTestBase
             Type = DatabaseFieldType.Select,
             Config = new SelectFieldConfig
             {
-                // An imported hex color matches no palette dot.
-                Options = [new SelectFieldOption("a", "Alpha", "#123456")]
+                // A value that is neither a palette name nor a hex (phase 37 maps a hex to the nearest
+                // palette dot) matches no dot.
+                Options = [new SelectFieldOption("a", "Alpha", "brand-teal")]
             }
         };
 
@@ -667,7 +668,7 @@ public sealed class TmNotionAriaBooleanStatesBlocksTests : LocalizationTestBase
 
         var dots = cut.FindAll(".tm-dbfe__color-dot");
         dots.Count(d => d.GetAttribute("aria-checked") == "true").Should().Be(0,
-            "no palette dot matches the hex color");
+            "no palette dot matches a value that is not a colour");
         dots.Count(d => d.GetAttribute("tabindex") == "0").Should().Be(1,
             "the group never leaves the keyboard without a tab stop — the FIRST dot stands in");
         dots[0].GetAttribute("tabindex").Should().Be("0");

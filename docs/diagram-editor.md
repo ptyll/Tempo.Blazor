@@ -171,6 +171,25 @@ shortcut (the target is the row under your finger). Both run the same undoable
 
 Pages stay as tabs at the top in every layout (DI3); there is no page drawer.
 
+### Page tabs
+
+Decision `WIREFRAME-PAGE-TAB-ACTIONS-OUTSIDE-TABLIST` (extended to this editor in plan 146c7e1b, phase 42; the Wireframe editor's page tabs are the reference, see
+[docs/wireframe-editor.md](wireframe-editor.md)). The page bar (`.tm-diagram-editor__page-bar`, the editor's header row; absent with `ShowPageTabs="false"`) is the WAI-ARIA tabs pattern:
+
+- **The tablist owns only tabs.** `.tm-diagram-editor__page-tabs` (`role="tablist"`, named "Pages", the scrolling part) holds ONLY `<button role="tab">` elements (`data-testid="diagram-page-tab-{pageId}"`, class `.tm-diagram-editor__page-tab`,
+  `aria-selected` "true" / "false", a roving `tabindex`, `aria-controls` -> the canvas wrap, which is the `role="tabpanel"` named by the active tab; ids carry a per-editor part). Nothing interactive lives inside a tab: the per-tab X
+  (`.tm-diagram-editor__page-tab-close`) is a decorative `aria-hidden` span, a pointer shortcut of Delete: visible on every tab, `title` names the page, and on a touch screen only the active tab's X answers a finger. The unsaved-changes dot is per page (that page's own undo stack) with a hidden "Has undoable changes" text.
+- **The actions are a group after the tablist.** `.tm-diagram-editor__page-actions` (`role="group"`, "Actions for {page}", no description: the name carries the page) holds Add page (`.tm-diagram-editor__page-tab-add`), Duplicate page
+  (`.tm-diagram-editor__page-tab-duplicate`, icon) and Delete page (`.tm-diagram-editor__page-close`, trash icon, names the active page; absent with a single page). Read-only renders no group and no per-tab X; navigation stays.
+- **Keys on a tab** (`aria-keyshortcuts` is "F2" alone for a single page). Arrow Left / Right (wrapping), Home and End move the focus and the selection (automatic activation); **F2** (or a double-click) renames - a named input BESIDE the tablist, text selected, Enter commits and refocuses the tab, Escape discards,
+  a blur commits; **Delete** deletes; **Alt+Arrow Left / Right** reorders (the focus stays on the moved tab and the active page stays active). Alt+Arrow announces the new position ("{page}" moved to position n of m) in a visually hidden `role="status"` of the bar. The keys never reach the canvas shortcuts or a host surface (a Modeling root Delete shortcut), and a capture
+  listener in `diagram-editor.js` cancels the browser default of Arrow / Home / End / Alt+Arrow on a tab (the tablist scroll, the browser Back / Forward). An Escape typed in the rename field is consumed by the editor, so the open-in-editor dialog stays open.
+- **Delete asks for content.** A page that holds nodes or edges opens a confirmation dialog first (`TmDialog`); an empty page is deleted at once; the last page can never be deleted. Deleting the active page activates its previous neighbour (else the next);
+  deleting another page leaves the active page active. The focus goes to the tab of the page that is active afterwards; Add and Duplicate focus the new tab. Page operations are not undoable (as before) and raise `DocumentChanged`.
+- **Pointer extras.** Tabs are `draggable` (HTML5 drag reorder) except read-only; the Firefox E2E leg (`DiagramEditor_Firefox_PageTabDrag_Reorders`) verifies the drag on a machine with Playwright Firefox and is green on Firefox (verified phase 48, 2026-12-01), Alt+Arrow is the keyboard alternative. A new document identity resets an open confirmation, a rename and the pending focus.
+- **Parallel to Wireframe, not shared.** The two strips are separate implementations (each editor owns its page model, command stacks and confirmation); a change to the contract belongs in both. Guarded by `TmDiagramEditorPageTabsStructureTests` and the
+  axe scans in `DiagramEditorPageTabsE2ETests` (`/diagram-editor` and `/modeling-editor`, desktop / tablet / phone).
+
 ## Panels and chrome
 
 | Region | Desktop | Tablet / mobile |
@@ -287,6 +306,7 @@ honored by the trap and by later consumers).
    `preventDefault()` — the Escape keeps bubbling, which is what lets the host dialog close.
    (Before the fix the canvas consumed every Escape unconditionally, and whether the editor or a
    host dialog won depended on listener registration order.)
+   The page-tab rename field is consumed the same way (phase 42): its Escape discards the draft through the Blazor handler and is marked handled, so the dialog behind the editor stays open.
 
 The custom context menu is flagged open SYNCHRONOUSLY (`inst._menuOpen = true` before the
 deferred placement `setTimeout`), so an Escape typed between the open call and the placement
@@ -492,7 +512,7 @@ through them. Edges have no `Data` bag — their overlay state travels in `Diagr
 ## E2E anchors (stable selectors)
 
 `data-testid="diagram-editor"` on the root; `.tm-diagram-editor__zoom-label`, `__toolbar`,
-`__props-wrap`; the header toggles carry
+`__props-wrap`, `__page-bar` / `__page-tabs` / `__page-tab` / `__page-actions` (`data-testid="diagram-page-tab-{pageId}"` on each tab); the header toggles carry
 `data-testid="diagram-editor-toggle-toolbox|inspector|minimap"`; mobile sheet content is
 reachable through `aria-label` on the shared overlay-panel sheet. `data-tm-group`
 values above are the stable toolbar anchors. Selectors removed in 2.9.1 (`__body`,

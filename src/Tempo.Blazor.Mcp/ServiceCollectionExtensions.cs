@@ -137,7 +137,11 @@ public static class TempoDocumentEditorMcp
     /// <c>IDocumentEditorProvider</c>.
     /// </summary>
     public static IServiceCollection AddTempoDocumentEditorMcpTools(this IServiceCollection services)
-        => services;
+    {
+        // The diff / redline tools compare through the service the host registered; a host that registered its own subclass first keeps it.
+        services.TryAddSingleton<Tempo.Blazor.DocumentEditor.Services.DocumentComparisonService>();
+        return services;
+    }
 }
 
 /// <summary>

@@ -33,3 +33,35 @@ This list is closed for 2.13. Extending it is a separate decision.
 Changing `TmTextArea.Immediate` from `bool` to `bool?` is Razor-assignment compatible (`Immediate="true"`)
 but **breaks C# reads** (`if (ta.Immediate)`) and the binary signature. 2.13 ships no Breaking section,
 so the `bool` stays and `ImmediateMode` is additive. See the ADR.
+
+## `TmTextArea` AllowExpand: edit in a fullscreen modal
+
+`AllowExpand` (default `false`, markup byte-identical when off) adds an icon button at the top right of the field and the
+Ctrl+Shift+F chord on the textarea; both open the SAME value in a fullscreen `TmModal` (`MobilePresentation.Fullscreen`,
+`TrackVirtualKeyboard`, so the Done footer clears the on-screen keyboard).
+
+- **Live, no commit or cancel.** The big textarea shares `Value` and raises `ValueChanged` on every `input` (independent of
+  `Immediate`); `MaxLength` (with a `{n} / {max}` counter), `Error` (role, `aria-invalid`, `aria-describedby`), `Placeholder`,
+  `Required` and `ReadOnly` (a read-only big field) follow the inline one. "Done", Escape and the modal's close button only
+  return to the page. `Disabled` renders no button and ignores the chord.
+- **Title.** `ExpandedTitle`, else `Label`, else the localized `TmTextArea_ExpandedTitleFallback`.
+- **Controlled / uncontrolled (`Expanded` + `ExpandedChanged`).** Without `ExpandedChanged` the parameter seeds the state and only a
+  real change of it re-applies (a parent re-render never undoes the user's toggle). With `@bind-Expanded` the parameter is the
+  single source of truth: a click or a close only REQUESTS the change through the callback, and a host that ignores it keeps the
+  state. The parameter is never assigned inside the component.
+- **Caret and focus.** The ES module `js/tm-textarea-expand.js` (`getSelection` / `setSelection`, imported lazily through
+  `IJSObjectReference`) carries the selection into the big textarea on open and back to the inline one on close (the modal's own
+  focus restore is switched off - one restore owner). Fallback when the import fails (prerender, a CSP without the file):
+  `ElementReference.FocusAsync()` without the caret, one logged warning, everything else keeps working.
+- **CSP.** `_content/Tempo.Blazor/js/` must be served and a per-file CSP hash must list `tm-textarea-expand.js`.
+- **Keyboard.** The button is a native `<button>`: Enter/Space are never emulated; the chord is `aria-keyshortcuts="Control+Shift+F"`.
+  The chord is a listener of `tm-textarea-expand.js` (`attachShortcut` / `detachShortcut`): only Ctrl+Shift+F is swallowed
+  (`preventDefault`) and reported to .NET, and the browser's not-yet-committed `change` is committed first (a non-`Immediate` field
+  raises `ValueChanged` with the typed text before it opens). The text the chord committed is not reported a second time by the blur `change` that
+  follows (skipped exactly once, only for the identical text). A failed `attachShortcut` is retried once on the next render; the .NET
+  `onkeydown` handler is rendered ONLY as the fallback after that second failure (the module failed to load), and never over a host-supplied `onkeydown` in the splatted attributes - in that fallback the chord is not
+  available (the button still is). While the modal is open the inline error message drops its `role="alert"` (the modal's copy is
+  the alert), so the message is announced once. Turning `Disabled` on or `AllowExpand` off while open closes the modal; a controlled
+  host that still says `Expanded=true` is told once through `ExpandedChanged(false)`.
+  Contract of the overlay: [overlays.md](overlays.md). Demo: `/forms` ("Expand to fullscreen"). Tests: `TmTextAreaExpandTests`,
+  `tm-textarea-expand.test.mjs` (`npm run test:core-modules`), `TextAreaExpandE2ETests`.

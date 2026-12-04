@@ -144,37 +144,14 @@ public sealed record DocumentMarker
     public Dictionary<string, string> Metadata { get; init; } = [];
 }
 
-/// <summary>Presentation mapping for a document marker.</summary>
+/// <summary>Presentation mapping for a document marker. The canvas editor paints its own overlays, so a marker carries no CSS class: only the stable test id and the interactivity flag.</summary>
 public sealed record DocumentMarkerPresentation
 {
-    /// <summary>CSS class used for the marker decoration.</summary>
-    public string CssClass { get; init; } = string.Empty;
-
-    /// <summary>Optional active CSS class.</summary>
-    public string? ActiveCssClass { get; init; }
-
     /// <summary>Optional data-testid for rendered marker decorations.</summary>
     public string? TestId { get; init; }
 
     /// <summary>Whether this marker should be rendered above overlapping markers with the same priority.</summary>
     public bool IsInteractive { get; init; }
-
-    /// <summary>Creates a presentation mapping for a marker type.</summary>
-    public static DocumentMarkerPresentation For(DocumentMarkerType type) =>
-        type switch
-        {
-            DocumentMarkerType.Search => new() { CssClass = "tm-wysiwyg-marker--search", ActiveCssClass = "tm-wysiwyg-marker--search-active", TestId = "document-search-marker" },
-            DocumentMarkerType.SearchActive => new() { CssClass = "tm-wysiwyg-marker--search tm-wysiwyg-marker--search-active", TestId = "document-search-marker-active", IsInteractive = true },
-            DocumentMarkerType.Comment => new() { CssClass = "tm-wysiwyg-marker--comment", ActiveCssClass = "tm-wysiwyg-marker--comment-active", TestId = "document-comment-marker", IsInteractive = true },
-            DocumentMarkerType.RevisionInsertion => new() { CssClass = "tm-wysiwyg-marker--revision-insert", TestId = "document-revision-marker", IsInteractive = true },
-            DocumentMarkerType.RevisionDeletion => new() { CssClass = "tm-wysiwyg-marker--revision-delete", TestId = "document-revision-marker", IsInteractive = true },
-            DocumentMarkerType.RevisionFormatting => new() { CssClass = "tm-wysiwyg-marker--revision-format", TestId = "document-revision-marker", IsInteractive = true },
-            DocumentMarkerType.RemoteSelection => new() { CssClass = "tm-wysiwyg-marker--remote-selection", TestId = "document-remote-selection-marker" },
-            DocumentMarkerType.RestrictedRegion => new() { CssClass = "tm-wysiwyg-marker--restricted-region", TestId = "document-restricted-region-marker" },
-            DocumentMarkerType.MentionQuery => new() { CssClass = "tm-wysiwyg-marker--mention-query", TestId = "document-mention-query-marker" },
-            DocumentMarkerType.TokenQuery => new() { CssClass = "tm-wysiwyg-marker--token-query", TestId = "document-token-query-marker" },
-            _ => new() { CssClass = "tm-wysiwyg-marker" }
-        };
 }
 
 /// <summary>In-memory first-class marker store independent of DOM rendering.</summary>

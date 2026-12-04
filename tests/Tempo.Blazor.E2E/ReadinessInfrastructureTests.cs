@@ -231,6 +231,7 @@ public class ReadinessInfrastructureTests
     private static readonly IReadOnlyDictionary<string, (int Count, string Reason)> KnownOffenders =
         new Dictionary<string, (int Count, string Reason)>(StringComparer.Ordinal)
         {
+        ["DiagramEditorPageTabsE2ETests.cs"] = (1, FirefoxLeg),
         ["FilterableDropdownE2ETests.cs"] = (1, FirefoxLeg),
         ["NotionOverlayInModalE2ETests.cs"] = (1, FirefoxLeg),
         ["OverlayPanelE2ETests.cs"] = (1, FirefoxLeg),
@@ -248,6 +249,7 @@ public class ReadinessInfrastructureTests
         ["ReportingF9ReportViewerE2ETests.cs"] = (1, OwnHost),
         ["TmDataTableSortButtonE2ETests.cs"] = (1, FirefoxLeg),
         ["TmDataTableSortButtonVisualE2ETests.cs"] = (1, FirefoxLeg),
+        ["WireframePageTabsFirefoxE2ETests.cs"] = (1, FirefoxLeg),
         };
 
     /// <summary>

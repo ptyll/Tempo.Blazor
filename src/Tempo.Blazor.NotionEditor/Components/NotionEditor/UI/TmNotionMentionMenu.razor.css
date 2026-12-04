@@ -76,7 +76,21 @@
     border-bottom-color: var(--tm-color-primary);
 }
 
+.tm-nmm__tab:focus-visible {
+    outline: 2px solid var(--tm-color-primary);
+    outline-offset: -2px;
+}
+
 /* ── List ─────────────────────────────────────────────────────────────────── */
+
+/* The APG tabpanel wraps the result listbox; it carries the flex sizing the list had on its own
+   (the list scrolls, the panel does not). */
+.tm-nmm__panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
 
 .tm-nmm__list {
     flex: 1 1 auto;

@@ -241,7 +241,12 @@ public class ProvenanceComparisonTests
         // the pinned-on-top registry and the public pin module) — two more excluded files.
         // tm-time-selector.test.mjs (plan 1c95309c Fáze 8) + tm-inline-diff.test.mjs (plan 1c95309c
         // Fáze 10 Whole layout overflow stop) — two more excluded files.
-        denominator.PackExcludedFiles.Should().Be(41);
+        // tm-visual-viewport.test.mjs (plan 146c7e1b phase 13: the visual-viewport keyboard tracker) — one more excluded file.
+        // overlay-open-flush.test.mjs (plan 146c7e1b phase 32: the stale-box flush after an overlay opens) — one more excluded file (csproj: wwwroot\js\**\__tests__\** is Pack=false).
+        // tm-active-option.test.mjs (plan 146c7e1b phase 34: the active-option scroll module) — one more excluded file.
+        // tm-accordion.test.mjs (plan 146c7e1b phase 44: the accordion DOM-order module) — one more excluded file.
+        // tm-textarea-expand.test.mjs (plan 146c7e1b phase 57: the TmTextArea AllowExpand caret module) — one more excluded file.
+        denominator.PackExcludedFiles.Should().Be(46);
     }
 
     /// <summary>

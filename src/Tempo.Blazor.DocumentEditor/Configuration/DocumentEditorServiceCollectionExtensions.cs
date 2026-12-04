@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Tempo.Blazor.DocumentEditor.Services;
 
 namespace Tempo.Blazor.Configuration;
 
@@ -14,6 +16,9 @@ public static class DocumentEditorServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddTempoBlazor();
+        // The editor, the diff viewer and the compare dialog resolve it from here; a host's earlier registration wins, and a host without any
+        // registration (bUnit, a hand-built provider) still works because the components fall back to their own instance.
+        services.TryAddSingleton<DocumentComparisonService>();
         return services;
     }
 }

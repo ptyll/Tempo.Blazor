@@ -2,6 +2,8 @@ import { createFontMetricsService } from '../../document-editor/layout/font-metr
 import { createCanvasRunStyle, normalizeCanvasAlignment } from './canvas-text-style.mjs';
 import { CANVAS_RENDER_LAYERS } from '../render/layers.mjs';
 import { normalizeSigningFieldRun } from '../controls/signing-field-model.mjs';
+import { hashJson } from '../render/signature-hash.mjs';
+import { layoutThemeProjection } from './layout-theme.mjs';
 
 const HEADER = 0;
 const FOOTER = 1;
@@ -13,7 +15,8 @@ const ODD_PAGES = 3;
 export function buildHeaderFooterLayout(model, textLayout, options = {}) {
     const metrics = ensureMetrics(options.fontMetrics);
     const pages = Array.isArray(textLayout?.pages) ? textLayout.pages : [];
-    const totalPages = Math.max(1, pages.length);
+    // `options.totalPages` lets a caller lay out ONE page (the per-page display-list cache) while the NUMPAGES field still counts the document.
+    const totalPages = Math.max(1, Number(options.totalPages) || pages.length);
     const commands = [];
     const regions = [];
     let sequence = 0;
@@ -61,6 +64,49 @@ export function buildHeaderFooterLayout(model, textLayout, options = {}) {
     }
 
     return { regions, commands };
+}
+
+// Phase 24: the per-page cache key of the header/footer commands of ONE page - everything layoutHeaderFooterBlocks reads: the resolved
+// header and footer of the page, the page's own frames (header, footer, body, size), the document page count (NUMPAGES), the current day and
+// locale (the DATE field falls back to "today"), and (hashed ONCE per document) the theme, the style store and the metadata the field text and
+// run styles resolve through. The result is a short hash per page, never the JSON itself. Returns '' when the model has no header/footer.
+export function createHeaderFooterSignature(model, totalPages) {
+    const headersFooters = Array.isArray(model?.headersFooters) ? model.headersFooters : [];
+    if (headersFooters.length === 0) {
+        return () => '';
+    }
+
+    const shared = hashJson([
+        layoutThemeProjection(model.theme || null),
+        model.styles || null,
+        model.metadata || null,
+        totalPages,
+        new Date().toDateString(),
+        currentLocale(),
+    ]);
+    return page => {
+        const section = resolveSection(model, page.sectionId);
+        return hashJson([
+            shared,
+            Number(page.index || 0) || 0,
+            page.sectionId || '',
+            page.header || null,
+            page.footer || null,
+            page.body || null,
+            page.width,
+            page.height,
+            resolveHeaderFooter(model, section, HEADER, page.index),
+            resolveHeaderFooter(model, section, FOOTER, page.index),
+        ]) ?? `!${Math.random()}`;
+    };
+}
+
+function currentLocale() {
+    try {
+        return new Intl.DateTimeFormat().resolvedOptions().locale;
+    } catch {
+        return '';
+    }
 }
 
 export function resolveHeaderFooter(model, section, type, pageIndex) {

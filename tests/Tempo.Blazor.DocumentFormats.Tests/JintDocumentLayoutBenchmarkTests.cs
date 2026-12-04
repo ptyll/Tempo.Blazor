@@ -84,6 +84,8 @@ public class JintDocumentLayoutBenchmarkTests(ITestOutputHelper output)
 
     private static DocumentEditorDocument CreateLargeDocument()
     {
+        // 5 chapters of 90 paragraphs: since the page-flow fix of redesign phase 18 a split paragraph no longer pushes the next one a page further, so the 21-page
+        // benchmark document needs about 6 times the text of the 5 x 14 it used to be.
         var document = DocumentEditorDocument.Empty("headless-layout-benchmark");
         document.Theme.BodyFontFamily = "Dancing Script";
         document.Blocks = [];
@@ -97,7 +99,7 @@ public class JintDocumentLayoutBenchmarkTests(ITestOutputHelper output)
                 Content = new HeadingBlockContent { Level = 2, Inlines = [new TextRun { Text = $"Kapitola {index + 1}" }] },
             });
 
-            for (var paragraph = 0; paragraph < 14; paragraph++)
+            for (var paragraph = 0; paragraph < 90; paragraph++)
             {
                 document.Blocks.Add(new DocumentBlock
                 {

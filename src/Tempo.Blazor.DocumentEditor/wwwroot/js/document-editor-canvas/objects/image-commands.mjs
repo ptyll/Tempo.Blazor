@@ -389,6 +389,9 @@ function insertImage(model, selection, payload) {
     };
 }
 
+const ALIGNMENT_NAMES = ['Start', 'Center', 'End'];
+const ALIGNMENT_ONLY_PAYLOAD_KEYS = new Set(['horizontalposition', 'horizontalalignment', 'objectid', 'blockid', 'runid']);
+
 function updateImageLayout(target, payload) {
     const source = target.source;
     const current = normalizeLayout(source.layout || source.Layout || {});
@@ -427,8 +430,34 @@ function updateImageLayout(target, payload) {
         current.transform.flipVertical);
     const horizontalPosition = payload?.horizontalPosition ?? payload?.HorizontalPosition;
     const horizontalAlignment = payload?.horizontalAlignment ?? payload?.HorizontalAlignment ?? horizontalPosition;
+    if (horizontalAlignment != null
+        && (normalizeWrapModeName(wrapMode) === 'Inline' || current.position.x == null)
+        && Object.keys(payload || {}).every(key => ALIGNMENT_ONLY_PAYLOAD_KEYS.has(key.toLowerCase()))
+        && horizontalAlignmentName(target, source, current) === ALIGNMENT_NAMES[alignmentValue(horizontalAlignment)]) {
+        // The alignment asked for is the one in force: no empty undo step.
+        return { changed: false };
+    }
+
+    const isInline = normalizeWrapModeName(wrapMode) === 'Inline';
+    let positionedX = nextX;
     if (horizontalAlignment != null) {
         source.alignment = alignmentValue(horizontalAlignment);
+        if (isInline && target.role === 'drawingRun' && target.block) {
+            // An inline picture in a paragraph is aligned by that paragraph (what Word does, and what the canvas paints): the alignment is stored there too, so the picture
+            // really moves and the inspector - which reads it back from the same place - agrees with the page. The change is part of the same undo step. It realigns the
+            // paragraph's text and every inline picture in it.
+            const properties = paragraphPropertiesOf(target.block);
+            for (const key of Object.keys(properties)) {
+                if (key.toLowerCase() === 'alignment') {
+                    delete properties[key];
+                }
+            }
+
+            properties.alignment = paragraphAlignmentValue(source.alignment);
+        } else if (!isInline && !Number.isFinite(x) && !hasDx) {
+            // A floating picture: choosing Start / Center / End replaces an explicit horizontal offset (Word: align versus posOffset), otherwise the offset would keep winning.
+            positionedX = null;
+        }
     }
 
     source.layout = createLayoutPayload({
@@ -440,7 +469,7 @@ function updateImageLayout(target, payload) {
         width,
         height,
         wrapMode,
-        x: nextX,
+        x: positionedX,
         y: nextY,
         zIndex,
         rotation,
@@ -448,7 +477,8 @@ function updateImageLayout(target, payload) {
         flipVertical,
         horizontalRelativeTo: current.position.horizontalRelativeTo,
         verticalRelativeTo: current.position.verticalRelativeTo,
-        horizontalAlignment: horizontalAlignment ?? current.position.horizontalAlignment,
+        // An inline picture keeps the alignment it has (the layout rebuild used to reset a missing one to Left); a floating one keeps its own as before.
+        horizontalAlignment: horizontalAlignment ?? current.position.horizontalAlignment ?? (isInline ? source.alignment ?? 'Center' : undefined),
         verticalAlignment: current.position.verticalAlignment,
         lockAspectRatio: payload?.lockAspectRatio ?? payload?.LockAspectRatio ?? current.transform.lockAspectRatio,
         distanceLeft: payload?.distanceLeft ?? payload?.DistanceLeft ?? current.wrap.distanceLeft,
@@ -1706,6 +1736,7 @@ function objectSummary(target) {
         x: layout.position.x,
         y: layout.position.y,
         wrapMode: normalizeWrapModeName(layout.wrap.mode),
+        horizontalAlignment: horizontalAlignmentName(target, source, layout),
         zIndex: layout.stacking.zIndex,
         url: String(source.url ?? source.Url ?? ''),
         assetId: String(source.assetId ?? source.AssetId ?? ''),
@@ -2072,6 +2103,50 @@ function wrapModeValue(mode) {
     if (normalized === 'BehindText') return 5;
     if (normalized === 'InFrontOfText') return 6;
     return 0;
+}
+
+// The property bag of a paragraph, created when it has none: the one the block already has (camelCase or PascalCase), so a merge never replaces the other properties.
+function paragraphPropertiesOf(block) {
+    const existing = block.paragraphProperties && typeof block.paragraphProperties === 'object'
+        ? block.paragraphProperties
+        : block.ParagraphProperties && typeof block.ParagraphProperties === 'object' ? block.ParagraphProperties : null;
+    if (existing) {
+        return existing;
+    }
+
+    block.paragraphProperties = {};
+    return block.paragraphProperties;
+}
+
+// The paragraph alignment (0 left, 1 center, 2 right) a picture alignment (0 start, 1 center, 2 end) stands for.
+function paragraphAlignmentValue(alignment) {
+    return Math.max(0, Math.min(2, Math.trunc(Number(alignment) || 0)));
+}
+
+// The alignment the PICTURE has, as the inspector shows it ('Start' | 'Center' | 'End'): an inline picture in a paragraph has its paragraph's, an inline picture block its own,
+// a floating one its layout's horizontal alignment (then its own).
+function horizontalAlignmentName(target, source, layout) {
+    const inline = normalizeWrapModeName(layout.wrap.mode) === 'Inline';
+    const named = value => {
+        if (value == null || value === '') {
+            return null;
+        }
+
+        if (typeof value === 'number') {
+            // 0 start / left, 1 center, 2 end / right; a justified paragraph (3) has no centre: start.
+            return ALIGNMENT_NAMES[Math.trunc(value)] ?? 'Start';
+        }
+
+        const text = String(value).toLowerCase();
+        if (text === 'center' || text === 'middle') return 'Center';
+        if (text === 'right' || text === 'end') return 'End';
+        return 'Start';
+    };
+    const paragraphBag = target?.block?.paragraphProperties ?? target?.block?.ParagraphProperties;
+    const paragraph = target?.role === 'drawingRun' ? named(paragraphBag?.alignment ?? paragraphBag?.Alignment) : null;
+    const own = named(source.alignment ?? source.Alignment);
+    const positioned = named(layout.position.horizontalAlignment);
+    return (inline ? paragraph ?? own ?? positioned : positioned ?? own ?? paragraph) ?? 'Center';
 }
 
 function alignmentValue(value) {

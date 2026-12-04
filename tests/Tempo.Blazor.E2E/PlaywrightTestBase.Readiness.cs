@@ -289,7 +289,7 @@ public abstract partial class PlaywrightTestBase
     /// the signature, so an in-flight smooth scroll counts as "moving" even when the elements' boxes are stable.
     /// A selector that matches no element never settles — the wait times out instead of passing on an empty page.
     /// </remarks>
-    protected static async Task WaitForLayoutToSettleAsync(IPage page, string selector)
+    protected internal static async Task WaitForLayoutToSettleAsync(IPage page, string selector)
     {
         var settled = await page.EvaluateAsync<bool>(
             """

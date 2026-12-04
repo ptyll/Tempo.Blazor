@@ -1,6 +1,8 @@
+import { findNoteTarget, pointInNotesBlock } from '../layout/reflow-notes.mjs';
 import { blockMaxOffset, caretRect, moveCaretByKey } from '../../document-editor/core-engine/caret.mjs';
 import { caretStopAt, collectCaretStops, hitTestPoint } from '../../document-editor/core-engine/hit-test.mjs';
-import { createCompositionUnderlineElement, createSelectionRectElement, selectionRectsForRange } from '../../document-editor/core-engine/selection-overlay.mjs';
+import { selectionRectsForRange } from '../../document-editor/core-engine/selection-overlay.mjs';
+import { canvasPaletteVar } from '../render/canvas-palette.mjs';
 import { wordRangeAt } from '../../document-editor/layout/grapheme.mjs';
 import { createCanvasRunText, orderedCanvasBlocks } from '../layout/canvas-text-style.mjs';
 import { classifyPointerGesture, normalizePointerPoint, shouldBeginDrag } from './pointer-gestures.mjs';
@@ -26,18 +28,9 @@ import {
     mathSlotRectForSlot,
 } from '../math/math-caret.mjs';
 
-const SELECTION_FILL = 'rgba(37, 99, 235, 0.28)';
-const TABLE_RANGE_FILL = 'rgba(37, 99, 235, 0.16)';
-const TABLE_RANGE_STROKE = 'rgba(29, 78, 216, 0.62)';
-const TABLE_RESIZE_STROKE = 'rgba(29, 78, 216, 0.9)';
-const OBJECT_HANDLE_STROKE = '#1d4ed8';
-const OBJECT_HANDLE_FILL = '#ffffff';
-const OBJECT_SELECTION_STROKE = 'rgba(29, 78, 216, 0.95)';
-const CARET_FILL = '#1d4ed8';
-const COMPOSITION_UNDERLINE_FILL = 'rgba(37, 99, 235, 0.92)';
 const CARET_WIDTH = 2;
 const TABLE_RESIZE_HIT_WIDTH = 5;
-const CARET_STYLE_ID = 'tm-document-canvas-caret-style';
+const COMPOSITION_UNDERLINE_HEIGHT = 2;
 
 export function createCanvasSelectionController(options = {}) {
     const doc = options.document || globalThis.document;
@@ -55,6 +48,11 @@ export function createCanvasSelectionController(options = {}) {
     let model = null;
     let selection = null;
     let objectSelection = null;
+    // WHERE an object selection comes from, stamped by the deliberate paths ('pointer' = a click on the object that did not drag,
+    // 'keyboard' = Tab-cycling) and consumed by the NEXT selection notification. Every other notification (a re-layout, a drag /
+    // resize / rotate preview, the host's state re-render) reports 'layout'. The host opens its inspector only for a new object or a
+    // deliberate selection, so a closed inspector is not popped back by a re-report of the same object.
+    let objectSelectionSource = null;
     let compositionRange = null;
     let pointerState = null;
     let selectionRevision = 0;
@@ -69,7 +67,6 @@ export function createCanvasSelectionController(options = {}) {
     const onKeyDown = event => handleKeyDown(event);
 
     function mount() {
-        ensureCaretStyle(doc);
         root?.addEventListener?.('mousedown', onMouseDown);
         doc.addEventListener?.('mousemove', onMouseMove);
         doc.addEventListener?.('mouseup', onMouseUp);
@@ -81,7 +78,7 @@ export function createCanvasSelectionController(options = {}) {
     function update(nextLayout, nextModel) {
         layout = normalizeSelectionLayout(nextLayout);
         model = nextModel || {};
-        if (!selection || !positionExists(layout, selection.focus)) {
+        if (!selection || (!positionExists(layout, selection.focus) && !focusParkedAtObject(layout, selection, objectSelection))) {
             // Prefer the first BODY position: header text sits highest on the page, so a plain
             // (pageIndex, y, x) sort would open every document with the caret inside the header.
             const first = firstTextPosition(layout, model);
@@ -109,8 +106,15 @@ export function createCanvasSelectionController(options = {}) {
             return;
         }
 
-        const pageElement = findPageElement(event.target);
+        const pageElement = findPageElementForEvent(event);
         const point = normalizePointerPoint(event, pageElement);
+        // Phase 41 (DE-REFLOW-NOTES-BLOCK): a press on a note target of the reading reflow (a reference marker, a back link, the closing notes block) is the engine's click, not a caret placement:
+        // the selection stays, and the press is cancelled so the hidden input takes no focus (no soft keyboard under the note that opens).
+        if (point && isNoteTargetPress(layout, pageElement, point)) {
+            event.preventDefault?.();
+            return;
+        }
+
         const objectHandle = point ? objectResizeHandleAt(layout, objectSelection, point.pageIndex, point.x, point.y) : null;
         const objectHit = point ? imageObjectAtPoint(layout, point.pageIndex, point.x, point.y) : null;
         const resizeHandle = point ? tableResizeHandleAt(layout, point.pageIndex, point.x, point.y) : null;
@@ -285,7 +289,7 @@ export function createCanvasSelectionController(options = {}) {
             return;
         }
 
-        const pageElement = findPageElement(event.target) || pageElementForIndex(pointerState.startPoint?.pageIndex);
+        const pageElement = findPageElementForEvent(event) || pageElementForIndex(pointerState.startPoint?.pageIndex);
         const point = normalizePointerPoint(event, pageElement);
         if (pointerState.mode === 'object-move'
             || pointerState.mode === 'object-resize'
@@ -417,7 +421,7 @@ export function createCanvasSelectionController(options = {}) {
             return;
         }
 
-        const pageElement = findPageElement(event.target);
+        const pageElement = findPageElementForEvent(event);
         const point = normalizePointerPoint(event, pageElement);
         if (!point) {
             root.style.cursor = '';
@@ -542,6 +546,8 @@ export function createCanvasSelectionController(options = {}) {
             });
         }
 
+        // A release on an object that never moved is a click ON the object: the reader's decision to look at it.
+        const deliberateObjectClick = pointerState.mode === 'object-move' && pointerState.dragging !== true && !!objectSelection;
         pointerState = null;
         root?.setAttribute?.('data-canvas-object-dragging', 'false');
         root?.setAttribute?.('data-canvas-connector-endpoint-dragging', 'false');
@@ -552,6 +558,11 @@ export function createCanvasSelectionController(options = {}) {
         syncObjectSnapAttributes(null);
         if (root?.style) {
             root.style.cursor = '';
+        }
+
+        if (deliberateObjectClick) {
+            objectSelectionSource = 'pointer';
+            renderOverlay();
         }
     }
 
@@ -592,7 +603,7 @@ export function createCanvasSelectionController(options = {}) {
             dim.setAttribute('aria-hidden', 'true');
             dim.style.position = 'absolute';
             assignScaledRectStyle(dim, body, scale);
-            dim.style.background = 'rgba(100, 116, 139, 0.16)';
+            dim.style.background = canvasPaletteVar('headerFooterDim');
             dim.style.pointerEvents = 'none';
             overlay.appendChild(dim);
         }
@@ -609,7 +620,7 @@ export function createCanvasSelectionController(options = {}) {
         frame.setAttribute('aria-hidden', 'true');
         frame.style.position = 'absolute';
         assignScaledRectStyle(frame, band, scale);
-        frame.style.border = '1px dashed rgba(37, 99, 235, 0.85)';
+        frame.style.border = `1px dashed ${canvasPaletteVar('headerFooterFrame')}`;
         frame.style.borderRadius = '2px';
         frame.style.pointerEvents = 'none';
         overlay.appendChild(frame);
@@ -625,8 +636,8 @@ export function createCanvasSelectionController(options = {}) {
         label.style.font = '600 10px Aptos, Arial, sans-serif';
         label.style.letterSpacing = '0.04em';
         label.style.textTransform = 'uppercase';
-        label.style.color = '#2563eb';
-        label.style.background = 'rgba(255, 255, 255, 0.92)';
+        label.style.color = canvasPaletteVar('headerFooterLabelInk');
+        label.style.background = canvasPaletteVar('headerFooterLabelFill');
         label.style.padding = '1px 5px';
         label.style.borderRadius = '3px';
         label.style.pointerEvents = 'none';
@@ -868,6 +879,7 @@ export function createCanvasSelectionController(options = {}) {
             { blockId: nextObject.blockId, offset: 0 },
             { blockId: nextObject.blockId, offset: 0 },
             nextObject);
+        objectSelectionSource = 'keyboard';
         renderOverlay();
         return true;
     }
@@ -891,6 +903,8 @@ export function createCanvasSelectionController(options = {}) {
             role: String(block?.role || block?.object?.role || 'imageBlock'),
             pageIndex: Number(block?.pageIndex || 0) || 0,
             rect: { ...rect },
+            // The caption of an image sits under it and belongs to it (the object card must not cover it).
+            captionRect: block?.captionRect ? { ...block.captionRect } : null,
             width: Math.max(1, Number(rect.width || 0) || 1),
             height: Math.max(1, Number(rect.height || 0) || 1),
             rotation: Number(block?.object?.rotation ?? block?.rotation ?? 0) || 0,
@@ -990,11 +1004,13 @@ export function createCanvasSelectionController(options = {}) {
     }
 
     function renderOverlay() {
+        // One-shot: the stamp belongs to THIS render, whether or not it ends in a notification.
+        const source = objectSelectionSource || 'layout';
+        objectSelectionSource = null;
         if (!canvasStack?.pages) {
             return;
         }
 
-        clearOverlayCanvases();
         clearDomOverlay();
         if (!layout || !selection) {
             return;
@@ -1002,22 +1018,21 @@ export function createCanvasSelectionController(options = {}) {
 
         const mathVisual = selection?.math ? mathSelectionVisual(selection.math) : null;
         const textBoxVisual = objectSelection?.textBox?.active === true ? textBoxSelectionVisual(objectSelection) : null;
-        const rects = mathVisual ? [] : selectionRectsForRange(layout, selection.anchor, selection.focus);
+        // A cell range is ONE chrome: the washes of its cells. The text rectangles of the lines inside them are skipped - they would stack a second alpha on
+        // the wash (the cell range read darker where a line lay over it).
+        const cellRects = tableCellRectsForSelectionRange(layout, model, selection);
+        const rects = mathVisual || cellRects.length > 0 ? [] : selectionRectsForRange(layout, selection.anchor, selection.focus);
         for (const item of rects) {
-            paintSelectionRect(item.pageIndex, item.rect);
             appendSelectionRect(item.pageIndex, item.rect);
         }
 
-        const cellRects = tableCellRectsForSelectionRange(layout, model, selection);
         for (const item of cellRects) {
-            paintTableRangeRect(item.pageIndex, item.rect);
             appendTableRangeRect(item.pageIndex, item.rect, item.cell);
         }
 
         if (isCollapsed(selection) && !mathVisual) {
             const rect = caretRectForPosition(layout, selection.focus);
             if (rect && !objectSelection) {
-                paintCaret(rect.pageIndex, rect.rect);
                 appendCaret(rect.pageIndex, rect.rect);
             }
         }
@@ -1026,34 +1041,28 @@ export function createCanvasSelectionController(options = {}) {
 
         if (mathVisual) {
             for (const item of mathVisual.selectionRects) {
-                paintSelectionRect(item.pageIndex, item.rect);
                 appendMathSelectionRect(item.pageIndex, item.rect, mathVisual);
             }
 
-            paintCaret(mathVisual.pageIndex, mathVisual.caretRect);
             appendMathCaret(mathVisual.pageIndex, mathVisual.caretRect, mathVisual);
         }
 
         if (objectSelection?.rect) {
-            paintObjectSelection(objectSelection.pageIndex || 0, objectSelection, { handles: !textBoxVisual });
             appendObjectSelection(objectSelection.pageIndex || 0, objectSelection, { handles: !textBoxVisual });
             appendObjectSnapGuides(objectSelection.pageIndex || 0, pointerState?.snap || null);
         }
 
         if (textBoxVisual) {
             for (const item of textBoxVisual.selectionRects) {
-                paintSelectionRect(item.pageIndex, item.rect);
                 appendTextBoxSelectionRect(item.pageIndex, item.rect, textBoxVisual);
             }
 
-            paintCaret(textBoxVisual.pageIndex, textBoxVisual.caretRect);
             appendTextBoxCaret(textBoxVisual.pageIndex, textBoxVisual.caretRect, textBoxVisual);
         }
 
         if (compositionRange && !isCollapsed(compositionRange)) {
             const compositionRects = selectionRectsForRange(layout, compositionRange.anchor, compositionRange.focus);
             for (const item of compositionRects) {
-                paintCompositionUnderline(item.pageIndex, item.rect);
                 appendCompositionUnderline(item.pageIndex, item.rect);
             }
         }
@@ -1152,17 +1161,7 @@ export function createCanvasSelectionController(options = {}) {
             root?.removeAttribute?.('data-canvas-header-footer-edit-scope');
         }
         root?.setAttribute?.('data-canvas-composition-active', String(!!compositionRange && !isCollapsed(compositionRange)));
-        onSelectionChanged?.(api.getState());
-    }
-
-    function clearOverlayCanvases() {
-        for (const page of canvasStack.pages.values()) {
-            const canvas = page.layers.get('selection-caret');
-            const context = canvas?.getContext?.('2d');
-            if (context) {
-                context.clearRect(0, 0, page.layout.width, page.layout.height);
-            }
-        }
+        onSelectionChanged?.({ ...api.getState(), objectSelectionSource: source });
     }
 
     function appendObjectSnapGuides(pageIndex, snap) {
@@ -1190,7 +1189,7 @@ export function createCanvasSelectionController(options = {}) {
             guide.style.top = `${(Number(body?.y || 0) || 0) * scale}px`;
             guide.style.width = '0';
             guide.style.height = `${Math.max(1, Number(body?.height || page.layout?.height || 1) || 1) * scale}px`;
-            guide.style.borderLeft = `1px dashed ${OBJECT_SELECTION_STROKE}`;
+            guide.style.borderLeft = `1px dashed ${canvasPaletteVar('objectSelectionStroke')}`;
             guide.style.pointerEvents = 'none';
             guide.style.opacity = '0.78';
             overlay.appendChild(guide);
@@ -1208,7 +1207,7 @@ export function createCanvasSelectionController(options = {}) {
             guide.style.top = `${Number(snap.y.guide || 0) * scale}px`;
             guide.style.width = `${Math.max(1, Number(body?.width || page.layout?.width || 1) || 1) * scale}px`;
             guide.style.height = '0';
-            guide.style.borderTop = `1px dashed ${OBJECT_SELECTION_STROKE}`;
+            guide.style.borderTop = `1px dashed ${canvasPaletteVar('objectSelectionStroke')}`;
             guide.style.pointerEvents = 'none';
             guide.style.opacity = '0.78';
             overlay.appendChild(guide);
@@ -1229,84 +1228,6 @@ export function createCanvasSelectionController(options = {}) {
         }
     }
 
-    function paintSelectionRect(pageIndex, rect) {
-        const context = overlayContext(pageIndex);
-        if (!context) {
-            return;
-        }
-
-        context.save?.();
-        context.fillStyle = SELECTION_FILL;
-        context.fillRect(rect.x, rect.y, Math.max(1, rect.width), Math.max(1, rect.height));
-        context.restore?.();
-    }
-
-    function paintCaret(pageIndex, rect) {
-        const context = overlayContext(pageIndex);
-        if (!context) {
-            return;
-        }
-
-        context.save?.();
-        context.fillStyle = CARET_FILL;
-        context.fillRect(rect.x, rect.y, CARET_WIDTH, Math.max(1, rect.height));
-        context.restore?.();
-    }
-
-    function paintCompositionUnderline(pageIndex, rect) {
-        const context = overlayContext(pageIndex);
-        if (!context) {
-            return;
-        }
-
-        const y = (Number(rect.y) || 0) + Math.max(1, Number(rect.height) || 16) - 2;
-        context.save?.();
-        context.fillStyle = COMPOSITION_UNDERLINE_FILL;
-        context.fillRect(Number(rect.x) || 0, y, Math.max(1, Number(rect.width) || 1), 2);
-        context.restore?.();
-    }
-
-    function paintTableRangeRect(pageIndex, rect) {
-        const context = overlayContext(pageIndex);
-        if (!context) {
-            return;
-        }
-
-        context.save?.();
-        context.fillStyle = TABLE_RANGE_FILL;
-        context.strokeStyle = TABLE_RANGE_STROKE;
-        context.lineWidth = 1;
-        context.fillRect(rect.x, rect.y, Math.max(1, rect.width), Math.max(1, rect.height));
-        context.strokeRect(rect.x + 0.5, rect.y + 0.5, Math.max(1, rect.width) - 1, Math.max(1, rect.height) - 1);
-        context.restore?.();
-    }
-
-    function paintObjectSelection(pageIndex, object, options = {}) {
-        const context = overlayContext(pageIndex);
-        if (!context) {
-            return;
-        }
-
-        const rect = object?.rect || {};
-        const rotation = Number(object?.rotation || 0) || 0;
-        context.save?.();
-        rotateOverlayContext(context, rect, rotation);
-        context.strokeStyle = OBJECT_SELECTION_STROKE;
-        context.lineWidth = 1.5;
-        context.strokeRect(rect.x, rect.y, rect.width, rect.height);
-        if (options.handles !== false) {
-            for (const handle of objectInteractionHandleRects(object)) {
-                context.fillStyle = OBJECT_HANDLE_FILL;
-                context.strokeStyle = OBJECT_HANDLE_STROKE;
-                context.lineWidth = 1;
-                context.fillRect(handle.rect.x, handle.rect.y, handle.rect.width, handle.rect.height);
-                context.strokeRect(handle.rect.x, handle.rect.y, handle.rect.width, handle.rect.height);
-            }
-        }
-
-        context.restore?.();
-    }
-
     function appendCaret(pageIndex, rect) {
         const overlay = ensureDomOverlay(pageIndex);
         if (!overlay) {
@@ -1320,9 +1241,8 @@ export function createCanvasSelectionController(options = {}) {
         caret.setAttribute('aria-hidden', 'true');
         caret.style.position = 'absolute';
         assignScaledRectStyle(caret, rect, pageScale(pageIndex), CARET_WIDTH);
-        caret.style.background = CARET_FILL;
+        caret.style.background = canvasPaletteVar('caret');
         caret.style.pointerEvents = 'none';
-        caret.style.animation = 'tm-document-canvas-caret-blink 1.06s step-end infinite';
         overlay.appendChild(caret);
     }
 
@@ -1341,9 +1261,8 @@ export function createCanvasSelectionController(options = {}) {
         caret.setAttribute('aria-hidden', 'true');
         caret.style.position = 'absolute';
         assignScaledRectStyle(caret, rect, pageScale(pageIndex), CARET_WIDTH);
-        caret.style.background = CARET_FILL;
+        caret.style.background = canvasPaletteVar('caret');
         caret.style.pointerEvents = 'none';
-        caret.style.animation = 'tm-document-canvas-caret-blink 1.06s step-end infinite';
         overlay.appendChild(caret);
     }
 
@@ -1362,9 +1281,8 @@ export function createCanvasSelectionController(options = {}) {
         caret.setAttribute('aria-hidden', 'true');
         caret.style.position = 'absolute';
         assignScaledRectStyle(caret, rect, pageScale(pageIndex), CARET_WIDTH);
-        caret.style.background = CARET_FILL;
+        caret.style.background = canvasPaletteVar('caret');
         caret.style.pointerEvents = 'none';
-        caret.style.animation = 'tm-document-canvas-caret-blink 1.06s step-end infinite';
         overlay.appendChild(caret);
     }
 
@@ -1374,10 +1292,10 @@ export function createCanvasSelectionController(options = {}) {
             return;
         }
 
-        const element = createSelectionRectElement({ doc, rect });
+        const element = createOverlayRect(doc, 'selectionFill', 15);
         element.setAttribute('data-testid', 'document-canvas-selection-rect');
         element.setAttribute('data-canvas-selection-rect', 'true');
-        element.className = `${element.className} tm-document-canvas-selection-rect`;
+        element.className = 'tm-document-canvas-selection-rect';
         assignScaledRectStyle(element, rect, pageScale(pageIndex), 1);
         overlay.appendChild(element);
     }
@@ -1388,12 +1306,12 @@ export function createCanvasSelectionController(options = {}) {
             return;
         }
 
-        const element = createSelectionRectElement({ doc, rect });
+        const element = createOverlayRect(doc, 'selectionFill', 15);
         element.setAttribute('data-testid', 'document-canvas-math-selection-rect');
         element.setAttribute('data-canvas-math-selection-rect', 'true');
         element.setAttribute('data-math-id', visual?.mathId || '');
         element.setAttribute('data-math-slot-name', visual?.slotName || '');
-        element.className = `${element.className} tm-document-canvas-selection-rect tm-document-canvas-math-selection-rect`;
+        element.className = 'tm-document-canvas-selection-rect tm-document-canvas-math-selection-rect';
         assignScaledRectStyle(element, rect, pageScale(pageIndex), 1);
         overlay.appendChild(element);
     }
@@ -1404,11 +1322,11 @@ export function createCanvasSelectionController(options = {}) {
             return;
         }
 
-        const element = createSelectionRectElement({ doc, rect });
+        const element = createOverlayRect(doc, 'selectionFill', 15);
         element.setAttribute('data-testid', 'document-canvas-textbox-selection-rect');
         element.setAttribute('data-canvas-textbox-selection-rect', 'true');
         element.setAttribute('data-object-id', visual?.objectId || '');
-        element.className = `${element.className} tm-document-canvas-selection-rect tm-document-canvas-textbox-selection-rect`;
+        element.className = 'tm-document-canvas-selection-rect tm-document-canvas-textbox-selection-rect';
         assignScaledRectStyle(element, rect, pageScale(pageIndex), 1);
         overlay.appendChild(element);
     }
@@ -1428,8 +1346,8 @@ export function createCanvasSelectionController(options = {}) {
         element.setAttribute('aria-hidden', 'true');
         element.style.position = 'absolute';
         assignScaledRectStyle(element, rect, pageScale(pageIndex), 1);
-        element.style.background = TABLE_RANGE_FILL;
-        element.style.outline = `1px solid ${TABLE_RANGE_STROKE}`;
+        element.style.background = canvasPaletteVar('tableRangeFill');
+        element.style.outline = `1px solid ${canvasPaletteVar('tableRangeStroke')}`;
         element.style.pointerEvents = 'none';
         overlay.appendChild(element);
     }
@@ -1444,8 +1362,7 @@ export function createCanvasSelectionController(options = {}) {
         const rect = object.rect || {};
         const rotation = Number(object.rotation || 0) || 0;
         // Outline AND handles live in ONE container that rotates about the object centre, so the handles sit on
-        // the rotated frame (not a second, un-rotated set beside it). The canvas-layer paintObjectSelection
-        // rotates the same way, so both overlays agree.
+        // the rotated frame (not a second, un-rotated set beside it).
         const container = doc.createElement('div');
         container.setAttribute('aria-hidden', 'true');
         container.style.position = 'absolute';
@@ -1471,7 +1388,7 @@ export function createCanvasSelectionController(options = {}) {
         outline.setAttribute('aria-hidden', 'true');
         outline.style.position = 'absolute';
         assignScaledRectStyle(outline, object.rect, scale, 1);
-        outline.style.outline = `1.5px solid ${OBJECT_SELECTION_STROKE}`;
+        outline.style.outline = `1.5px solid ${canvasPaletteVar('objectSelectionStroke')}`;
         outline.style.pointerEvents = 'none';
         container.appendChild(outline);
 
@@ -1508,8 +1425,8 @@ export function createCanvasSelectionController(options = {}) {
             element.setAttribute('aria-hidden', 'true');
             element.style.position = 'absolute';
             assignScaledRectStyle(element, handle.rect, scale, 1);
-            element.style.background = OBJECT_HANDLE_FILL;
-            element.style.border = `1px solid ${OBJECT_HANDLE_STROKE}`;
+            element.style.background = canvasPaletteVar('objectHandleFill');
+            element.style.border = `1px solid ${canvasPaletteVar('objectHandleStroke')}`;
             element.style.borderRadius = isRotate || isConnectorEndpoint ? '999px' : '0';
             element.style.boxSizing = 'border-box';
             element.style.pointerEvents = 'none';
@@ -1523,11 +1440,13 @@ export function createCanvasSelectionController(options = {}) {
             return;
         }
 
-        const element = createCompositionUnderlineElement({ doc, rect });
+        const element = createOverlayRect(doc, 'compositionUnderline', 16);
         element.setAttribute('data-testid', 'document-canvas-composition-underline');
         element.setAttribute('data-canvas-composition-underline', 'true');
-        element.className = `${element.className} tm-document-canvas-composition-underline`;
-        assignScaledRectStyle(element, rect, pageScale(pageIndex), 1);
+        element.className = 'tm-document-canvas-composition-underline';
+        // The underline is the bottom 2 units of the line of the composing text, not the whole line.
+        const lineHeight = Math.max(1, Number(rect?.height) || 16);
+        assignScaledRectStyle(element, { x: rect?.x, y: (Number(rect?.y) || 0) + lineHeight - COMPOSITION_UNDERLINE_HEIGHT, width: rect?.width, height: COMPOSITION_UNDERLINE_HEIGHT }, pageScale(pageIndex), 1);
         overlay.appendChild(element);
     }
 
@@ -1549,7 +1468,7 @@ export function createCanvasSelectionController(options = {}) {
         preview.style.top = `${(Number(tableRect?.y || 0) || 0) * scale}px`;
         preview.style.width = '0';
         preview.style.height = `${Math.max(1, Number(tableRect?.height || 0) || 1) * scale}px`;
-        preview.style.borderLeft = `2px solid ${TABLE_RESIZE_STROKE}`;
+        preview.style.borderLeft = `2px solid ${canvasPaletteVar('tableResizeStroke')}`;
         preview.style.pointerEvents = 'none';
         overlay.appendChild(preview);
     }
@@ -1601,30 +1520,34 @@ export function createCanvasSelectionController(options = {}) {
         element.style.height = `${height * zoomScale}px`;
     }
 
-    function rotateOverlayContext(context, rect, rotation) {
-        const degrees = Number(rotation || 0) || 0;
-        if (Math.abs(degrees) < 0.001) {
-            return;
-        }
-
-        const centerX = (Number(rect?.x || 0) || 0) + Math.max(1, Number(rect?.width || 0) || 1) / 2;
-        const centerY = (Number(rect?.y || 0) || 0) + Math.max(1, Number(rect?.height || 0) || 1) / 2;
-        context.translate?.(centerX, centerY);
-        context.rotate?.(degrees * Math.PI / 180);
-        context.translate?.(-centerX, -centerY);
-    }
-
-    function overlayContext(pageIndex) {
-        const page = canvasStack.pages.get(String(pageIndex));
-        return page?.layers.get('selection-caret')?.getContext?.('2d') || null;
-    }
-
     function findDomOverlay(pageElement) {
         if (typeof pageElement?.querySelector === 'function') {
             return pageElement.querySelector('[data-testid="document-canvas-selection-overlay"]');
         }
 
         return findDescendant(pageElement, node => node.getAttribute?.('data-testid') === 'document-canvas-selection-overlay');
+    }
+
+    // The comment / revision markers are overlay elements of the canvas stack, not children of a page: a pointer press that lands on one (they lie over the
+    // text they mark) resolves its page from the point under the pointer, so the caret, a drag and a double click work on a marked run like on any other.
+    function findPageElementForEvent(event) {
+        const direct = findPageElement(event?.target);
+        if (direct || !isAnnotationMarker(event?.target) || typeof doc.elementsFromPoint !== 'function') {
+            return direct;
+        }
+
+        for (const element of doc.elementsFromPoint(Number(event.clientX) || 0, Number(event.clientY) || 0) || []) {
+            const page = findPageElement(element);
+            if (page) {
+                return page;
+            }
+        }
+
+        return null;
+    }
+
+    function isAnnotationMarker(target) {
+        return typeof target?.closest === 'function' && !!target.closest('[data-comment-id], [data-revision-id]');
     }
 
     function findPageElement(target) {
@@ -2056,7 +1979,6 @@ export function createCanvasSelectionController(options = {}) {
         doc.removeEventListener?.('mouseup', onMouseUp);
         inputBridge?.input?.removeEventListener?.('keydown', onKeyDown);
         unsubscribeInput?.();
-        clearOverlayCanvases();
         clearDomOverlay();
         selection = null;
         objectSelection = null;
@@ -2256,6 +2178,7 @@ function resolveObjectSelection(layout, selection) {
         role: String(block.role || block.object?.role || selection.role || 'imageBlock'),
         pageIndex: Number(block.pageIndex || 0) || 0,
         rect: { ...(block.rect || {}) },
+        captionRect: block.captionRect ? { ...block.captionRect } : null,
         width: Math.max(1, Number(block.rect?.width || selection.width || 1) || 1),
         height: Math.max(1, Number(block.rect?.height || selection.height || 1) || 1),
         rotation: Number(block.object?.rotation ?? selection.rotation ?? 0) || 0,
@@ -2338,6 +2261,19 @@ function clonePoint(point) {
     return { x, y };
 }
 
+function isNoteTargetPress(selectionLayout, pageElement, point) {
+    if (!selectionLayout || (!selectionLayout.reflowNoteTargets?.length && !selectionLayout.reflowNoteBlocks?.length)) {
+        return false;
+    }
+
+    const scale = Math.max(0.01, Number(pageElement?.getAttribute?.('data-canvas-page-zoom-scale') || 1) || 1);
+    return pointInNotesBlock(selectionLayout.reflowNoteBlocks, point.pageIndex, point.x, point.y)
+        || findNoteTarget(selectionLayout.reflowNoteTargets, point.pageIndex, point.x, point.y, {
+            scale,
+            textRects: [...(selectionLayout.textRects || []), ...(selectionLayout.reflowNoteTextRects || [])],
+        }) !== null;
+}
+
 export function normalizeSelectionLayout(layout) {
     const normalized = layout || { blocks: [] };
     normalized.caretStops = collectCaretStops(normalized);
@@ -2351,7 +2287,33 @@ export function hitTestOnPage(layout, pageIndex, x, y) {
     }
 
     const pageLayout = filterLayoutToPage(layout, pageIndex);
-    return hitTestPoint(pageLayout, x, y);
+    return hitTestPoint(pageLayout, x, y) || lastCaretStopBefore(layout, pageIndex);
+}
+
+// A page that holds no caret stop (a document imported with a bare trailing page break: the layout opens the page, no block lands on it) would make a click
+// there a dead click. The caret falls back to the LAST stop of the nearest earlier page, so the reader keeps a caret and can keep typing.
+function lastCaretStopBefore(layout, pageIndex) {
+    const page = Number(pageIndex || 0) || 0;
+    let best = null;
+    for (const stop of collectCaretStops(layout)) {
+        const stopPage = Number(stop.pageIndex || 0) || 0;
+        if (stopPage >= page) {
+            continue;
+        }
+
+        if (best === null || stopPage >= Number(best.pageIndex || 0)) {
+            best = stop;
+        }
+    }
+
+    return best
+        ? {
+            blockId: best.blockId,
+            offset: Number(best.offset || 0) || 0,
+            lineId: best.lineId || null,
+            pageIndex: Number(best.pageIndex || 0) || 0,
+        }
+        : null;
 }
 
 export function hitTestMathSlot(layout, pageIndex, x, y) {
@@ -2519,6 +2481,23 @@ function firstTextPosition(layout, model = null) {
     // only for documents with no body text at all.
     const first = (model ? sorted.find(stop => editableRegionForBlock(model, stop.blockId).kind === 'body') : null) || sorted[0];
     return { blockId: first.blockId, offset: Number(first.offset || 0) || 0 };
+}
+
+// DE-RIBBON-FOLLOWS-OBJECT-SELECTION: an image command commits an object selection whose text focus is parked at the object's own block. A picture
+// block has no caret stop, so a re-layout used to read that focus as "the caret is gone" and move it to the first text position of the document - the
+// ribbon, which reads the focus, then showed the formatting of the first heading while the picture was still selected. The parked focus is valid for as
+// long as the selected object is in the layout (resolved by its stable objectId first, then its run / block).
+function focusParkedAtObject(layout, selection, object) {
+    if (!object || !selection?.focus) {
+        return false;
+    }
+
+    const parkedAt = String(selection.focus.blockId || '');
+    if (!parkedAt || ![object.blockId, object.objectId].some(id => String(id || '') === parkedAt)) {
+        return false;
+    }
+
+    return !!resolveObjectSelection(layout, object);
 }
 
 function positionExists(layout, position) {
@@ -2801,15 +2780,16 @@ function findDescendants(rootElement, predicate, results = []) {
     return results;
 }
 
-function ensureCaretStyle(doc) {
-    if (!doc?.head || typeof doc.getElementById !== 'function' || doc.getElementById(CARET_STYLE_ID)) {
-        return;
-    }
-
-    const style = doc.createElement('style');
-    style.id = CARET_STYLE_ID;
-    style.textContent = '@keyframes tm-document-canvas-caret-blink{0%,49%{opacity:1}50%,100%{opacity:0}}'
-        + '@media (forced-colors:active){.tm-document-canvas-caret{background:CanvasText!important;forced-color-adjust:none}'
-        + '.tm-document-canvas-selection-rect{background:Highlight!important;forced-color-adjust:none}}';
-    doc.head.appendChild(style);
+/**
+ * A highlight / underline element of the DOM overlay: positioned by the caller (assignScaledRectStyle), painted with a palette TOKEN (a var() the browser
+ * resolves, so a theme flip, a host override and forced colors reach it with no JavaScript) and never a literal.
+ */
+function createOverlayRect(doc, paletteKey, zIndex) {
+    const element = doc.createElement('div');
+    element.setAttribute('aria-hidden', 'true');
+    element.style.position = 'absolute';
+    element.style.background = canvasPaletteVar(paletteKey);
+    element.style.pointerEvents = 'none';
+    element.style.zIndex = String(zIndex);
+    return element;
 }

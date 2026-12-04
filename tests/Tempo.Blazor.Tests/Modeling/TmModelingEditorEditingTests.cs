@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Tempo.Blazor.Abstractions.Layout;
 using Tempo.Blazor.Components.Diagram.Commands;
 using Tempo.Blazor.Components.Diagram.Models;
+using Tempo.Blazor.Components.Inputs;
 using Tempo.Blazor.Components.Modeling;
 using Tempo.Blazor.Configuration;
 using Tempo.Blazor.Modeling;
@@ -536,8 +537,9 @@ public sealed class TmModelingEditorEditingTests : LocalizationTestBase
         var saveTask = cut.InvokeAsync(() => cut.Instance.SaveModelChangesAsync());
         cut.WaitForAssertion(() => writer.Calls.Should().HaveCount(1)); // the save is in flight behind the gate
 
-        // The racing commit lands while the writer awaits.
-        name.Input("Rename two");
+        // The racing commit lands while the writer awaits. The inspector's inputs render disabled while saving (and a
+        // locked TmTextInput raises no ValueChanged from a DOM event), so the race comes in through the host path.
+        await RaceInspectorNameAsync(cut, "Rename two");
         name.KeyDown("Enter");
 
         writer.Release(new ModelingModelSaveResult { Succeeded = true });
@@ -577,7 +579,7 @@ public sealed class TmModelingEditorEditingTests : LocalizationTestBase
         cut.WaitForAssertion(() => writer.Calls.Should().HaveCount(1)); // the Immediate commit saved (behind the gate)
 
         // A commit racing the Immediate save queues itself instead of being dropped.
-        name.Input("Rename two");
+        await RaceInspectorNameAsync(cut, "Rename two");
         name.KeyDown("Enter");
         writer.Calls.Should().HaveCount(1, "a re-entered save during the in-flight one is queued, not run");
 
@@ -653,6 +655,17 @@ public sealed class TmModelingEditorEditingTests : LocalizationTestBase
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// A name commit that races an in-flight save. The inspector disables its inputs while saving, and a disabled
+    /// <c>TmTextInput</c> raises no <c>ValueChanged</c> from a DOM event, so the racing edit is delivered through the
+    /// input's callback - the path a host-driven edit takes.
+    /// </summary>
+    private static Task RaceInspectorNameAsync(IRenderedComponent<TmModelingEditor> cut, string name)
+    {
+        var input = cut.FindComponents<TmTextInput>().First(component => component.Instance.Id == "modeling-inspector-name");
+        return cut.InvokeAsync(() => input.Instance.ValueChanged.InvokeAsync(name));
+    }
 
     private IRenderedComponent<TmModelingEditor> RenderEditor(
         Action<ComponentParameterCollectionBuilder<TmModelingEditor>> parameters)

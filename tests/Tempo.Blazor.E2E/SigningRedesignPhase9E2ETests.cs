@@ -387,7 +387,17 @@ public class SigningRedesignPhase9BehaviorE2ETests : WasmTestBase
             await handle.TapAsync();
         }
 
-        await runner.ScrollIntoViewIfNeededAsync();
+        // The sheet must have settled on the peek snap (the runner is far shorter than expanded,
+        // so the page scroll has moved under the viewport) BEFORE the document is scrolled "to the
+        // top". Then align the runner's top edge with the viewport top explicitly. A
+        // ScrollIntoViewIfNeeded is not "scroll to top": it leaves a runner that is only partly
+        // visible at the viewport's BOTTOM edge bottom-aligned, and the peek bar overhangs the
+        // runner's end (the sheet host is a sticky 85dvh frame inside a short documents cell, so
+        // it cannot slide up), which puts "Sign now" below the fold depending on where the page
+        // happened to be scrolled when the sheet collapsed.
+        await Assertions.Expect(runner.Locator(".tm-signing-form-runner__steps"))
+            .ToHaveAttributeAsync("data-snap-index", "0");
+        await runner.EvaluateAsync("element => element.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' })");
         var signNow = runner.Locator(".tm-signing-form-runner__mobile-expand");
         await Assertions.Expect(handle).ToBeInViewportAsync();
         await Assertions.Expect(signNow).ToBeInViewportAsync();

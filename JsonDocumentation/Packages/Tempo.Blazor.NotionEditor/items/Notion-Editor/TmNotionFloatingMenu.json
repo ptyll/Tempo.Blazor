@@ -129,6 +129,31 @@
       "type": "string?",
       "isRequired": false,
       "description": "Extra CSS classes for the core overlay panel root."
+    },
+    {
+      "name": "OnOpened",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised once the panel is actually on screen (the core overlay's OnOpened) - the point a menu that owns a roving focus can move it in, a popover being hidden until the overlay shows it."
+    },
+    {
+      "name": "OnDismissedReason",
+      "type": "EventCallback<string>",
+      "isRequired": false,
+      "description": "Raised with the core overlay's dismissal reason (escape, outside, ...). Order: a popover first reports the close through IsOpenChanged (OnClose has already run once), then raises the reason, then OnClose runs a second time; a phone sheet raises a reason only for Escape. Use ReturnFocusTarget when you only need the focus handed back."
+    },
+    {
+      "name": "ReturnFocusTarget",
+      "type": "ElementReference?",
+      "isRequired": false,
+      "description": "Opt-in focus return. The user's dismissal hands the focus to this element: Escape always, a phone sheet's close (Close button, backdrop, swipe) always, an outside press on a desktop popover never. A close the host drives itself (IsOpen set to false) does not go through here."
+    },
+    {
+      "name": "ShowSheetDone",
+      "type": "bool",
+      "isRequired": false,
+      "default": "true",
+      "description": "Whether the phone sheet shows the core Done button in its header. A menu whose own Close button is already the single way out passes false so the sheet carries one confirmation, not two."
     }
   ],
   "subcategory": "UI / Shared"

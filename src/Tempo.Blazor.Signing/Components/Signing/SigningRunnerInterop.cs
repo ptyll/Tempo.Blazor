@@ -134,7 +134,7 @@ internal sealed class SigningRunnerInterop : IAsyncDisposable
         {
             await pinch.DisposeAsync().ConfigureAwait(false);
         }
-        catch (JSDisconnectedException)
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException)
         {
         }
         catch (ObjectDisposedException)
@@ -288,7 +288,7 @@ internal sealed class SigningRunnerInterop : IAsyncDisposable
         {
             await _module.DisposeAsync().ConfigureAwait(false);
         }
-        catch (JSDisconnectedException)
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException)
         {
             // The circuit died before the module could be released — nothing to clean up.
         }

@@ -29,7 +29,10 @@ public sealed class DocumentEditorRolePermissionsE2ETests : WasmTestBase
             "() => document.querySelector('[data-testid=\"document-canvas-a11y-mirror\"]')?.textContent || ''");
         Assert.IsFalse(mirror.Contains("Xyz"), "a commenter must not be able to edit content");
 
-        // The comments panel shows both threads, the participant legend and the client badge.
+        // The comments panel shows both threads, the participant legend and the client badge. Since the redesign (phase 6) the inspector is closed until the
+        // review summary (or the ribbon) opens its Comments tab.
+        await page.GetByTestId("document-review-summary-comments").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("document-side-panel-tab-comments")).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 10_000 });
         await Assertions.Expect(page.GetByTestId("document-comment-thread")).ToHaveCountAsync(2, new() { Timeout = 15_000 });
         await Assertions.Expect(page.GetByTestId("document-comment-legend")).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Assertions.Expect(page.GetByTestId("document-comment-legend-item")).ToHaveCountAsync(2, new() { Timeout = 5_000 });

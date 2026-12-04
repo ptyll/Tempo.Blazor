@@ -4,6 +4,7 @@
 @using Tempo.Blazor.Components.Icons
 @implements IDisposable
 @implements IToolbarOverflowItem
+@implements IToolbarReasonCard
 
 @* Inside a TmToolbar the button registers with it: Overflow=Menu moves it into the More menu by
    Priority (rendered collapsed - out of flow, invisible, inert - so its width stays measurable),
@@ -20,16 +21,21 @@ else
 {
     <button @ref="Element" type="button"
             class="tm-toolbar-btn tm-toolbar-btn--@Variant.ToString().ToLowerInvariant() @ModifierClasses"
-            title="@EffectiveTitle"
-            aria-label="@EffectiveAriaLabel"
+            title="@(ReasonMode ? null : EffectiveTitle)"
+            aria-label="@ReasonAriaLabel"
             aria-pressed="@AriaPressed"
-            disabled="@Disabled"
+            disabled="@(Disabled && !ReasonMode)"
+            aria-disabled="@(ReasonMode ? "true" : null)"
+            aria-describedby="@(ReasonMode ? _reasonId : null)"
+            data-tm-reason="@(ReasonMode ? DisabledReason : null)"
+            data-tm-reason-open="@(ReasonMode && _reason.Open ? "true" : null)"
+            data-tm-reason-dismissed="@(ReasonMode && _reason.Dismissed ? "true" : null)"
             inert="@Collapsed"
             aria-hidden="@(Collapsed ? "true" : null)"
             data-tm-toolbar-item="@(Registered ? MenuId : null)"
             data-rank="@(Registered ? Rank.ToString() : null)"
             data-pin="@(Registered ? (Priority == ToolbarButtonPriority.Pinned ? "never" : "auto") : null)"
-            @attributes="AdditionalAttributes"
+            @attributes="ButtonAttributes"
             @onclick="ClickAsync"
             @onpointerdown:preventDefault="PreserveFocus"
             @onmousedown:preventDefault="PreserveFocus">
@@ -45,12 +51,76 @@ else
         {
             <span class="tm-toolbar-btn-badge" aria-hidden="true">@Badge</span>
         }
+        @if (ReasonMode)
+        {
+            @* The reason of a disabled button (aria-disabled, not the native disabled: the button stays in the Tab order). It is the
+               description (aria-describedby) and a tooltip that opens on focus, hover and a tap; the label in front of it is
+               decorative, so the description is the reason alone. *@
+            <span id="@_reasonId" class="tm-toolbar-btn-reason" role="tooltip">
+                @if (!string.IsNullOrWhiteSpace(Tooltip))
+                {
+                    <span aria-hidden="true">@Tooltip: </span>
+                }
+                @DisabledReason
+            </span>
+        }
     </button>
 }
 
 @code {
     private TmToolbar? _registeredWith;
-    private (string?, string?, string?, ToolbarButtonPriority, bool, ButtonVariant, ToolbarLabelPosition, bool?, bool)? _snapshot;
+    private (string?, string?, string?, ToolbarButtonPriority, bool, ButtonVariant, ToolbarLabelPosition, bool?, bool, string?)? _snapshot;
+    private readonly string _reasonId = $"tm-tb-reason-{Guid.NewGuid():N}";
+    private ToolbarReasonTooltipState _reason = default!;
+    private EventCallback<KeyboardEventArgs>? _keyDown;
+    private EventCallback? _focus;
+    private EventCallback? _blur;
+    private EventCallback? _enter;
+    private EventCallback? _leave;
+
+    protected override void OnInitialized() => _reason = new ToolbarReasonTooltipState(() => _ = InvokeAsync(StateHasChanged));
+
+    /// <summary>A disabled button that states its reason: aria-disabled, focusable, described.</summary>
+    private bool ReasonMode => Disabled && !string.IsNullOrWhiteSpace(DisabledReason);
+
+    /// <summary>The accessible name in reason mode: the button's own label (an explicit aria-label, else the tooltip / text), never the reason that sits inside it - the aria-label is set explicitly, so the name is never computed from the content.</summary>
+    private string? ReasonAriaLabel => ReasonMode ? EffectiveAriaLabel ?? Text : EffectiveAriaLabel;
+
+    // The handlers exist only while a reason is shown: an ordinary button registers no extra event (and so re-renders on none).
+    // The host's splat, plus (only while a reason is shown) the events that show / dismiss / reset it. A host attribute with the same name wins. The callbacks are created once.
+    private Dictionary<string, object>? ButtonAttributes
+    {
+        get
+        {
+            if (!ReasonMode)
+            {
+                return AdditionalAttributes;
+            }
+
+            _keyDown ??= EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleReasonKeyDown);
+            _focus ??= EventCallback.Factory.Create(this, _reason.OnFocus);
+            _blur ??= EventCallback.Factory.Create(this, _reason.OnBlur);
+            _enter ??= EventCallback.Factory.Create(this, _reason.OnEnter);
+            _leave ??= EventCallback.Factory.Create(this, _reason.OnLeave);
+            var attributes = new Dictionary<string, object>
+            {
+                ["onkeydown"] = _keyDown.Value,
+                ["onfocus"] = _focus.Value,
+                ["onblur"] = _blur.Value,
+                ["onmouseenter"] = _enter.Value,
+                ["onmouseleave"] = _leave.Value,
+            };
+            if (AdditionalAttributes is not null)
+            {
+                foreach (var pair in AdditionalAttributes)
+                {
+                    attributes[pair.Key] = pair.Value;
+                }
+            }
+
+            return attributes;
+        }
+    }
 
     /// <summary>The toolbar this button sits in; null when used on its own.</summary>
     [CascadingParameter] private TmToolbar? Toolbar { get; set; }
@@ -124,6 +194,28 @@ else
     /// icon button. <see langword="null"/> or empty (default) renders nothing.
     /// </summary>
     [Parameter] public string? Badge { get; set; }
+
+    /// <summary>
+    /// Why the button is <see cref="Disabled"/> ("Not available while comparing versions"). Additive: <see langword="null"/> or blank
+    /// (default) keeps the native <c>disabled</c> button exactly as before. With a reason, a disabled button renders
+    /// <c>aria-disabled="true"</c> INSTEAD of <c>disabled</c> (it stays in the Tab order and in the roving "More" order; a click and
+    /// Enter / Space do nothing), no native <c>title</c>, an <c>aria-describedby</c> that points at the reason, and the reason as a
+    /// tooltip that opens on keyboard focus, on hover and on a tap, and that Escape dismisses. Its "More" entry carries the same reason
+    /// (<see cref="TmActionItem.DisabledReason"/>). Ignored while <see cref="Disabled"/> is <see langword="false"/>.
+    /// </summary>
+    [Parameter] public string? DisabledReason { get; set; }
+
+    /// <summary>
+    /// Raised when a tap (or Enter / Space) reveals the reason of a disabled button (<see cref="DisabledReason"/>). A host that keeps ONE reason card open at a time across several
+    /// surfaces closes the previous one from here (<see cref="CloseReason"/>); inside one <see cref="TmToolbar"/> the toolbar already does.
+    /// </summary>
+    [Parameter] public EventCallback OnReasonRevealed { get; set; }
+
+    /// <summary>
+    /// Raised when Escape dismisses the reason tooltip while it shows. No key is ever swallowed by the button: a host that must not run its OWN Escape handling for that one
+    /// keydown (a panel that closes on Escape) marks it from here.
+    /// </summary>
+    [Parameter] public EventCallback OnReasonDismissed { get; set; }
 
     /// <summary>Additional CSS class for the button element.</summary>
     [Parameter] public string? Class { get; set; }
@@ -204,8 +296,20 @@ else
         ? null
         : Pressed == true ? "true" : PressedMixed ? "mixed" : "false";
 
+    private bool _wasDisabled;
+
     protected override void OnParametersSet()
     {
+        // The button was enabled again: nothing of the period it was disabled in (a tapped or dismissed card, a focus / hover that never saw its blur / leave, the timer) may come
+        // back with the next one, and the toolbar must not keep this button as its tapped card (the same rule as TmToolbarReasonProxy).
+        if (_wasDisabled && !Disabled)
+        {
+            _reason.Clear();
+            Toolbar?.ReleaseReason(this);
+        }
+
+        _wasDisabled = Disabled;
+
         // Register once, with the toolbar the cascade handed us; tell it about a change only when
         // something it partitions or renders in the menu changed. OnClick is deliberately NOT part of
         // the snapshot (a fresh lambda per parent render would loop) - the menu reads it live. Pressed
@@ -235,8 +339,8 @@ else
         }
     }
 
-    private (string?, string?, string?, ToolbarButtonPriority, bool, ButtonVariant, ToolbarLabelPosition, bool?, bool) Snapshot()
-        => (Text, Icon, Tooltip, Priority, Disabled, Variant, LabelPosition, Pressed, PressedMixed);
+    private (string?, string?, string?, ToolbarButtonPriority, bool, ButtonVariant, ToolbarLabelPosition, bool?, bool, string?) Snapshot()
+        => (Text, Icon, Tooltip, Priority, Disabled, Variant, LabelPosition, Pressed, PressedMixed, ReasonMode ? DisabledReason : null);
 
     /// <summary>The EFFECTIVE priority the partition ranks: the button's own <see cref="Priority"/>.</summary>
     ToolbarButtonPriority IToolbarOverflowItem.EffectivePriority => Priority;
@@ -249,6 +353,7 @@ else
         Label = MenuLabel,
         Icon = Icon,
         Disabled = Disabled,
+        DisabledReason = ReasonMode ? DisabledReason : null,
         Danger = Variant == ButtonVariant.Danger,
         // C2: a pressed toggle keeps its state in the menu — the entry becomes a
         // menuitemcheckbox with aria-checked (null Pressed stays a plain menuitem).
@@ -279,12 +384,58 @@ else
         if (!Disabled)
         {
             await OnClick.InvokeAsync();
+            return;
+        }
+
+        if (ReasonMode)
+        {
+            // A tap (or Enter / Space) on a disabled button with a reason shows it: a touch reader has no hover or focus ring.
+            RevealReason();
+        }
+    }
+
+    /// <summary>
+    /// Closes the reason card a tap opened (its ~4 s timer is cancelled). A card that shows because of the pointer or the keyboard focus is the browser's: it stays until the
+    /// pointer or the focus leaves.
+    /// </summary>
+    public void CloseReason()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_reason.Close())
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private bool _disposed;
+
+    private void RevealReason()
+    {
+        // One tapped card at a time: the toolbar closes the previous one.
+        Toolbar?.ActivateReason(this);
+        _ = OnReasonRevealed.InvokeAsync();
+        _reason.Reveal();
+    }
+
+    private void HandleReasonKeyDown(KeyboardEventArgs args)
+    {
+        // WCAG 1.4.13 (dismissible): Escape hides the tooltip without moving the focus; it comes back on the next focus / hover.
+        if (_reason.OnKeyDown(args))
+        {
+            _ = OnReasonDismissed.InvokeAsync();
         }
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
+        _disposed = true;
+        Toolbar?.ReleaseReason(this);
+        _reason.Dispose();
         _registeredWith?.Unregister(this);
         _registeredWith = null;
     }

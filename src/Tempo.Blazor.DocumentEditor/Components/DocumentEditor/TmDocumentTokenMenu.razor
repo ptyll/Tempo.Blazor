@@ -3,7 +3,12 @@
 @using Tempo.Blazor.Components.Activity
 
 <div class="tm-document-token-menu" data-testid="@TestId("document-token-menu")">
-    <TokenAutocomplete IsVisible="@IsVisible"
+    <TokenAutocomplete @ref="_autocomplete"
+                       Inline="true"
+                       ListId="@ListId"
+                       AriaLabel="@AriaLabel"
+                       OnActiveDescendantChanged="@OnActiveDescendantChanged"
+                       IsVisible="@IsVisible"
                        Tokens="@Tokens"
                        Query="@Query"
                        HighlightedIndex="@HighlightedIndex"
@@ -14,6 +19,26 @@
 </div>
 
 @code {
+    private TokenAutocomplete? _autocomplete;
+
+    /// <summary>Stable id of the token listbox (the filter input's <c>aria-controls</c> points at it).</summary>
+    [Parameter] public string? ListId { get; set; }
+
+    /// <summary>Accessible name of the token listbox. Null keeps the core's localized "Available tokens".</summary>
+    [Parameter] public string? AriaLabel { get; set; }
+
+    /// <summary>Raised when the id of the highlighted option changes (the filter input's <c>aria-activedescendant</c>).</summary>
+    [Parameter] public EventCallback<string?> OnActiveDescendantChanged { get; set; }
+
+    /// <summary>Moves the highlight one option down (the filter input's ArrowDown).</summary>
+    public Task MoveHighlightDownAsync() => _autocomplete?.MoveHighlightDown() ?? Task.CompletedTask;
+
+    /// <summary>Moves the highlight one option up (the filter input's ArrowUp).</summary>
+    public Task MoveHighlightUpAsync() => _autocomplete?.MoveHighlightUp() ?? Task.CompletedTask;
+
+    /// <summary>Selects the highlighted token (the filter input's Enter).</summary>
+    public Task SelectHighlightedAsync() => _autocomplete?.SelectHighlighted() ?? Task.CompletedTask;
+
     /// <summary>Whether the token menu is visible.</summary>
     [Parameter] public bool IsVisible { get; set; }
 

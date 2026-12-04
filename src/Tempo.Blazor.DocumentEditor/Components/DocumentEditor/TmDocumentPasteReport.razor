@@ -9,7 +9,7 @@
              role="status"
              aria-live="polite">
         <div class="tm-document-paste-report__summary">
-            <span>@string.Format(Loc["TmDocumentEditor_PasteReportSummary"], Warnings.Count)</span>
+            <span>@Loc.Plural("TmDocumentEditor_PasteReportSummary", Warnings.Count)</span>
             <button type="button"
                     data-testid="@TestId("document-paste-report-toggle")"
                     @onclick="ToggleDetailsAsync">

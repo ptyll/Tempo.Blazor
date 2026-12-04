@@ -17,6 +17,9 @@ export const EXPORT_LAYER_KINDS = Object.freeze([
 ]);
 
 const MIN_EXPORT_SCALE = 1;
+// Fáze 16: the page-navigator thumbnails paint through the same function at a FRACTION of the page (a thumbnail is ~100 px wide, a page 794 px),
+// so `exactScale` skips the 1x floor of the export clamp; the scale is still finite and positive.
+const MIN_EXACT_SCALE = 0.01;
 const MAX_EXPORT_SCALE = 3;
 const DEFAULT_EXPORT_SCALE = 2;
 
@@ -29,6 +32,15 @@ export function clampExportScale(scale) {
     }
 
     return Math.min(MAX_EXPORT_SCALE, Math.max(MIN_EXPORT_SCALE, value));
+}
+
+function clampExactScale(scale) {
+    const value = Number(scale);
+    if (!Number.isFinite(value) || value <= 0) {
+        return MIN_EXACT_SCALE;
+    }
+
+    return Math.min(MAX_EXPORT_SCALE, Math.max(MIN_EXACT_SCALE, value));
 }
 
 /// Builds the display list once for a whole document so callers can render every page without
@@ -44,6 +56,9 @@ export function buildPageImageDisplayList(model, layout, options = {}) {
 
 /// Renders a single page of a pre-built display list onto a freshly created canvas. Returns the
 /// canvas plus the logical page geometry and the applied scale.
+// Additive options (fáze 16, thumbnails): `exactScale` keeps a fractional scale below 1 (clamped to 0.01–3), `canvas` repaints an EXISTING canvas
+// (resized, so its backing store is reused instead of allocated again) and `pageCommands` hands in this page's printable commands already
+// grouped, so painting 30 thumbnails does not filter the whole display list 30 times.
 export function renderDisplayListPageToCanvas(displayList, pageIndex, options = {}) {
     const pages = Array.isArray(displayList?.pages) ? displayList.pages : [];
     const index = Math.max(0, Number(pageIndex) || 0);
@@ -52,14 +67,14 @@ export function renderDisplayListPageToCanvas(displayList, pageIndex, options = 
         throw new Error(`page-image-export: page index ${index} is out of range (pageCount=${pages.length}).`);
     }
 
-    const scale = clampExportScale(options.scale);
-    const createCanvas = resolveCanvasFactory(options.createCanvas);
+    const scale = options.exactScale === true ? clampExactScale(options.scale) : clampExportScale(options.scale);
+    const createCanvas = options.canvas ? null : resolveCanvasFactory(options.createCanvas);
     const logicalWidth = Math.max(1, Number(page.width) || 1);
     const logicalHeight = Math.max(1, Number(page.height) || 1);
     const backingWidth = Math.round(logicalWidth * scale);
     const backingHeight = Math.round(logicalHeight * scale);
 
-    const canvas = createCanvas(backingWidth, backingHeight);
+    const canvas = options.canvas || createCanvas(backingWidth, backingHeight);
     canvas.width = backingWidth;
     canvas.height = backingHeight;
 
@@ -82,8 +97,11 @@ export function renderDisplayListPageToCanvas(displayList, pageIndex, options = 
         layers.set(kind, canvas);
     }
 
-    const pageCommands = (Array.isArray(displayList.commands) ? displayList.commands : [])
-        .filter(command => (Number(command.pageIndex) || 0) === index && EXPORT_LAYER_KINDS.includes(command.layer));
+    // A caller-grouped list is still filtered: the printable layers are a property of the RENDERER, not of whoever groups the commands (never chrome).
+    const pageCommands = Array.isArray(options.pageCommands)
+        ? options.pageCommands.filter(command => EXPORT_LAYER_KINDS.includes(command.layer))
+        : (Array.isArray(displayList.commands) ? displayList.commands : [])
+            .filter(command => (Number(command.pageIndex) || 0) === index && EXPORT_LAYER_KINDS.includes(command.layer));
     paintDisplayList(layers, { ...displayList, commands: pageCommands });
 
     return { canvas, pageIndex: index, width: logicalWidth, height: logicalHeight, scale };

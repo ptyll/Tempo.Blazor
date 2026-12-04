@@ -1,71 +1,99 @@
 @namespace Tempo.Blazor.Components.DocumentEditor
 @inherits Tempo.Blazor.Components.TmComponentBase
-@using Microsoft.JSInterop
 @using Tempo.Blazor.DocumentEditor.Models
-@inject IJSRuntime JSRuntime
-@implements IAsyncDisposable
 
-<section @ref="_dialog"
-         class="tm-document-version-dialog"
-         role="dialog"
-         aria-modal="true"
-         aria-label="@Loc["TmDocumentEditor_CreateVersion"]"
+@* Redesign 146c7e1b, phase 5 (G6): the version dialog is the core TmModal - top layer, the core focus scope (trap, Escape,
+   focus return) and, on a mobile layout, a bottom sheet. The editor renders it as a SIBLING of the floating root (a fixed or
+   container ancestor would be the modal's containing block). The test id rides the overlay, so it is the scrim; the card is
+   .tm-modal-container. *@
+<TmModal Show="true"
+         Title="@Loc["TmDocumentEditor_CreateVersion"]"
+         Size="ModalSize.Small"
+         MobilePresentation="MobilePresentation.Auto"
+         TrackVirtualKeyboard="true"
+         FooterLayout="FooterLayout.Inline"
+         InitialFocusTargetId="@_labelInputId"
+         CloseButtonAdditionalAttributes="@CloseButtonAttributes"
+         Class="tm-document-version-dialog"
+         RestoreFocusTargetId="@RestoreFocusTargetId"
+         OnClose="OnCancel"
          data-testid="@TestId("document-version-dialog")">
-    <header class="tm-document-version-dialog__header">
-        <h3>@Loc["TmDocumentEditor_CreateVersion"]</h3>
-        <button type="button"
-                class="tm-document-version-dialog__icon-button"
-                title="@Loc["TmDocumentEditor_CloseVersionDialog"]"
-                aria-label="@Loc["TmDocumentEditor_CloseVersionDialog"]"
-                @onclick="OnCancel"
-                data-testid="@TestId("document-version-dialog-close")">
-            <TmIcon Name="x" Size="IconSize.Sm" />
-        </button>
-    </header>
+    <ChildContent>
+        @* A real form (phase 6, DE-2.5): Enter in the label field submits, the footer's primary button is bound to it through the `form`
+           attribute (the modal footer is a sibling of the body, so it cannot sit inside the form). *@
+        <form id="@_formId"
+              class="tm-document-version-dialog__form"
+              novalidate
+              @onsubmit="SubmitAsync"
+              @onsubmit:preventDefault="true">
+            <p class="tm-document-version-dialog__intro" data-testid="@TestId("document-version-intro")">@Loc["TmDocumentEditor_VersionDialogIntro"]</p>
 
-    <label>
-        <span>@Loc["TmDocumentEditor_VersionKind"]</span>
-        <select @ref="_kindSelect"
-                value="@_kind"
-                @onchange="ChangeKind"
-                data-testid="@TestId("document-version-kind")">
-            <option value="@DocumentVersionKind.Minor">@Loc["TmDocumentEditor_VersionKindMinor"]</option>
-            <option value="@DocumentVersionKind.Major">@Loc["TmDocumentEditor_VersionKindMajor"]</option>
-        </select>
-    </label>
+            @* The hints live OUTSIDE the labels: a hint inside a <label> would become part of the control's accessible name; here it is its description only (aria-describedby). *@
+            <div class="tm-document-version-dialog__field">
+                <label for="@_kindSelectId">@Loc["TmDocumentEditor_VersionKind"]</label>
+                <select id="@_kindSelectId"
+                        class="tm-input"
+                        value="@_kind"
+                        aria-describedby="@_kindHintId"
+                        @onchange="ChangeKind"
+                        data-testid="@TestId("document-version-kind")">
+                    <option value="@DocumentVersionKind.Minor">@Loc["TmDocumentEditor_VersionKindMinor"]</option>
+                    <option value="@DocumentVersionKind.Major">@Loc["TmDocumentEditor_VersionKindMajor"]</option>
+                </select>
+                <small id="@_kindHintId" class="tm-document-version-dialog__hint">@Loc["TmDocumentEditor_VersionKindHint"]</small>
+            </div>
 
-    <label>
-        <span>@Loc["TmDocumentEditor_VersionLabel"]</span>
-        <input value="@_label" @oninput="args => _label = args.Value?.ToString()" data-testid="@TestId("document-version-label")" />
-    </label>
+            <div class="tm-document-version-dialog__field">
+                <label for="@_labelInputId">@Loc["TmDocumentEditor_VersionLabel"]</label>
+                <input id="@_labelInputId" class="tm-input" value="@_label" aria-describedby="@_labelHintId" @oninput="args => _label = args.Value?.ToString()" data-testid="@TestId("document-version-label")" />
+                <small id="@_labelHintId" class="tm-document-version-dialog__hint">@Loc["TmDocumentEditor_VersionLabelHint"]</small>
+            </div>
 
-    <label>
-        <span>@Loc["TmDocumentEditor_VersionDescription"]</span>
-        <textarea value="@_description" @oninput="args => _description = args.Value?.ToString()" data-testid="@TestId("document-version-description")"></textarea>
-    </label>
+            <div class="tm-document-version-dialog__field">
+                <label for="@_descriptionInputId">@Loc["TmDocumentEditor_VersionDescription"]</label>
+                <textarea id="@_descriptionInputId"
+                          class="tm-input"
+                          value="@_description"
+                          aria-invalid="@(string.IsNullOrWhiteSpace(_validationMessage) ? null : "true")"
+                          aria-describedby="@(string.IsNullOrWhiteSpace(_validationMessage) ? _descriptionHintId : $"{_descriptionHintId} {_errorId}")"
+                          @oninput="HandleDescriptionInput"
+                          data-testid="@TestId("document-version-description")"></textarea>
+                <small id="@_descriptionHintId" class="tm-document-version-dialog__hint">@Loc["TmDocumentEditor_VersionDescriptionHint"]</small>
+            </div>
 
-    @if (!string.IsNullOrWhiteSpace(_validationMessage))
-    {
-        <div class="tm-document-version-dialog__error" role="alert" data-testid="@TestId("document-version-error")">@_validationMessage</div>
-    }
-
-    <footer class="tm-document-version-dialog__actions">
-        <button type="button" @onclick="OnCancel" data-testid="@TestId("document-version-cancel")">@Loc["TmDocumentEditor_Cancel"]</button>
-        <button type="button" @onclick="SubmitAsync" disabled="@IsBusy" data-testid="@TestId("document-version-create-submit")">
+            @if (!string.IsNullOrWhiteSpace(_validationMessage))
+            {
+                <div class="tm-document-version-dialog__error" id="@_errorId" role="alert" data-testid="@TestId("document-version-error")">@_validationMessage</div>
+            }
+        </form>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="tm-btn tm-btn-sm tm-btn-secondary" @onclick="OnCancel" data-testid="@TestId("document-version-cancel")">@Loc["TmDocumentEditor_Cancel"]</button>
+        <button type="submit" form="@_formId" class="tm-btn tm-btn-sm tm-btn-primary" disabled="@IsBusy" data-testid="@TestId("document-version-create-submit")">
             @Loc["TmDocumentEditor_CreateVersion"]
         </button>
-    </footer>
-</section>
+    </Footer>
+</TmModal>
 
 @code {
+    /// <summary>
+    /// The id of the element focus returns to when the dialog closes - the editor passes its canvas input, so the keyboard lands back in
+    /// the document whatever opened the dialog (the command palette is gone by then). Null keeps the core modal's own restore (the opener).
+    /// </summary>
+    [Parameter] public string? RestoreFocusTargetId { get; set; }
+
+    private readonly string _labelInputId = $"tm-document-version-label-{Guid.NewGuid():N}";
+    private readonly string _descriptionInputId = $"tm-document-version-description-{Guid.NewGuid():N}";
+    private readonly string _kindSelectId = $"tm-document-version-kind-{Guid.NewGuid():N}";
+    private readonly string _formId = $"tm-document-version-form-{Guid.NewGuid():N}";
+    private readonly string _errorId = $"tm-document-version-error-{Guid.NewGuid():N}";
+    private readonly string _kindHintId = $"tm-document-version-kind-hint-{Guid.NewGuid():N}";
+    private readonly string _labelHintId = $"tm-document-version-label-hint-{Guid.NewGuid():N}";
+    private readonly string _descriptionHintId = $"tm-document-version-description-hint-{Guid.NewGuid():N}";
     private DocumentVersionKind _kind = DocumentVersionKind.Minor;
     private string? _label;
     private string? _description;
     private string? _validationMessage;
-    private ElementReference _dialog;
-    private ElementReference _kindSelect;
-    private DocumentEditorFocusTrapController? _focusTrap;
-    private bool _focusTrapActive;
 
     /// <summary>Whether create action is currently running.</summary>
     [Parameter] public bool IsBusy { get; set; }
@@ -79,18 +107,10 @@
     /// <summary>Raised when the dialog should close without creating a version.</summary>
     [Parameter] public EventCallback OnCancel { get; set; }
 
-    /// <inheritdoc />
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    private Dictionary<string, object> CloseButtonAttributes => new()
     {
-        if (_focusTrapActive)
-        {
-            return;
-        }
-
-        _focusTrap ??= new DocumentEditorFocusTrapController(JSRuntime);
-        await _focusTrap.ActivateAsync(_dialog, _kindSelect);
-        _focusTrapActive = true;
-    }
+        ["data-testid"] = TestId("document-version-dialog-close"),
+    };
 
     private void ChangeKind(ChangeEventArgs args)
     {
@@ -101,8 +121,23 @@
         }
     }
 
+    private void HandleDescriptionInput(ChangeEventArgs args)
+    {
+        _description = args.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(_description))
+        {
+            _validationMessage = null;
+        }
+    }
+
     private async Task SubmitAsync()
     {
+        // Enter in the label field submits the form; a create that is already running must not be started a second time.
+        if (IsBusy)
+        {
+            return;
+        }
+
         if (RequireMajorDescription
             && _kind == DocumentVersionKind.Major
             && string.IsNullOrWhiteSpace(_description))
@@ -117,15 +152,5 @@
             Label = string.IsNullOrWhiteSpace(_label) ? null : _label.Trim(),
             Description = string.IsNullOrWhiteSpace(_description) ? null : _description.Trim()
         });
-    }
-
-    /// <inheritdoc />
-    public async ValueTask DisposeAsync()
-    {
-        if (_focusTrap is not null)
-        {
-            await _focusTrap.ReleaseAsync(restoreFocus: true);
-            await _focusTrap.DisposeAsync();
-        }
     }
 }

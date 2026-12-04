@@ -75,4 +75,49 @@ public sealed class NotionColorTokensTests
     {
         NotionColorTokens.OptionSolid(stored).Should().Be("var(--tm-color-primary)");
     }
+
+    // ── Plan 146c7e1b phase 37 — legacy hex → nearest palette name (the editor's dots) ─────
+
+    [Theory]
+    [InlineData("green", "green")]
+    [InlineData("Red", "red")]
+    [InlineData("#e03e3e", "red")]
+    [InlineData("#10b981", "green")]   // emerald — the old demo "Low" priority
+    [InlineData("#f59e0b", "yellow")]  // amber — the old demo "Medium" priority
+    [InlineData("#ef4444", "red")]
+    [InlineData("#3b82f6", "blue")]
+    [InlineData("#8b5cf6", "purple")]
+    [InlineData("#7c3aed", "purple")]
+    [InlineData("#ec4899", "pink")]
+    [InlineData("#9ca3af", "gray")]
+    [InlineData("#d1d5db", "gray")]
+    [InlineData("#6b7280", "gray")]
+    [InlineData("#abc", "gray")]       // the short form expands (#aabbcc)
+    public void NearestName_MapsAPaletteNameOrAnyHexOntoThePalette(string stored, string expected)
+    {
+        NotionColorTokens.NearestName(stored).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("not-a-colour")]
+    [InlineData("#12")]
+    [InlineData("#gggggg")]
+    public void NearestName_LeavesAnUnparseableValueAlone(string? stored)
+    {
+        NotionColorTokens.NearestName(stored).Should().BeNull(
+            "only a real hex is mapped; the caller keeps the stored value");
+    }
+
+    [Fact]
+    public void NearestName_EveryPaletteNameMapsToItself()
+    {
+        foreach (var name in new[] { "gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red" })
+        {
+            NotionColorTokens.NearestName(NotionColorTokens.InlineHex(name, background: false))
+                .Should().Be(name, "the palette ink hex is the reference point of its own colour");
+        }
+    }
 }

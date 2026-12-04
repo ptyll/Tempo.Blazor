@@ -1,3 +1,5 @@
+import { stringSignature } from '../render/signature-hash.mjs';
+
 export function createTileCache(options = {}) {
     const maxEntries = Math.max(1, Number(options.maxEntries || 160) || 160);
     const entries = new Map();
@@ -93,8 +95,29 @@ export function createTileCache(options = {}) {
 // old implementation joined into one giant string — building that string allocated O(page text)
 // per page on EVERY paint, including 100% cache hits. Two independent 32-bit accumulators plus the
 // command count keep the collision odds negligible for a paint cache.
+//
+// Phase 24: a display list built by buildDisplayList carries its commands per page (`pageCommands`), and an unchanged page reuses the SAME array
+// across builds. The signature then reads only that page's commands (not the whole document, once per visible page) and is memoized on the array.
+const PAGE_SIGNATURE_MEMO = new WeakMap();
 export function pageSignature(displayList, pageIndex) {
     const normalizedPageIndex = Number(pageIndex) || 0;
+    const byPage = displayList?.pageCommands;
+    if (byPage instanceof Map) {
+        const pageCommands = byPage.get(normalizedPageIndex) || [];
+        const memoized = PAGE_SIGNATURE_MEMO.get(pageCommands);
+        if (memoized !== undefined) {
+            return memoized;
+        }
+
+        const computed = computePageSignature(pageCommands, normalizedPageIndex);
+        PAGE_SIGNATURE_MEMO.set(pageCommands, computed);
+        return computed;
+    }
+
+    return computePageSignature(displayList?.commands || [], normalizedPageIndex);
+}
+
+function computePageSignature(commands, normalizedPageIndex) {
     let hashA = 5381;
     let hashB = 52711;
     let count = 0;
@@ -114,7 +137,7 @@ export function pageSignature(displayList, pageIndex) {
         mixString(Math.round(Number(value || 0) * 100) / 100);
     };
 
-    for (const command of displayList?.commands || []) {
+    for (const command of commands) {
         if (Number(command?.pageIndex || 0) !== normalizedPageIndex || !isContentCacheCommand(command)) {
             continue;
         }
@@ -130,6 +153,12 @@ export function pageSignature(displayList, pageIndex) {
         mixString(command.text || '');
         mixString(command.fill || '');
         mixString(command.stroke || '');
+        // An image source and the text style (colour, family, size, weight) change what is painted without moving a box.
+        mixString(stringSignature(command.url));
+        mixString(command.style?.color || '');
+        mixString(command.style?.fontFamily || '');
+        mixNumber(command.style?.fontSize);
+        mixString(command.style?.fontWeight || '');
         // Rotation/flip do not change the axis-aligned x/y/width/height, so without them a rotate (or flip)
         // yielded an identical signature and the page was never repainted (the bitmap stayed upright).
         mixNumber(command.rotation);

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Tempo.Blazor.Abstractions.Layout;
 using Tempo.Blazor.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -70,6 +71,11 @@ public partial class TmNotionPageHistory : TmComponentBase, IAsyncDisposable
     private bool                    _mobilePreview;
     private readonly List<Guid>     _picked = [];
     private Guid?                   _focusedVersionId;
+    private Guid?                   _focusPending;
+    private readonly Dictionary<Guid, ElementReference> _versionRefs = [];
+    private ElementReference _versionListRef;
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
     private bool                    _wasVisible;
 
     private string                  _error              = string.Empty;
@@ -123,6 +129,7 @@ public partial class TmNotionPageHistory : TmComponentBase, IAsyncDisposable
         if (Context.HistoryProvider is null || string.IsNullOrEmpty(PageId)) return;
 
         _versionsLoading = true;
+        _versionRefs.Clear();
         _error = string.Empty;
         StateHasChanged();
 
@@ -189,24 +196,27 @@ public partial class TmNotionPageHistory : TmComponentBase, IAsyncDisposable
         }
     }
 
-    private async Task HandleVersionKeyDownAsync(KeyboardEventArgs e, IPageVersion version)
+    /// <summary>
+    /// The version button keeps ONE tab stop for the list (roving): ↑/↓ move the real focus, Home/End
+    /// jump. Enter and Space stay with the native button (preview) — the compare checkbox next to it
+    /// toggles on its own Space, so neither key is emulated here.
+    /// </summary>
+    private Task HandleVersionKeyDownAsync(KeyboardEventArgs e, IPageVersion version)
     {
         var index = IndexOf(version);
         switch (e.Key)
         {
-            case " " or "Spacebar":
-                PickVersion(version);
-                break;
-            case "Enter":
-                await PreviewVersionAsync(version);
-                break;
             case "ArrowDown":
-                await MoveFocusAsync(index + 1);
-                break;
+                return MoveFocusAsync(index + 1);
             case "ArrowUp":
-                await MoveFocusAsync(index - 1);
-                break;
+                return MoveFocusAsync(index - 1);
+            case "Home":
+                return MoveFocusAsync(0);
+            case "End":
+                return MoveFocusAsync(_versions.Count - 1);
         }
+
+        return Task.CompletedTask;
     }
 
     private int IndexOf(IPageVersion version)
@@ -219,10 +229,31 @@ public partial class TmNotionPageHistory : TmComponentBase, IAsyncDisposable
         return -1;
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Visible && _versions.Count > 0 && !_versionsLoading)
+        {
+            // ArrowUp/Down/Home/End on a version must not also scroll the page; idempotent per element.
+            try { await JS.InvokeVoidAsync("tmNotionEditor.guardListboxKeys", _versionListRef); }
+            catch { /* prerender / test */ }
+        }
+
+        if (_focusPending is { } id)
+        {
+            _focusPending = null;
+            if (_versionRefs.TryGetValue(id, out var target))
+            {
+                try { await target.FocusAsync(); }
+                catch { /* prerender / a detached row */ }
+            }
+        }
+    }
+
     private async Task MoveFocusAsync(int index)
     {
         if (index < 0 || index >= _versions.Count) return;
         _focusedVersionId = _versions[index].Id;
+        _focusPending     = _focusedVersionId;
         await InvokeAsync(StateHasChanged);
     }
 

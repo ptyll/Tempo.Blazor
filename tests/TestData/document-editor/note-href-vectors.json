@@ -1,0 +1,242 @@
+{
+  "description": "Shared vectors of the note hyperlink allow-list (decision DE-REFLOW-NOTES-RICH-INLINE). Read by reflow-notes.test.mjs (isSafeNoteHref / normalizeNoteHref) and by DocumentNoteInlineLinksTests (DocumentNoteInlineLinks.IsSafeHref / Normalize): the two implementations must agree on every line. 'normalized' is what an accepted href is emitted as (ASCII C0 controls and spaces are stripped at both ends only).",
+  "cases": [
+    {
+      "name": "https with query and fragment",
+      "href": "https://example.com/a?b=1#c",
+      "safe": true,
+      "normalized": "https://example.com/a?b=1#c"
+    },
+    {
+      "name": "upper-case scheme",
+      "href": "HTTPS://EXAMPLE.COM/",
+      "safe": true,
+      "normalized": "HTTPS://EXAMPLE.COM/"
+    },
+    {
+      "name": "http",
+      "href": "http://example.com",
+      "safe": true,
+      "normalized": "http://example.com"
+    },
+    {
+      "name": "mailto",
+      "href": "mailto:a@example.cz",
+      "safe": true,
+      "normalized": "mailto:a@example.cz"
+    },
+    {
+      "name": "tel",
+      "href": "tel:+420123456789",
+      "safe": true,
+      "normalized": "tel:+420123456789"
+    },
+    {
+      "name": "absolute path",
+      "href": "/docs/a",
+      "safe": true,
+      "normalized": "/docs/a"
+    },
+    {
+      "name": "fragment",
+      "href": "#top",
+      "safe": true,
+      "normalized": "#top"
+    },
+    {
+      "name": "query",
+      "href": "?page=2",
+      "safe": true,
+      "normalized": "?page=2"
+    },
+    {
+      "name": "relative file",
+      "href": "docs/a.html",
+      "safe": true,
+      "normalized": "docs/a.html"
+    },
+    {
+      "name": "relative parent",
+      "href": "../up.html",
+      "safe": true,
+      "normalized": "../up.html"
+    },
+    {
+      "name": "colon after a slash is a relative path",
+      "href": "a/b:c",
+      "safe": true,
+      "normalized": "a/b:c"
+    },
+    {
+      "name": "trailing newline is stripped",
+      "href": "https://example.com/\n",
+      "safe": true,
+      "normalized": "https://example.com/"
+    },
+    {
+      "name": "trailing CR LF and space are stripped",
+      "href": "https://example.com/\r\n ",
+      "safe": true,
+      "normalized": "https://example.com/"
+    },
+    {
+      "name": "leading tab is stripped",
+      "href": "\thttps://example.com/",
+      "safe": true,
+      "normalized": "https://example.com/"
+    },
+    {
+      "name": "leading newline is stripped",
+      "href": "\nhttps://example.com/",
+      "safe": true,
+      "normalized": "https://example.com/"
+    },
+    {
+      "name": "entity-looking colon stays inert text of a relative reference",
+      "href": "javascript&colon;x",
+      "safe": true,
+      "normalized": "javascript&colon;x"
+    },
+    {
+      "name": "numeric entity before a colon is a fragment, a relative reference",
+      "href": "&#106;avascript:x",
+      "safe": true,
+      "normalized": "&#106;avascript:x"
+    },
+    {
+      "name": "javascript",
+      "href": "javascript:alert(1)",
+      "safe": false
+    },
+    {
+      "name": "JAVASCRIPT upper case",
+      "href": "JAVASCRIPT:alert(1)",
+      "safe": false
+    },
+    {
+      "name": "mixed case javascript",
+      "href": "JaVaScRiPt:alert(1)",
+      "safe": false
+    },
+    {
+      "name": "vbscript",
+      "href": "vbscript:msgbox(1)",
+      "safe": false
+    },
+    {
+      "name": "data",
+      "href": "data:text/html,<script>alert(1)</script>",
+      "safe": false
+    },
+    {
+      "name": "file",
+      "href": "file:///etc/passwd",
+      "safe": false
+    },
+    {
+      "name": "blob",
+      "href": "blob:https://example.com/x",
+      "safe": false
+    },
+    {
+      "name": "space inside the scheme",
+      "href": "java script:alert(1)",
+      "safe": false
+    },
+    {
+      "name": "tab inside the scheme",
+      "href": "java\tscript:alert(1)",
+      "safe": false
+    },
+    {
+      "name": "newline inside the scheme",
+      "href": "java\nscript:alert(1)",
+      "safe": false
+    },
+    {
+      "name": "leading tab then javascript",
+      "href": "\tjavascript:alert(1)",
+      "safe": false
+    },
+    {
+      "name": "leading newline then javascript",
+      "href": "\njavascript:alert(1)",
+      "safe": false
+    },
+    {
+      "name": "leading space then javascript",
+      "href": "  javascript:alert(1)",
+      "safe": false
+    },
+    {
+      "name": "trailing newline after javascript",
+      "href": "javascript:alert(1)\n",
+      "safe": false
+    },
+    {
+      "name": "byte order mark before javascript",
+      "href": "\ufeffjavascript:alert(1)",
+      "safe": false
+    },
+    {
+      "name": "no-break space before javascript",
+      "href": "\u00a0javascript:alert(1)",
+      "safe": false
+    },
+    {
+      "name": "next line (U+0085) before javascript",
+      "href": "\u0085javascript:alert(1)",
+      "safe": false
+    },
+    {
+      "name": "no-break space before https",
+      "href": "\u00a0https://example.com/",
+      "safe": false
+    },
+    {
+      "name": "byte order mark before https",
+      "href": "\ufeffhttps://example.com/",
+      "safe": false
+    },
+    {
+      "name": "DEL control character",
+      "href": "\u007fhttps://example.com/",
+      "safe": false
+    },
+    {
+      "name": "NUL inside",
+      "href": "https://exa\u0000mple.com/",
+      "safe": false
+    },
+    {
+      "name": "protocol-relative",
+      "href": "//evil.example/x",
+      "safe": false
+    },
+    {
+      "name": "backslash",
+      "href": "https://example.com\\evil",
+      "safe": false
+    },
+    {
+      "name": "empty",
+      "href": "",
+      "safe": false
+    },
+    {
+      "name": "spaces only",
+      "href": "   ",
+      "safe": false
+    },
+    {
+      "name": "newline only",
+      "href": "\n",
+      "safe": false
+    },
+    {
+      "name": "unknown scheme",
+      "href": "ftp://example.com/",
+      "safe": false
+    }
+  ]
+}

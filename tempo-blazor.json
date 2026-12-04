@@ -113,6 +113,7 @@
       "Tempo.Blazor.Components.TreeView",
       "Tempo.Blazor.Components.Workflow",
       "Tempo.Blazor.Configuration",
+      "Tempo.Blazor.Helpers",
       "Tempo.Blazor.Localization",
       "Tempo.Blazor.Resources",
       "Tempo.Blazor.Services"
@@ -2384,7 +2385,7 @@
       "kind": "Component",
       "category": "Activity",
       "namespace": "Tempo.Blazor.Components.Activity",
-      "description": "Internal dropdown component for {{token}} variable selection in rich text editors. Displays token keys, descriptions, and optional category grouping with sticky section headers. Supports keyboard navigation, query-based filtering, and an optional \"Create new token\" action at the bottom.",
+      "description": "Dropdown component for {{token}} variable selection in rich text editors. A listbox (role=listbox, options with stable ids and aria-selected, categories as named groups) that shows token keys, descriptions, and optional category grouping with sticky section headers. Supports keyboard navigation through MoveHighlightUp/Down and SelectHighlighted, query-based filtering, an optional \"Create new token\" action, an Inline mode for a host-provided surface, and ActiveDescendantId / OnActiveDescendantChanged for a host input that keeps the focus.",
       "packageId": "Tempo.Blazor",
       "sourcePath": "src/Tempo.Blazor/Components/Activity/TokenAutocomplete.razor",
       "documentationStatus": "merged",
@@ -2393,10 +2394,22 @@
       ],
       "parameters": [
         {
+          "name": "AriaLabel",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Accessible name of the token listbox. Null (default) uses the localized \"Available tokens\"."
+        },
+        {
           "name": "HighlightedIndex",
           "type": "int",
           "isRequired": false,
           "description": "The currently highlighted index."
+        },
+        {
+          "name": "Inline",
+          "type": "bool",
+          "isRequired": false,
+          "description": "Renders the list in flow (as wide as its container, no absolute popup or card chrome) for a host that provides the surface and the scrolling, such as a panel or a sheet. Defaults to false (the popup)."
         },
         {
           "name": "IsLoading",
@@ -2409,6 +2422,18 @@
           "type": "bool",
           "isRequired": false,
           "description": "Whether the autocomplete dropdown is visible."
+        },
+        {
+          "name": "ListId",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Stable id of the token listbox element; its options are named {ListId}-opt-{index}. Null (default) generates one per instance. A host whose focus stays in a filter input points aria-controls at it."
+        },
+        {
+          "name": "OnActiveDescendantChanged",
+          "type": "EventCallback<string?>",
+          "isRequired": false,
+          "description": "Raised after a render in which the id of the highlighted option (null when none) changed, so a host that keeps the focus in an input can mirror it into aria-activedescendant."
         },
         {
           "name": "OnCreateRequested",
@@ -2451,6 +2476,7 @@
       ],
       "cssClasses": [
         "tm-rte-token-dropdown",
+        "tm-rte-token-dropdown--inline",
         "tm-rte-token-item",
         "tm-rte-token-highlighted",
         "tm-rte-token-info",
@@ -2461,7 +2487,8 @@
         "tm-rte-token-empty",
         "tm-rte-token-separator",
         "tm-rte-token-create",
-        "tm-rte-token-create-icon"
+        "tm-rte-token-create-icon",
+        "tm-rte-token-group"
       ],
       "examples": [
         {
@@ -3661,7 +3688,13 @@
           "type": "AvatarColor",
           "isRequired": false,
           "default": "AvatarColor.Gray",
-          "description": "Background color for the initials fallback. Defaults to Gray."
+          "description": "Background color for the initials fallback. Defaults to Gray. A Color passed explicitly (even Gray) always wins over ColorKey."
+        },
+        {
+          "name": "ColorKey",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Optional stable key (a user id, an e-mail, a name) that picks the background color automatically: an ordinal hash of the key indexes the Blue / Pink / Green / Purple / Orange / Red palette, so the same key has the same color in every render, process and host. Ignored when Color is passed explicitly; an empty key keeps the default Gray."
         },
         {
           "name": "Name",
@@ -6012,7 +6045,7 @@
           "name": "Index",
           "kind": "Property",
           "type": "int",
-          "description": "The item's index within the accordion (registration order — DOM order for a static item list; an item inserted conditionally later is appended)."
+          "description": "The item's index within the accordion in DOM order, also for an item inserted conditionally and for a pure re-order of retained keyed items (read from the browser right after the render that may have moved the items, or at the toggle when still stale; the render-pass order without JavaScript). Captured before any host callback runs, so removing an item inside OnItemToggled never yields -1."
         },
         {
           "name": "Key",
@@ -7969,6 +8002,18 @@
           "description": "Icon name for: AlignVerticalJustifyCenter."
         },
         {
+          "name": "AlignVerticalJustifyEnd",
+          "kind": "Field",
+          "type": "string",
+          "description": "Icon name for: AlignVerticalJustifyEnd."
+        },
+        {
+          "name": "AlignVerticalJustifyStart",
+          "kind": "Field",
+          "type": "string",
+          "description": "Icon name for: AlignVerticalJustifyStart."
+        },
+        {
           "name": "AlignVerticalSpaceAround",
           "kind": "Field",
           "type": "string",
@@ -8369,18 +8414,6 @@
           "kind": "Field",
           "type": "string",
           "description": "Icon name for: FileText, Document."
-        },
-        {
-          "name": "FileType",
-          "kind": "Field",
-          "type": "string",
-          "description": "Icon name for: FileType, export typed file (PDF)."
-        },
-        {
-          "name": "Film",
-          "kind": "Field",
-          "type": "string",
-          "description": "Icon name for: Film, Video."
         }
       ]
     },
@@ -9702,6 +9735,18 @@
       "documentationStatus": "merged",
       "members": [
         {
+          "name": "Badge",
+          "kind": "Property",
+          "type": "string?",
+          "description": "An optional short count or state (\"3\", \"9+\") shown as a small badge beside the label of the TmMobileActionBar tile (a pending-changes count on a Comments action, say). Bar tiles only: the \"More\" menu entry carries no badge. Empty or null renders no badge. The text is part of the tile's accessible name, so it must read well after the label."
+        },
+        {
+          "name": "BadgeLabel",
+          "kind": "Property",
+          "type": "string?",
+          "description": "The words behind Badge (\"3 to review\"). When set, the badge pill is decorative (aria-hidden) and the tile's accessible name reads \", {BadgeLabel}\" after the label through a visually hidden span; without it the pill's own text is part of the name."
+        },
+        {
           "name": "Checked",
           "kind": "Property",
           "type": "bool?",
@@ -9724,6 +9769,12 @@
           "kind": "Property",
           "type": "bool",
           "description": "Disables the action. Disabled items render as disabled buttons/menuitems."
+        },
+        {
+          "name": "DisabledReason",
+          "kind": "Property",
+          "type": "string?",
+          "description": "The words behind a disabled action (\"Not available while comparing versions\"). Honoured by the \"More\" menu (ActionOverflowMenu) only, and only while Disabled is true: the entry then renders aria-disabled=\"true\" INSTEAD of the native disabled (it stays in the roving order, so a keyboard and a screen reader reach it), activating it does nothing and keeps the menu open, and the reason is a visible line under the label that aria-describedby points at. null or blank (default) keeps the native disabled entry."
         },
         {
           "name": "Group",
@@ -9778,6 +9829,12 @@
           "kind": "Property",
           "type": "ActionOverflow",
           "description": "Pins the item to the surface or to the overflow menu, independently of Priority: Never keeps it on the surface, Always puts it in the \"More\" menu even when the budget would show it, Auto (default) lets the budget and the priority rank decide. Never-pinned items count against the visible budget; always-pinned items do not."
+        },
+        {
+          "name": "Primary",
+          "kind": "Property",
+          "type": "bool",
+          "description": "Marks the action as the primary call to action: its TmMobileActionBar tile is a filled button (icon beside the label) in the primary colour instead of an icon-over-label tile. One per bar is the intent; the menu entry is unchanged."
         },
         {
           "name": "Priority",
@@ -10496,6 +10553,140 @@
       ]
     },
     {
+      "itemName": "ToolbarReasonProxyKind",
+      "kind": "Enum",
+      "category": "Components",
+      "namespace": "Tempo.Blazor.Components.Toolbar",
+      "description": "What a disabled toolbar control is, so its TmToolbarReasonProxy can mirror the role of the control it covers.",
+      "packageId": "Tempo.Blazor",
+      "sourcePath": "src/Tempo.Blazor/Components/Toolbar/ToolbarReasonProxyKind.cs",
+      "documentationStatus": "merged",
+      "values": [
+        {
+          "name": "Select",
+          "description": "A native select: the proxy is a combobox (aria-expanded=\"false\")."
+        },
+        {
+          "name": "Picker",
+          "description": "Any popup trigger - a colour picker, a dropdown, a menu button: the proxy is a button with the real trigger's aria-haspopup (TmToolbarReasonProxy.PopupKind)."
+        }
+      ]
+    },
+    {
+      "itemName": "ToolbarReasonTooltipState",
+      "kind": "Class",
+      "category": "Components",
+      "namespace": "Tempo.Blazor.Components.Toolbar",
+      "description": "Library infrastructure (hidden from editor completion, public only because the DocumentEditor is another assembly): The show / dismiss state of the reason tooltip of a disabled toolbar control (TmToolbarButton.DisabledReason, TmToolbarReasonProxy), shared by both and by the DocumentEditor's header reason buttons (decision TOOLBAR-REASON-STATE-SHARED) so they cannot drift: the card opens on keyboard focus, on hover and on a tap (a touch has neither), and the first Escape dismisses it without moving the focus (WCAG 1.4.13). The CSS paints the card; this only decides WHEN it is visible, so Escape can be reported exactly while the card is up. Host applications have no reason to use it.",
+      "packageId": "Tempo.Blazor",
+      "sourcePath": "src/Tempo.Blazor/Components/Toolbar/ToolbarReasonTooltipState.cs",
+      "documentationStatus": "merged",
+      "members": [
+        {
+          "name": "Clear",
+          "kind": "Method",
+          "type": "void",
+          "description": "Forgets everything (the control was enabled again): the next disabled period starts with a closed card."
+        },
+        {
+          "name": "Close",
+          "kind": "Method",
+          "type": "bool",
+          "description": "Closes a tapped card now (another card was revealed): the timer is cancelled. Returns whether a card was open."
+        },
+        {
+          "name": "Dispose",
+          "kind": "Method",
+          "type": "void",
+          "description": "Cancels the tap timer."
+        },
+        {
+          "name": "IsActivationKey",
+          "kind": "Method",
+          "type": "bool",
+          "description": "Whether the key is Enter or Space without a modifier: what activates a control (the tap of a keyboard).",
+          "parameters": [
+            {
+              "name": "args",
+              "type": "KeyboardEventArgs"
+            }
+          ]
+        },
+        {
+          "name": "OnBlur",
+          "kind": "Method",
+          "type": "void",
+          "description": "The control lost focus; a dismissed card is re-armed for the next focus."
+        },
+        {
+          "name": "OnEnter",
+          "kind": "Method",
+          "type": "void",
+          "description": "The pointer entered the control."
+        },
+        {
+          "name": "OnFocus",
+          "kind": "Method",
+          "type": "void",
+          "description": "The control received focus."
+        },
+        {
+          "name": "OnKeyDown",
+          "kind": "Method",
+          "type": "bool",
+          "description": "Escape dismisses the card while it shows (no other key does anything). Returns whether THIS keydown dismissed a card.",
+          "parameters": [
+            {
+              "name": "args",
+              "type": "KeyboardEventArgs"
+            }
+          ]
+        },
+        {
+          "name": "OnLeave",
+          "kind": "Method",
+          "type": "void",
+          "description": "The pointer left the control; a dismissed card is re-armed. A TAPPED card keeps its own ~4 s (a touch fires a synthetic mouseleave right after the tap, which must not close it)."
+        },
+        {
+          "name": "Reveal",
+          "kind": "Method",
+          "type": "void",
+          "description": "A tap (or Enter / Space) on the disabled control shows the card for a moment."
+        },
+        {
+          "name": "Dismissed",
+          "kind": "Property",
+          "type": "bool",
+          "description": "Escape dismissed the card; the next focus / hover (after a blur / leave) brings it back."
+        },
+        {
+          "name": "Focused",
+          "kind": "Property",
+          "type": "bool",
+          "description": "The control has keyboard focus (and has not blurred since)."
+        },
+        {
+          "name": "Hovered",
+          "kind": "Property",
+          "type": "bool",
+          "description": "The pointer is over the control (and has not left since)."
+        },
+        {
+          "name": "Open",
+          "kind": "Property",
+          "type": "bool",
+          "description": "A tap (or Enter / Space) opened the card and its timer has not run out."
+        },
+        {
+          "name": "Visible",
+          "kind": "Property",
+          "type": "bool",
+          "description": "Whether the card is showing right now."
+        }
+      ]
+    },
+    {
       "itemName": "TooltipPosition",
       "kind": "Enum",
       "category": "Components",
@@ -11160,13 +11351,19 @@
           "name": "ExpandedKeys",
           "type": "IReadOnlyCollection<string>?",
           "isRequired": false,
-          "description": "Group control of the expansion state by item key (@bind-ExpandedKeys). While non-null, every keyed item is owned by this parameter (its own IsExpanded is ignored); items without a key stay self-managed. Keys compare ordinally (case-sensitive) and duplicate Keys share one state. Single mode keeps at most one RENDERED item expanded — a seed with several keys keeps the first item in registration order — while keys without a matching item survive every snapshot untouched at its end."
+          "description": "Group control of the expansion state by item key (@bind-ExpandedKeys). While non-null, every keyed item is owned by this parameter (its own IsExpanded is ignored); items without a key stay self-managed. Keys compare ordinally (case-sensitive) and duplicate Keys share one state. Single mode keeps at most one RENDERED item expanded — a seed with several keys keeps the first item in DOM order — while keys without a matching item survive every snapshot untouched at its end."
         },
         {
           "name": "ExpandedKeysChanged",
           "type": "EventCallback<IReadOnlyCollection<string>>",
           "isRequired": false,
-          "description": "Raised once per user toggle with the new immutable key snapshot (registration order — DOM order for a static item list; an item inserted conditionally later is appended). A host that does not adopt the snapshot rejects the toggle."
+          "description": "Raised once per user toggle with the new immutable key snapshot (DOM order of the items — also for an item inserted conditionally and for a pure re-order of retained keyed items: a host that binds this callback makes the accordion read the real DOM order from the browser right after the render that may have moved the items, or at the toggle when it is still stale; on Blazor Server the single-mode first-expanded-key correction lags by one round trip; without JavaScript, or for an item mounted before the callback was bound, the render-pass order is used). A host that does not adopt the snapshot rejects the toggle."
+        },
+        {
+          "name": "HeadingLevel",
+          "type": "int?",
+          "isRequired": false,
+          "description": "Default heading level (2-6) of every item: the header button is wrapped in an <hN> element (the WAI-ARIA accordion pattern). null (default) renders no heading and the DOM is unchanged. An item's own HeadingLevel wins; a value outside 2-6 is clamped. Items are refreshed when the value changes."
         },
         {
           "name": "Multiple",
@@ -11178,7 +11375,7 @@
           "name": "OnItemToggled",
           "type": "EventCallback<AccordionItemToggleEventArgs>",
           "isRequired": false,
-          "description": "Raised for every user-driven expansion change — the clicked item and, in single mode, each sibling closed implicitly (close notifications come first). Carries Key (null for keyless items), Expanded and the registration Index."
+          "description": "Raised for every user-driven expansion change — the clicked item and, in single mode, each sibling closed implicitly (close notifications come first). Carries Key (null for keyless items), Expanded and the DOM Index (captured before the host callback runs; read from the browser when the order is stale, so a re-ordered or conditionally inserted item reports its rendered position). Toggles run one at a time."
         }
       ],
       "cssClasses": [
@@ -11192,6 +11389,10 @@
         {
           "title": "URL-synced group control (@bind-ExpandedKeys)",
           "code": "<TmAccordion ExpandedKeys=\"_expanded\" ExpandedKeysChanged=\"OnExpandedChanged\">\n    <TmAccordionItem Key=\"install\" Title=\"Install\">...</TmAccordionItem>\n    <TmAccordionItem Key=\"dark-mode\" Title=\"Dark mode\">...</TmAccordionItem>\n</TmAccordion>\n\n@code {\n    private IReadOnlyCollection<string> _expanded = Array.Empty<string>();\n\n    private void OnExpandedChanged(IReadOnlyCollection<string> keys)\n    {\n        _expanded = keys;\n        // e.g. sync the URL: Nav.NavigateTo(Nav.GetUriWithQueryParameter(\"expanded\",\n        //     keys.Count == 0 ? null : string.Join(',', keys)), replace: true);\n    }\n}"
+        },
+        {
+          "title": "Headings for assistive technology (HeadingLevel)",
+          "code": "<TmAccordion HeadingLevel=\"3\">\n    <TmAccordionItem Title=\"Shipping\" AssociateIds=\"true\">...</TmAccordionItem>\n    <TmAccordionItem Title=\"Returns\" AssociateIds=\"true\">...</TmAccordionItem>\n    <TmAccordionItem Title=\"Care\" HeadingLevel=\"4\">...</TmAccordionItem>\n</TmAccordion>"
         }
       ]
     },
@@ -11209,6 +11410,12 @@
       ],
       "parameters": [
         {
+          "name": "AssociateIds",
+          "type": "bool",
+          "isRequired": false,
+          "description": "Opt-in WAI-ARIA accordion wiring (default false, the DOM does not change). When true the header button gets a stable id, the body (role=region) gets a stable id and aria-labelledby pointing at the header, and the header carries aria-controls pointing at the body while the body is rendered (a collapsed item has no body, so no dangling reference is emitted). The generated id text is internal and not part of the API."
+        },
+        {
           "name": "ChildContent",
           "type": "RenderFragment?",
           "isRequired": false,
@@ -11225,6 +11432,12 @@
           "type": "bool",
           "isRequired": false,
           "description": "Whether this item is disabled."
+        },
+        {
+          "name": "HeadingLevel",
+          "type": "int?",
+          "isRequired": false,
+          "description": "Opt-in WAI-ARIA accordion heading: wraps the header button in an <hN> element (class tm-accordion-item__heading, browser heading margins and font reset to the item's own typography). null (default) inherits the accordion's HeadingLevel and, when that is null too, renders no heading — the DOM does not change. A value outside 2-6 is clamped into the range. With a Subtitle the button is named by the title (aria-labelledby) and described by the subtitle (aria-describedby), so the heading's name is the label only."
         },
         {
           "name": "Icon",
@@ -11268,6 +11481,7 @@
         "tm-accordion-item",
         "tm-accordion-item--expanded",
         "tm-accordion-item--disabled",
+        "tm-accordion-item__heading",
         "tm-accordion-item__header",
         "tm-accordion-item__header-text",
         "tm-accordion-item__title",
@@ -11284,6 +11498,14 @@
         {
           "title": "Two-way bound expansion (@bind-IsExpanded)",
           "code": "<TmAccordionItem Title=\"Details\" @bind-IsExpanded=\"_detailsOpen\">\n    <p>The host owns the state — a checkbox or a URL can drive it too.</p>\n</TmAccordionItem>\n\n@code {\n    private bool _detailsOpen;\n}"
+        },
+        {
+          "title": "APG ids (AssociateIds)",
+          "code": "<TmAccordion>\n    <TmAccordionItem Title=\"Shipping\" AssociateIds=\"true\">\n        <p>Header id, body id, aria-controls and aria-labelledby are wired for assistive technology.</p>\n    </TmAccordionItem>\n</TmAccordion>"
+        },
+        {
+          "title": "Heading wrapper (HeadingLevel)",
+          "code": "<TmAccordion>\n    <TmAccordionItem Title=\"Shipping\" HeadingLevel=\"3\" AssociateIds=\"true\">\n        <p>The header button sits inside an h3, so screen-reader users can jump between sections by heading.</p>\n    </TmAccordionItem>\n</TmAccordion>"
         }
       ]
     },
@@ -16633,6 +16855,13 @@
           "type": "string",
           "isRequired": false,
           "default": "\"\""
+        },
+        {
+          "name": "TrackVirtualKeyboard",
+          "type": "bool",
+          "isRequired": false,
+          "description": "Opt-in virtual-keyboard tracking. While the modal is open as a fullscreen panel or a centred dialog, tm-visual-viewport.js measures how far the on-screen keyboard reaches into the overlay (window.visualViewport) and writes it as the custom property --tm-visual-viewport-inset-block-end (tokens.css declares the 0px default) plus a data-tm-keyboard-open marker on the overlay; the overlay pads itself by it so the footer is not under the keyboard. A bottom-sheet presentation ignores the parameter: a sheet already lifts through its own tracking (tm-sheet.js, --tm-sheet-keyboard). Detached when the modal closes or becomes a sheet (since 2.14.0).",
+          "default": "false"
         }
       ],
       "cssClasses": [
@@ -19480,6 +19709,77 @@
       ]
     },
     {
+      "itemName": "ActiveOptionScrollInterop",
+      "kind": "Class",
+      "category": "Helpers",
+      "namespace": "Tempo.Blazor.Helpers",
+      "description": "Advanced API. Per-instance wrapper around the core tm-active-option.js module: scrolls the option a listbox names through aria-activedescendant into the view of its own scroller (block: nearest) without ever scrolling the page. The module is imported lazily on the first call and every interop failure (prerender, a disconnected circuit, a missing module) is swallowed, so a missing module only means the row is not scrolled. TokenAutocomplete, TmCommandPalette and the NotionEditor token dropdown use it.",
+      "packageId": "Tempo.Blazor",
+      "sourcePath": "src/Tempo.Blazor/Helpers/ActiveOptionScrollInterop.cs",
+      "documentationStatus": "merged",
+      "members": [
+        {
+          "name": "DisposeAsync",
+          "kind": "Method",
+          "type": "ValueTask",
+          "description": "Releases the module. Idempotent."
+        },
+        {
+          "name": "ScrollAsync",
+          "kind": "Method",
+          "type": "Task",
+          "description": "Scrolls the element with the given id into view of its nearest vertical scroller; an option already visible does not move.",
+          "parameters": [
+            {
+              "name": "optionId",
+              "type": "string"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "itemName": "VisualViewportInterop",
+      "kind": "Class",
+      "category": "Helpers",
+      "namespace": "Tempo.Blazor.Helpers",
+      "description": "Advanced API. Per-instance wrapper around the core tm-visual-viewport.js module: tracks how far an on-screen keyboard reaches into ONE element and writes the gap as the custom property --tm-visual-viewport-inset-block-end on it (0px default from tokens.css). The tracker lives in the browser under this instance's own id, so DetachAsync and DisposeAsync release it even when Blazor already removed the element, an attach that finishes after a detach or a dispose detaches itself, and the module is imported lazily on the first attach. TmModal.TrackVirtualKeyboard and the DocumentEditor's bounded phone frame use it.",
+      "packageId": "Tempo.Blazor",
+      "sourcePath": "src/Tempo.Blazor/Helpers/VisualViewportInterop.cs",
+      "documentationStatus": "merged",
+      "members": [
+        {
+          "name": "AttachAsync",
+          "kind": "Method",
+          "type": "Task<bool>",
+          "description": "Starts tracking the element. Returns false when the tracker could not be attached (JS unavailable, the module failed to import, or the owner detached / disposed in the meantime) - a caller that wants to avoid retrying every render latches on it. The optional property names another custom property for a consumer with its own knob.",
+          "parameters": [
+            {
+              "name": "element",
+              "type": "ElementReference"
+            },
+            {
+              "name": "property",
+              "type": "string?",
+              "default": "null"
+            }
+          ]
+        },
+        {
+          "name": "DetachAsync",
+          "kind": "Method",
+          "type": "Task",
+          "description": "Stops tracking and removes the property. Safe to call twice and before any attach."
+        },
+        {
+          "name": "DisposeAsync",
+          "kind": "Method",
+          "type": "ValueTask",
+          "description": "Detaches by id and releases the module. Idempotent."
+        }
+      ]
+    },
+    {
       "itemName": "TmIcon",
       "kind": "Component",
       "category": "Icons",
@@ -20622,6 +20922,12 @@
           "description": "Additional CSS class."
         },
         {
+          "name": "ClearText",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Text of the clear button (for example \"No color\"). When null the localized \"Clear\" is used."
+        },
+        {
           "name": "ColorNames",
           "type": "IReadOnlyDictionary<string, string>?",
           "isRequired": false,
@@ -20701,6 +21007,12 @@
           "type": "string?",
           "isRequired": false,
           "description": "Additional CSS class."
+        },
+        {
+          "name": "ClearText",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Text of the clear command in the palette (for example \"No color\" for a field whose empty value means \"none\"). When null the localized default is used."
         },
         {
           "name": "Disabled",
@@ -20792,6 +21104,18 @@
           "isRequired": false,
           "default": "true",
           "description": "Shows the preset color palette."
+        },
+        {
+          "name": "TriggerAriaLabel",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Accessible name of the trigger button (e.g. \"Font color: #dc2626\"). Without it the trigger is named by its visually hidden text (the value, or the placeholder while nothing is selected)."
+        },
+        {
+          "name": "TriggerIcon",
+          "type": "string?",
+          "isRequired": false,
+          "description": "An icon name that replaces the checkerboard swatch of the trigger with a glyph and the current color as a bar under it (the text / highlight color triggers of an editor toolbar). null (default) keeps the swatch."
         },
         {
           "name": "Value",
@@ -21472,6 +21796,12 @@
           "type": "string?",
           "isRequired": false,
           "description": "Additional CSS class."
+        },
+        {
+          "name": "ClearText",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Text of the palette's clear button. When null the localized default is used."
         },
         {
           "name": "Format",
@@ -22310,6 +22640,12 @@
           "type": "string?",
           "isRequired": false,
           "description": "Prefix text (e.g. \"$\")."
+        },
+        {
+          "name": "ReadOnly",
+          "type": "bool",
+          "isRequired": false,
+          "description": "Locks the value while keeping it readable: the input renders readonly (not disabled) so it stays focusable at full contrast, the +/- buttons are disabled, and no path (typing, paste, the buttons, a stray change event) raises ValueChanged."
         },
         {
           "name": "Required",
@@ -23963,6 +24299,13 @@
       ],
       "parameters": [
         {
+          "name": "AllowExpand",
+          "type": "bool",
+          "isRequired": false,
+          "description": "Opt-in fullscreen editor: an icon button at the top right of the field (and Ctrl+Shift+F in the textarea) opens the same value in a fullscreen TmModal. The big field is live and shares Value, ValueChanged, MaxLength, Error and ReadOnly with the inline one - there is no commit or cancel step; Done, Escape and the close button just return to the page, and focus and caret go back to the inline textarea. A disabled field gets no button. Without it the markup is unchanged.",
+          "default": "false"
+        },
+        {
           "name": "AnnounceError",
           "type": "bool",
           "isRequired": false,
@@ -23998,6 +24341,24 @@
           "type": "string?",
           "isRequired": false,
           "description": "Validation error message."
+        },
+        {
+          "name": "Expanded",
+          "type": "bool",
+          "isRequired": false,
+          "description": "Whether the fullscreen editor is open (@bind-Expanded). Uncontrolled without ExpandedChanged (seed + last-seen sync: only a real parameter change re-applies it); controlled with ExpandedChanged - then a click or close only requests the change and the parameter is the single source of truth. Never assigned inside the component."
+        },
+        {
+          "name": "ExpandedChanged",
+          "type": "EventCallback<bool>",
+          "isRequired": false,
+          "description": "Raised with the requested state when the user opens or closes the fullscreen editor. Presence makes Expanded controlled."
+        },
+        {
+          "name": "ExpandedTitle",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Title of the fullscreen editor. Falls back to Label, then to a localized generic title."
         },
         {
           "name": "Immediate",
@@ -24086,7 +24447,14 @@
         "tm-input-error",
         "tm-input-disabled",
         "tm-input-readonly",
-        "tm-input-error-message"
+        "tm-input-error-message",
+        "tm-input-wrapper--expandable",
+        "tm-textarea-field",
+        "tm-textarea__expand",
+        "tm-textarea-expand-modal",
+        "tm-textarea-expand__field",
+        "tm-textarea-expand__counter",
+        "tm-textarea-expand__error"
       ],
       "methods": [
         {
@@ -24103,6 +24471,10 @@
         {
           "title": "Textarea with max length and immediate mode",
           "code": "<TmTextArea @bind-Value=\"notes\" Label=\"Notes\" MaxLength=\"500\" Immediate=\"true\" Error=\"@notesError\" />"
+        },
+        {
+          "title": "Expand to fullscreen",
+          "code": "<TmTextArea @bind-Value=\"notes\" Label=\"Notes\" MaxLength=\"2000\" AllowExpand=\"true\" /> @* Ctrl+Shift+F opens it, Escape closes it *@"
         }
       ]
     },
@@ -25177,7 +25549,7 @@
       "kind": "Component",
       "category": "Layout",
       "namespace": "Tempo.Blazor.Components.Layout",
-      "description": "Searchable command palette overlay (Cmd+K style) with filterable actions, descriptions, keyboard shortcut hints and item icons. Supports two-way binding on open state; the backdrop dismisses on a click whose press started on it (a drag-select from the input that ends over the backdrop keeps it open). Local Actions filter synchronously (title, description, code); an optional asynchronous SearchProvider extends the list with remote results (local first), with debounce, cancellation of superseded requests, loading skeleton, empty and transient-error-with-retry states and a polite result-count announcement. GroupByCategory adds a heading per category and a divider (CSS border) between groups; SplitShortcuts renders one kbd per key; ShowIcons (default true) renders the action icon with an empty placeholder slot for actions without one; the trailing slot shows a Badge + Code by default; ShowFooter renders the keyboard-hint footer. All new capabilities except ShowIcons are opt-in.",
+      "description": "Searchable command palette overlay (Cmd+K style) with filterable actions, descriptions, keyboard shortcut hints and item icons. Supports two-way binding on open state; the backdrop dismisses on a click whose press started on it (a drag-select from the input that ends over the backdrop keeps it open). Local Actions filter synchronously (title, description, code); an optional asynchronous SearchProvider extends the list with remote results (local first), with debounce, cancellation of superseded requests, loading skeleton, empty and transient-error-with-retry states and a polite result-count announcement. GroupByCategory adds a heading per category and a divider (CSS border) between groups; SplitShortcuts renders one kbd per key; ShowIcons (default true) renders the action icon with an empty placeholder slot for actions without one; the trailing slot shows a Badge + Code by default; ShowFooter renders the keyboard-hint footer. An action can be disabled (ICommandPaletteAction.IsDisabled / DisabledReason): it stays listed and reachable with the arrows with aria-disabled and its reason as the description, but Enter and a click do not run it and the palette stays open; SearchTerms adds hidden terms to the local filter; ItemAttributes / InputAttributes / CloseButtonAttributes are the host hooks for test ids and data-* attributes. All new capabilities except ShowIcons are opt-in.",
       "packageId": "Tempo.Blazor",
       "sourcePath": "src/Tempo.Blazor/Components/Layout/TmCommandPalette.razor",
       "documentationStatus": "merged",
@@ -25197,6 +25569,12 @@
           "type": "string?",
           "isRequired": false,
           "description": "Additional CSS class for the root element."
+        },
+        {
+          "name": "CloseButtonAttributes",
+          "type": "IReadOnlyDictionary<string, object>?",
+          "isRequired": false,
+          "description": "Additional attributes of the close button (a test id)."
         },
         {
           "name": "DebounceMs",
@@ -25230,6 +25608,12 @@
           "description": "Marks the query in the title and the code via TmHighlightedText. Defaults to false."
         },
         {
+          "name": "InputAttributes",
+          "type": "IReadOnlyDictionary<string, object>?",
+          "isRequired": false,
+          "description": "Additional attributes of the search input (a test id). The component's own role, aria-* and class win."
+        },
+        {
           "name": "IsLoading",
           "type": "bool",
           "isRequired": false,
@@ -25246,6 +25630,12 @@
           "type": "EventCallback<bool>",
           "isRequired": false,
           "description": "Fires when IsOpen should change (two-way binding)."
+        },
+        {
+          "name": "ItemAttributes",
+          "type": "Func<ICommandPaletteAction, IReadOnlyDictionary<string, object>?>?",
+          "isRequired": false,
+          "description": "Per-item attributes splatted on the option element (a test id, a data-* hook). Evaluated on every render; the component's own role, id, class and aria-* win over a clashing key. Null (the default) adds nothing."
         },
         {
           "name": "ItemTemplate",
@@ -25613,6 +26003,12 @@
           "isRequired": false,
           "default": "true",
           "description": "Whether the drawer is modal. A non-modal drawer renders inside its container with no overlay and no inert background, so the page behind it stays usable."
+        },
+        {
+          "name": "OnEscape",
+          "type": "EventCallback",
+          "isRequired": false,
+          "description": "Raised when Escape is pressed and CloseOnEscape is true. When it is bound the consumer takes the key itself and decides when to close (the drawer does not close on its own); unbound, Escape closes the drawer. The TmOverlayPanel sheet uses it to report OnDismissed(\"escape\") before it closes."
         },
         {
           "name": "Position",
@@ -28394,6 +28790,12 @@
           "description": "Flip to the opposite side when the preferred side does not have enough room. Default true."
         },
         {
+          "name": "FlipMinRoom",
+          "type": "int",
+          "isRequired": false,
+          "description": "With Flip: the minimum room in pixels the preferred side must offer before the panel stays on it. A panel capped to the room it gets (ConstrainHeight) needs a useful height, not its natural one: with 240 it stays below its trigger whenever 240 px are free there and flips above only when they are not. 0 (the default) keeps the classic rule - flip when the natural size does not fit."
+        },
+        {
           "name": "Id",
           "type": "string",
           "isRequired": false,
@@ -28424,6 +28826,12 @@
           "type": "EventCallback<bool>",
           "isRequired": false,
           "description": "Fires when the open state should change (two-way bindable)."
+        },
+        {
+          "name": "IsSheetChanged",
+          "type": "EventCallback<bool>",
+          "isRequired": false,
+          "description": "Raised with the sheet-versus-popover answer (IsSheet). The first answer is reported from the first parameter set (a forced LayoutMode, a viewport scope or InitialMode resolves at once; an Auto panel with no scope reports the InitialMode answer first and its probe measurement afterwards, as a change) and again on every change of the resolved presentation, never twice for the same value. Unlike ResolvedLayoutChanged the initial value is reported. A notification, not a binding: never pair it with MobilePresentation or LayoutMode in a two-way bind (since 2.14.0)."
         },
         {
           "name": "LayoutMode",
@@ -28515,6 +28923,13 @@
           "isRequired": false,
           "default": "true",
           "description": "Slide the panel along the cross axis so it stays inside the viewport. Default true."
+        },
+        {
+          "name": "ShowSheetDone",
+          "type": "bool",
+          "isRequired": false,
+          "default": "true",
+          "description": "Whether the sheet header renders its Done action. A consumer whose body carries its own Apply / Cancel footer passes false so the sheet has ONE set of actions; the title stays, and Escape, the backdrop click and the swipe still close it. Sheet mode only (DocumentEditor link and image insert sheets)."
         },
         {
           "name": "Title",
@@ -35875,7 +36290,7 @@
       "kind": "Component",
       "category": "Timeline",
       "namespace": "Tempo.Blazor.Components.Timeline",
-      "description": "Vertical activity timeline displaying entries with author avatars, timestamps formatted by the shared ITmRelativeTimeFormatter (just now, 5 min ago, yesterday at 4:20 PM, an absolute date from a week on), content, and an internal/external badge. Supports filtering internal entries.",
+      "description": "Vertical activity timeline displaying entries with author avatars, timestamps formatted by the shared ITmRelativeTimeFormatter (just now, 5 min ago, yesterday at 4:20 PM, an absolute date from a week on), content, and an internal/external badge. Supports filtering internal entries. The root `.tm-timeline` carries `data-tz-resolved=\"true|false\"` (false while the stamps are still judged in the prerender's UTC, true once the user's time zone is known; absent when no ITmUserTimeZone is registered), so a host or an E2E spec can wait for the zone explicitly.",
       "packageId": "Tempo.Blazor",
       "sourcePath": "src/Tempo.Blazor/Components/Timeline/TmTimeline.razor",
       "documentationStatus": "merged",
@@ -36121,7 +36536,7 @@
           "name": "Labels",
           "type": "ToolbarLabels",
           "isRequired": true,
-          "description": "Whether icon buttons show their text. Auto (default) shows it except on a toolbar narrower than TmBreakpoints.Sm (640px), measured on the toolbar itself; a button's own LabelPosition of Hidden always wins.",
+          "description": "Whether icon buttons show their text. Auto (default) shows it except on a toolbar narrower than TmBreakpoints.Sm (640px), measured on the toolbar itself; a button's own LabelPosition of Hidden always wins. ShrinkBeforeOverflow shows the labels like IconsWithText but, with Overflow=Menu, drops the text of the icon+text buttons first (the root carries data-tm-labels-collapsed) and only then moves buttons into More; measured on every layout pass, so a widened bar takes its labels back.",
           "default": "Auto"
         },
         {
@@ -36222,6 +36637,12 @@
           "description": "When true, the button is disabled."
         },
         {
+          "name": "DisabledReason",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Why the button is Disabled (\"Not available while comparing versions\"). Additive: null or blank (default) keeps the native disabled button exactly as before. With a reason, a disabled button renders aria-disabled=\"true\" INSTEAD of disabled (it stays in the Tab order and in the roving \"More\" order; a click and Enter / Space do nothing), no native title, an aria-describedby that points at the reason, and the reason as a tooltip that opens on keyboard focus, on hover and on a tap, and that Escape dismisses. Its \"More\" entry carries the same reason (TmActionItem.DisabledReason). Ignored while Disabled is false."
+        },
+        {
           "name": "Icon",
           "type": "string?",
           "isRequired": false,
@@ -36246,6 +36667,18 @@
           "type": "EventCallback",
           "isRequired": false,
           "description": "Fires when the button is clicked."
+        },
+        {
+          "name": "OnReasonDismissed",
+          "type": "EventCallback",
+          "isRequired": false,
+          "description": "Raised when Escape dismisses the reason tooltip while it shows. No key is ever swallowed by the button: a host that must not run its OWN Escape handling for that one keydown (a panel that closes on Escape) marks it from here."
+        },
+        {
+          "name": "OnReasonRevealed",
+          "type": "EventCallback",
+          "isRequired": false,
+          "description": "Raised when a tap (or Enter / Space) reveals the reason of a disabled button (DisabledReason). A host that keeps ONE reason card open at a time across several surfaces closes the previous one from here (CloseReason); inside one TmToolbar the toolbar already does."
         },
         {
           "name": "PreserveFocus",
@@ -36304,7 +36737,8 @@
         "tm-toolbar-btn-text",
         "tm-toolbar-btn--label-below",
         "tm-toolbar-btn--icon-only",
-        "tm-toolbar-btn--labels-auto"
+        "tm-toolbar-btn--labels-auto",
+        "tm-toolbar-btn-reason"
       ],
       "examples": [
         {
@@ -36534,6 +36968,12 @@
           "default": "false"
         },
         {
+          "name": "DisabledReason",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Why the item is Disabled. Additive: null or blank (default) keeps today's disabled \"More\" entries. With a reason, the disabled \"More\" entry (or every MenuItems entry that is disabled by the item) renders aria-disabled=\"true\" with the reason as its visible description (TmActionItem.DisabledReason). The bar control's own disabled state and its reason stay the host's."
+        },
+        {
           "name": "MenuIcon",
           "type": "string?",
           "isRequired": false,
@@ -36584,6 +37024,82 @@
         {
           "title": "Colour picker offered as one entry that opens a dialog (menu stays open)",
           "code": "<TmToolbarItem MenuLabel=\"Text colour\" Priority=\"ToolbarButtonPriority.Secondary\"\n             OnMenuInvoke=\"@OpenColourDialog\" MenuKeepOpen=\"true\">\n    <TmColorPicker @bind-Value=\"_textColour\" Placeholder=\"Text colour\" />\n</TmToolbarItem>"
+        }
+      ]
+    },
+    {
+      "itemName": "TmToolbarReasonProxy",
+      "kind": "Component",
+      "category": "Toolbar",
+      "namespace": "Tempo.Blazor.Components.Toolbar",
+      "description": "Opt-in companion of a TmToolbar control that is NOT a button (a select, a colour picker, a dropdown). A natively disabled control is out of the Tab order, so the reason it is unavailable cannot be reached; while the host passes Disabled, this proxy covers the control with ONE focusable stop that mirrors its role (a combobox for a select, a button with the real trigger's aria-haspopup for a picker or dropdown), is named by Label, is aria-disabled and states the reason as its accessible description and as a tooltip that opens on keyboard focus, hover and a tap and that Escape dismisses (the reason tooltip of TmToolbarButton.DisabledReason). It carries data-tm-reason and data-tm-toolbar-control, so tm-toolbar.js keeps it in the roving order. It renders nothing while the control is enabled, so a toolbar that never uses it keeps its DOM.",
+      "packageId": "Tempo.Blazor",
+      "sourcePath": "src/Tempo.Blazor/Components/Toolbar/TmToolbarReasonProxy.razor",
+      "documentationStatus": "merged",
+      "requiredImports": [
+        "@using Tempo.Blazor.Components.Toolbar"
+      ],
+      "parameters": [
+        {
+          "name": "Class",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Additional CSS class for the proxy. This is the way to add a class: a class attribute is not taken from the unmatched attributes."
+        },
+        {
+          "name": "Disabled",
+          "type": "bool",
+          "isRequired": false,
+          "description": "Whether the control underneath is disabled. The proxy renders only then."
+        },
+        {
+          "name": "Kind",
+          "type": "ToolbarReasonProxyKind",
+          "isRequired": false,
+          "default": "ToolbarReasonProxyKind.Select",
+          "description": "What the hidden control is: a select (a combobox) or a picker / dropdown (a button that opens a popup). The proxy mirrors its role. Default Select."
+        },
+        {
+          "name": "Label",
+          "type": "string",
+          "isRequired": true,
+          "default": "\"\"",
+          "description": "The control's accessible name (the proxy is the one stop a reader meets, so it carries it) and the visible prefix of the reason tooltip.",
+          "editorRequired": true
+        },
+        {
+          "name": "OnReasonDismissed",
+          "type": "EventCallback",
+          "isRequired": false,
+          "description": "Raised when Escape dismisses the reason tooltip while it shows. No key is ever swallowed by the proxy: a host that must not run its OWN Escape handling for that one keydown marks it from here."
+        },
+        {
+          "name": "OnReasonRevealed",
+          "type": "EventCallback",
+          "isRequired": false,
+          "description": "Raised when a tap (or Enter / Space) reveals the reason. A host that keeps ONE reason card open across several surfaces closes the previous one from here; inside one TmToolbar the toolbar already does."
+        },
+        {
+          "name": "PopupKind",
+          "type": "string?",
+          "isRequired": false,
+          "description": "The aria-haspopup of the real trigger a Picker proxy mirrors: one of true, menu, listbox, tree, grid or dialog (dialog for a colour picker, true for a dropdown). Case and surrounding spaces are ignored; anything else, false included, renders true. Ignored for a select."
+        },
+        {
+          "name": "Reason",
+          "type": "string?",
+          "isRequired": false,
+          "description": "The words behind the disabled control. Blank falls back to the localized \"Not available\"."
+        }
+      ],
+      "cssClasses": [
+        "tm-toolbar-reason-proxy",
+        "tm-toolbar-btn-reason"
+      ],
+      "examples": [
+        {
+          "title": "A disabled select that still states why",
+          "code": "<TmToolbar Overflow=\"ToolbarOverflow.Menu\" AriaLabel=\"Format\">\n    <TmToolbarItem Disabled=\"@ReadOnly\" DisabledReason=\"@(ReadOnly ? \"Read-only document\" : null)\">\n        <select disabled=\"@ReadOnly\" aria-hidden=\"@(ReadOnly ? \"true\" : null)\" tabindex=\"@(ReadOnly ? -1 : 0)\" aria-label=\"Font\">...</select>\n        <TmToolbarReasonProxy Disabled=\"@ReadOnly\" Label=\"Font\" Reason=\"Read-only document\" />\n    </TmToolbarItem>\n</TmToolbar>"
         }
       ]
     },
@@ -38080,6 +38596,14 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor/wwwroot/js/tm-accordion.js",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor/wwwroot/js/tm-active-option.js",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor/wwwroot/js/tm-animated-number.js",
       "kind": "JavaScript"
     },
@@ -38136,6 +38660,10 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor/wwwroot/js/tm-textarea-expand.js",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor/wwwroot/js/tm-time-selector.js",
       "kind": "JavaScript"
     },
@@ -38165,6 +38693,10 @@
     },
     {
       "path": "src/Tempo.Blazor/wwwroot/js/tm-user-zone.js",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor/wwwroot/js/tm-visual-viewport.js",
       "kind": "JavaScript"
     },
     {
@@ -38220,6 +38752,10 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor/wwwroot/js/__tests__/overlay-open-flush.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor/wwwroot/js/__tests__/overlay.test.mjs",
       "kind": "JavaScript"
     },
@@ -38241,6 +38777,14 @@
     },
     {
       "path": "src/Tempo.Blazor/wwwroot/js/__tests__/scheduler-timeline-days.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-accordion.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-active-option.test.mjs",
       "kind": "JavaScript"
     },
     {
@@ -38300,6 +38844,10 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-textarea-expand.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-time-selector.test.mjs",
       "kind": "JavaScript"
     },
@@ -38332,16 +38880,20 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-visual-viewport.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor/wwwroot/js/__tests__/workflow-designer-pointer.test.mjs",
       "kind": "JavaScript"
     }
   ],
   "summary": {
-    "itemCount": 471,
-    "manualItemCount": 471,
-    "generatedItemCount": 463,
+    "itemCount": 476,
+    "manualItemCount": 476,
+    "generatedItemCount": 468,
     "generatedOnlyItemCount": 0,
-    "componentCount": 239,
-    "publicApiTypeCount": 224
+    "componentCount": 240,
+    "publicApiTypeCount": 228
   }
 }

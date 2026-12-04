@@ -1494,5 +1494,14 @@
   "TmDensityDemo_TabActivityBody": "Chaque variante d'onglet (ligne, pilule, encadrée) suit la densité — seul le rembourrage de la rangée est remesuré, le chrome de la variante reste intact.",
   "TmDensityDemo_SidebarSection": "Éléments de la barre latérale",
   "TmDensityDemo_SidebarNavLabel": "Navigation de la démo de densité",
-  "TmDensityDemo_NavItem": "Densité de l'interface"
+  "TmDensityDemo_NavItem": "Densité de l'interface",
+  "TmFormsDemo_TextAreaExpandHeading": "Agrandir en plein écran",
+  "TmFormsDemo_TextAreaExpandHint": "AllowExpand en option : l'icône dans le coin du champ (ou Ctrl+Maj+F) ouvre le même texte dans un éditeur plein écran. Il est en direct - ni Enregistrer ni Annuler ; Terminé et Échap reviennent simplement en arrière.",
+  "TmFormsDemo_TextAreaExpandBasic": "Compte rendu de réunion",
+  "TmFormsDemo_TextAreaExpandBasicTitle": "Modifier le compte rendu",
+  "TmFormsDemo_TextAreaExpandReadOnly": "Projet de contrat (lecture seule)",
+  "TmFormsDemo_TextAreaExpandControlled": "Contrôlé (bind-Expanded)",
+  "TmFormsDemo_TextAreaExpandControlledHint": "L'hôte possède l'état d'ouverture : le bouton ne fait que le demander.",
+  "TmFormsDemo_TextAreaExpandControlledOpen": "Ouvrir de l'extérieur",
+  "TmFormsDemo_TextAreaExpandState": "Agrandi : {0}"
 }

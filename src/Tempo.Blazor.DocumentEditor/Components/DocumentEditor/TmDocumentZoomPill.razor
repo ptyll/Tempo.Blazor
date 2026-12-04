@@ -1,0 +1,311 @@
+@namespace Tempo.Blazor.Components.DocumentEditor
+@inherits Tempo.Blazor.Components.TmComponentBase
+@using Tempo.Blazor.Abstractions.Layout
+@using Tempo.Blazor.Components.Overlay
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
+
+@* Redesign 146c7e1b, phase 19 (fix round): the zoom pill of a phone. The page of a phone is fitted to the column (about 0.4 - text at 5 - 6 px), so the way to a
+   readable size has to be one tap away: the pill shows the current zoom and opens a three-entry menu - Fit page (back to the automatic fit), Fit text
+   column (the page margins are cropped, about 0.57) and 100 %. It floats at the end of the document region above the action bar (the host places it);
+   the menu is a core popover anchored to the pill (never a sheet: three short entries). The pinch is the engine's own (view/touch-pinch.mjs).
+   Phase 25 (DE-ZOOM-PILL-RADIOGROUP-APG, reworked after the review): the menu is an APG MENU - role=menu over three role=menuitemradio entries (a choice of one
+   zoom, so the radio flavour). The focus lands on the checked entry when it opens; ONE tab stop (the checked entry, else the first enabled one); the arrows move
+   the tab stop and the focus (wrapping, skipping a disabled entry), Home / End jump to the ends, Space / Enter pick through the native click; the arrows are
+   cancelled for the browser by a small module (menu-keys.mjs) so they never scroll the page behind the popover.
+   Phase 31 (DE-PHONE-READING-REFLOW): the menu has FOUR entries - "Fit text to screen" (the engine's reflow: the text is laid out at the width of the column: the phone's default reading view), Fit page,
+   Fit text column and 100 %. Reflow is the first entry and, while it is on, the checked one (the zoom shown in the pill is then the reader's TEXT size). The roving
+   model counts the entries, so the arrows, Home / End and the tab stop cover all four. *@
+<div class="tm-document-zoom-pill"
+     data-testid="@TestId("document-zoom-pill")">
+    <button @ref="_button"
+            type="button"
+            class="tm-document-zoom-pill__button"
+            aria-haspopup="dialog"
+            aria-expanded="@(_open ? "true" : "false")"
+            aria-label="@(ButtonLabel ?? Loc["TmDocumentEditor_ZoomPillLabel", ZoomText])"
+            data-testid="@TestId("document-zoom-pill-button")"
+            @onpointerdown:preventDefault="true"
+            @onclick="ToggleAsync">
+        <span>@ZoomText</span>
+        @* the trigger of a menu reads as one: the chevron is decorative (the button's aria-haspopup / aria-expanded say it to a reader) *@
+        <span class="tm-document-zoom-pill__chevron" aria-hidden="true"><TmIcon Name="chevron-up" Size="IconSize.Sm" /></span>
+    </button>
+    @if (_open)
+    {
+        <TmDocumentFloatingPanel IsOpen="true"
+                                 Kind="zoom-pill"
+                                 Title="@Loc["TmDocumentEditor_ZoomPillTitle"]"
+                                 Icon="zoom-in"
+                                 Width="DocumentFloatingPanelWidth.Compact"
+                                 PanelTestId="document-zoom-pill-menu"
+                                 CloseTestId="document-zoom-pill-close"
+                                 TestIdPrefix="@TestIdPrefix"
+                                 Anchor="@_button"
+                                 Placement="OverlayPlacement.Top"
+                                 Align="OverlayAlign.End"
+                                 LayoutMode="TmLayoutMode.Desktop"
+                                 FocusOnOpen="false"
+                                 OnOpened="HandleOpenedAsync"
+                                 OnClose="@(_ => CloseAsync())">
+            <div @ref="_menu" class="tm-document-zoom-pill__menu" role="menu" aria-label="@Loc["TmDocumentEditor_ZoomPillTitle"]">
+                @if (ShowReflow)
+                {
+                    <button @ref="_reflowRadio" type="button" role="menuitemradio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-reflow")" aria-checked="@Checked(IsReflow)" title="@Loc["TmDocumentEditor_ReflowHeadersHint"]" aria-description="@Loc["TmDocumentEditor_ReflowHeadersHint"]" tabindex="@TabIndexOf(ReflowIndex)" @onkeydown="e => HandleRadioKeyDownAsync(ReflowIndex, e)" @onclick="() => ChooseAsync(OnReflow)">
+                        <TmIcon Name="book-open" Size="IconSize.Sm" />
+                        <span>@Loc["TmDocumentEditor_ZoomReflow"]</span>
+                        @if (IsReflow) { <span class="tm-document-zoom-pill__check" aria-hidden="true"><TmIcon Name="check" Size="IconSize.Sm" /></span> }
+                    </button>
+                    <div class="tm-document-zoom-pill__separator" role="separator"></div>
+                }
+                <button @ref="_fitPageRadio" type="button" role="menuitemradio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-fit-page")" aria-checked="@Checked(IsFitPage)" tabindex="@TabIndexOf(FitPageIndex)" disabled="@(!CanFitPage)" @onkeydown="e => HandleRadioKeyDownAsync(FitPageIndex, e)" @onclick="() => ChooseAsync(OnFitPage)">
+                    <TmIcon Name="scan" Size="IconSize.Sm" />
+                    <span>@Loc["TmDocumentEditor_ZoomFitPage"]</span>
+                    @if (IsFitPage) { <span class="tm-document-zoom-pill__check" aria-hidden="true"><TmIcon Name="check" Size="IconSize.Sm" /></span> }
+                </button>
+                <button @ref="_fitTextRadio" type="button" role="menuitemradio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-fit-text")" aria-checked="@Checked(IsFitTextColumn)" tabindex="@TabIndexOf(FitTextIndex)" @onkeydown="e => HandleRadioKeyDownAsync(FitTextIndex, e)" @onclick="() => ChooseAsync(OnFitTextColumn)">
+                    <TmIcon Name="align-justify" Size="IconSize.Sm" />
+                    <span>@Loc["TmDocumentEditor_ZoomFitTextColumn"]</span>
+                    @if (IsFitTextColumn) { <span class="tm-document-zoom-pill__check" aria-hidden="true"><TmIcon Name="check" Size="IconSize.Sm" /></span> }
+                </button>
+                <button @ref="_zoom100Radio" type="button" role="menuitemradio" class="tm-document-zoom-pill__item" data-testid="@TestId("document-zoom-pill-100")" aria-checked="@Checked(IsZoom100)" tabindex="@TabIndexOf(Zoom100Index)" @onkeydown="e => HandleRadioKeyDownAsync(Zoom100Index, e)" @onclick="() => ChooseAsync(OnZoom100)">
+                    <TmIcon Name="percent" Size="IconSize.Sm" />
+                    <span>@Loc["TmDocumentEditor_Zoom100"]</span>
+                    @if (IsZoom100) { <span class="tm-document-zoom-pill__check" aria-hidden="true"><TmIcon Name="check" Size="IconSize.Sm" /></span> }
+                </button>
+            </div>
+        </TmDocumentFloatingPanel>
+    }
+</div>
+
+@code {
+    private ElementReference _button;
+    private ElementReference _menu;
+    private DocumentMenuKeysBinding? _keys;
+    private bool _refocus;
+    private ElementReference _reflowRadio;
+    private ElementReference _fitPageRadio;
+    private ElementReference _fitTextRadio;
+    private ElementReference _zoom100Radio;
+    private bool _open;
+
+    // The radio the arrows last moved to; null = the checked one. Reset on every open, so the tab stop starts from the current zoom again.
+    private int? _activeRadio;
+
+    /// <summary>The accessible name of the pill button; <c>null</c> (default) is the localized "Zoom: {0}". The editor names the text size and the original page while the reading reflow is on.</summary>
+    [Parameter] public string? ButtonLabel { get; set; }
+
+    /// <summary>The zoom as the reader reads it, culture formatted ("57 %").</summary>
+    [Parameter, EditorRequired] public string ZoomText { get; set; } = "100 %";
+
+    /// <summary>Whether the reading reflow is what the page shows now (the "Reflow" entry is then the pressed one; the zoom text is the reader's text size).</summary>
+    [Parameter] public bool IsReflow { get; set; }
+
+    /// <summary>Whether the "Reflow" entry is offered (a host whose engine can lay the text out at the column width). Off by default so a standalone pill keeps its three entries; the editor turns it on.</summary>
+    [Parameter] public bool ShowReflow { get; set; }
+
+    /// <summary>Raised by "Reflow": the text is laid out at the width of the column.</summary>
+    [Parameter] public EventCallback OnReflow { get; set; }
+
+    /// <summary>Whether the automatic fit is what the page shows now (the "Fit page" entry is then the pressed one).</summary>
+    [Parameter] public bool IsFitPage { get; set; }
+
+    /// <summary>Whether "Fit text column" is what the page shows now (the reader chose it and has not zoomed since): the entry is then the pressed one.</summary>
+    [Parameter] public bool IsFitTextColumn { get; set; }
+
+    /// <summary>Whether the zoom is exactly 100 % as a reader's zoom (not a fit): the "100 %" entry is then the pressed one.</summary>
+    [Parameter] public bool IsZoom100 { get; set; }
+
+    /// <summary>Whether "Fit page" can run (the host pinned <c>PageFitMode.Off</c>: there is no automatic fit to return to).</summary>
+    [Parameter] public bool CanFitPage { get; set; } = true;
+
+    /// <summary>Raised by "Fit page": back to the automatic fit.</summary>
+    [Parameter] public EventCallback OnFitPage { get; set; }
+
+    /// <summary>Raised by "Fit text column": the page margins are cropped so the text fills the column.</summary>
+    [Parameter] public EventCallback OnFitTextColumn { get; set; }
+
+    /// <summary>Raised by "100 %".</summary>
+    [Parameter] public EventCallback OnZoom100 { get; set; }
+
+    private static string Checked(bool value) => value ? "true" : "false";
+
+    // The entries in menu order. Reflow is the first one while it is offered; the indexes below are positions in the menu, so the roving model stays one list.
+    private int ReflowIndex => 0;
+    private int FitPageIndex => ShowReflow ? 1 : 0;
+    private int FitTextIndex => FitPageIndex + 1;
+    private int Zoom100Index => FitPageIndex + 2;
+    private int RadioCount => ShowReflow ? 4 : 3;
+
+    private bool IsRadioEnabled(int index) => index != FitPageIndex || CanFitPage;
+
+    private bool IsRadioChecked(int index)
+        => ShowReflow && index == ReflowIndex ? IsReflow
+            : index == FitPageIndex ? IsFitPage
+            : index == FitTextIndex ? IsFitTextColumn
+            : IsZoom100;
+
+    private ElementReference RadioRef(int index)
+        => ShowReflow && index == ReflowIndex ? _reflowRadio
+            : index == FitPageIndex ? _fitPageRadio
+            : index == FitTextIndex ? _fitTextRadio
+            : _zoom100Radio;
+
+    // The roving tab stop: the radio the arrows moved to, else the checked one, else the first enabled one (a disabled radio is never a tab stop).
+    private int TabStopIndex
+    {
+        get
+        {
+            if (_activeRadio is { } active && IsRadioEnabled(active))
+            {
+                return active;
+            }
+
+            for (var i = 0; i < RadioCount; i++)
+            {
+                if (IsRadioEnabled(i) && IsRadioChecked(i))
+                {
+                    return i;
+                }
+            }
+
+            for (var i = 0; i < RadioCount; i++)
+            {
+                if (IsRadioEnabled(i))
+                {
+                    return i;
+                }
+            }
+
+            return 0;
+        }
+    }
+
+    private string TabIndexOf(int index) => index == TabStopIndex ? "0" : "-1";
+
+    private int? NextEnabled(int from, int step)
+    {
+        for (var n = 1; n <= RadioCount; n++)
+        {
+            var candidate = ((from + (step * n)) % RadioCount + RadioCount) % RadioCount;
+            if (IsRadioEnabled(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task HandleRadioKeyDownAsync(int index, KeyboardEventArgs args)
+    {
+        int? target = args.Key switch
+        {
+            "ArrowDown" or "ArrowRight" => NextEnabled(index, 1),
+            "ArrowUp" or "ArrowLeft" => NextEnabled(index, -1),
+            "Home" => NextEnabled(-1, 1),
+            "End" => NextEnabled(RadioCount, -1),
+            _ => null,
+        };
+
+        if (target is not { } next)
+        {
+            return;
+        }
+
+        _activeRadio = next;
+        try
+        {
+            await RadioRef(next).FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            // The menu closed (or the circuit went away) between the key and the focus move.
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        // The entry the focus is on became disabled (the host pinned PageFitMode.Off while Fit page was focused): the focus would be lost with it.
+        if (_open && _activeRadio is { } active && !IsRadioEnabled(active))
+        {
+            _activeRadio = null;
+            _refocus = true;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_refocus)
+        {
+            _refocus = false;
+            await FocusTabStopAsync();
+        }
+    }
+
+    private async Task HandleOpenedAsync()
+    {
+        await AttachKeysAsync();
+        await FocusTabStopAsync();
+    }
+
+    // The focus goes to the checked entry (the tab stop) when the menu opens, so the keyboard lands where the current zoom is.
+    private async Task FocusTabStopAsync()
+    {
+        try
+        {
+            await RadioRef(TabStopIndex).FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            // The menu closed (or the circuit went away) before the focus move.
+        }
+    }
+
+    private async Task AttachKeysAsync()
+    {
+        _keys ??= new DocumentMenuKeysBinding(JSRuntime);
+        await _keys.AttachAsync(_menu);
+    }
+
+    private Task DetachKeysAsync() => _keys?.DetachAsync() ?? Task.CompletedTask;
+
+    private async Task ToggleAsync()
+    {
+        if (_open)
+        {
+            await DetachKeysAsync();
+        }
+
+        _open = !_open;
+        _activeRadio = null;
+    }
+
+    private async Task CloseAsync()
+    {
+        await DetachKeysAsync();
+        _open = false;
+        _activeRadio = null;
+    }
+
+    private async Task ChooseAsync(EventCallback callback)
+    {
+        await DetachKeysAsync();
+        _open = false;
+        _activeRadio = null;
+        await callback.InvokeAsync();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (_keys is not null)
+        {
+            await _keys.DisposeAsync();
+        }
+    }
+}

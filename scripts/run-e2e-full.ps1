@@ -48,6 +48,10 @@ param(
     # that. On expiry the testhost's managed stacks are captured before the tree is killed and the shard
     # is marked KilledBy='inactivity' in the summary.
     [int]$InactivityTimeoutMinutes = 30,
+    # The Firefox legs (Overlay_Firefox_*, the Notion/Filterable/SortButton Firefox specs) skip with a reason when Playwright Firefox is not installed. The FULL
+    # lane must not report a green run with those legs silently skipped, so it sets TM_E2E_REQUIRE_FIREFOX=true (a missing browser FAILS them) unless this
+    # switch says the machine has no Firefox on purpose - the skipped count of summary.md then carries them.
+    [switch]$AllowMissingFirefox,
     [string]$ReportDir = ''
 )
 
@@ -62,6 +66,8 @@ New-Item -ItemType Directory -Force -Path $ReportDir | Out-Null
 
 # Keep disk usage bounded on long runs: failure traces stay enabled only when the caller asks for them.
 if (-not $env:TM_E2E_TRACE_ON_FAILURE) { $env:TM_E2E_TRACE_ON_FAILURE = 'false' }
+# A missing Playwright Firefox build fails the Firefox legs in the full lane instead of skipping them (docs/e2e-test-lanes.md "Firefox legs").
+if (-not $AllowMissingFirefox -and -not $env:TM_E2E_REQUIRE_FIREFOX) { $env:TM_E2E_REQUIRE_FIREFOX = 'true' }
 # The localized assertions of the lane assume an English process culture (docs/e2e-test-lanes.md).
 if (-not $env:LANG) { $env:LANG = 'en_US.UTF-8' }
 if (-not $env:LC_ALL) { $env:LC_ALL = 'en_US.UTF-8' }

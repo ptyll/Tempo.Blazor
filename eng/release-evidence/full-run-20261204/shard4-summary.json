@@ -1,0 +1,51 @@
+{
+  "StartedAt": "2026-12-03T23:30:30.2731089+01:00",
+  "Filter": "TestCategory!=Performance",
+  "ShardCount": 8,
+  "Totals": {
+    "Total": 564.0,
+    "Passed": 539.0,
+    "Failed": 1.0,
+    "Skipped": 24.0,
+    "ShardsWithoutResults": 0,
+    "ShardsAborted": 0,
+    "ShardsEmpty": 0,
+    "HostRestarts": 0,
+    "BrowserRelaunches": 0,
+    "Minutes": 48.9
+  },
+  "Shards": [
+    {
+      "Shard": 4,
+      "Classes": 120,
+      "ExitCode": 1,
+      "KilledBy": "",
+      "Seconds": 2906,
+      "ReapedHosts": 0,
+      "Empty": false,
+      "Aborted": false,
+      "Outcome": "Failed",
+      "NotExecuted": 0,
+      "NoTrx": false,
+      "Total": 564,
+      "Passed": 539,
+      "Failed": 1,
+      "Skipped": 24,
+      "Failures": {
+        "Test": "TmContextMenu_AsChild_PopoverAnchorsToTheHostTrigger",
+        "ClassName": "Tempo.Blazor.E2E.TmButtonDataTableScopeE2ETests",
+        "MethodName": "TmContextMenu_AsChild_PopoverAnchorsToTheHostTrigger",
+        "Fqn": "Tempo.Blazor.E2E.TmButtonDataTableScopeE2ETests.TmContextMenu_AsChild_PopoverAnchorsToTheHostTrigger",
+        "Message": "Assert.IsTrue failed. the AsChild menu must open below the host trigger; measured top-gap -163px"
+      }
+    }
+  ],
+  "AbortedShards": [],
+  "Failures": [
+    {
+      "Test": "TmContextMenu_AsChild_PopoverAnchorsToTheHostTrigger",
+      "Message": "Assert.IsTrue failed. the AsChild menu must open below the host trigger; measured top-gap -163px",
+      "Verdict": "contention-flake (passed serially)"
+    }
+  ]
+}

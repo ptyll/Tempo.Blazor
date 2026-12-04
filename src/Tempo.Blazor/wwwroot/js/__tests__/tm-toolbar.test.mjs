@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    collapseOrder, chooseVisibleCount, nextRovingIndex, rovingItems, computeFit, markRedundantDividers, attach, detach, __resetForTests,
+    collapseOrder, chooseVisibleCount, nextRovingIndex, rovingItems, rovingSets, placeReason, computeFit, computeFitLabelsFirst, markRedundantDividers, attach, detach, __resetForTests,
 } from '../tm-toolbar.js';
 
 test.beforeEach(() => __resetForTests());
@@ -89,14 +89,15 @@ test('nextRovingIndex ignores vertical arrows and other keys', () => {
     assert.equal(nextRovingIndex(0, -1, 'ArrowRight', false), -1);
 });
 
-function control({ disabled = false, ariaDisabled = false, blocked = false, label = '' } = {}) {
+function control({ disabled = false, ariaDisabled = false, reason = false, blocked = false, label = '', group = null } = {}) {
     return {
         label,
         disabled,
-        getAttribute: name => (name === 'aria-disabled' && ariaDisabled ? 'true' : null),
-        // rovingItems asks ONE closest() for every kind of exclusion: collapsed bar items, the
-        // open More menu and its panel.
+        // the data-tm-reason value is the reason text itself (a string, never just "true")
+        getAttribute: name => (name === 'aria-disabled' && ariaDisabled ? 'true' : name === 'data-tm-reason' && reason ? (typeof reason === 'string' ? reason : 'why') : null),
+        // rovingItems asks ONE closest() for every kind of exclusion (collapsed bar items, the open More menu and its panel) and one for the group.
         closest: selector => {
+            if (selector.includes('data-tm-toolbar-group')) return group;
             assert.match(selector, /tm-toolbar-item--collapsed/);
             assert.match(selector, /role="menu"/);
             return blocked ? {} : null;
@@ -114,6 +115,42 @@ test('rovingItems skips disabled, collapsed and in-menu controls (KeyboardNaviga
     ];
     const root = { querySelectorAll: () => controls };
     assert.deepEqual(rovingItems(root).map(c => c.label), ['a', 'e']);
+});
+
+test('a group whose controls are ALL disabled for the SAME reason contributes ONE roving stop; the others drop out and are reported', () => {
+    const g = {};
+    const a = control({ label: 'a', ariaDisabled: true, reason: 'Read-only', group: g });
+    const b = control({ label: 'b', ariaDisabled: true, reason: 'Read-only', group: g });
+    const c = control({ label: 'c', ariaDisabled: true, reason: 'Read-only', group: g });
+    const root = { querySelectorAll: () => [a, b, c] };
+    assert.deepEqual(rovingSets(root).items.map(x => x.label), ['a']);
+    assert.deepEqual(rovingSets(root).dropped.map(x => x.label), ['b', 'c']);
+});
+
+test('a group with an enabled control, or with different reasons, or a lone reason stop is unchanged', () => {
+    const g = {};
+    const mixed = [control({ label: 'a', ariaDisabled: true, reason: 'Read-only', group: g }), control({ label: 'a2', ariaDisabled: true, reason: 'Read-only', group: g }), control({ label: 'b', group: g })];
+    assert.deepEqual(rovingSets({ querySelectorAll: () => mixed }).items.map(x => x.label), ['a', 'a2', 'b'], 'one enabled control keeps every stop of the group');
+    const different = [control({ label: 'a', ariaDisabled: true, reason: 'Read-only', group: g }), control({ label: 'b', ariaDisabled: true, reason: 'Comparing', group: g })];
+    assert.deepEqual(rovingSets({ querySelectorAll: () => different }).items.map(x => x.label), ['a', 'b']);
+    const lone = [control({ label: 'a', ariaDisabled: true, reason: 'Read-only', group: g })];
+    assert.deepEqual(rovingSets({ querySelectorAll: () => lone }).items.map(x => x.label), ['a']);
+    const g2 = {};
+    const twoGroups = [control({ label: 'a', ariaDisabled: true, reason: 'Read-only', group: g }), control({ label: 'b', ariaDisabled: true, reason: 'Read-only', group: g2 })];
+    assert.deepEqual(rovingSets({ querySelectorAll: () => twoGroups }).items.map(x => x.label), ['a', 'b'], 'one stop PER group');
+});
+
+test('rovingItems keeps an aria-disabled control that states its reason (data-tm-reason) in the roving order', () => {
+    const controls = [
+        control({ label: 'a' }),
+        control({ label: 'why', ariaDisabled: true, reason: true }),
+        control({ label: 'plain', ariaDisabled: true }),
+        control({ label: 'native', disabled: true, reason: true }),
+        control({ label: 'e' }),
+    ];
+    const root = { querySelectorAll: () => controls };
+    assert.deepEqual(rovingItems(root).map(c => c.label), ['a', 'why', 'e'],
+        'the reason stop stays reachable; an aria-disabled control without a reason and a natively disabled one are skipped');
 });
 
 // ── computeFit: measuring a stub bar ─────────────────────────────────────────────────────────
@@ -230,6 +267,9 @@ function installToolbar(controls, { width = 400, overflow = true, rtl = false, i
         querySelector: selector => (selector === '[data-tm-toolbar-row]' ? bar : (/tm-toolbar-more/.test(selector) ? (root.moreTrigger ?? null) : null)),
         querySelectorAll: () => controls,
         contains: el => controls.includes(el),
+        attrs: {},
+        setAttribute(name, value) { root.attrs[name] = value; },
+        removeAttribute(name) { delete root.attrs[name]; },
         addEventListener(type, fn) { listeners.set(type, fn); },
         removeEventListener(type) { listeners.delete(type); },
         fire(type, event) { listeners.get(type)?.(event); },
@@ -258,6 +298,64 @@ test('attach measures once per frame and reports the fit to .NET', () => {
     const e = installToolbar([tbControl('a'), tbControl('b')], { width: 400 });
     e.flush();
     assert.deepEqual(e.calls, [['OnFitChanged', 2, ['', '']]], 'the count AND the DOM order of the items cross the boundary');
+});
+
+test('data-tm-toolbar-measured is false from the scheduled pass until .NET has taken the answer, then true', async () => {
+    const e = installToolbar([tbControl('a'), tbControl('b')], { width: 400 });
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'false', 'attach schedules the first pass: not measured yet');
+    e.flush();
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'false', 'the answer crossed the boundary but .NET has not returned');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'true', 'the call returned: the fit is applied');
+});
+
+test('data-tm-toolbar-measured goes back to false when a pass is scheduled and to true when the answer did not change (no interop)', () => {
+    const e = installToolbar([tbControl('a'), tbControl('b')], { width: 400 });
+    e.flush();
+    e.calls.length = 0;
+    e.root.attrs['data-tm-toolbar-measured'] = 'true';
+
+    e.observers[0].cb();
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'false', 'a resize / mutation schedules a pass');
+    e.flush();
+    assert.deepEqual(e.calls, [], 'same signature -> no interop');
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'true', 'nothing to apply: measured at once');
+});
+
+test('data-tm-toolbar-measured is true for an overflow:false toolbar (nothing is measured) and a lost circuit does not leave it false', async () => {
+    const plain = installToolbar([tbControl('a')], { overflow: false });
+    plain.flush();
+    assert.equal(plain.root.attrs['data-tm-toolbar-measured'], 'true');
+
+    const lost = installToolbar([tbControl('a')], { width: 400 });
+    lost.dotNet.invokeMethodAsync = () => Promise.reject(new Error('circuit gone'));
+    lost.bar.clientWidth = 20;
+    lost.observers[0].cb();
+    lost.flush();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(lost.root.attrs['data-tm-toolbar-measured'], 'true');
+});
+
+test('data-tm-toolbar-measured stays false while a NEWER pass is queued, even when the older answer resolves', async () => {
+    const e = installToolbar([tbControl('a'), tbControl('b')], { width: 400 });
+    let resolveA;
+    e.dotNet.invokeMethodAsync = (name, ...args) => { e.calls.push([name, ...args]); return new Promise(resolve => { resolveA = resolve; }); };
+    e.flush();
+    assert.equal(e.calls.length, 1, 'pass A is in flight');
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'false');
+
+    e.bar.clientWidth = 60; // a mutation / resize schedules pass B while A is still in flight
+    e.observers[0].cb();
+    assert.equal(e.frames.length, 1, 'pass B is queued');
+
+    resolveA();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'false', 'A resolved but B is newer and not measured yet');
+
+    e.dotNet.invokeMethodAsync = (name, ...args) => { e.calls.push([name, ...args]); return Promise.resolve(); };
+    e.flush();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(e.root.attrs['data-tm-toolbar-measured'], 'true', 'B measured and applied');
 });
 
 test('attach coalesces a burst of resize/mutation callbacks into one measurement', () => {
@@ -350,6 +448,19 @@ test('vertical arrows, modifiers, text entry and non-controls are not intercepte
     const stray = { tagName: 'DIV', isContentEditable: false, closest: () => null };
     assert.equal(e.root.press('ArrowRight', { target: stray }).defaultPrevented, false);
     assert.equal(env.active, controls[0]);
+});
+
+test('Space on a reason proxy is not a page scroll (the proxy is a span: the key has no native action to stand in for)', () => {
+    const controls = [tbControl('a'), tbControl('b')];
+    const e = installToolbar(controls);
+    const proxy = { tagName: 'SPAN', isContentEditable: false, closest: selector => (/tm-toolbar-reason-proxy/.test(selector) ? proxy : null) };
+
+    assert.equal(e.root.press(' ', { target: proxy }).defaultPrevented, true, 'Space on the proxy never scrolls the page');
+    assert.equal(e.root.press(' ', { target: proxy, ctrlKey: true }).defaultPrevented, false, 'a chord is not ours');
+    assert.equal(e.root.press('Enter', { target: proxy }).defaultPrevented, false, 'Enter has no default to cancel');
+    const other = { tagName: 'DIV', isContentEditable: false, closest: () => null };
+    assert.equal(e.root.press(' ', { target: other }).defaultPrevented, false, 'Space elsewhere in the toolbar is left alone');
+    assert.equal(e.root.press(' ', { target: controls[0] }).defaultPrevented, false, 'a button keeps its own Space');
 });
 
 test('focusing a control (click, programmatic) moves the tab stop to it', () => {
@@ -646,6 +757,42 @@ test('H16 without a More trigger focus goes to the roving stop (the trigger unmo
     assert.equal(controls[0].focusCalls, 1, 'the remaining on-bar control receives focus');
 });
 
+test('a read-only group (every control states the SAME reason) leaves exactly ONE Tab stop: the first; the others get tabindex -1 and stay out of the arrows', () => {
+    const group = {};
+    const make = label => {
+        const c = tbControl(label);
+        c.attrs.set('aria-disabled', 'true');
+        c.attrs.set('data-tm-reason', 'Read-only document');
+        const base = c.closest;
+        c.closest = selector => (selector.includes('data-tm-toolbar-group') ? group : base(selector));
+        return c;
+    };
+    const controls = [make('a'), make('b'), make('c')];
+    const e = installToolbar(controls, { width: 400 });
+    e.flush();
+    assert.deepEqual(controls.map(c => c.getAttribute('tabindex')), ['0', '-1', '-1'], 'one tab stop for the whole group');
+    e.root.fire('keydown', { key: 'ArrowRight', target: controls[0], preventDefault() {} });
+    assert.equal(controls[1].focusCalls + controls[2].focusCalls, 0, 'the arrows have nowhere to go inside a one-stop group');
+});
+
+test('H16 a focused control replaced by another of the SAME item (a select that became disabled, covered by its reason proxy) hands the focus to the replacement', () => {
+    const proxy = { label: 'proxy', tagName: 'SPAN', disabled: false, isConnected: true, focusCalls: 0, isContentEditable: false, getAttribute: () => null, closest: () => null, focus() { proxy.focusCalls++; } };
+    const item = { isConnected: true, classList: { contains: () => false }, querySelectorAll: () => [proxy], querySelector: () => null };
+    const select = tbControl('select');
+    select.tagName = 'SELECT';
+    const baseClosest = select.closest;
+    select.closest = selector => (selector === '.tm-toolbar-item' ? item : baseClosest(selector));
+    const controls = [tbControl('a'), select];
+    const { e, more, body } = focusEnv(controls);
+    e.root.fire('focusin', { target: select });
+    select.disabled = true;               // the select became disabled: the browser drops the focus to <body>
+    globalThis.document.activeElement = body;
+    e.observers[1].cb();
+    e.flush();
+    assert.equal(proxy.focusCalls, 1, 'the proxy of the same item receives the focus');
+    assert.equal(more.focusCalls, 0, 'not the More trigger');
+});
+
 test('H16 focus that is not lost, or never was in the toolbar, is left alone', () => {
     const controls = [tbControl('a'), tbControl('b')];
     const { e, more } = focusEnv(controls);
@@ -720,6 +867,7 @@ function itemChild(label, { disabled = false, marked = false, tagName = 'BUTTON'
         isContentEditable: false,
         getAttribute: name => (name === 'tabindex' ? tabindex : null),
         closest: selector => {
+            if (selector.includes('data-tm-toolbar-group')) return null;
             assert.match(selector, /tm-toolbar-item--collapsed/);
             assert.match(selector, /role="menu"/);
             return blocked ? {} : null;
@@ -743,9 +891,46 @@ function itemWrapper(children, { collapsed = false } = {}) {
             }
             return children.find(c => !c.disabled && c.getAttribute('tabindex') !== '-1') ?? null;
         },
-        querySelectorAll: () => children.filter(c => !c.disabled && c.getAttribute('tabindex') !== '-1'),
+        querySelectorAll: selector => selector.includes('data-tm-toolbar-control')
+            ? children.filter(c => c.marked || c.getAttribute('data-tm-toolbar-roved') !== null)
+            : children.filter(c => !c.disabled && c.getAttribute('tabindex') !== '-1'),
     };
 }
+
+test('a disabled marked trigger followed by the reason proxy: the item contributes the PROXY (the first marked control that is not disabled)', () => {
+    const trigger = itemChild('colorTrigger', { disabled: true, marked: true });
+    const proxy = itemChild('proxy', { marked: true });
+    const root = { querySelectorAll: () => [itemWrapper([trigger, proxy])] };
+    assert.deepEqual(rovingItems(root).map(c => c.label), ['proxy']);
+});
+
+test('placeReason clamps the tooltip into the viewport and flips it above when there is no room below', () => {
+    const props = new Map();
+    const attrs = new Set();
+    const make = rect => ({ getBoundingClientRect: () => rect, style: { setProperty: (k, v) => props.set(k, v) }, setAttribute: k => attrs.add(k), removeAttribute: k => attrs.delete(k) });
+    const saved = { innerWidth: globalThis.innerWidth, innerHeight: globalThis.innerHeight, getComputedStyle: globalThis.getComputedStyle, document: globalThis.document };
+    globalThis.innerWidth = 390;
+    globalThis.innerHeight = 800;
+    globalThis.getComputedStyle = () => ({ fontSize: '16px', containerType: 'normal' });
+    globalThis.document = { documentElement: {} };
+    try {
+        // the last button of a 390 px row: its left edge is 360, the 256 px card is pulled back inside the viewport
+        placeReason(make({ left: 360, right: 392, top: 10, bottom: 46 }));
+        assert.equal(props.get('--tm-reason-left'), '126px');
+        assert.equal(props.get('--tm-reason-top'), '50px');
+        assert.ok(attrs.has('data-tm-reason-placed'));
+        assert.ok(!attrs.has('data-tm-reason-above'));
+        // the first button: kept at the margin
+        placeReason(make({ left: 2, right: 34, top: 10, bottom: 46 }));
+        assert.equal(props.get('--tm-reason-left'), '8px');
+        // no room below: above the control
+        placeReason(make({ left: 100, right: 132, top: 760, bottom: 796 }));
+        assert.equal(props.get('--tm-reason-top'), '756px');
+        assert.ok(attrs.has('data-tm-reason-above'));
+    } finally {
+        Object.assign(globalThis, saved);
+    }
+});
 
 test('C1 rovingItems adds the first non-text-entry focusable of each .tm-toolbar-item, in DOM order, exactly once', () => {
     // The host-marked control wins over an earlier plain one; a control that matches BOTH the plain
@@ -868,4 +1053,61 @@ test('C5 tm-toolbar-start/actions margins are not double-counted', () => {
     start.computed = { marginLeft: '10px', marginRight: '10px', columnGap: '8px', gap: '8px' };
     const bar = stubBar([start], 112);
     assert.equal(computeFit(bar).maxVisible, 2, 'the start/actions containers share the bar gap; their margins are not fixed width');
+});
+
+// ── labels first: the text of an icon+text button leaves before any button does ─────────────────
+
+function labelBar(children, clientWidth, labelWidth) {
+    // A bar whose buttons are `base` wide plus `labelWidth` while the labels show; the root carries the collapsed marker.
+    const attrs = new Map();
+    const bar = {
+        clientWidth,
+        children,
+        dataset: {},
+        hasAttribute: name => attrs.has(name),
+        getAttribute: name => attrs.get(name) ?? null,
+        setAttribute: (name, value) => attrs.set(name, String(value)),
+        removeAttribute: name => attrs.delete(name),
+    };
+    globalThis.getComputedStyle = el => el?.computed ?? ({ columnGap: '8px', gap: '8px' });
+    for (const c of children) {
+        if (c.base !== undefined) {
+            Object.defineProperty(c, 'offsetWidth', { get: () => c.base + (c.labelled && !attrs.has('data-tm-labels-collapsed') ? labelWidth : 0) });
+        }
+    }
+    return bar;
+}
+
+function labelled(base, rank, labelled = false) {
+    return { base, labelled, dataset: { tmToolbarItem: 'i' + base + rank + labelled, rank: String(rank), pin: 'auto' }, classList: { contains: () => false } };
+}
+
+test('labels first: the labels leave before any button collapses when that is enough', () => {
+    // 3 x 40 + a 60px label on the last = 180 + 16 gaps = 196 > 190; without the label 136 fits.
+    const bar = labelBar([labelled(40, 2), labelled(40, 1), labelled(40, 2, true)], 190, 60);
+    const fit = computeFitLabelsFirst(bar);
+    assert.equal(bar.getAttribute('data-tm-labels-collapsed'), 'true');
+    assert.equal(fit.maxVisible, 3, 'every button stays once the label is gone');
+});
+
+test('labels first: labels stay when everything fits with them', () => {
+    const bar = labelBar([labelled(40, 2), labelled(40, 2, true)], 400, 60);
+    computeFitLabelsFirst(bar);
+    assert.equal(bar.hasAttribute('data-tm-labels-collapsed'), false);
+});
+
+test('labels first: when the buttons still collapse without labels the labels stay hidden', () => {
+    const bar = labelBar([labelled(100, 2), labelled(100, 1), labelled(100, 2, true)], 150, 60);
+    const fit = computeFitLabelsFirst(bar);
+    assert.equal(bar.getAttribute('data-tm-labels-collapsed'), 'true');
+    assert.ok(fit.maxVisible < 3);
+});
+
+test('labels first: a widened bar gets its labels back (the marker is re-evaluated, not sticky)', () => {
+    const bar = labelBar([labelled(40, 2), labelled(40, 1), labelled(40, 2, true)], 190, 60);
+    computeFitLabelsFirst(bar);
+    assert.equal(bar.getAttribute('data-tm-labels-collapsed'), 'true');
+    bar.clientWidth = 400;
+    computeFitLabelsFirst(bar);
+    assert.equal(bar.hasAttribute('data-tm-labels-collapsed'), false);
 });

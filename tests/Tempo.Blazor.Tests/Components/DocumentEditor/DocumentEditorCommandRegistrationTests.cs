@@ -104,7 +104,7 @@ public sealed class DocumentEditorCommandRegistrationTests : LocalizationTestBas
             .Add(x => x.CommandRegistry, registry));
 
         var button = cut.Find("[data-testid='document-bold']");
-        button.HasAttribute("disabled").Should().BeTrue(
+        button.IsUnavailable().Should().BeTrue(
             "registry je zdroj pravdy — nezaregistrovaný příkaz nesmí být klikatelný");
     }
 
@@ -113,12 +113,12 @@ public sealed class DocumentEditorCommandRegistrationTests : LocalizationTestBas
     {
         var cut = Render<TmDocumentEditorToolbar>();
 
-        cut.Find("[data-testid='document-bold']").HasAttribute("disabled").Should().BeFalse(
+        cut.Find("[data-testid='document-bold']").IsUnavailable().Should().BeFalse(
             "bez registry platí historický fallback !ReadOnly (žádný breaking change pro standalone toolbar)");
 
         var cutReadOnly = Render<TmDocumentEditorToolbar>(p => p
             .Add(x => x.ReadOnly, true));
-        cutReadOnly.Find("[data-testid='document-bold']").HasAttribute("disabled").Should().BeTrue();
+        cutReadOnly.Find("[data-testid='document-bold']").IsUnavailable().Should().BeTrue();
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────────

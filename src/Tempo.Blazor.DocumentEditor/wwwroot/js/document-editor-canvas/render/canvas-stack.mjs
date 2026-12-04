@@ -1,16 +1,36 @@
-import { buildDisplayList } from './display-list.mjs';
-import { CANVAS_CACHE_LAYER_KINDS, CANVAS_LAYER_KINDS } from './layers.mjs';
+import { buildDisplayList, commandsForPage, createDisplayListPageCache } from './display-list.mjs';
+import { CANVAS_CACHE_LAYER_KINDS, CANVAS_LAYER_KINDS, CANVAS_UNALLOCATED_LAYER_KINDS } from './layers.mjs';
 import { paintDisplayList } from './canvas-renderer.mjs';
 import { ensureStyleStore, findStyle } from '../styles/style-store.mjs';
 import { resolveStyle } from '../styles/style-resolver.mjs';
 import { normalizeFieldType } from '../fields/field-engine.mjs';
 import { normalizeMarkType } from '../layout/canvas-text-style.mjs';
+import { buildNoteTargets, isReflowNotesBlockId } from '../layout/reflow-notes.mjs';
 import { createCanvasViewState, viewPresentation } from '../view/view-modes.mjs';
 import { createPageVirtualizer } from '../perf/page-virtualizer.mjs';
 import { createTileCache } from '../perf/tile-cache.mjs';
 import { createFontMetricsService } from '../../document-editor/layout/font-metrics.mjs';
 
 export { CANVAS_LAYER_KINDS };
+
+/**
+ * The inline padding of the page column inside the engine root. A desktop keeps the view mode's own padding (24 px a side in print mode); a tablet and a
+ * phone container (the editor's `data-layout`) trade it for a hairline so a page fitted to the column fills it instead of leaving a bezel of 24 px a side.
+ * The fit reads the same number (`getFitPaddingInline`), so what the fit leaves around the page is what is there.
+ */
+export const COMPACT_ROOT_PADDING_INLINE = 4;
+
+export function resolveRootPaddingInline(element, rootPadding) {
+    try {
+        const layout = element?.closest?.('[data-layout]')?.getAttribute?.('data-layout');
+        return layout && layout !== 'desktop' ? Math.min(rootPadding, COMPACT_ROOT_PADDING_INLINE) : rootPadding;
+    } catch {
+        return rootPadding;
+    }
+}
+
+// A stable empty set: the paged plan cache compares signing roles by reference.
+const NO_SIGNING_ROLES = Object.freeze([]);
 
 export function createCanvasStack(options = {}) {
     const doc = options.document;
@@ -31,7 +51,11 @@ export function createCanvasStack(options = {}) {
     root.style.justifyContent = 'center';
     root.style.gap = '24px';
     root.style.padding = '24px';
-    root.style.background = readThemeValue(theme, 'workspaceBackground', 'var(--tm-color-surface-muted, #eef1f5)');
+    // The engine mounts and unmounts whole pages and sizes the spacers itself (a virtualized document): the browser's own scroll anchoring would "compensate" for that by moving
+    // the scroll position by several pages (decision DE-PHONE-READING-REFLOW: a restored reading place was pulled back by it in a flowing editor).
+    root.style.overflowAnchor = 'none';
+    // The stage is transparent: the workspace token paints the whole document column (the host and the surface), so the page column never shows as a lighter band.
+    root.style.background = readThemeValue(theme, 'workspaceBackground', 'transparent');
     const topSpacer = createSpacer(doc, 'document-canvas-virtual-top-spacer');
     const bottomSpacer = createSpacer(doc, 'document-canvas-virtual-bottom-spacer');
     root.appendChild(topSpacer);
@@ -56,6 +80,15 @@ export function createCanvasStack(options = {}) {
     // Per-fragment display-command cache (Phase 4): keyed by the (cached) fragment object, so an edit
     // re-assembles display commands only for the changed block and reuses the rest.
     const commandDisplayCache = new WeakMap();
+    // Per-page display-list cache (Phase 24, DE-DISPLAY-LIST-INCREMENTAL): a keystroke re-assembles only the pages whose content changed.
+    const pageDisplayCache = createDisplayListPageCache();
+    // Phase 31: the PAGED (A4) layout the reading reflow keeps for everything that must paginate for real (page metrics, "Page N", thumbnails, export). It has
+    // caches of its own so the two layouts never evict each other's blocks, and it is built to completion on demand (planPaged), never painted.
+    const pagedLayoutBlockCache = new Map();
+    const pagedCommandDisplayCache = new WeakMap();
+    const pagedPageDisplayCache = createDisplayListPageCache();
+    let pagedPlanCache = null;
+    // Review round: a paged plan is valid for ONE model reference, pixel ratio, content-control render mode and signing-role set.
     // Persistent font-metrics service (Phase N1): measureText results only depend on the style
     // fingerprint (which includes zoom), so the LRU cache must survive across layout passes —
     // a keystroke then re-measures only genuinely new runs instead of the whole edited paragraph
@@ -104,8 +137,8 @@ export function createCanvasStack(options = {}) {
         pageElement.style.width = `${pageLayout.width}px`;
         pageElement.style.height = `${pageLayout.height}px`;
         pageElement.style.background = readThemeValue(theme, 'pageBackground', 'var(--tm-color-surface, #ffffff)');
-        pageElement.style.boxShadow = readThemeValue(theme, 'pageShadow', '0 14px 34px rgba(15, 23, 42, 0.18)');
-        pageElement.style.border = readThemeValue(theme, 'pageBorder', '1px solid rgba(148, 163, 184, 0.45)');
+        pageElement.style.boxShadow = readThemeValue(theme, 'pageShadow', 'var(--tm-shadow-lg, 0 14px 34px rgba(15, 23, 42, 0.18))');
+        pageElement.style.border = readThemeValue(theme, 'pageBorder', '1px solid var(--tm-border-color, rgba(148, 163, 184, 0.45))');
 
         const layers = new Map();
         for (const kind of CANVAS_LAYER_KINDS) {
@@ -119,6 +152,11 @@ export function createCanvasStack(options = {}) {
             canvas.style.width = `${pageLayout.width}px`;
             canvas.style.height = `${pageLayout.height}px`;
             canvas.style.pointerEvents = kind === 'selection-caret' ? 'none' : 'auto';
+            if (CANVAS_UNALLOCATED_LAYER_KINDS.includes(kind)) {
+                // Nothing paints it: no pixel buffer (a canvas element defaults to 300 x 150) and no configure / clear on any repaint.
+                canvas.width = 0;
+                canvas.height = 0;
+            }
             pageElement.appendChild(canvas);
             layers.set(kind, canvas);
         }
@@ -135,6 +173,14 @@ export function createCanvasStack(options = {}) {
         const pixelRatio = Math.max(1, Number(pixelRatioProvider()) || 1);
         if (fontMetricsPixelRatio !== null && pixelRatio !== fontMetricsPixelRatio) {
             fontMetricsService.clearCache();
+            // The layout and display caches hold results measured at the old ratio: drop them with the metrics.
+            layoutBlockCache.clear();
+            pageDisplayCache.pages.clear();
+            pageDisplayCache.context = null;
+            pagedLayoutBlockCache.clear();
+            pagedPageDisplayCache.pages.clear();
+            pagedPageDisplayCache.context = null;
+            pagedPlanCache = null;
         }
         fontMetricsPixelRatio = pixelRatio;
         const viewState = createCanvasViewState(options.viewState || {});
@@ -148,10 +194,14 @@ export function createCanvasStack(options = {}) {
             signingRoles: Array.isArray(options.signingRoles) ? options.signingRoles : [],
             layoutCache: layoutBlockCache,
             commandCache: commandDisplayCache,
+            pageCache: pageDisplayCache,
             fontMetrics: fontMetricsService,
             // Perf plan N11.2: progressive first layout budget + the resume token continuing it.
             layoutBudget: options.layoutBudget || null,
             layoutResume: options.layoutResume || null,
+            // Phase 31 (DE-PHONE-READING-REFLOW): the column width of the phone's reading reflow (null = the paged A4 layout).
+            reflow: options.reflow || null,
+            hidePageGuides: options.hidePageGuides === true,
         });
         const allRenderPages = Array.isArray(displayList.pages) && displayList.pages.length > 0
             ? displayList.pages
@@ -168,7 +218,64 @@ export function createCanvasStack(options = {}) {
             layoutComplete: displayList.layoutComplete !== false,
             layoutResume: displayList.layoutResume || null,
             layoutProgress: displayList.layoutProgress || null,
+            reflow: options.reflow || null,
+            hidePageGuides: options.hidePageGuides === true,
         };
+    }
+
+    // Phase 31: the paged layout of `model`, complete, never painted - for a render whose screen layout is the reflow galley. Cached by model reference
+    // (an edit is a new model) and by the theme / metrics the display list reads; returns the render-shaped object the interop readers use.
+    function planPaged(layout, model = {}, options = {}) {
+        const pixelRatio = Math.max(1, Number(pixelRatioProvider()) || 1);
+        const contentControlMode = options.contentControlRenderMode || theme.contentControlRenderMode;
+        const signingRoles = Array.isArray(options.signingRoles) ? options.signingRoles : NO_SIGNING_ROLES;
+        if (pagedPlanCache && pagedPlanCache.model === model && pagedPlanCache.pixelRatio === pixelRatio
+            && pagedPlanCache.contentControlMode === contentControlMode && pagedPlanCache.signingRoles === signingRoles) {
+            return pagedPlanCache.render;
+        }
+
+        const displayList = buildDisplayList(model, layout, {
+            theme,
+            debug: theme.debug === true,
+            contentControlRenderMode: contentControlMode,
+            signingRoles,
+            layoutCache: pagedLayoutBlockCache,
+            commandCache: pagedCommandDisplayCache,
+            pageCache: pagedPageDisplayCache,
+            fontMetrics: fontMetricsService,
+        });
+        const render = {
+            paged: true,
+            pageCount: displayList.pages.length,
+            displayList,
+            selectionLayout: createSelectionLayout(displayList),
+            view: { zoomScale: 1 },
+            virtualization: null,
+            layoutComplete: displayList.layoutComplete !== false,
+        };
+        pagedPlanCache = { model, pixelRatio, contentControlMode, signingRoles, render };
+        return render;
+    }
+
+    // The page count of the cached paged plan of `model`, or null when none was built for it (never builds a layout: it is for the cheap status reads).
+    function getCachedPagedPageCount(model) {
+        return pagedPlanCache && pagedPlanCache.model === model ? pagedPlanCache.render.pageCount : null;
+    }
+
+    // A transition into / out of the reflow keeps the layout that is warm on the side it LEAVES: entering hands the paged layout (the live block cache) to the paged
+    // plan, leaving hands the paged plan's blocks back to the live cache, so neither direction lays the whole document out cold.
+    function swapLayoutCaches(direction) {
+        if (direction === 'enter') {
+            pagedLayoutBlockCache.clear();
+            for (const [key, value] of layoutBlockCache) {
+                pagedLayoutBlockCache.set(key, value);
+            }
+        } else if (direction === 'leave' && pagedLayoutBlockCache.size > 0) {
+            layoutBlockCache.clear();
+            for (const [key, value] of pagedLayoutBlockCache) {
+                layoutBlockCache.set(key, value);
+            }
+        }
     }
 
     // Full recalc + paint. Use for mount/edit/command (anything that changes the model or layout).
@@ -205,7 +312,11 @@ export function createCanvasStack(options = {}) {
         const displayList = plan.displayList;
         const allRenderPages = plan.allRenderPages;
         const pixelRatio = Math.max(1, Number(pixelRatioProvider()) || 1);
-        const virtualization = virtualizer.plan(allRenderPages, options.viewport || {});
+        const virtualization = virtualizer.plan(allRenderPages, options.viewport || {}, {
+            scale: zoomScale,
+            // The chunks of the reading reflow touch (a gap would show as a seam in the text); every other view keeps the virtualizer's own 24 px.
+            ...(presentation.reflow === true ? { pageGap: 0, paddingBlock: presentation.rootPadding } : {}),
+        });
         const renderPages = virtualization.pages;
 
         // Invalidate the shared overlay placement snapshot ONLY when the page geometry can actually move
@@ -245,17 +356,21 @@ export function createCanvasStack(options = {}) {
         root.setAttribute('data-canvas-layout-cache-miss-count', String(displayList.layoutCacheStats?.misses || 0));
         root.setAttribute('data-canvas-command-cache-hit-count', String(displayList.commandCacheStats?.hits || 0));
         root.setAttribute('data-canvas-command-cache-miss-count', String(displayList.commandCacheStats?.misses || 0));
+        root.setAttribute('data-canvas-page-cache-hit-count', String(displayList.pageCacheStats?.hits || 0));
+        root.setAttribute('data-canvas-page-cache-rebuilt-count', String(displayList.pageCacheStats?.rebuiltPages?.length || 0));
         if (!deferPaintDiagnostics) {
             root.setAttribute('data-canvas-tab-leader-count', String(displayList.commands.filter(command => command.type === 'tabLeader').length));
             root.setAttribute('data-canvas-dotted-tab-leader-count', String(displayList.commands.filter(command => command.type === 'tabLeader' && command.leader === 'dots').length));
         }
         root.setAttribute('data-canvas-view-mode', presentation.mode);
+        root.setAttribute('data-canvas-reflow', String(presentation.reflow === true));
         root.setAttribute('data-canvas-view-toolbar-hidden', String(presentation.toolbarHidden === true));
         root.setAttribute('data-canvas-zoom-percent', String(viewState.zoom.percent));
         root.setAttribute('data-canvas-zoom-preset', viewState.zoom.preset);
+        root.setAttribute('data-canvas-zoom-auto-fit', viewState.zoom.autoFit || 'off');
         root.setAttribute('data-canvas-print-preview-active', String(viewState.printPreview.active === true));
         root.style.gap = `${presentation.rootGap}px`;
-        root.style.padding = `${presentation.rootPadding}px`;
+        root.style.padding = `${presentation.rootPadding}px ${presentation.rootPaddingInline !== undefined ? presentation.rootPaddingInline : resolveRootPaddingInline(root, presentation.rootPadding)}px`;
         // Perf plan N11.3: while the progressive first layout is incomplete, the bottom spacer adds
         // an ESTIMATE of the unlaid tail (remaining blocks ÷ laid blocks-per-page × average page
         // stride) so the scrollbar length approximates the final document immediately; each idle
@@ -302,8 +417,13 @@ export function createCanvasStack(options = {}) {
             page.layout = pageLayout;
             page.pageElement.style.width = `${cssWidth}px`;
             page.pageElement.style.height = `${cssHeight}px`;
-            page.pageElement.style.boxShadow = readThemeValue(theme, 'pageShadow', presentation.pageShadow);
-            page.pageElement.style.border = readThemeValue(theme, 'pageBorder', presentation.pageBorder);
+            page.pageElement.style.boxShadow = presentation.reflow === true ? presentation.pageShadow : readThemeValue(theme, 'pageShadow', presentation.pageShadow);
+            // A phone's fitted page is a small card on the workspace: its edge uses the strong border token so it keeps its contrast in both themes.
+            page.pageElement.style.border = presentation.reflow === true
+                ? presentation.pageBorder
+                : plan.hidePageGuides === true && presentation.mode === 'print'
+                    ? '1px solid var(--tm-border-color-strong, var(--tm-border-color, rgba(100, 116, 139, 0.6)))'
+                    : readThemeValue(theme, 'pageBorder', presentation.pageBorder);
             page.pageElement.setAttribute('data-canvas-page-zoom-scale', String(zoomScale));
             page.pageElement.setAttribute('data-canvas-page-logical-width', String(Math.round(Number(pageLayout.width) || 0)));
             page.pageElement.setAttribute('data-canvas-page-logical-height', String(Math.round(Number(pageLayout.height) || 0)));
@@ -311,7 +431,17 @@ export function createCanvasStack(options = {}) {
             page.pageElement.setAttribute('data-canvas-page-css-width', String(Math.round(cssWidth)));
             page.pageElement.setAttribute('data-canvas-page-css-height', String(Math.round(cssHeight)));
             for (const kind of CANVAS_LAYER_KINDS) {
-                if (repaintPage || kind === 'selection-caret') {
+                if (CANVAS_UNALLOCATED_LAYER_KINDS.includes(kind)) {
+                    // The element is still a flow child of the page: its CSS box follows the zoom (an unscaled box made a fitted page wider than its column).
+                    // Only the BACKING STORE stays 0 x 0 - never configured, never cleared.
+                    const empty = page.layers.get(kind);
+                    empty.style.width = `${Math.max(1, Number(pageLayout.width) || 1) * zoomScale}px`;
+                    empty.style.height = `${Math.max(1, Number(pageLayout.height) || 1) * zoomScale}px`;
+                    empty.__tmCanvasRepaint = () => repaintPageFromDisplayList(page, pageLayout, displayList, contentControlRenderMode);
+                    continue;
+                }
+
+                if (repaintPage) {
                     configureCanvas(page.layers.get(kind), pageLayout.width, pageLayout.height, pixelRatio, zoomScale);
                     clearLayer(page.layers.get(kind), pageLayout);
                 } else {
@@ -323,7 +453,7 @@ export function createCanvasStack(options = {}) {
             }
 
             const pageCommands = repaintPage
-                ? displayList.commands.filter(command => command.pageIndex === pageLayout.index)
+                ? commandsForPage(displayList, pageLayout.index)
                 : [];
             const pageDisplayList = {
                 ...displayList,
@@ -336,11 +466,11 @@ export function createCanvasStack(options = {}) {
             const marginSummary = paintDisplayList(
                 page.layers,
                 { ...displayList, commands: marginCommands },
-                { contentControlRenderMode });
+                { contentControlRenderMode, zoomScale });
             const bodySummary = paintDisplayList(
                 page.layers,
                 { ...displayList, commands: bodyCommands },
-                { contentControlRenderMode, clipRect: pageBodyClipRect(pageLayout) });
+                { contentControlRenderMode, zoomScale, clipRect: pageBodyClipRect(pageLayout) });
             const paintSummary = {
                 paintedCommandCount: marginSummary.paintedCommandCount + bodySummary.paintedCommandCount,
                 textRunCount: marginSummary.textRunCount + bodySummary.textRunCount,
@@ -367,7 +497,7 @@ export function createCanvasStack(options = {}) {
             // plan several times right after load while the first pages are unchanged.
             const diagnosticsDisplayList = repaintPage
                 ? pageDisplayList
-                : { ...displayList, commands: displayList.commands.filter(command => Number(command.pageIndex || 0) === Number(pageLayout.index || 0)) };
+                : { ...displayList, commands: commandsForPage(displayList, pageLayout.index) };
             page.paintDiagnosticsStale = false;
             page.pageElement.setAttribute('data-canvas-model-document-id', modelDiagnostics.documentId);
             page.pageElement.setAttribute('data-canvas-model-block-count', modelDiagnostics.blockCount);
@@ -445,7 +575,7 @@ export function createCanvasStack(options = {}) {
             } else if (page.textRectMetadataStale === true && options.deferTextRectMetadata !== true) {
                 syncTextRectMetadata(page, {
                     ...displayList,
-                    commands: displayList.commands.filter(command => command.pageIndex === pageLayout.index),
+                    commands: commandsForPage(displayList, pageLayout.index),
                 }, zoomScale);
                 page.textRectMetadataStale = false;
             }
@@ -468,7 +598,9 @@ export function createCanvasStack(options = {}) {
                 zoomPercent: viewState.zoom.percent,
                 zoomScale,
                 zoomPreset: viewState.zoom.preset,
+                zoomAutoFit: viewState.zoom.autoFit || 'off',
                 printPreviewActive: viewState.printPreview.active === true,
+                reflow: presentation.reflow === true,
             },
             displayList,
             selectionLayout: createSelectionLayout(displayList),
@@ -509,6 +641,12 @@ export function createCanvasStack(options = {}) {
         pages.clear();
         tileCache.invalidate();
         layoutBlockCache.clear();
+        pageDisplayCache.pages.clear();
+        pageDisplayCache.context = null;
+        pagedLayoutBlockCache.clear();
+        pagedPageDisplayCache.pages.clear();
+        pagedPageDisplayCache.context = null;
+        pagedPlanCache = null;
         fontMetricsService.clearCache();
         fontMetricsPixelRatio = null;
         lastPlan = null;
@@ -535,6 +673,9 @@ export function createCanvasStack(options = {}) {
         mount,
         render,
         repaint,
+        planPaged,
+        getCachedPagedPageCount,
+        swapLayoutCaches,
         destroy,
         getLayoutState,
         pages,
@@ -604,7 +745,33 @@ function createIncrementalPlan(displayList, options = {}) {
     return { dirtyBlockIds, repaintPageIndexes: dirtyPageIndexes };
 }
 
-function createSelectionLayout(displayList) {
+export function createSelectionLayout(displayList) {
+    const layout = createSelectionLayoutCore(displayList);
+    const notes = displayList.layout?.reflowNotes;
+    if (!notes || !Array.isArray(layout.blocks)) {
+        return layout;
+    }
+
+    const baseBlocks = Array.isArray(displayList.layout?.blocks) ? displayList.layout.blocks : [];
+
+    // Phase 41 (DE-REFLOW-NOTES-BLOCK): the closing notes block of the galley is painted but it is not text the reader can put a caret into (it is not in the model):
+    // the selection layout drops its blocks and rectangles - no click, arrow key or find can land there - and keeps the tap targets of the reference markers and the back links.
+    return {
+        ...layout,
+        blocks: layout.blocks.filter(block => !isReflowNotesBlockId(block?.blockId)),
+        textRects: Array.isArray(layout.textRects) ? layout.textRects.filter(item => !isReflowNotesBlockId(item?.blockId)) : layout.textRects,
+        reflowNoteTargets: buildNoteTargets(displayList.layout, notes),
+        // The paragraph rectangles of the closing block (a press anywhere in it is the engine's, not a caret) and the text rectangles of its runs (the tap slop never steals them).
+        reflowNoteBlocks: baseBlocks
+            .filter(block => isReflowNotesBlockId(block?.blockId) && block.rect)
+            .map(block => ({ pageIndex: Number(block.pageIndex || 0) || 0, x: block.rect.x, y: block.rect.y, width: block.rect.width, height: block.rect.height })),
+        reflowNoteTextRects: (Array.isArray(displayList.layout?.textRects) ? displayList.layout.textRects : [])
+            .filter(item => isReflowNotesBlockId(item?.blockId) && item.rect)
+            .map(item => ({ pageIndex: Number(item.pageIndex || 0) || 0, runId: String(item.runId || ''), rect: item.rect })),
+    };
+}
+
+function createSelectionLayoutCore(displayList) {
     const baseLayout = displayList.layout || {};
     const baseBlocks = Array.isArray(baseLayout.blocks) ? baseLayout.blocks : [];
     const objectMetadata = canvasObjectCommandMetadata(displayList.commands || []);
@@ -928,7 +1095,11 @@ function hasPageBackingStoreChanged(page, cssWidth, cssHeight, pixelRatio) {
     const ratio = Math.max(1, Number(pixelRatio) || 1);
     const targetWidth = Math.round(Math.max(1, Number(cssWidth) || 1) * ratio);
     const targetHeight = Math.round(Math.max(1, Number(cssHeight) || 1) * ratio);
-    for (const canvas of page.layers?.values?.() || []) {
+    for (const [kind, canvas] of page.layers?.entries?.() || []) {
+        if (CANVAS_UNALLOCATED_LAYER_KINDS.includes(kind)) {
+            continue;
+        }
+
         if (!canvas || canvas.width !== targetWidth || canvas.height !== targetHeight) {
             return true;
         }
@@ -1502,8 +1673,9 @@ function repaintPageFromDisplayList(page, pageLayout, displayList, contentContro
 
     const pageCommands = (displayList.commands || []).filter(command => command.pageIndex === pageLayout.index);
     const { bodyCommands, marginCommands } = partitionPageCommands(pageCommands);
-    paintDisplayList(page.layers, { ...displayList, commands: marginCommands }, { contentControlRenderMode });
-    paintDisplayList(page.layers, { ...displayList, commands: bodyCommands }, { contentControlRenderMode, clipRect: pageBodyClipRect(pageLayout) });
+    const zoomScale = Math.max(0.01, Number(page.pageElement?.getAttribute?.('data-canvas-page-zoom-scale') || 1) || 1);
+    paintDisplayList(page.layers, { ...displayList, commands: marginCommands }, { contentControlRenderMode, zoomScale });
+    paintDisplayList(page.layers, { ...displayList, commands: bodyCommands }, { contentControlRenderMode, zoomScale, clipRect: pageBodyClipRect(pageLayout) });
 }
 
 function partitionPageCommands(commands) {

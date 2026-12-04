@@ -828,9 +828,9 @@ public class DemoDocumentEditorStore : InMemoryDocumentEditorProvider
             ]
         });
 
-        document.Revisions.Add(CreateCanvasPhase17Revision("canvas-phase17-revision-insert", DocumentRevisionType.Insertion, "canvas-phase17-review", 17, 31, "Inserted text pending review"));
-        document.Revisions.Add(CreateCanvasPhase17Revision("canvas-phase17-revision-delete", DocumentRevisionType.Deletion, "canvas-phase17-review", 31, 44, "Deleted text pending review"));
-        document.Revisions.Add(CreateCanvasPhase17Revision("canvas-phase17-revision-format", DocumentRevisionType.Formatting, "canvas-phase17-review", 44, 59, """{"markType":"Bold","newActive":true}"""));
+        document.Revisions.Add(CreateCanvasPhase17Revision("canvas-phase17-revision-insert", DocumentRevisionType.Insertion, "canvas-phase17-review", 17, 31, "Inserted text pending review", Phase17Reviewers[0]));
+        document.Revisions.Add(CreateCanvasPhase17Revision("canvas-phase17-revision-delete", DocumentRevisionType.Deletion, "canvas-phase17-review", 31, 44, "Deleted text pending review", Phase17Reviewers[1]));
+        document.Revisions.Add(CreateCanvasPhase17Revision("canvas-phase17-revision-format", DocumentRevisionType.Formatting, "canvas-phase17-review", 44, 59, """{"markType":"Bold","newActive":true}""", Phase17Reviewers[2]));
         document.IsProtected = true;
         document.RestrictedMarkers.Add(new DocumentRestrictedMarker
         {
@@ -845,7 +845,16 @@ public class DemoDocumentEditorStore : InMemoryDocumentEditorProvider
         return document;
     }
 
-    private static DocumentRevision CreateCanvasPhase17Revision(string id, DocumentRevisionType type, string blockId, int startOffset, int endOffset, string payload)
+    // Three reviewers (the insertion, the deletion and the formatting change each have their own), so the review cards and the revision list show three
+    // author colours (TmAvatar ColorKey) instead of one. The ids are the ColorKey: stable, distinct, never a real person.
+    private static readonly DocumentRevisionAuthor[] Phase17Reviewers =
+    [
+        new() { Id = "demo-reviewer", DisplayName = "Demo Reviewer", Email = "reviewer@example.local" },
+        new() { Id = "demo-reviewer-alex", DisplayName = "Alex Novak", Email = "alex.novak@example.local" },
+        new() { Id = "demo-reviewer-jana", DisplayName = "Jana Dvorakova", Email = "jana.dvorakova@example.local" }
+    ];
+
+    private static DocumentRevision CreateCanvasPhase17Revision(string id, DocumentRevisionType type, string blockId, int startOffset, int endOffset, string payload, DocumentRevisionAuthor author)
         => new()
         {
             Id = id,
@@ -858,12 +867,7 @@ public class DemoDocumentEditorStore : InMemoryDocumentEditorProvider
                 StartOffset = startOffset,
                 EndOffset = endOffset
             },
-            Author = new DocumentRevisionAuthor
-            {
-                Id = "demo-reviewer",
-                DisplayName = "Demo Reviewer",
-                Email = "reviewer@example.local"
-            },
+            Author = new DocumentRevisionAuthor { Id = author.Id, DisplayName = author.DisplayName, Email = author.Email },
             CreatedAt = CanonicalDemoTimestamp.AddMinutes(18),
             Action = DocumentRevisionAction.Pending,
             PayloadJson = payload

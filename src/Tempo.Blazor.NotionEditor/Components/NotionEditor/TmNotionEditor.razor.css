@@ -514,6 +514,11 @@
     position: static;
     width: 100%;
     box-shadow: none;
+    /* The sheet is the surface: the sidebar paints nothing of its own (no sidebar-grey slab inside the
+       sheet) and keeps no side border (that is the docked sidebar's divider). The sheet's own top edge
+       is in the package global stylesheet. */
+    background: transparent;
+    border-inline-end: 0;
 }
 
 /* The mobile drawer is absolutely positioned in the editor root (inset-block above): the root

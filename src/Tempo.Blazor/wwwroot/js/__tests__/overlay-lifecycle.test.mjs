@@ -373,31 +373,95 @@ test('constrainHeight cap grows back when the room grows (N318)', () => {
     close('n318-grow');
 });
 
-test('panel height is measured without the previous inline cap (N318)', () => {
-    installDomStubs();
+/**
+ * A capped scrolling panel the way a browser reports it: the content is `content` px tall plus `chrome` px of border, the inline max-height
+ * caps the box, and clearing the cap while the panel is scrolled clamps scrollTop to 0 (the layout read that follows sees the full height).
+ */
+function cappedPanel({ content = 600, chrome = 2 } = {}) {
     const panel = stubPanel();
-    // offsetHeight must be read AFTER place() clears the previous pass's inline maxHeight —
-    // otherwise the flip/fit decision uses the capped height instead of the natural one.
-    const maxHeightAtMeasure = [];
-    Object.defineProperty(panel, 'offsetHeight', {
-        get() { maxHeightAtMeasure.push(panel.style.maxHeight); return 40; },
+    const log = { capsSeenByMeasure: [], scrollTopWrites: 0 };
+    let scrollTop = 0;
+    const box = () => {
+        const cap = parseFloat(panel.style.maxHeight);
+        return Number.isNaN(cap) ? content + chrome : Math.min(content + chrome, cap);
+    };
+    const read = (fn) => { log.capsSeenByMeasure.push(panel.style.maxHeight ?? ''); if (!panel.style.maxHeight) scrollTop = 0; return fn(); };
+    Object.defineProperty(panel, 'offsetHeight', { get: () => read(box) });
+    Object.defineProperty(panel, 'clientHeight', { get: () => read(() => box() - chrome) });
+    Object.defineProperty(panel, 'scrollHeight', { get: () => read(() => content) });
+    Object.defineProperty(panel, 'scrollTop', {
+        get: () => scrollTop,
+        set: (value) => { log.scrollTopWrites++; scrollTop = value; },
     });
-    globalThis.getComputedStyle = el =>
-        el === panel ? { maxHeight: panel.style.maxHeight || '320px' } : { maxHeight: 'none' };
+    panel.scroll = (value) => { scrollTop = value; };
+    return { panel, log };
+}
 
+test('a placement pass measures a capped panel WITHOUT clearing its cap: scrollTop is neither clamped nor written (N318)', () => {
+    installDomStubs();
+    const { panel, log } = cappedPanel();
+    globalThis.getComputedStyle = el => (el === panel ? { maxHeight: '400px' } : { maxHeight: 'none' });
     const anchor = {
         isConnected: true,
-        getBoundingClientRect: () => ({ top: 648, left: 100, right: 220, bottom: 688, width: 120, height: 40 }),
+        getBoundingClientRect: () => ({ top: 300, left: 100, right: 220, bottom: 340, width: 120, height: 40 }),
     };
     open('n318-measure', panel, anchor, {}, { constrainHeight: true });
-    assert.equal(panel.style.maxHeight, '100px', 'first pass leaves a real inline cap behind');
+    assert.equal(panel.style.maxHeight, '400px', 'the first pass caps the tall panel to the stylesheet ceiling');
 
-    update('n318-measure', anchor, { constrainHeight: true }); // second place() pass
-    assert.equal(maxHeightAtMeasure.at(-1), '',
-        'the second pass must clear the inline cap BEFORE measuring offsetHeight');
+    panel.scroll(201); // the reader scrolled the capped panel; the scroll event schedules the next pass
+    log.capsSeenByMeasure.length = 0;
+    log.scrollTopWrites = 0;
+    update('n318-measure', anchor, { constrainHeight: true });
+
+    assert.ok(log.capsSeenByMeasure.length > 0, 'the pass measured the box');
+    assert.ok(log.capsSeenByMeasure.every(cap => cap === '400px'), `the cap stayed set during every measurement: ${log.capsSeenByMeasure}`);
+    assert.equal(panel.scrollTop, 201, 'the pass must not snap the panel back to the top');
+    assert.equal(log.scrollTopWrites, 0, 'the scrollTop setter is never called by a placement pass');
+    assert.equal(panel.style.maxHeight, '400px');
 
     close('n318-measure');
 });
+
+test('the natural height of a capped panel is its content, limited by the stylesheet cap - the cap regrows with the room (N318)', () => {
+    installDomStubs();
+    const { panel } = cappedPanel({ content: 600 });
+    globalThis.getComputedStyle = el => (el === panel ? { maxHeight: '500px' } : { maxHeight: 'none' });
+
+    // Room below = 800 - 420 - 12 = 368 on BOTH sides of this anchor: the panel stays below, capped to 368.
+    const tight = {
+        isConnected: true,
+        getBoundingClientRect: () => ({ top: 380, left: 100, right: 220, bottom: 420, width: 120, height: 40 }),
+    };
+    open('n318-regrow', panel, tight, {}, { constrainHeight: true });
+    assert.equal(panel.style.maxHeight, '368px');
+
+    // The anchor moved up: 648px below. The cap must grow back to the stylesheet ceiling although the box was only 368px tall.
+    const roomy = {
+        isConnected: true,
+        getBoundingClientRect: () => ({ top: 100, left: 100, right: 220, bottom: 140, width: 120, height: 40 }),
+    };
+    update('n318-regrow', roomy, { constrainHeight: true });
+    assert.equal(panel.style.maxHeight, '500px', 'cap regrows to the stylesheet ceiling');
+
+    close('n318-regrow');
+});
+
+test('a fresh open starts at the top of a reused panel', () => {
+    installDomStubs();
+    const { panel } = cappedPanel();
+    globalThis.getComputedStyle = el => (el === panel ? { maxHeight: '400px' } : { maxHeight: 'none' });
+    const anchor = {
+        isConnected: true,
+        getBoundingClientRect: () => ({ top: 300, left: 100, right: 220, bottom: 340, width: 120, height: 40 }),
+    };
+    open('fresh-open', panel, anchor, {}, { constrainHeight: true });
+    panel.scroll(150);
+    open('fresh-open', panel, anchor, {}, { constrainHeight: true }); // reopen of the same entry
+    assert.equal(panel.scrollTop, 0);
+
+    close('fresh-open');
+});
+
 
 test('hiding a panel that holds focus dismisses it and restores anchor focus (N329)', async () => {
     const focusCalls = [];

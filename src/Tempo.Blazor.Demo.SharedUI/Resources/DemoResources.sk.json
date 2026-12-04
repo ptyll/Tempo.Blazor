@@ -1494,5 +1494,14 @@
   "TmDensityDemo_TabActivityBody": "Každá varianta záložiek (čiara, pilulka, ohraničená) hustote podlieha — premeria sa len odsadenie riadku, chrome varianty zostane nedotknutý.",
   "TmDensityDemo_SidebarSection": "Položky bočného panela",
   "TmDensityDemo_SidebarNavLabel": "Navigácia ukážky hustoty",
-  "TmDensityDemo_NavItem": "Hustota rozhrania"
+  "TmDensityDemo_NavItem": "Hustota rozhrania",
+  "TmFormsDemo_TextAreaExpandHeading": "Rozbalenie na celú obrazovku",
+  "TmFormsDemo_TextAreaExpandHint": "Voliteľné AllowExpand: ikona v rohu poľa (alebo Ctrl+Shift+F) otvorí rovnaký text v editore cez celú obrazovku. Je živý - žiadne Uložiť ani Zrušiť; Hotovo a Escape sa len vrátia späť.",
+  "TmFormsDemo_TextAreaExpandBasic": "Zápis z porady",
+  "TmFormsDemo_TextAreaExpandBasicTitle": "Upraviť zápis z porady",
+  "TmFormsDemo_TextAreaExpandReadOnly": "Návrh zmluvy (len na čítanie)",
+  "TmFormsDemo_TextAreaExpandControlled": "Riadené (bind-Expanded)",
+  "TmFormsDemo_TextAreaExpandControlledHint": "Stav otvorenia vlastní hostiteľ: tlačidlo len žiada o zmenu.",
+  "TmFormsDemo_TextAreaExpandControlledOpen": "Otvoriť zvonka",
+  "TmFormsDemo_TextAreaExpandState": "Rozbalené: {0}"
 }

@@ -294,6 +294,24 @@ served origin covers all three. When the helpers cannot be loaded the grid keeps
 and logs one warning ("the pointer helpers ... could not be loaded"): touch gestures (tap, double tap,
 long press, pinch, the corner drops) are OFF, so a touch-only kiosk must serve them.
 
+### No `eval`: a strict CSP keeps Open and Download working
+
+The package never reaches the browser through `InvokeVoidAsync("eval", ...)`, so a host whose
+Content-Security-Policy lacks `unsafe-eval` keeps every action. The two things Blazor cannot do alone are
+named exports of the ES module `_content/Tempo.Blazor.Spreadsheet/js/spreadsheet-interop.js`, imported on
+first use through `IJSObjectReference` (no `<script>` tag; prefetched after the first render, so the first
+Open click needs no import round trip) and disposed with the component (`TmSpreadsheet` implements
+`IAsyncDisposable`; `DisposeAsync` is public virtual):
+`clickElementById(id)` opens the native chooser of the hidden XLSX input (the Open action of the header and
+of the File tab) and `downloadBase64(fileName, base64, contentType)` saves the exported workbook through a
+Blob URL that is revoked after 40 s (the file name is data, never part of an evaluated string). A per-file CSP hash must list
+`spreadsheet-interop.js` next to `spreadsheet.js` and `spreadsheet-canvas.js`. If the module cannot be
+imported (or the call fails) the action is skipped with a warning through the optional `ILoggerFactory`, no
+exception reaches the host and `OnDownload` is not raised for a download that never happened; the failed
+import is not cached, so the next click retries. `SpreadsheetNoEvalInteropTests` fails the test run on a
+new `eval` in the package or the demo UI, and the demo Server serves `/spreadsheet?csp=1` under a CSP
+without `unsafe-eval` for the E2E (`SpreadsheetCspE2ETests`).
+
 The hit areas follow the density: `Density=Comfortable` (the `Auto` default on a coarse pointer) grows
 the painted fill handle **and** its hit box, gives a coarse pointer a 24 px fill-handle box, and scales
 the header gutters (row header 56 px, column header 28 px), which is also what makes the auto-filter

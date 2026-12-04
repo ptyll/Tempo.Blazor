@@ -1,13 +1,43 @@
 @namespace Tempo.Blazor.Components.DocumentEditor
 @inherits Tempo.Blazor.Components.TmComponentBase
+@using Tempo.Blazor.Abstractions.Layout
 @using Tempo.Blazor.Abstractions.Models
+@using Tempo.Blazor.Components.Actions
+@using Tempo.Blazor.Components.Layout
 @using Tempo.Blazor.Components.DocumentEditor.Features
 @using Tempo.Blazor.DocumentEditor.Models
 
-<div class="@RootClass"
+@* DE-1.1: the editor measures ITS OWN container (LayoutMode=Auto) through the shared TmLayoutObserver, never the
+   viewport - a 390 px host on a wide screen is a phone layout. The observer root is a plain block that only reports a
+   width (IsContainer=false); the CSS size container is .tm-document-editor__main INSIDE the root, deliberately NOT the
+   root: a container is the containing block of every fixed descendant, and the ribbon pickers, the dialogs and the
+   floating root all position against the viewport. The resolved mode is data-layout on the root. *@
+<TmLayoutObserver LayoutMode="LayoutMode"
+                  ResolvedLayoutChanged="OnResolvedLayoutChangedAsync"
+                  ContainerWidthChanged="OnContainerWidthChangedAsync"
+                  IsContainer="false"
+                  Style="@HostFrameStyle"
+                  data-frame="@HostFrameDataValue"
+                  Class="tm-document-editor-host">
+<LayoutContent Context="lay">
+@{ ApplyLayout(lay.Resolved); _inspectorContext = ResolveInspectorContext(); }
+@* A forced LayoutMode is a decision about the whole editor, so the viewport-level surfaces inside it (the floating root, the ribbon
+   panels, the dialogs) follow it too: they read the viewport scope, which a forced mode fills. With Auto nothing is cascaded and
+   they resolve the real viewport themselves. *@
+<CascadingValue TValue="TmLayoutContext" Name="@TmLayoutScopes.Viewport" Value="ForcedViewport" IsFixed="false">
+<CascadingValue Value="_reasonCoordinator" IsFixed="true">
+<div @ref="_rootElement"
+     class="@RootClass"
      role="application"
      aria-label="@Loc["TmDocumentEditor_EditorLabel"]"
      tabindex="0"
+     data-layout="@lay.CssModifier"
+     data-inspector-sheet="@(InspectorIsSheet && IsDesktopLayout ? "true" : null)"
+     data-layout-forced="@(LayoutMode != TmLayoutMode.Auto ? "true" : null)"
+     data-frame="@FrameDataValue"
+     data-fullscreen="@(_isFullscreen ? "true" : null)"
+     data-page-fit="@(_pageFitApplied ? "true" : null)"
+     data-image-card="@(ObjectCardActionsOnly ? "actions" : null)"
      data-can-view-audit="@CanViewAudit.ToString()"
      data-ribbon-keyboard-mode="@_ribbonKeyboardMode.ToString().ToLowerInvariant()"
      data-blazor-render-count="@NextBlazorRenderCount"
@@ -61,12 +91,46 @@
     }
     else
     {
-        @if (ShowToolbar && !CanvasReadingMode)
+        @if (HeaderVisible)
+        {
+            <TmDocumentEditorHeader Title="@HeaderTitle"
+                                    Compact="@IsMobileLayout"
+                                    Dense="@IsDensePhoneHeader"
+                                    Subtitle="@Subtitle"
+                                    ModeLabel="@HeaderModeLabel"
+                                    ReadOnly="@EffectiveReadOnly"
+                                    IsSaving="@_isSaving"
+                                    IsDirty="@_isDirty"
+                                    LastSavedAt="@_lastSavedAt"
+                                    CanUndo="@EffectiveUndoState.CanUndo"
+                                    CanRedo="@EffectiveUndoState.CanRedo"
+                                    NextUndoDescription="@EffectiveUndoState.NextUndoDescription"
+                                    NextRedoDescription="@EffectiveUndoState.NextRedoDescription"
+                                    CommandRegistry="@_commandRegistry"
+                                    ShowPrintPreview="true"
+                                    PrintPreviewActive="@CanvasPrintPreviewActive"
+                                    CanExportPdf="@(CanExportPdf && !CanvasPrintPreviewActive)"
+                                    IsExportingPdf="@_isExportingPdf"
+                                    HeaderStart="@HeaderStart"
+                                    HeaderActions="@HeaderActions"
+                                    OnSearch="ToggleFindFromChromeAsync"
+                                    SearchPressed="@_findPanelOpen"
+                                    OnUndo="UndoAsync"
+                                    OnRedo="RedoAsync"
+                                    OnSave="SaveAsync"
+                                    OnOpenPrintPreview="OpenCanvasPrintPreviewAsync"
+                                    OnExportPdf="ExportPdfAsync" />
+        }
+
+        @* Phase 7 (DE-1.8): the print preview is a mode of the editor, not a ribbon state - there is no editing ribbon in it. *@
+        @if (ShowToolbar && !CanvasReadingMode && !CanvasPrintPreviewActive)
         {
             <TmDocumentEditorToolbar @ref="_toolbar"
                                      CommandRegistry="@_commandRegistry"
                                      ToolbarMode="@ToolbarMode"
+                                     PhoneLayout="@IsMobileLayout"
                                      ReadOnly="@EffectiveReadOnly"
+                                     ShowQuickAccess="@(!HeaderVisible)"
                                      IsSaving="@_isSaving"
                                      IsDirty="@_isDirty"
                                      SaveMessage="@_saveMessage"
@@ -129,7 +193,10 @@
                                      ShowRuler="@_showRuler"
                                      ShowRulerChanged="SetRulerVisibleAsync"
                                      ZoomPercent="@_zoomPercent"
-                                     ZoomPageWidth="@_zoomPageWidth"
+                                     ZoomPageWidth="@ZoomPageWidthPressed"
+                                     ZoomAutoFit="@_zoomAutoFit"
+                                     ShowAutomaticZoom="@ShowAutomaticZoom"
+                                     OnZoomAutomatic="SetZoomAutomaticAsync"
                                      ZoomPercentChanged="SetZoomPercentAsync"
                                      TemplatePreviewMessage="@_templatePreviewMessage"
                                      OnSave="SaveAsync"
@@ -170,7 +237,7 @@
                                      ShowBlockStyle="true"
                                      CurrentBlockStyle="@_currentBlockStyle"
                                      OnBlockStyleChanged="ApplyBlockStyleAsync"
-                                     ShowStyleManagement="true"
+                                     ShowStyleManagement="@(!IsMobileLayout)"
                                      ShowAdvancedCharacterFormatting="true"
                                      OnStyleDefinitionChanged="ModifyDocumentStyleAsync"
                                      OnStyleCreatedFromSelection="CreateDocumentStyleFromSelectionAsync"
@@ -178,12 +245,14 @@
                                      OnStyleDeleted="DeleteDocumentStyleAsync"
                                      OnStyleFormattingReset="ResetDocumentStyleFormattingAsync"
                                      OnInsertImage="OpenImageDialogAsync"
+                                     ImagePanelOpen="@_canvasImageDialogOpen"
+                                     OnRestoreFocus="FocusCanvasAsync"
                                      CanUploadImages="@(ImageProvider is not null)"
                                      CanBrowseImageAssets="@(ImageAssetOptions.Count > 0)"
                                      OnInsertImageUrl="OpenImageDialogAsync"
-                                     OnInsertImageUpload="UploadDemoImageAsync"
-                                     OnInsertImageAsset="InsertImageAssetAsync"
-                                     ShowEquationTools="true"
+                                     OnInsertImageUpload="OpenImageUploadPanelAsync"
+                                     OnInsertImageAsset="OpenImageLibraryPanelAsync"
+                                     ShowEquationTools="@(!IsMobileLayout)"
                                      OnInsertEquation="InsertEquationAsync"
                                      ShowSymbolTools="true"
                                      OnInsertSymbol="InsertSymbolAsync"
@@ -221,6 +290,7 @@
                                      ShowNonPrintingCharacters="@_showNonPrintingCharacters"
                                      OnToggleNonPrintingCharacters="ToggleNonPrintingCharactersAsync"
                                      IsFullscreen="@_isFullscreen"
+                                     ShowFullscreenButton="false"
                                      OnFullscreenToggle="ToggleFullscreenAsync"
                                      ShowPrintPreviewTools="true"
                                      PrintPreviewActive="@CanvasPrintPreviewActive"
@@ -237,37 +307,6 @@
                                      OnZoomPageWidth="SetZoomPageWidthAsync"
                                      OnToggleTemplatePreview="ToggleTemplatePreviewAsync"
                                      DisabledFeatures="@EffectiveDisabledFeatures" />
-        }
-
-        @if (ShowDebugTools)
-        {
-            <TmDocumentJsonDebugModal IsOpen="@_jsonDebugModalOpen"
-                                      Json="@_jsonDebugDocumentJson"
-                                      RuntimeDebugJson="@_runtimeDebugJson"
-                                      DocxDrawingMetadataJson="@_jsonDebugDocxDrawingMetadataJson"
-                                      RecoveryDetailJson="@GetRuntimeRecoveryDetailJson()"
-                                      OnCopyJson="CopyDocumentDebugJsonAsync"
-                                      OnClose="CloseJsonDebugModalAsync" />
-            <TmDocumentClipboardHtmlDebugModal IsOpen="@_clipboardHtmlModalOpen"
-                                               Html="@_clipboardHtmlSnapshot"
-                                               RawHtml="@_clipboardDebugRawHtml"
-                                               NormalizedJson="@_clipboardDebugNormalizedJson"
-                                               WarningsJson="@_clipboardDebugWarningsJson"
-                                               OnClose="CloseClipboardHtmlModalAsync" />
-        }
-
-        @if (_compareDialogOpen && _compareDocumentSnapshot is not null)
-        {
-            <TmDocumentCompareDialog CurrentDocument="@_compareDocumentSnapshot"
-                                     DocumentProvider="@Provider"
-                                     FormatProvider="@FormatProvider"
-                                     ComparisonProvider="@ComparisonProvider"
-                                     UseLocalComparisonFallback="@UseLocalComparisonFallback"
-                                     Author="@Author"
-                                     OnCompared="HandleDocumentComparedAsync"
-                                     OnCompareFailed="HandleDocumentCompareFailedAsync"
-                                     OnExportRedline="ExportRedlineDocxAsync"
-                                     OnClose="CloseCompareDialog" />
         }
 
         @if (!string.IsNullOrWhiteSpace(_formatMessage) || _formatWarnings.Count > 0)
@@ -327,108 +366,114 @@
             </div>
         }
 
-        @if (_findPanelOpen)
-        {
-            <TmDocumentFindPanel @ref="_findPanel"
-                                 Document="@_document"
-                                 ShowReplace="@_findReplaceMode"
-                                 OnClose="CloseFindPanelAsync"
-                                 OnResultsChanged="HandleFindResultsChangedAsync"
-                                 OnActiveResultChanged="HandleActiveSearchResultChangedAsync"
-                                 OnReplaceOneRequested="HandleFindReplaceOneRequestedAsync"
-                                 OnReplaceAllRequested="HandleFindReplaceAllRequestedAsync"
-                                 OnSearchRequested="HandleFindSearchRequestedAsync"
-                                 OnNavigateRequested="HandleFindNavigateAsync" />
-        }
-
         <TmDocumentCommandPalette IsOpen="@_commandPaletteOpen"
                                   Commands="@_commandRegistry.CurrentState"
                                   OnExecuteCommand="ExecuteCommandPaletteCommandAsync"
                                   OnClose="CloseCommandPaletteAsync" />
 
-        <TmDocumentReviewSummary PendingRevisionCount="@PendingRevisionCount"
-                                 OpenCommentCount="@OpenCommentCount"
-                                 OpenComments="OpenCommentsPanelAsync"
-                                 OpenRevisions="OpenRevisionsPanelAsync" />
-
-        @if (CanvasPrintPreviewActive)
-        {
-            <section class="tm-document-editor__print-preview-actions"
-                     aria-label="@Loc["TmDocumentEditor_PrintPreviewActions"]"
-                     data-testid="@TestId("document-print-preview-actions")">
-                <div class="tm-document-editor__print-preview-title">
-                    <TmIcon Name="printer" Size="IconSize.Sm" />
-                    <span>@Loc["TmDocumentEditor_PrintPreview"]</span>
-                </div>
-                <div class="tm-document-editor__print-preview-buttons">
-                    <button type="button"
-                            class="tm-document-editor__print-preview-button"
-                            title="@Loc["TmDocumentEditor_PrintDocumentAria"]"
-                            aria-label="@Loc["TmDocumentEditor_PrintDocumentAria"]"
-                            @onclick="PrintCanvasDocumentAsync"
-                            data-testid="@TestId("document-print-preview-browser-print")">
-                        <TmIcon Name="printer" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_PrintDocument"]</span>
-                    </button>
-                    <button type="button"
-                            class="tm-document-editor__print-preview-button tm-document-editor__print-preview-button--primary"
-                            disabled="@(!CanExportPdf || _isExportingPdf)"
-                            title="@Loc["TmDocumentEditor_PrintToPdfAria"]"
-                            aria-label="@Loc["TmDocumentEditor_PrintToPdfAria"]"
-                            @onclick="ExportPdfAsync"
-                            data-testid="@TestId("document-print-preview-export-pdf")">
-                        <TmIcon Name="file-down" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_PrintToPdf"]</span>
-                    </button>
-                    <button type="button"
-                            class="tm-document-editor__print-preview-close"
-                            title="@Loc["TmDocumentEditor_ClosePrintPreview"]"
-                            aria-label="@Loc["TmDocumentEditor_ClosePrintPreview"]"
-                            @onclick="CloseCanvasPrintPreviewAsync"
-                            data-testid="@TestId("document-print-preview-close")">
-                        <TmIcon Name="x" Size="IconSize.Sm" />
-                    </button>
-                </div>
-            </section>
-        }
-
+        <div class="tm-document-editor__main" data-testid="@TestId("document-editor-main")">
         <div class="@WorkspaceClass"
              data-testid="@TestId("document-editor-workspace")"
              data-side-panel-state="@(_sidePanelOpen ? "open" : "closed")"
              data-side-panel-layout="docked-tabs"
              data-active-side-panel-tab="@ActiveSidePanelDataValue">
-            @* The workspace is the nearest positioned ancestor — the panel drops in below the
-               toolbar at the left edge, next to the ribbon Insert button that opened it. *@
-            @if (_tokenInsertMenuOpen)
+            @if (CanvasPrintPreviewActive && !IsMobileLayout)
             {
-                <section class="tm-document-editor__token-insert-panel"
-                         role="dialog"
-                         aria-label="@Loc["TmDocumentEditor_InsertTokenPanelLabel"]"
-                         data-testid="@TestId("document-token-insert-panel")">
-                    <h3 class="tm-document-editor__token-insert-panel-title">@Loc["TmDocumentEditor_InsertTokenPanelLabel"]</h3>
-                    <input type="text"
-                           class="tm-document-editor__token-insert-filter"
-                           placeholder="@Loc["TmDocumentEditor_InsertTokenFilterPlaceholder"]"
-                           value="@_tokenInsertQuery"
-                           @oninput="HandleTokenInsertQueryChangedAsync"
-                           data-testid="@TestId("document-token-insert-filter")" />
-                    <TmDocumentTokenMenu IsVisible="true"
-                                         Tokens="@_tokenInsertItems"
-                                         Query="@_tokenInsertQuery"
-                                         HighlightedIndex="@_tokenInsertHighlight"
-                                         IsLoading="@_tokenInsertLoading"
-                                         OnTokenSelected="InsertTokenFromMenuAsync"
-                                         OnHighlightedIndexChanged="SetTokenInsertHighlight" />
-                </section>
+                @* Phase 7 (DE-1.8): in the print preview the left region is the page thumbnails of the printout, on a desktop and a tablet. *@
+                <nav class="tm-document-editor__navigation tm-document-editor__navigation--print-preview"
+                     data-region="nav"
+                     data-focus-region="nav"
+                     aria-label="@Loc["TmDocumentEditor_PrintPreviewPagesLabel"]"
+                     data-testid="@TestId("document-print-preview-pages")">
+                    <div class="tm-document-print-pages">
+                        <header class="tm-document-print-pages__header">
+                            <span class="tm-document-print-pages__icon" aria-hidden="true"><TmIcon Name="printer" Size="IconSize.Md" /></span>
+                            <div class="tm-document-print-pages__titles">
+                                <h2 class="tm-document-print-pages__title">@Loc["TmDocumentEditor_PrintPreview"]</h2>
+                                <span class="tm-document-print-pages__count" data-testid="@TestId("document-print-preview-page-total")">@Loc.Plural("TmDocumentEditor_PageCount", PrintPreviewPageCount)</span>
+                            </div>
+                        </header>
+                        <TmDocumentPageNavigator Metrics="@_pageMetrics"
+                                                 ActivePageIndex="@_activePageIndex"
+                                                 ThumbnailSource="@PageThumbnailSource"
+                                                 ShowHeader="false"
+                                                 TestIdPrefix="@TestIdPrefix"
+                                                 OnNavigateToPage="NavigateToPageAsync" />
+                    </div>
+                </nav>
             }
-            <section class="tm-document-editor__surface" aria-label="@Loc["TmDocumentEditor_DocumentSurfaceLabel"]">
-                <article class="tm-document-editor__page-surface" aria-label="@Loc["TmDocumentEditor_PageLabel"]">
-                    <header class="tm-document-editor__page-header">
-                        <h2 class="tm-document-editor__document-title">@DocumentTitle</h2>
-                        <span class="tm-document-editor__status">@DocumentStatus</span>
-                    </header>
+            else if (IsDesktopLayout)
+            {
+                <nav class="tm-document-editor__navigation"
+                     data-region="nav"
+                     data-focus-region="nav"
+                     data-collapsed="@(NavCollapsed ? "true" : "false")"
+                     aria-label="@Loc["TmDocumentEditor_NavigationLabel"]">
+                    <TmDocumentNavigationPanel @ref="_navigationPanel"
+                                               Outline="@_documentOutline"
+                                               ActiveBlockId="@_activeHeadingBlockId"
+                                               Metrics="@_pageMetrics"
+                                               ActivePageIndex="@_activePageIndex"
+                                               ThumbnailSource="@PageThumbnailSource"
+                                               Collapsed="@NavCollapsed"
+                                               CollapsedChanged="SetNavigationCollapsedAsync"
+                                               OnNavigateToBlock="NavigateToBlockAsync"
+                                               OnNavigateToPage="NavigateToPageAsync"
+                                               OnSearch="OpenFindFromChromeAsync" />
+                </nav>
+            }
+            <section class="tm-document-editor__surface"
+                     data-region="doc"
+                     data-focus-region="doc"
+                     data-scroll-viewport="@(FrameDataValue is null ? null : "true")"
+                     aria-label="@Loc["TmDocumentEditor_DocumentSurfaceLabel"]">
+                @* Internal slot of the doc region (DE-1.1): banners that belong to the document, not to the whole
+                   editor - today the review summary; the version preview and the diff land here in later phases. *@
+                <div class="tm-document-editor__doc-banners" data-testid="@TestId("document-doc-banners")">
+                    @* Phase 6 (DE-2.5): the preview of a historical version is a strip of the DOCUMENT - visible with the version panel closed. *@
+                    <TmDocumentVersionPreviewStrip PreviewVersion="@_previewVersion"
+                                                   OnReturnToCurrent="ReturnToCurrentVersionAsync"
+                                                   OnRestoreVersion="RestoreVersionAsync" />
+                    @* Phase 8: on a phone what the summary counted rides the Comments tile of the action bar as a badge. *@
+                    @if (!IsMobileLayout)
+                    {
+                        <TmDocumentReviewSummary PendingRevisionCount="@PendingRevisionCount"
+                                                 OpenCommentCount="@OpenCommentCount"
+                                                 OpenComments="OpenCommentsPanelAsync"
+                                                 OpenRevisions="OpenRevisionsPanelAsync" />
+                    }
+                </div>
+                @if (CanvasPrintPreviewActive)
+                {
+                    @PrintPreviewToolbar
+                    @if (!IsDesktopLayout)
+                    {
+                        @PrintPreviewActions
+                    }
+                }
+
+                @* Phase 7 (DE-2.6, decision DE3): a comparison is a MODE of the document region - the diff as text, aligned by block, with "Back to
+                   document". The canvas stays mounted (it keeps the document, the selection and the undo stack) but is not rendered while hidden:
+                   two copies of the document are never drawn. *@
+                @if (DiffModeActive)
+                {
+                    <div class="tm-document-editor__diff-mode" data-testid="@TestId("document-diff-mode")">
+                        <TmDocumentDiffViewer ComparisonResult="@_diffRequest!.Result"
+                                              Compact="@IsMobileLayout"
+                                              OldTitle="@_diffRequest.BaseTitle"
+                                              NewTitle="@_diffRequest.CompareTitle"
+                                              OldMeta="@_diffOldMeta"
+                                              NewMeta="@_diffNewMeta"
+                                              InitialBlockId="@_diffRequest.BlockId"
+                                              TestIdPrefix="@TestIdPrefix"
+                                              OnBack="CloseDiffModeAsync" />
+                    </div>
+                }
+
+                <article class="tm-document-editor__page-surface" aria-label="@Loc["TmDocumentEditor_PageLabel"]" hidden="@DiffModeActive">
 
                         <TmDocumentCanvasEngineHost @ref="_canvasHost"
+                                            PageThumbnailMode="@PageThumbnailMode"
                                                     Document="@DisplayedDocument"
                                                     ReadOnly="@EffectiveReadOnly"
                                                     Permissions="@Permissions"
@@ -441,6 +486,7 @@
                                                     Author="@Author"
                                                     TrackChangesEnabled="@CanvasEngineTracksChanges"
                                                     ReviewDisplayMode="@_reviewDisplayMode"
+                                                    PageFitMode="@PageFitMode"
                                                     AriaLabel="@Loc["TmDocumentEditor_CanvasSurfaceLabel"]"
                                                     InputAriaLabel="@Loc["TmDocumentEditor_CanvasInputLabel"]"
                                                     OnReady="HandleCanvasEngineReadyAsync"
@@ -448,404 +494,37 @@
                                                     OnContextMenu="HandleCanvasContextMenuAsync"
                                                     OnMiniToolbarChanged="HandleCanvasMiniToolbarChangedAsync"
                                                     OnUiStateChanged="HandleCanvasUiStateChangedAsync"
+                                                    OnLayoutProgress="HandleCanvasLayoutProgressAsync"
                                                     OnAnnotationSelected="HandleCanvasAnnotationSelectedAsync"
+                                                    OnNoteActivated="HandleCanvasNoteActivatedAsync"
                                                     OnCommandPaletteRequested="OpenCommandPaletteAsync"
                                                     OnRibbonFocusRequested="ActivateRibbonKeyboardModeAsync"
-                                                    OnVersionsPanelRequested="OpenVersionsPanelAsync" />
-                        @if (_canvasImageDialogOpen)
-                        {
-                            <section class="tm-document-image-dialog tm-document-editor__image-dialog"
-                                     role="dialog"
-                                     aria-modal="true"
-                                     aria-label="@Loc["TmDocumentEditor_ImageInsertMenu"]"
-                                     data-testid="@TestId("document-canvas-image-dialog")">
-                                <header class="tm-document-editor__image-dialog-header">
-                                    <h3>@Loc["TmDocumentEditor_ImageInsertUrl"]</h3>
-                                    <button type="button"
-                                            class="tm-document-editor__image-dialog-close"
-                                            title="@Loc["Tm_Close"]"
-                                            aria-label="@Loc["Tm_Close"]"
-                                            @onclick="CancelCanvasImageDialog">
-                                        <TmIcon Name="x" Size="IconSize.Sm" />
-                                    </button>
-                                </header>
-                                <label class="tm-document-editor__field-label">
-                                    <span>@Loc["TmDocumentEditor_ImageUrl"]</span>
-                                    <input type="url"
-                                           class="tm-input"
-                                           placeholder="@Loc["TmDocumentEditor_ImageUrlPlaceholder"]"
-                                           @bind="_canvasImageUrl"
-                                           data-testid="@TestId("document-canvas-image-url-input")" />
-                                </label>
-                                @if (ImageProvider is not null)
-                                {
-                                    <label class="tm-document-editor__field-label">
-                                        <span>@Loc["TmDocumentEditor_UploadImage"]</span>
-                                        <InputFile OnChange="HandleCanvasImageFileAsync"
-                                                   data-testid="@TestId("document-canvas-image-upload")" />
-                                    </label>
-                                }
-                                <div class="tm-document-editor__image-dialog-actions">
-                                    <button type="button"
-                                            class="tm-pivot-btn tm-pivot-btn--secondary"
-                                            @onclick="CancelCanvasImageDialog">
-                                        @Loc["Tm_Cancel"]
-                                    </button>
-                                    <button type="button"
-                                            class="tm-pivot-btn tm-pivot-btn--primary"
-                                            disabled="@string.IsNullOrWhiteSpace(_canvasImageUrl)"
-                                            @onclick="InsertCanvasImageFromDialogAsync"
-                                            data-testid="@TestId("document-canvas-insert-image-url")">
-                                        @Loc["TmDocumentEditor_InsertImage"]
-                                    </button>
-                                </div>
-                            </section>
-                        }
-                        @if (CanvasSigningFieldPopoverVisible)
-                        {
-                            <section class="tm-document-editor__content-control-popover"
-                                     role="dialog"
-                                     aria-label="@Loc["TmDocumentEditor_GroupSigning"]"
-                                     data-testid="@TestId("document-canvas-signing-popover")"
-                                     data-signing-field-id="@_activeCanvasSigningField!.Uuid"
-                                     @onclick:stopPropagation="true"
-                                     @onpointerdown:stopPropagation="true">
-                                <header class="tm-document-editor__content-control-popover-header">
-                                    <div>
-                                        <span class="tm-document-editor__content-control-kicker">@Loc["TmDocumentEditor_GroupSigning"]</span>
-                                        <h3>@(string.IsNullOrWhiteSpace(_activeCanvasSigningField.Label) ? _activeCanvasSigningField.FieldType : _activeCanvasSigningField.Label)</h3>
-                                    </div>
-                                    <button type="button"
-                                            class="tm-document-editor__content-control-close"
-                                            aria-label="@Loc["TmDocumentEditor_ContentControlClose"]"
-                                            @onclick="CloseSigningFieldPopoverAsync">
-                                        <TmIcon Name="x" Size="IconSize.Sm" />
-                                    </button>
-                                </header>
-                                <div class="tm-document-editor__content-control-popover-body">
-                                    @if (_activeCanvasSigningField.Repeats)
-                                    {
-                                        <span class="tm-badge" data-testid="@TestId("document-signing-repeats-badge")">
-                                            @Loc["TmDocumentEditor_SigningRepeatsEveryPage"]
-                                        </span>
-                                    }
-                                    <label class="tm-document-editor__field-label">
-                                        @Loc["TmDocumentEditor_SigningFieldLabel"]
-                                        <input type="text"
-                                               class="tm-input"
-                                               data-testid="@TestId("document-signing-field-label")"
-                                               value="@_activeCanvasSigningField.Label"
-                                               @onchange="@(args => UpdateActiveSigningFieldAsync(label: args.Value?.ToString() ?? string.Empty))" />
-                                    </label>
-                                    <label class="tm-document-editor__field-checkbox">
-                                        <input type="checkbox"
-                                               data-testid="@TestId("document-signing-field-required")"
-                                               checked="@_activeCanvasSigningField.Required"
-                                               @onchange="@(args => UpdateActiveSigningFieldAsync(required: args.Value is bool b && b))" />
-                                        @Loc["TmDocumentEditor_SigningFieldRequired"]
-                                    </label>
-                                    @if (SigningRoles.Count > 0)
-                                    {
-                                        <label class="tm-document-editor__field-label">
-                                            @Loc["TmDocumentEditor_SigningFieldRole"]
-                                            <select class="tm-input"
-                                                    data-testid="@TestId("document-signing-field-role")"
-                                                    value="@_activeCanvasSigningField.SubmitterUuid"
-                                                    @onchange="@(args => UpdateActiveSigningFieldAsync(submitterUuid: args.Value?.ToString() ?? string.Empty))">
-                                                @foreach (var role in SigningRoles)
-                                                {
-                                                    <option value="@role.Uuid">@role.Name</option>
-                                                }
-                                            </select>
-                                        </label>
-                                    }
-                                </div>
-                            </section>
-                        }
-                        @if (CanvasContentControlPopoverVisible)
-                        {
-                            <section class="tm-document-editor__content-control-popover"
-                                     role="dialog"
-                                     aria-label="@Loc["TmDocumentEditor_ContentControlPopoverLabel"]"
-                                     data-testid="@TestId("document-canvas-content-control-popover")"
-                                     data-control-id="@_activeCanvasContentControl.ControlId"
-                                     data-control-kind="@_activeCanvasContentControl.Kind.ToString()"
-                                     @onclick:stopPropagation="true"
-                                     @onpointerdown:stopPropagation="true">
-                                <header class="tm-document-editor__content-control-popover-header">
-                                    <div>
-                                        <span class="tm-document-editor__content-control-kicker">@Loc["TmDocumentEditor_ContentControlPopoverKicker"]</span>
-                                        <h3>@_activeCanvasContentControl.Title</h3>
-                                    </div>
-                                    <button type="button"
-                                            class="tm-document-editor__content-control-close"
-                                            title="@Loc["TmDocumentEditor_ContentControlClose"]"
-                                            aria-label="@Loc["TmDocumentEditor_ContentControlClose"]"
-                                            @onclick="CloseCanvasContentControlPopoverAsync"
-                                            data-testid="@TestId("document-canvas-content-control-popover-close")">
-                                        <TmIcon Name="x" Size="IconSize.Sm" />
-                                    </button>
-                                </header>
-
-                                <div class="tm-document-editor__content-control-meta">
-                                    <span>@ContentControlKindLabel(_activeCanvasContentControl.Kind)</span>
-                                    @if (_activeCanvasContentControl.IsRequired)
-                                    {
-                                        <span>@Loc["TmDocumentEditor_ContentControlRequired"]</span>
-                                    }
-                                    @if (_activeCanvasContentControl.LockContent)
-                                    {
-                                        <span>@Loc["TmDocumentEditor_ContentControlLocked"]</span>
-                                    }
-                                </div>
-
-                                @if (_activeCanvasContentControl.Kind == DocumentContentControlKind.Date)
-                                {
-                                    <label class="tm-document-editor__content-control-field">
-                                        <span>@Loc["TmDocumentEditor_ContentControlDateLabel"]</span>
-                                        <input type="date"
-                                               value="@_activeCanvasContentControl.DateIso"
-                                               disabled="@_activeCanvasContentControl.LockContent"
-                                               @onchange="SetCanvasContentControlDateAsync"
-                                               data-testid="@TestId("document-canvas-content-control-date")" />
-                                    </label>
-                                }
-                                else if (_activeCanvasContentControl.Kind == DocumentContentControlKind.DropDown
-                                         || _activeCanvasContentControl.Kind == DocumentContentControlKind.ComboBox)
-                                {
-                                    <label class="tm-document-editor__content-control-field">
-                                        <span>@Loc["TmDocumentEditor_ContentControlChoiceLabel"]</span>
-                                        <select value="@_activeCanvasContentControl.SelectedValue"
-                                                disabled="@(_activeCanvasContentControl.LockContent || _activeCanvasContentControl.Items.Count == 0)"
-                                                @onchange="SetCanvasContentControlChoiceAsync"
-                                                data-testid="@TestId("document-canvas-content-control-choice")">
-                                            @if (_activeCanvasContentControl.Items.Count == 0)
-                                            {
-                                                <option value="">@Loc["TmDocumentEditor_ContentControlNoChoices"]</option>
-                                            }
-                                            else
-                                            {
-                                                @foreach (var item in _activeCanvasContentControl.Items)
-                                                {
-                                                    <option value="@item.Value">@item.DisplayText</option>
-                                                }
-                                            }
-                                        </select>
-                                    </label>
-
-                                    @if (_activeCanvasContentControl.Kind == DocumentContentControlKind.ComboBox)
-                                    {
-                                        <label class="tm-document-editor__content-control-field">
-                                            <span>@Loc["TmDocumentEditor_ContentControlComboTextLabel"]</span>
-                                            <input type="text"
-                                                   value="@_activeCanvasContentControl.Text"
-                                                   disabled="@_activeCanvasContentControl.LockContent"
-                                                   @onchange="SetCanvasContentControlComboTextAsync"
-                                                   data-testid="@TestId("document-canvas-content-control-combo-text")" />
-                                        </label>
-                                    }
-                                }
-                                else if (_activeCanvasContentControl.Kind == DocumentContentControlKind.Picture)
-                                {
-                                    var pictureAssetOptions = CanvasContentControlImageAssetOptions;
-                                    <label class="tm-document-editor__content-control-field">
-                                        <span>@Loc["TmDocumentEditor_ContentControlPictureLabel"]</span>
-                                        <select value="@_activeCanvasContentControl.AssetId"
-                                                disabled="@(_activeCanvasContentControl.LockContent || pictureAssetOptions.Count == 0)"
-                                                @onchange="SetCanvasContentControlPictureAsync"
-                                                data-testid="@TestId("document-canvas-content-control-picture")">
-                                            @if (pictureAssetOptions.Count == 0)
-                                            {
-                                                <option value="">@Loc["TmDocumentEditor_ContentControlNoAssets"]</option>
-                                            }
-                                            else
-                                            {
-                                                <option value="">@Loc["TmDocumentEditor_ContentControlPicturePlaceholder"]</option>
-                                                @foreach (var asset in pictureAssetOptions)
-                                                {
-                                                    <option value="@asset.Id">@ContentControlAssetLabel(asset)</option>
-                                                }
-                                            }
-                                        </select>
-                                    </label>
-                                }
-                            </section>
-                        }
+                                                    OnVersionsPanelRequested="OpenVersionsPanelAsync"
+                                                    OnFindStepRequested="StepFindResultFromDocumentAsync" />
                     <TmDocumentCollaborationCursorOverlay Cursors="@_remoteCursors" />
                 </article>
             </section>
 
-            <TmDocumentSidePanel @ref="_sidePanel"
-                                 IsOpen="@_sidePanelOpen"
-                                 ActiveTab="@ActiveSidePanelTab"
-                                 ActiveTabChanged="SetSidePanelTabAsync"
-                                 ShowComments="@IsFeatureEnabled(DocumentEditorFeatureNames.Comments)"
-                                 ShowRevisions="@(IsFeatureEnabled(DocumentEditorFeatureNames.TrackChanges) || IsCanvasSuggestionMode)"
-                                 ShowVersions="@ShowVersionHistory"
-                                 ShowProperties="true"
-                                 ShowOutline="true"
-                                 ShowPages="true"
-                                 CommentsCount="@_comments.Count"
-                                 RevisionsCount="@PendingRevisionCount"
-                                 VersionsCount="@_versions.Count"
-                                 OnOpen="OpenSidePanelAsync"
-                                 OnClose="CloseSidePanel">
-                <CommentsContent>
-                    <TmDocumentCommentRail Comments="@_comments"
-                                           DraftAnchor="@_draftCommentAnchor"
-                                           ComposerOpen="@_commentComposerOpen"
-                                           SelectedCommentId="@_selectedCommentId"
-                                           IsLoading="@_isLoadingComments"
-                                           IsBusy="@_isSubmittingComment"
-                                           CanComment="@CanUseComments"
-                                           CanResolve="@CanResolveComments"
-                                           CanDeleteOwnComments="@CanDeleteOwnComments"
-                                           CurrentAuthorId="@Author?.Id"
-                                           Filter="@_commentFilter"
-                                           FilterChanged="SetCommentFilterAsync"
-                                           SortMode="@_commentSortMode"
-                                           SortModeChanged="SetCommentSortModeAsync"
-                                           CanStartComment="@CanStartComment"
-                                           MentionProvider="@MentionProvider"
-                                           StatusMessage="@_commentMessage"
-                                           OnBeginComment="BeginCommentFromToolbarAsync"
-                                           OnCreateComment="CreateCommentAsync"
-                                           OnCancelComment="CancelCommentComposer"
-                                           OnReplyComment="ReplyToCommentAsync"
-                                           OnEditComment="EditCommentAsync"
-                                           OnResolveComment="ResolveCommentAsync"
-                                           OnReopenComment="ReopenCommentAsync"
-                                           OnDeleteComment="DeleteCommentAsync"
-                                           OnSelectComment="SelectCommentAsync" />
-                </CommentsContent>
-                <RevisionsContent>
-                    @* In canvas suggestion mode the proposed edits are surfaced as suggestions (below); hide the
-                       revision panel so there is no duplicate/competing list of the same engine revisions. *@
-                    @if (!IsCanvasSuggestionMode)
+            @* Phase 8 (DE-2.7): a phone has no inspector region - its panels are sheets of the floating root (see below). A tablet's region is a
+               side sheet that overlays the document (CSS), so the document keeps its width. *@
+            @if (!IsMobileLayout)
+            {
+                <div class="tm-document-editor__inspector"
+                     data-region="inspector"
+                     data-focus-region="inspector"
+                     data-presentation="@(IsDesktopLayout && !InspectorIsSheet ? "docked" : "sheet")">
+                    @if (CanvasPrintPreviewActive && IsDesktopLayout)
                     {
-                        <TmDocumentRevisionPanel Revisions="@(_canvasRevisions ?? _document?.Revisions ?? [])"
-                                             IsBusy="@_isReviewingRevision"
-                                             CanReview="@CanReviewRevisions"
-                                             StatusMessage="@_revisionMessage"
-                                             SelectedRevisionId="@_selectedRevisionId"
-                                             OnSelectRevision="SelectRevision"
-                                             OnAcceptRevision="AcceptRevisionAsync"
-                                             OnRejectRevision="RejectRevisionAsync"
-                                             OnAcceptAllRevisions="AcceptAllRevisionsAsync"
-                                             OnRejectAllRevisions="RejectAllRevisionsAsync" />
+                        @PrintPreviewActions
+                        @PrintPreviewInfo
                     }
-                    @if (SuggestionProvider is not null && _suggestionsEnabled)
-                    {
-                        <TmDocumentSuggestionPanel Suggestions="@DisplayedSuggestions"
-                                                   IsLoading="@_isLoadingSuggestions"
-                                                   IsBusy="@_isReviewingSuggestion"
-                                                   CanReview="@CanReviewSuggestions"
-                                                   StatusMessage="@_suggestionMessage"
-                                                   OnSelectSuggestion="SelectSuggestion"
-                                                   OnAcceptSuggestion="AcceptSuggestionAsync"
-                                                   OnRejectSuggestion="RejectSuggestionAsync" />
-                    }
-                </RevisionsContent>
-                <VersionsContent>
-                    <TmDocumentVersionPanel Versions="@_versions"
-                                            IsLoading="@_isLoadingVersions"
-                                            ReadOnly="@(!CanCreateVersion)"
-                                            StatusMessage="@_versionMessage"
-                                            PreviewVersion="@_previewVersion"
-                                            OnCreateVersion="OpenVersionDialog"
-                                            OnSelectVersion="PreviewVersionAsync"
-                                            OnReturnToCurrent="ReturnToCurrentVersionAsync"
-                                            OnRestoreVersion="RestoreVersionAsync"
-                                            OnClose="CloseVersionPanel" />
-                </VersionsContent>
-                <PropertiesContent>
-                    @if (UsingCanvasEngine && _canvasActiveImage is { } coreImage)
-                    {
-                        @* Engine image inspector reuses the document image panel for the active object selection. *@
-                        <section class="tm-document-image-properties-panel"
-                                 data-testid="@TestId("document-image-properties-panel")"
-                                 data-active-object-id="@ActiveImageCommandObjectId"
-                                 data-active-anchor-block-id="@ActiveImageCommandBlockId">
-                            <TmDocumentImageInspector Image="coreImage"
-                                                      AltTextChanged="SetActiveImageAltTextFromPanelAsync"
-                                                      WrapModeChanged="SetActiveImageWrapModeFromPanelAsync"
-                                                      SizeChanged="SetActiveImageSizeFromPanelAsync"
-                                                      AlignmentChanged="SetActiveImageAlignmentFromPanelAsync"
-                                                      CaptionChanged="SetActiveImageCaptionFromPanelAsync"
-                                                      ToggleCaption="ToggleActiveImageCaptionFromPanelAsync"
-                                                      PositionChanged="SetActiveImagePositionFromPanelAsync"
-                                                      BringForward="BringActiveImageForwardFromPanelAsync"
-                                                      SendBackward="SendActiveImageBackwardFromPanelAsync" />
-                        </section>
-                    }
-                    else if (ActiveImageContent is { } activeImage)
-                    {
-                        <section class="tm-document-image-properties-panel"
-                                 data-testid="@TestId("document-image-properties-panel")"
-                                 data-active-object-id="@ActiveImageInspectorObjectId"
-                                 data-active-anchor-block-id="@ActiveImageInspectorBlockId">
-                            <TmDocumentImageInspector Image="activeImage"
-                                                      AltTextChanged="SetActiveImageAltTextFromPanelAsync"
-                                                      DecorativeChanged="SetActiveImageDecorativeFromPanelAsync"
-                                                      ToggleCaption="ToggleActiveImageCaptionFromPanelAsync"
-                                                      CaptionChanged="SetActiveImageCaptionFromPanelAsync"
-                                                      UrlChanged="SetActiveImageUrlFromPanelAsync"
-                                                      WrapModeChanged="SetActiveImageWrapModeFromPanelAsync"
-                                                      AlignmentChanged="SetActiveImageAlignmentFromPanelAsync"
-                                                      SizeChanged="SetActiveImageSizeFromPanelAsync"
-                                                      PositionChanged="SetActiveImagePositionFromPanelAsync"
-                                                      LockAnchorChanged="SetActiveImageLockAnchorFromPanelAsync"
-                                                      BringForward="BringActiveImageForwardFromPanelAsync"
-                                                      SendBackward="SendActiveImageBackwardFromPanelAsync" />
-                        </section>
-                    }
-                    else if (ActiveTableContent is { } activeTable && ActiveTableCell is { } activeCell)
-                    {
-                        <section class="tm-document-table-selection-properties-panel"
-                                 data-testid="@TestId("document-table-selection-properties-panel")"
-                                 data-active-table-id="@ActiveTableBlock?.Id"
-                                 data-active-cell-id="@activeCell.Id">
-                            <TmDocumentTablePropertiesPanel Layout="activeTable.Layout"
-                                                            LayoutChanged="SetActiveTablePropertiesFromPanelAsync" />
-                            <TmDocumentCellPropertiesPanel Cell="activeCell"
-                                                           CellChanged="SetActiveCellPropertiesFromPanelAsync" />
-                        </section>
-                    }
-                    else
-                    {
-                        <section class="tm-document-properties-panel" data-testid="@TestId("document-properties-panel")">
-                            <h3>@Loc["TmDocumentEditor_Properties"]</h3>
-                            <dl>
-                                <div>
-                                    <dt>@Loc["TmDocumentEditor_PropertyTitle"]</dt>
-                                    <dd>@DocumentTitle</dd>
-                                </div>
-                                <div>
-                                    <dt>@Loc["TmDocumentEditor_PropertyBlocks"]</dt>
-                                    <dd>@(_document?.Blocks.Count ?? 0)</dd>
-                                </div>
-                                <div>
-                                    <dt>@Loc["TmDocumentEditor_PropertyStatus"]</dt>
-                                    <dd>@DocumentStatus</dd>
-                                </div>
-                            </dl>
-                        </section>
-                    }
-                </PropertiesContent>
-                <OutlineContent>
-                    <TmDocumentOutlinePanel Outline="@_documentOutline"
-                                            ActiveBlockId="@_activeHeadingBlockId"
-                                            OnNavigateToBlock="NavigateToBlockAsync" />
-                </OutlineContent>
-                <PagesContent>
-                    <TmDocumentPageNavigator Metrics="@_pageMetrics"
-                                             ActivePageIndex="@_activePageIndex"
-                                             OnNavigateToPage="NavigateToPageAsync" />
-                </PagesContent>
-            </TmDocumentSidePanel>
+                    @InspectorPanel
+                </div>
+            }
         </div>
 
         <TmDocumentEditorStatusBar IsDirty="@_isDirty"
+                                   ShowLastSaved="@(!HeaderVisible)"
                                    PendingCount="@_pendingActions.Count"
                                    PendingMessage="@PendingStatusMessage"
                                    SaveMessage="@_saveMessage"
@@ -854,26 +533,376 @@
                                    LastSavedAt="@_lastSavedAt"
                                    WordCount="@DocumentWordCount"
                                    PageCount="@DocumentPageCount"
+                                   CurrentPage="@(_activePageIndex + 1)"
                                    ActiveRegionLabel="@ActiveRegionLabel"
+                                   ModeLabel="@(CanvasPrintPreviewActive ? Loc["TmDocumentEditor_PrintPreview"].ToString() : null)"
+                                   ShowZoom="@(!CanvasPrintPreviewActive)"
                                    ZoomLabel="@ZoomStatusLabel"
+                                   ZoomAriaLabel="@ZoomStatusAriaLabel"
+                                   ZoomPercent="@_zoomPercent"
+                                   ZoomPreset="@_zoomPreset"
+                                   ZoomAutoFit="@_zoomAutoFit"
+                                   ShowAutomaticZoom="@ShowAutomaticZoom"
+                                   OnZoomChanged="SetZoomPercentAsync"
+                                   OnZoomAutomatic="SetZoomAutomaticAsync"
+                                   OnZoomPageWidth="SetZoomPageWidthAsync"
+                                   OnZoomWholePage="SetZoomWholePageAsync"
+                                   IsFullscreen="@_isFullscreen"
+                                   OnToggleFullscreen="ToggleFullscreenAsync"
                                    RuntimeMessage="@_runtimeMessage"
                                    RuntimeFailed="@_runtimeFailed" />
+
+        @* Phase 8 (decision G2): the action bar of a phone - Comments (with the review count), Print preview, the primary Save and
+           "More". The core TmMobileActionBar sticks inside the editor's container; the print preview has an action bar of its own. *@
+        @if (IsMobileLayout && !CanvasPrintPreviewActive)
+        {
+            @if (UsingCanvasEngine && !IsPhoneSheetOpen && _miniToolbar is not { IsVisible: true })
+            {
+                @* Phase 19: the way to a readable size is one tap away - the pill shows the zoom and offers Fit page / Fit text column / 100 %. *@
+                <div class="tm-document-editor__zoom-pill-slot" data-testid="@TestId("document-zoom-pill-slot")">
+                    <TmDocumentZoomPill ZoomText="@ZoomStatusLabel"
+                                        ShowReflow="true"
+                                        ButtonLabel="@ZoomPillAccessibleName"
+                                        IsReflow="@_zoomReflow"
+                                        OnReflow="SetZoomReflowAsync"
+                                        IsFitPage="@ZoomFittedAutomatically"
+                                        IsFitTextColumn="@ZoomIsTextColumn"
+                                        IsZoom100="@ZoomIsExactly100"
+                                        CanFitPage="@ShowAutomaticZoom"
+                                        TestIdPrefix="@TestIdPrefix"
+                                        OnFitPage="SetZoomAutomaticAsync"
+                                        OnFitTextColumn="SetZoomTextColumnAsync"
+                                        OnZoom100="SetZoomHundredFromPillAsync" />
+                </div>
+            }
+
+            <TmMobileActionBar Items="@PhoneActionItems"
+                               MaxVisible="@PhoneActionBarVisible"
+                               LayoutMode="TmLayoutMode.Mobile"
+                               Placement="ActionBarPlacement.StickyContainer"
+                               AriaLabel="@Loc["TmDocumentEditor_ActionBarLabel"]"
+                               Class="tm-document-editor__action-bar"
+                               data-testid="@TestId("document-mobile-action-bar")" />
+        }
+        </div>
 
         <div class="tm-document-editor__floating-root"
              data-testid="@TestId("document-floating-root")"
              @onclick:stopPropagation="true">
-            @if (_miniToolbar is { IsVisible: true } && IsObjectMiniToolbar && _canvasActiveImage is { } objectImage)
+            @* Phase 5 (DE-1.4 .. DE-1.6): every floating editing surface lives HERE, in the floating root - never inside the page
+               surface (an overflow / containment ancestor would clip or re-anchor it). They are core top-layer popovers anyway. *@
+            @* Phase 6 (DE-2.3, decision DE2): find is the desktop inspector's context; a tablet or a phone has no room for a docked inspector,
+               so it is a floating panel under the ribbon, at its end (a bottom sheet on a phone). An outside press does not close it - the
+               reader clicks into the document while searching. *@
+            @if (_findPanelOpen && IsMobileLayout)
+            {
+                @* A phone shows find as a full-height sheet (its results list is the screen); a tablet and a desktop show it in the inspector. *@
+                <TmDocumentFloatingPanel IsOpen="true"
+                                         Kind="find"
+                                         Title="@Loc["TmDocumentEditor_FindPanelTitle"]"
+                                         Icon="search"
+                                         Width="DocumentFloatingPanelWidth.Medium"
+                                         PanelTestId="document-find-floating"
+                                         CloseTestId="document-find-close"
+                                         TestIdPrefix="@TestIdPrefix"
+                                         Anchor="@FindPanelAnchor"
+                                         Align="Tempo.Blazor.Components.Overlay.OverlayAlign.End"
+                                         LayoutMode="TmLayoutMode.Mobile"
+                                         CloseOnOutsidePointerDown="false"
+                                         FocusOnOpen="false"
+                                         OnClose="@(_ => CloseFindPanelAsync())"
+                                         OnOpened="FocusFindPanelAsync">
+                    @FindInspector
+                </TmDocumentFloatingPanel>
+            }
+
+            @if (IsMobileLayout && _sidePanelOpen && !_findPanelOpen)
+            {
+                @* The inspector of a phone: the same tabs as the docked panel, in a full-height sheet. *@
+                <TmDocumentFloatingPanel IsOpen="true"
+                                         Kind="inspector"
+                                         Title="@InspectorSheetTitle"
+                                         Icon="panel-right"
+                                         Width="DocumentFloatingPanelWidth.Medium"
+                                         PanelTestId="document-inspector-sheet"
+                                         CloseTestId="document-inspector-sheet-close"
+                                         TestIdPrefix="@TestIdPrefix"
+                                         Anchor="@FindPanelAnchor"
+                                         LayoutMode="TmLayoutMode.Mobile"
+                                         OnClose="@(_ => CloseSidePanelFromSheetAsync())">
+                    @InspectorPanel
+                </TmDocumentFloatingPanel>
+            }
+
+            @if (IsMobileLayout && _contextSheetOpen && ContextSheetKind is not null)
+            {
+                @* The object sheet of a phone (an image, a table): a short bottom sheet with the light edits only (decision G2). *@
+                <TmDocumentFloatingPanel IsOpen="true"
+                                         Kind="@(ContextSheetKind + "-context")"
+                                         Title="@ContextSheetTitle"
+                                         Icon="@ContextSheetKind"
+                                         Width="DocumentFloatingPanelWidth.Medium"
+                                         PanelTestId="document-context-sheet"
+                                         CloseTestId="document-context-sheet-close"
+                                         TestIdPrefix="@TestIdPrefix"
+                                         Anchor="@FindPanelAnchor"
+                                         LayoutMode="TmLayoutMode.Mobile"
+                                         OnClose="@(_ => CloseContextSheetAsync())">
+                    @if (ContextSheetKind == "table")
+                    {
+                        @TableInspector(false)
+                    }
+                    else
+                    {
+                        @ImageInspector(false)
+                    }
+                </TmDocumentFloatingPanel>
+            }
+
+            @if (_canvasImageDialogOpen)
+            {
+                var imagePanelSeq = _imagePanelOpenSeq;
+                <TmDocumentFloatingPanel IsOpen="true"
+                                         Kind="image"
+                                         Title="@Loc["TmDocumentEditor_ImageInsertAction"]"
+                                         Icon="image"
+                                         Width="DocumentFloatingPanelWidth.Medium"
+                                         PanelTestId="document-canvas-image-dialog"
+                                         CloseTestId="document-canvas-image-close"
+                                         TestIdPrefix="@TestIdPrefix"
+                                         Anchor="@(_toolbar?.ImagePanelAnchor ?? default)"
+                                         Align="@(_toolbar?.ImagePanelAlign ?? Tempo.Blazor.Components.Overlay.OverlayAlign.Start)"
+                                         OnClose="@(reason => HandleImagePanelClosedAsync(imagePanelSeq, reason))"
+                                         InitialFocus="DocumentFloatingInitialFocus.FirstControl"
+                                         FooterConfirmsInSheet="true"
+                                         OnRestoreFocus="FocusCanvasAsync">
+                    <ChildContent>
+                        <div class="tm-document-image-panel__tabs" role="tablist" aria-label="@Loc["TmDocumentEditor_ImageInsertMenu"]" data-testid="@TestId("document-image-insert-menu")">
+                            <button type="button" role="tab" @ref="_imageTabUrl" id="@ImageTabId(DocumentImagePanelTab.Url)"
+                                    class="tm-document-image-panel__tab"
+                                    aria-selected="@(_imagePanelTab == DocumentImagePanelTab.Url ? "true" : "false")"
+                                    aria-controls="@ImagePanelBodyId"
+                                    tabindex="@(_imagePanelTab == DocumentImagePanelTab.Url ? 0 : -1)"
+                                    @onclick="() => SelectImagePanelTabAsync(DocumentImagePanelTab.Url)"
+                                    @onkeydown="args => HandleImageTabKeyDownAsync(args, DocumentImagePanelTab.Url)"
+                                    data-testid="@TestId("document-image-insert-url")">
+                                <TmIcon Name="link" Size="IconSize.Sm" />
+                                <span class="tm-document-image-panel__tab-label">@Loc["TmDocumentEditor_ImageTabUrl"]</span>
+                            </button>
+                            @if (CanUploadImagePanel)
+                            {
+                                <button type="button" role="tab" @ref="_imageTabUpload" id="@ImageTabId(DocumentImagePanelTab.Upload)"
+                                        class="tm-document-image-panel__tab"
+                                        aria-selected="@(_imagePanelTab == DocumentImagePanelTab.Upload ? "true" : "false")"
+                                        aria-controls="@ImagePanelBodyId"
+                                        tabindex="@(_imagePanelTab == DocumentImagePanelTab.Upload ? 0 : -1)"
+                                        @onclick="() => SelectImagePanelTabAsync(DocumentImagePanelTab.Upload)"
+                                        @onkeydown="args => HandleImageTabKeyDownAsync(args, DocumentImagePanelTab.Upload)"
+                                        data-testid="@TestId("document-image-insert-upload")">
+                                    <TmIcon Name="upload" Size="IconSize.Sm" />
+                                    <span class="tm-document-image-panel__tab-label">@Loc["TmDocumentEditor_ImageTabUpload"]</span>
+                                </button>
+                            }
+                            @if (CanBrowseImageLibrary)
+                            {
+                                <button type="button" role="tab" @ref="_imageTabLibrary" id="@ImageTabId(DocumentImagePanelTab.Library)"
+                                        class="tm-document-image-panel__tab"
+                                        aria-selected="@(_imagePanelTab == DocumentImagePanelTab.Library ? "true" : "false")"
+                                        aria-controls="@ImagePanelBodyId"
+                                        tabindex="@(_imagePanelTab == DocumentImagePanelTab.Library ? 0 : -1)"
+                                        @onclick="() => SelectImagePanelTabAsync(DocumentImagePanelTab.Library)"
+                                        @onkeydown="args => HandleImageTabKeyDownAsync(args, DocumentImagePanelTab.Library)"
+                                        data-testid="@TestId("document-image-insert-asset")">
+                                    <TmIcon Name="images" Size="IconSize.Sm" />
+                                    <span class="tm-document-image-panel__tab-label">@Loc["TmDocumentEditor_ImageTabAssets"]</span>
+                                </button>
+                            }
+                        </div>
+                        <div id="@ImagePanelBodyId" class="tm-document-image-panel__body" role="tabpanel" aria-labelledby="@ImageTabId(_imagePanelTab)" tabindex="-1">
+                            @if (_imagePanelTab == DocumentImagePanelTab.Upload && CanUploadImagePanel)
+                            {
+                                <label class="tm-document-editor__field-label">
+                                    <span>@Loc["TmDocumentEditor_UploadImage"]</span>
+                                    <InputFile OnChange="HandleCanvasImageFileAsync"
+                                               accept="image/*"
+                                               data-testid="@TestId("document-canvas-image-upload")" />
+                                </label>
+                            }
+                            else if (_imagePanelTab == DocumentImagePanelTab.Library && CanBrowseImageLibrary)
+                            {
+                                <ul class="tm-document-image-panel__library" aria-label="@Loc["TmDocumentEditor_ImageInsertAsset"]" data-testid="@TestId("document-image-library")">
+                                    @foreach (var asset in ImageAssetOptions)
+                                    {
+                                        <li>
+                                            <button type="button"
+                                                    class="tm-document-image-panel__asset"
+                                                    title="@ContentControlAssetLabel(asset)"
+                                                    @onclick="() => InsertCanvasImageAssetAsync(asset)"
+                                                    data-testid="@TestId("document-image-asset-" + asset.Id)">
+                                                @if (!string.IsNullOrWhiteSpace(asset.Url))
+                                                {
+                                                    <img src="@asset.Url" alt="" loading="lazy" />
+                                                }
+                                                else
+                                                {
+                                                    <TmIcon Name="image" Size="IconSize.Md" />
+                                                }
+                                                <span>@ContentControlAssetLabel(asset)</span>
+                                            </button>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            else
+                            {
+                                <label class="tm-document-editor__field-label">
+                                    <span>@Loc["TmDocumentEditor_ImageUrl"]</span>
+                                    <input type="url"
+                                           class="tm-input"
+                                           inputmode="url"
+                                           enterkeyhint="done"
+                                           autocomplete="off"
+                                           placeholder="@Loc["TmDocumentEditor_ImageUrlPlaceholder"]"
+                                           value="@_canvasImageUrl"
+                                           @oninput="args => _canvasImageUrl = args.Value?.ToString() ?? string.Empty"
+                                           @onchange="HandleImageUrlCommitted"
+                                           @onkeydown="HandleImageUrlKeyDownAsync"
+                                           data-testid="@TestId("document-canvas-image-url-input")" />
+                                </label>
+                                @if (!string.IsNullOrEmpty(_imagePreviewUrl))
+                                {
+                                    <img class="tm-document-image-panel__preview" src="@_imagePreviewUrl" alt="" data-testid="@TestId("document-canvas-image-preview")" />
+                                }
+                            }
+                        </div>
+                    </ChildContent>
+                    <Footer>
+                        @if (_imagePanelTab == DocumentImagePanelTab.Url)
+                        {
+                            <button type="button"
+                                    class="tm-btn tm-btn-sm tm-btn-primary"
+                                    disabled="@string.IsNullOrWhiteSpace(_canvasImageUrl)"
+                                    @onclick="InsertCanvasImageFromDialogAsync"
+                                    data-testid="@TestId("document-canvas-insert-image-url")">
+                                @Loc["TmDocumentEditor_ImageInsertAction"]
+                            </button>
+                        }
+                        <button type="button"
+                                class="tm-btn tm-btn-sm tm-btn-ghost"
+                                @onclick="CancelImagePanelAsync"
+                                data-testid="@TestId("document-canvas-image-cancel")">
+                            @Loc["Tm_Cancel"]
+                        </button>
+                    </Footer>
+                </TmDocumentFloatingPanel>
+            }
+
+            @if (CanvasSigningFieldPopoverVisible)
+            {
+                <TmDocumentFieldPopover @key='"signing-" + _activeCanvasSigningField!.Uuid + "-" + _fieldPopoverEpoch'
+                                        SigningField="@_activeCanvasSigningField"
+                                        AnchorRect="@_activeFieldAnchor"
+                                        SigningRoles="@SigningRoles"
+                                        TestIdPrefix="@TestIdPrefix"
+                                        OnSigningLabelChanged="label => UpdateActiveSigningFieldAsync(label: label)"
+                                        OnSigningRequiredChanged="required => UpdateActiveSigningFieldAsync(required: required)"
+                                        OnSigningRoleChanged="role => UpdateActiveSigningFieldAsync(submitterUuid: role)"
+                                        OnClose="CloseSigningFieldPopoverAsync"
+                                        OnRestoreFocus="RestoreCanvasFocusAfterCloseAsync" />
+            }
+
+            @if (CanvasContentControlPopoverVisible)
+            {
+                <TmDocumentFieldPopover @key='"content-control-" + _activeCanvasContentControl!.ControlId + "-" + _fieldPopoverEpoch'
+                                        ContentControl="@_activeCanvasContentControl"
+                                        AnchorRect="@_activeFieldAnchor"
+                                        ImageAssets="@CanvasContentControlImageAssetOptions"
+                                        TestIdPrefix="@TestIdPrefix"
+                                        OnDateChanged="SetCanvasContentControlDateAsync"
+                                        OnChoiceChanged="SetCanvasContentControlChoiceAsync"
+                                        OnComboTextChanged="SetCanvasContentControlComboTextAsync"
+                                        OnPictureChanged="SetCanvasContentControlPictureAsync"
+                                        OnClose="CloseCanvasContentControlPopoverAsync"
+                                        OnRestoreFocus="RestoreCanvasFocusAfterCloseAsync" />
+            }
+
+            @* Phase 41 (DE-REFLOW-NOTES-BLOCK): the note behind a reference marker of the reading reflow - a popover, a sheet on a phone. *@
+            @if (CanvasNotePopoverVisible)
+            {
+                <TmDocumentNotePopover @key='"note-" + _noteOpenSeq + "-" + _fieldPopoverEpoch'
+                                       Note="@_activeNote"
+                                       TestIdPrefix="@TestIdPrefix"
+                                       OnClose="CloseNotePopoverAsync"
+                                       OnRestoreFocus="RestoreCanvasFocusAfterCloseAsync" />
+            }
+
+            @if (_tokenInsertMenuOpen)
+            {
+                var tokenPanelSeq = _tokenPanelOpenSeq;
+                <TmDocumentFloatingPanel IsOpen="true"
+                                         Kind="token"
+                                         Title="@Loc["TmDocumentEditor_InsertTokenPanelLabel"]"
+                                         Icon="braces"
+                                         Width="DocumentFloatingPanelWidth.Medium"
+                                         PanelTestId="document-token-insert-panel"
+                                         CloseTestId="document-token-insert-close"
+                                         TestIdPrefix="@TestIdPrefix"
+                                         Anchor="@(_toolbar?.InsertMenuAnchor ?? default)"
+                                         Align="@(_toolbar?.InsertMenuAlign ?? Tempo.Blazor.Components.Overlay.OverlayAlign.Start)"
+                                         OnClose="@(reason => HandleTokenPanelClosedAsync(tokenPanelSeq, reason))"
+                                         OnRestoreFocus="FocusCanvasAsync"
+                                         OnOpened="FocusTokenFilterAsync">
+                    <div class="tm-document-token-panel__filter">
+                        <TmIcon Name="search" Size="IconSize.Sm" />
+                        <input type="search"
+                               @ref="_tokenFilterInput"
+                               class="tm-input tm-document-editor__token-insert-filter"
+                               placeholder="@Loc["TmDocumentEditor_InsertTokenFilterPlaceholder"]"
+                               aria-label="@Loc["TmDocumentEditor_InsertTokenFilterPlaceholder"]"
+                               autocomplete="off"
+                               role="combobox"
+                               aria-autocomplete="list"
+                               aria-expanded="true"
+                               aria-controls="@_tokenListId"
+                               aria-activedescendant="@_tokenInsertActiveDescendant"
+                               value="@_tokenInsertQuery"
+                               @oninput="HandleTokenInsertQueryChangedAsync"
+                               @onkeydown="HandleTokenFilterKeyDownAsync"
+                               data-testid="@TestId("document-token-insert-filter")" />
+                    </div>
+                    <TmDocumentTokenMenu @ref="_tokenMenu"
+                                         ListId="@_tokenListId"
+                                         AriaLabel="@Loc["TmDocumentEditor_InsertTokenPanelLabel"]"
+                                         OnActiveDescendantChanged="SetTokenInsertActiveDescendant"
+                                         IsVisible="true"
+                                         Tokens="@_tokenInsertItems"
+                                         Query="@_tokenInsertQuery"
+                                         HighlightedIndex="@_tokenInsertHighlight"
+                                         IsLoading="@_tokenInsertLoading"
+                                         OnTokenSelected="InsertTokenFromMenuAsync"
+                                         OnHighlightedIndexChanged="SetTokenInsertHighlight" />
+                </TmDocumentFloatingPanel>
+            }
+
+            @if (_miniToolbar is { IsVisible: true } && !IsPhoneSheetOpen && !ObjectCardHiddenForInspector && IsObjectMiniToolbar && _canvasActiveImage is { } objectImage)
             {
                 @* B3: floating image toolbar (Word/GDocs parity) anchored above the selected object. *@
                 <div class="tm-document-editor__mini-toolbar tm-document-editor__mini-toolbar--object @(string.Equals(_miniToolbar.Placement, "above", StringComparison.Ordinal) ? "tm-document-editor__mini-toolbar--object-above" : null)"
-                     style="@MiniToolbarFloatingStyle(_miniToolbar)"
+                     data-placement="@_miniToolbar.Placement"
+                     style="@(IsMobileLayout ? null : MiniToolbarFloatingStyle(_miniToolbar))"
+                     data-docked="@(IsMobileLayout ? "true" : null)"
                      data-testid="@TestId("document-mini-toolbar")"
                      data-human-testid="document-floating-toolbar"
                      data-mini-toolbar-mode="object"
                      @onpointerdown:preventDefault="true"
                      @onpointerdown:stopPropagation="true"
                      @onclick:stopPropagation="true">
-                    <TmDocumentImageWrapPanel CurrentWrapMode="@objectImage.Layout.Wrap.Mode"
+                    @* Decision G2: a phone gets the short set (Inline / Square / Top and bottom, caption, alt text); the distances, the horizontal
+                       position and the anchor lock are tablet-and-up, like in the image sheet. *@
+                    <TmDocumentImageWrapPanel @ref="_imageWrapPanel"
+                                              ShortSet="@IsMobileLayout"
+                                              ActionsOnly="@ObjectCardActionsOnly"
+                                              CurrentWrapMode="@objectImage.Layout.Wrap.Mode"
                                               DistanceLeft="@objectImage.Layout.Wrap.DistanceLeft"
                                               DistanceRight="@objectImage.Layout.Wrap.DistanceRight"
                                               DistanceTop="@objectImage.Layout.Wrap.DistanceTop"
@@ -893,10 +922,11 @@
                                               OnMoreOptionsRequested="FocusActiveImageOptionsFromMiniToolbarAsync" />
                 </div>
             }
-            else if (_miniToolbar is { IsVisible: true })
+            else if (_miniToolbar is { IsVisible: true } && !IsPhoneSheetOpen && !ObjectCardHiddenForInspector)
             {
                 <section class="tm-document-editor__mini-toolbar"
-                         style="@MiniToolbarFloatingStyle(_miniToolbar)"
+                         style="@(IsMobileLayout ? null : MiniToolbarFloatingStyle(_miniToolbar))"
+                         data-docked="@(IsMobileLayout ? "true" : null)"
                          role="group"
                          aria-label="@Loc["TmDocumentEditor_MiniToolbarLabel"]"
                          data-testid="@TestId("document-mini-toolbar")"
@@ -904,6 +934,11 @@
                          @onpointerdown:preventDefault="true"
                          @onpointerdown:stopPropagation="true"
                          @onclick:stopPropagation="true">
+                    @if (MiniToolbarInTable && IsMobileLayout)
+                    {
+                        @MiniToolbarTableActions
+                        <span class="tm-document-editor__mini-separator" role="separator"></span>
+                    }
                     <button type="button"
                             data-testid="@TestId("document-mini-bold")"
                             aria-label="@Loc["TmDocumentEditor_Bold"]"
@@ -934,72 +969,79 @@
                             @onclick='() => RunFloatingSelectionRegistryCommandAsync(_miniToolbar.Selection, "underline", null, false)'>
                         <TmIcon Name="underline" Size="IconSize.Sm" />
                     </button>
-                    <button type="button"
-                            data-testid="@TestId("document-mini-strikethrough")"
-                            aria-label="@Loc["TmDocumentEditor_Strikethrough"]"
-                            aria-pressed="@FormattingAriaPressed(_formattingState.Strikethrough)"
-                            disabled="@(!IsCommandEnabled("strikethrough"))"
-                            @onpointerdown:preventDefault="true"
-                            @onmousedown:preventDefault="true"
-                            @onclick='() => RunFloatingSelectionRegistryCommandAsync(_miniToolbar.Selection, "strikethrough", null, false)'>
-                        <TmIcon Name="strikethrough" Size="IconSize.Sm" />
-                    </button>
-                    <select class="tm-document-editor__mini-font-size"
-                            value="@NormalizeMiniToolbarFontSize()"
-                            disabled="@(!IsCommandEnabled("fontSize"))"
-                            @onpointerdown:stopPropagation="true"
-                            @onmousedown:stopPropagation="true"
-                            @onchange="HandleMiniToolbarFontSizeChangedAsync"
-                            data-testid="@TestId("document-mini-font-size")"
-                            aria-label="@Loc["TmDocumentEditor_FontSize"]"
-                            title="@Loc["TmDocumentEditor_FontSize"]">
-                        @foreach (var size in BuildMiniToolbarFontSizeOptions(_formattingState.FontSize))
-                        {
-                            <option value="@size">@($"{size} pt")</option>
-                        }
-                    </select>
-                    <TmColorPicker Value="@NormalizeMiniToolbarTextColor()"
-                                   ValueChanged="HandleMiniToolbarTextColorAppliedAsync"
-                                   Format="ColorFormat.Hex"
-                                   ShowAlpha="false"
-                                   ShowGradient="false"
-                                   ShowHexInput="true"
-                                   ShowPalette="true"
-                                   PaletteColors="MiniToolbarTextColors"
-                                   PaletteColumns="6"
-                                   ShowClearButton="false"
-                                   ShowApplyButton="true"
-                                   ShowCancelButton="true"
-                                   OpenChanged="HandleMiniToolbarColorPickerOpenChangedAsync"
-                                   Disabled="@(!IsCommandEnabled("textColor"))"
-                                   Placeholder="@Loc["TmDocumentEditor_TextColor"]"
-                                   ApplyText="@Loc["TmDocumentEditor_ApplyColor"]"
-                                   CancelText="@Loc["TmDocumentEditor_CancelColor"]"
-                                   Class="@GetMiniToolbarColorPickerClass(_formattingState.TextColorMixed)"
-                                   data-testid="@TestId("document-mini-text-color")"
-                                   aria-label="@Loc["TmDocumentEditor_TextColor"]"
-                                   title="@Loc["TmDocumentEditor_TextColor"]" />
-                    <TmColorPicker Value="@NormalizeMiniToolbarHighlightColor()"
-                                   ValueChanged="HandleMiniToolbarHighlightColorAppliedAsync"
-                                   Format="ColorFormat.Hex"
-                                   ShowAlpha="false"
-                                   ShowGradient="false"
-                                   ShowHexInput="true"
-                                   ShowPalette="true"
-                                   PaletteColors="MiniToolbarHighlightColors"
-                                   PaletteColumns="6"
-                                   ShowClearButton="false"
-                                   ShowApplyButton="true"
-                                   ShowCancelButton="true"
-                                   OpenChanged="HandleMiniToolbarColorPickerOpenChangedAsync"
-                                   Disabled="@(!IsCommandEnabled("highlightColor"))"
-                                   Placeholder="@Loc["TmDocumentEditor_HighlightColor"]"
-                                   ApplyText="@Loc["TmDocumentEditor_ApplyColor"]"
-                                   CancelText="@Loc["TmDocumentEditor_CancelColor"]"
-                                   Class="@GetMiniToolbarColorPickerClass(_formattingState.HighlightColorMixed)"
-                                   data-testid="@TestId("document-mini-highlight")"
-                                   aria-label="@Loc["TmDocumentEditor_HighlightColor"]"
-                                   title="@Loc["TmDocumentEditor_HighlightColor"]" />
+                    @if (!IsMobileLayout)
+                    {
+                        <button type="button"
+                                data-testid="@TestId("document-mini-strikethrough")"
+                                aria-label="@Loc["TmDocumentEditor_Strikethrough"]"
+                                aria-pressed="@FormattingAriaPressed(_formattingState.Strikethrough)"
+                                disabled="@(!IsCommandEnabled("strikethrough"))"
+                                @onpointerdown:preventDefault="true"
+                                @onmousedown:preventDefault="true"
+                                @onclick='() => RunFloatingSelectionRegistryCommandAsync(_miniToolbar.Selection, "strikethrough", null, false)'>
+                            <TmIcon Name="strikethrough" Size="IconSize.Sm" />
+                        </button>
+                        <select class="tm-document-editor__mini-font-size"
+                                value="@NormalizeMiniToolbarFontSize()"
+                                disabled="@(!IsCommandEnabled("fontSize"))"
+                                @onpointerdown:stopPropagation="true"
+                                @onmousedown:stopPropagation="true"
+                                @onchange="HandleMiniToolbarFontSizeChangedAsync"
+                                data-testid="@TestId("document-mini-font-size")"
+                                aria-label="@Loc["TmDocumentEditor_FontSize"]"
+                                title="@Loc["TmDocumentEditor_FontSize"]">
+                            @foreach (var size in BuildMiniToolbarFontSizeOptions(_formattingState.FontSize))
+                            {
+                                <option value="@size">@($"{size} pt")</option>
+                            }
+                        </select>
+                        <TmColorPicker Value="@NormalizeMiniToolbarTextColor()"
+                                       ValueChanged="HandleMiniToolbarTextColorAppliedAsync"
+                                       Format="ColorFormat.Hex"
+                                       ShowAlpha="false"
+                                       ShowGradient="false"
+                                       ShowHexInput="true"
+                                       ShowPalette="true"
+                                       PaletteColors="MiniToolbarTextColors"
+                                       PaletteColumns="6"
+                                       ShowClearButton="false"
+                                       ShowApplyButton="true"
+                                       ShowCancelButton="true"
+                                       OpenChanged="HandleMiniToolbarColorPickerOpenChangedAsync"
+                                       Disabled="@(!IsCommandEnabled("textColor"))"
+                                       Placeholder="@Loc["TmDocumentEditor_TextColor"]"
+                                       TriggerIcon="type"
+                                       TriggerAriaLabel="@Loc["TmDocumentEditor_TextColor"]"
+                                       ApplyText="@Loc["TmDocumentEditor_ApplyColor"]"
+                                       CancelText="@Loc["TmDocumentEditor_CancelColor"]"
+                                       Class="@GetMiniToolbarColorPickerClass(_formattingState.TextColorMixed)"
+                                       data-testid="@TestId("document-mini-text-color")"
+                                       aria-label="@Loc["TmDocumentEditor_TextColor"]"
+                                       title="@Loc["TmDocumentEditor_TextColor"]" />
+                        <TmColorPicker Value="@NormalizeMiniToolbarHighlightColor()"
+                                       ValueChanged="HandleMiniToolbarHighlightColorAppliedAsync"
+                                       Format="ColorFormat.Hex"
+                                       ShowAlpha="false"
+                                       ShowGradient="false"
+                                       ShowHexInput="true"
+                                       ShowPalette="true"
+                                       PaletteColors="MiniToolbarHighlightColors"
+                                       PaletteColumns="6"
+                                       ShowClearButton="false"
+                                       ShowApplyButton="true"
+                                       ShowCancelButton="true"
+                                       OpenChanged="HandleMiniToolbarColorPickerOpenChangedAsync"
+                                       Disabled="@(!IsCommandEnabled("highlightColor"))"
+                                       Placeholder="@Loc["TmDocumentEditor_HighlightColor"]"
+                                       TriggerIcon="highlighter"
+                                       TriggerAriaLabel="@Loc["TmDocumentEditor_HighlightColor"]"
+                                       ApplyText="@Loc["TmDocumentEditor_ApplyColor"]"
+                                       CancelText="@Loc["TmDocumentEditor_CancelColor"]"
+                                       Class="@GetMiniToolbarColorPickerClass(_formattingState.HighlightColorMixed)"
+                                       data-testid="@TestId("document-mini-highlight")"
+                                       aria-label="@Loc["TmDocumentEditor_HighlightColor"]"
+                                       title="@Loc["TmDocumentEditor_HighlightColor"]" />
+                    }
                     <button type="button"
                             data-testid="@TestId("document-mini-link")"
                             aria-label="@Loc["TmDocumentEditor_Link"]"
@@ -1018,57 +1060,26 @@
                             @onclick='() => RunFloatingSelectionRegistryCommandAsync(_miniToolbar.Selection, "addComment")'>
                         <TmIcon Name="message-square" Size="IconSize.Sm" />
                     </button>
-                    <button type="button"
-                            data-testid="@TestId("document-mini-clear-formatting")"
-                            aria-label="@Loc["TmDocumentEditor_ClearFormatting"]"
-                            title="@Loc["TmDocumentEditor_ClearFormatting"]"
-                            disabled="@(!IsCommandEnabled("clearFormatting"))"
-                            @onpointerdown:preventDefault="true"
-                            @onmousedown:preventDefault="true"
-                            @onclick='() => RunFloatingSelectionRegistryCommandAsync(_miniToolbar.Selection, "clearFormatting", null, false)'>
-                        <TmIcon Name="eraser" Size="IconSize.Sm" />
-                    </button>
+                    @if (!IsMobileLayout)
+                    {
+                        <button type="button"
+                                data-testid="@TestId("document-mini-clear-formatting")"
+                                aria-label="@Loc["TmDocumentEditor_ClearFormatting"]"
+                                title="@Loc["TmDocumentEditor_ClearFormatting"]"
+                                disabled="@(!IsCommandEnabled("clearFormatting"))"
+                                @onpointerdown:preventDefault="true"
+                                @onmousedown:preventDefault="true"
+                                @onclick='() => RunFloatingSelectionRegistryCommandAsync(_miniToolbar.Selection, "clearFormatting", null, false)'>
+                            <TmIcon Name="eraser" Size="IconSize.Sm" />
+                        </button>
+                    }
 
-                    @* B8: table quick-actions shown when the selection mini toolbar is anchored inside a table cell. *@
-                    @if (MiniToolbarInTable)
+                    @* B8: table quick-actions shown when the selection mini toolbar is anchored inside a table cell. A phone shows them FIRST (see the top
+                       of this toolbar): they are what a reader in a table came for and the row scrolls sideways. *@
+                    @if (MiniToolbarInTable && !IsMobileLayout)
                     {
                         <span class="tm-document-editor__mini-separator" role="separator"></span>
-                        <button type="button"
-                                data-testid="@TestId("document-mini-table-row-after")"
-                                aria-label="@Loc["TmDocumentEditor_InsertRow"]"
-                                title="@Loc["TmDocumentEditor_InsertRow"]"
-                                @onpointerdown:preventDefault="true"
-                                @onmousedown:preventDefault="true"
-                                @onclick="InsertTableRowFromContextAsync">
-                            <TmIcon Name="between-horizontal-end" Size="IconSize.Sm" />
-                        </button>
-                        <button type="button"
-                                data-testid="@TestId("document-mini-table-column-after")"
-                                aria-label="@Loc["TmDocumentEditor_InsertColumn"]"
-                                title="@Loc["TmDocumentEditor_InsertColumn"]"
-                                @onpointerdown:preventDefault="true"
-                                @onmousedown:preventDefault="true"
-                                @onclick="InsertTableColumnFromContextAsync">
-                            <TmIcon Name="between-vertical-end" Size="IconSize.Sm" />
-                        </button>
-                        <button type="button"
-                                data-testid="@TestId("document-mini-table-delete-row")"
-                                aria-label="@Loc["TmDocumentEditor_DeleteRow"]"
-                                title="@Loc["TmDocumentEditor_DeleteRow"]"
-                                @onpointerdown:preventDefault="true"
-                                @onmousedown:preventDefault="true"
-                                @onclick="DeleteTableRowFromContextAsync">
-                            <TmIcon Name="rows-3" Size="IconSize.Sm" />
-                        </button>
-                        <button type="button"
-                                data-testid="@TestId("document-mini-table-delete-column")"
-                                aria-label="@Loc["TmDocumentEditor_DeleteColumn"]"
-                                title="@Loc["TmDocumentEditor_DeleteColumn"]"
-                                @onpointerdown:preventDefault="true"
-                                @onmousedown:preventDefault="true"
-                                @onclick="DeleteTableColumnFromContextAsync">
-                            <TmIcon Name="columns-3" Size="IconSize.Sm" />
-                        </button>
+                        @MiniToolbarTableActions
                     }
                 </section>
             }
@@ -1273,29 +1284,33 @@
                         <TmIcon Name="insert-column" Size="IconSize.Sm" />
                         <span>@Loc["TmDocumentEditor_AddColumnAfter"]</span>
                     </button>
-                    <div class="tm-document-editor__context-separator" role="separator"></div>
-                    <button type="button"
-                            role="menuitem"
-                            data-testid="@TestId("document-table-merge-cells")"
-                            @onclick="MergeTableCellsFromContextAsync">
-                        <TmIcon Name="merge" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_MergeRight"]</span>
-                    </button>
-                    <button type="button"
-                            role="menuitem"
-                            data-testid="@TestId("document-table-split-cell")"
-                            @onclick="SplitTableCellFromContextAsync">
-                        <TmIcon Name="split" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_SplitCell"]</span>
-                    </button>
-                    <div class="tm-document-editor__context-separator" role="separator"></div>
-                    <button type="button"
-                            role="menuitem"
-                            data-testid="@TestId("document-table-toggle-header")"
-                            @onclick="ToggleTableHeaderRowFromContextAsync">
-                        <TmIcon Name="table-header" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_ToggleHeaderRow"]</span>
-                    </button>
+                    @if (!IsMobileLayout)
+                    {
+                        @* Decision G2 (phase 19): merging / splitting cells and the header row are tablet-and-up table authoring. *@
+                        <div class="tm-document-editor__context-separator" role="separator"></div>
+                        <button type="button"
+                                role="menuitem"
+                                data-testid="@TestId("document-table-merge-cells")"
+                                @onclick="MergeTableCellsFromContextAsync">
+                            <TmIcon Name="merge" Size="IconSize.Sm" />
+                            <span>@Loc["TmDocumentEditor_MergeRight"]</span>
+                        </button>
+                        <button type="button"
+                                role="menuitem"
+                                data-testid="@TestId("document-table-split-cell")"
+                                @onclick="SplitTableCellFromContextAsync">
+                            <TmIcon Name="split" Size="IconSize.Sm" />
+                            <span>@Loc["TmDocumentEditor_SplitCell"]</span>
+                        </button>
+                        <div class="tm-document-editor__context-separator" role="separator"></div>
+                        <button type="button"
+                                role="menuitem"
+                                data-testid="@TestId("document-table-toggle-header")"
+                                @onclick="ToggleTableHeaderRowFromContextAsync">
+                            <TmIcon Name="table-header" Size="IconSize.Sm" />
+                            <span>@Loc["TmDocumentEditor_ToggleHeaderRow"]</span>
+                        </button>
+                    }
                     <div class="tm-document-editor__context-separator" role="separator"></div>
                     <button type="button"
                             role="menuitem"
@@ -1319,16 +1334,20 @@
                         <span>@Loc["TmDocumentEditor_DeleteTable"]</span>
                     </button>
                     <div class="tm-document-editor__context-separator" role="separator"></div>
-                    <button type="button"
-                            role="menuitem"
-                            data-testid="@TestId("document-table-cell-properties")"
-                            @onpointerdown="OpenCellPropertiesFromContextAsync"
-                            @onpointerdown:preventDefault="true"
-                            @onpointerdown:stopPropagation="true"
-                            @onclick="OpenCellPropertiesFromContextAsync">
-                        <TmIcon Name="square" Size="IconSize.Sm" />
-                        <span>@Loc["TmDocumentEditor_CellProperties"]</span>
-                    </button>
+                    @if (!IsMobileLayout)
+                    {
+                        @* Decision G2 (phase 19): the cell properties are a tablet-and-up surface; a phone's context menu leads to the short table sheet only. *@
+                        <button type="button"
+                                role="menuitem"
+                                data-testid="@TestId("document-table-cell-properties")"
+                                @onpointerdown="OpenCellPropertiesFromContextAsync"
+                                @onpointerdown:preventDefault="true"
+                                @onpointerdown:stopPropagation="true"
+                                @onclick="OpenCellPropertiesFromContextAsync">
+                            <TmIcon Name="square" Size="IconSize.Sm" />
+                            <span>@Loc["TmDocumentEditor_CellProperties"]</span>
+                        </button>
+                    }
                     <button type="button"
                             role="menuitem"
                             data-testid="@TestId("document-table-table-properties")"
@@ -1341,23 +1360,539 @@
                     </button>
                 </section>
             }
-
-            @if (_versionDialogOpen)
-            {
-                <TmDocumentVersionDialog IsBusy="@_isCreatingVersion"
-                                         RequireMajorDescription="@RequireMajorVersionDescription"
-                                         OnCreate="CreateVersionAsync"
-                                         OnCancel="CloseVersionDialog" />
-            }
         </div>
+
+        @* Phase 5 (G6): the dialogs are core TmModal instances (top layer). They are SIBLINGS of the floating root and of every
+           container-type region: a container or a fixed ancestor is the containing block of fixed descendants, and the modal would
+           be clipped and wrapped inside it. *@
+        @if (_versionDialogOpen)
+        {
+            <TmDocumentVersionDialog IsBusy="@_isCreatingVersion"
+                                     RestoreFocusTargetId="@CanvasInputId"
+                                     RequireMajorDescription="@RequireMajorVersionDescription"
+                                     TestIdPrefix="@TestIdPrefix"
+                                     OnCreate="CreateVersionAsync"
+                                     OnCancel="CloseVersionDialog" />
+        }
+
+        @if (ShowDebugTools)
+        {
+            <TmDocumentJsonDebugModal IsOpen="@_jsonDebugModalOpen"
+                                      RestoreFocusTargetId="@CanvasInputId"
+                                      TestIdPrefix="@TestIdPrefix"
+                                      Json="@_jsonDebugDocumentJson"
+                                      RuntimeDebugJson="@_runtimeDebugJson"
+                                      DocxDrawingMetadataJson="@_jsonDebugDocxDrawingMetadataJson"
+                                      RecoveryDetailJson="@GetRuntimeRecoveryDetailJson()"
+                                      OnCopyJson="CopyDocumentDebugJsonAsync"
+                                      OnClose="CloseJsonDebugModalAsync" />
+            <TmDocumentClipboardHtmlDebugModal IsOpen="@_clipboardHtmlModalOpen"
+                                               RestoreFocusTargetId="@CanvasInputId"
+                                               TestIdPrefix="@TestIdPrefix"
+                                               Html="@_clipboardHtmlSnapshot"
+                                               RawHtml="@_clipboardDebugRawHtml"
+                                               NormalizedJson="@_clipboardDebugNormalizedJson"
+                                               WarningsJson="@_clipboardDebugWarningsJson"
+                                               OnClose="CloseClipboardHtmlModalAsync" />
+        }
+
+        @if (_compareDialogOpen && _compareDocumentSnapshot is not null)
+        {
+            <TmDocumentCompareDialog CurrentDocument="@_compareDocumentSnapshot"
+                                     RestoreFocusTargetId="@CanvasInputId"
+                                     TestIdPrefix="@TestIdPrefix"
+                                     DocumentProvider="@Provider"
+                                     FormatProvider="@FormatProvider"
+                                     ComparisonProvider="@ComparisonProvider"
+                                     UseLocalComparisonFallback="@UseLocalComparisonFallback"
+                                     Author="@Author"
+                                     OnCompared="HandleDocumentComparedAsync"
+                                     OnCompareFailed="HandleDocumentCompareFailedAsync"
+                                     OnExportRedline="ExportRedlineDocxAsync"
+                                     Versions="@_versions"
+                                     OnOpenComparison="OpenComparisonModeAsync"
+                                     OnClose="CloseCompareDialog" />
+        }
     }
 </div>
+</CascadingValue>
+</CascadingValue>
+</LayoutContent>
+</TmLayoutObserver>
 
 @code {
+    // Redesign 146c7e1b, phase 8: the inspector is ONE fragment, hosted in the docked region (desktop) / the side sheet (tablet) or in the
+    // bottom sheet of the floating root (phone). Both hosts show the same tabs and the same editor state.
+    private RenderFragment InspectorPanel => @<text>
+    <TmDocumentSidePanel @ref="_sidePanel"
+                         IsOpen="@_sidePanelOpen"
+                         TextTabs="@(!IsMobileLayout)"
+                         ActiveTab="@ActiveSidePanelTab"
+                         ActiveTabChanged="SetSidePanelTabAsync"
+                         ShowComments="@IsFeatureEnabled(DocumentEditorFeatureNames.Comments)"
+                         ShowRevisions="@(IsFeatureEnabled(DocumentEditorFeatureNames.TrackChanges) || IsCanvasSuggestionMode)"
+                         ShowVersions="@ShowVersionHistory"
+                         ShowProperties="true"
+                         ShowOutline="@(!IsDesktopLayout)"
+                         ShowPages="@(!IsDesktopLayout)"
+                         ContextContent="@InspectorContextContent"
+                         ContextKind="@_inspectorContext?.Kind"
+                         ContextTitle="@_inspectorContext?.Title"
+                         ContextIcon="@_inspectorContext?.Icon"
+                         ContextCloseTestId="@(_inspectorContext?.Kind == "find" ? "document-find-close" : null)"
+                         OnContextBack="InspectorBackCallback"
+                         OnContextClose="CloseInspectorContextAsync"
+                         CommentsCount="@_comments.Count"
+                         RevisionsCount="@PendingRevisionCount"
+                         VersionsCount="@_versions.Count"
+                         OnOpen="OpenSidePanelAsync"
+                         OnClose="CloseSidePanel">
+        <CommentsContent>
+            <TmDocumentCommentRail Comments="@_comments"
+                                   DraftAnchor="@_draftCommentAnchor"
+                                   ComposerOpen="@_commentComposerOpen"
+                                   SelectedCommentId="@_selectedCommentId"
+                                   IsLoading="@_isLoadingComments"
+                                   IsBusy="@_isSubmittingComment"
+                                   CanComment="@CanUseComments"
+                                   CanResolve="@CanResolveComments"
+                                   CanDeleteOwnComments="@CanDeleteOwnComments"
+                                   CurrentAuthorId="@Author?.Id"
+                                   Filter="@_commentFilter"
+                                   FilterChanged="SetCommentFilterAsync"
+                                   SortMode="@_commentSortMode"
+                                   SortModeChanged="SetCommentSortModeAsync"
+                                   CanStartComment="@CanStartComment"
+                                   MentionProvider="@MentionProvider"
+                                   StatusMessage="@_commentMessage"
+                                   OnBeginComment="BeginCommentFromToolbarAsync"
+                                   OnCreateComment="CreateCommentAsync"
+                                   OnCancelComment="CancelCommentComposer"
+                                   OnReplyComment="ReplyToCommentAsync"
+                                   OnEditComment="EditCommentAsync"
+                                   OnResolveComment="ResolveCommentAsync"
+                                   OnReopenComment="ReopenCommentAsync"
+                                   OnDeleteComment="DeleteCommentAsync"
+                                   OnSelectComment="SelectCommentAsync" />
+        </CommentsContent>
+        <RevisionsContent>
+            @* In canvas suggestion mode the proposed edits are surfaced as suggestions (below); hide the
+               revision panel so there is no duplicate/competing list of the same engine revisions. *@
+            @if (!IsCanvasSuggestionMode)
+            {
+                <TmDocumentRevisionPanel Revisions="@(_canvasRevisions ?? _document?.Revisions ?? [])"
+                                     IsBusy="@_isReviewingRevision"
+                                     CanReview="@CanReviewRevisions"
+                                     StatusMessage="@_revisionMessage"
+                                     SelectedRevisionId="@_selectedRevisionId"
+                                     PreviewResolver="ResolveRevisionPreview"
+                                     OnSelectRevision="SelectRevision"
+                                     OnAcceptRevision="AcceptRevisionAsync"
+                                     OnRejectRevision="RejectRevisionAsync"
+                                     OnAcceptAllRevisions="AcceptAllRevisionsAsync"
+                                     OnRejectAllRevisions="RejectAllRevisionsAsync" />
+            }
+            @if (SuggestionProvider is not null && _suggestionsEnabled)
+            {
+                <TmDocumentSuggestionPanel Suggestions="@DisplayedSuggestions"
+                                           IsLoading="@_isLoadingSuggestions"
+                                           IsBusy="@_isReviewingSuggestion"
+                                           CanReview="@CanReviewSuggestions"
+                                           StatusMessage="@_suggestionMessage"
+                                           OnSelectSuggestion="SelectSuggestion"
+                                           OnAcceptSuggestion="AcceptSuggestionAsync"
+                                           OnRejectSuggestion="RejectSuggestionAsync" />
+            }
+        </RevisionsContent>
+        <VersionsContent>
+            <TmDocumentVersionPanel ShowClose="false"
+                                    ShowPreviewStrip="false"
+                                    Versions="@_versions"
+                                    IsLoading="@_isLoadingVersions"
+                                    ReadOnly="@(!CanCreateVersion)"
+                                    StatusMessage="@_versionMessage"
+                                    PreviewVersion="@_previewVersion"
+                                    OnCreateVersion="OpenVersionDialog"
+                                    OnSelectVersion="PreviewVersionAsync"
+                                    OnReturnToCurrent="ReturnToCurrentVersionAsync"
+                                    OnRestoreVersion="RestoreVersionAsync"
+                                    OnShowDiff="ShowVersionDiffAsync"
+                                    OnClose="CloseVersionPanel" />
+        </VersionsContent>
+        <PropertiesContent>
+            @* On a desktop layout an image or a table is the contextual inspector (ContextContent) while it is open; once the reader
+               dismissed it, the Properties tab carries the object inspector. Tablet and phone have no context mode - it stays in the tab. *@
+            @if (ShowImageInspectorInTab)
+            {
+                @ImageInspector(true)
+            }
+            else if (ShowTableInspectorInTab)
+            {
+                @TableInspector(true)
+            }
+            else
+            {
+                <section class="tm-document-properties-panel" data-testid="@TestId("document-properties-panel")">
+                    <h3>@Loc["TmDocumentEditor_Properties"]</h3>
+                    <dl>
+                        <div>
+                            <dt>@Loc["TmDocumentEditor_PropertyTitle"]</dt>
+                            <dd>@DocumentTitle</dd>
+                        </div>
+                        <div>
+                            <dt>@Loc["TmDocumentEditor_PropertyBlocks"]</dt>
+                            <dd>@(_document?.Blocks.Count ?? 0)</dd>
+                        </div>
+                        <div>
+                            <dt>@Loc["TmDocumentEditor_PropertyStatus"]</dt>
+                            <dd>@DocumentStatus</dd>
+                        </div>
+                    </dl>
+                </section>
+            }
+        </PropertiesContent>
+        <OutlineContent>
+            <TmDocumentOutlinePanel Outline="@_documentOutline"
+                                    ActiveBlockId="@_activeHeadingBlockId"
+                                    OnNavigateToBlock="NavigateToBlockAsync" />
+        </OutlineContent>
+        <PagesContent>
+            <TmDocumentPageNavigator Metrics="@_pageMetrics"
+                                     ActivePageIndex="@_activePageIndex"
+                                     ThumbnailSource="@PageThumbnailSource"
+                                     OnNavigateToPage="NavigateToPageAsync" />
+        </PagesContent>
+    </TmDocumentSidePanel>
+    </text>;
+
+    // Redesign 146c7e1b, phase 6 (DE-2.2 / DE-2.3): the contextual inspector fragments. The image and the table are the same markup in the
+    // desktop context and in the tablet / phone Properties tab; only the header differs (the context's own header names the panel).
+    private RenderFragment<bool> ImageInspector => showHeader => @<text>
+        @if (UsingCanvasEngine && _canvasActiveImage is { } coreImage)
+        {
+            @* Engine image inspector reuses the document image panel for the active object selection. *@
+            <section class="tm-document-image-properties-panel"
+                     data-testid="@TestId("document-image-properties-panel")"
+                     data-active-object-id="@ActiveImageCommandObjectId"
+                     data-active-anchor-block-id="@ActiveImageCommandBlockId">
+                <TmDocumentImageInspector @ref="_imageInspector"
+                                          Image="coreImage"
+                                          ShowHeader="showHeader"
+                                          ShortSet="@IsMobileLayout"
+                                          AnchorText="@ActiveImageAnchorText"
+                                          AltTextChanged="SetActiveImageAltTextFromPanelAsync"
+                                          DecorativeChanged="SetActiveImageDecorativeFromPanelAsync"
+                                          UrlChanged="SetActiveImageUrlFromPanelAsync"
+                                          LockAnchorChanged="SetActiveImageLockAnchorFromPanelAsync"
+                                          WrapModeChanged="SetActiveImageWrapModeFromPanelAsync"
+                                          SizeChanged="SetActiveImageSizeFromPanelAsync"
+                                          AlignmentChanged="SetActiveImageAlignmentFromPanelAsync"
+                                          CaptionChanged="SetActiveImageCaptionFromPanelAsync"
+                                          ToggleCaption="ToggleActiveImageCaptionFromPanelAsync"
+                                          PositionChanged="SetActiveImagePositionFromPanelAsync"
+                                          BringForward="BringActiveImageForwardFromPanelAsync"
+                                          SendBackward="SendActiveImageBackwardFromPanelAsync" />
+            </section>
+        }
+        else if (ActiveImageContent is { } activeImage)
+        {
+            <section class="tm-document-image-properties-panel"
+                     data-testid="@TestId("document-image-properties-panel")"
+                     data-active-object-id="@ActiveImageInspectorObjectId"
+                     data-active-anchor-block-id="@ActiveImageInspectorBlockId">
+                <TmDocumentImageInspector @ref="_imageInspector"
+                                          Image="activeImage"
+                                          ShowHeader="showHeader"
+                                          ShortSet="@IsMobileLayout"
+                                          AnchorText="@ActiveImageAnchorText"
+                                          AltTextChanged="SetActiveImageAltTextFromPanelAsync"
+                                          DecorativeChanged="SetActiveImageDecorativeFromPanelAsync"
+                                          ToggleCaption="ToggleActiveImageCaptionFromPanelAsync"
+                                          CaptionChanged="SetActiveImageCaptionFromPanelAsync"
+                                          UrlChanged="SetActiveImageUrlFromPanelAsync"
+                                          WrapModeChanged="SetActiveImageWrapModeFromPanelAsync"
+                                          AlignmentChanged="SetActiveImageAlignmentFromPanelAsync"
+                                          SizeChanged="SetActiveImageSizeFromPanelAsync"
+                                          PositionChanged="SetActiveImagePositionFromPanelAsync"
+                                          LockAnchorChanged="SetActiveImageLockAnchorFromPanelAsync"
+                                          BringForward="BringActiveImageForwardFromPanelAsync"
+                                          SendBackward="SendActiveImageBackwardFromPanelAsync" />
+            </section>
+        }
+    </text>;
+
+    // The four quick actions of the selection toolbar inside a table cell (a phone shows them first, a tablet / desktop after the formatting buttons).
+    private RenderFragment MiniToolbarTableActions => @<text>
+<button type="button"
+                                data-testid="@TestId("document-mini-table-row-after")"
+                                aria-label="@Loc["TmDocumentEditor_InsertRow"]"
+                                title="@Loc["TmDocumentEditor_InsertRow"]"
+                                @onpointerdown:preventDefault="true"
+                                @onmousedown:preventDefault="true"
+                                @onclick="InsertTableRowFromContextAsync">
+                            <TmIcon Name="between-horizontal-end" Size="IconSize.Sm" />
+                        </button>
+                        <button type="button"
+                                data-testid="@TestId("document-mini-table-column-after")"
+                                aria-label="@Loc["TmDocumentEditor_InsertColumn"]"
+                                title="@Loc["TmDocumentEditor_InsertColumn"]"
+                                @onpointerdown:preventDefault="true"
+                                @onmousedown:preventDefault="true"
+                                @onclick="InsertTableColumnFromContextAsync">
+                            <TmIcon Name="between-vertical-end" Size="IconSize.Sm" />
+                        </button>
+                        <button type="button"
+                                data-testid="@TestId("document-mini-table-delete-row")"
+                                aria-label="@Loc["TmDocumentEditor_DeleteRow"]"
+                                title="@Loc["TmDocumentEditor_DeleteRow"]"
+                                @onpointerdown:preventDefault="true"
+                                @onmousedown:preventDefault="true"
+                                @onclick="DeleteTableRowFromContextAsync">
+                            <TmIcon Name="rows-3" Size="IconSize.Sm" />
+                        </button>
+                        <button type="button"
+                                data-testid="@TestId("document-mini-table-delete-column")"
+                                aria-label="@Loc["TmDocumentEditor_DeleteColumn"]"
+                                title="@Loc["TmDocumentEditor_DeleteColumn"]"
+                                @onpointerdown:preventDefault="true"
+                                @onmousedown:preventDefault="true"
+                                @onclick="DeleteTableColumnFromContextAsync">
+                            <TmIcon Name="columns-3" Size="IconSize.Sm" />
+                        </button>
+    </text>;
+
+    // Q2-5: the table and the cell are ONE inspector with two foldable sections.
+    private RenderFragment<bool> TableInspector => showHeader => @<text>
+        @if (ActiveTableContent is { } activeTable && ActiveTableCell is { } activeCell)
+        {
+            @if (showHeader)
+            {
+                @* In the Properties tab (tablet, phone, or a dismissed desktop context) the inspector names itself like the image inspector does:
+                   the shared header, a title and no X (the tab host owns the close button). The desktop context's own header does that job. *@
+                <TmDocumentInspectorHeader Title="@Loc["TmDocumentEditor_TableInspector"]"
+                                           Icon="table"
+                                           HeadingLevel="3"
+                                           TestIdPrefix="@TestIdPrefix" />
+            }
+
+            <section class="tm-document-table-selection-properties-panel tm-document-inspector-form tm-document-inspector-form--embedded"
+                     data-testid="@TestId("document-table-selection-properties-panel")"
+                     data-active-table-id="@ActiveTableBlock?.Id"
+                     data-active-cell-id="@activeCell.Id">
+                <TmDocumentTablePropertiesPanel Layout="activeTable.Layout"
+                                                ShortSet="@IsMobileLayout"
+                                                LayoutChanged="SetActiveTablePropertiesFromPanelAsync"
+                                                @ref="_tablePropertiesPanel" />
+                @if (!IsMobileLayout)
+                {
+                    @* Decision G2: the cell properties are a tablet-and-up surface. *@
+                    <TmDocumentCellPropertiesPanel Cell="activeCell"
+                                                   CellChanged="SetActiveCellPropertiesFromPanelAsync"
+                                                   @ref="_cellPropertiesPanel" />
+                }
+                else
+                {
+                    @* Phase 19 fix round: the row / column actions of a phone are labelled 44 px buttons here (the selection toolbar is hidden behind a sheet). *@
+                    <TmDocumentInspectorSection Title="@Loc["TmDocumentEditor_TableRowsColumns"]"
+                                                Icon="rows-3"
+                                                SectionTestId="document-table-rows-columns-section"
+                                                TestIdPrefix="@TestIdPrefix">
+                        <div class="tm-document-table-rows-columns" role="group" aria-label="@Loc["TmDocumentEditor_TableRowsColumns"]" data-testid="@TestId("document-table-rows-columns")">
+                            <button type="button" class="tm-document-table-rows-columns__button" data-testid="@TestId("document-table-sheet-row-after")" @onclick='() => RunTableSheetCommandAsync("insertTableRowAfter")'>
+                                <TmIcon Name="between-horizontal-end" Size="IconSize.Sm" /><span>@Loc["TmDocumentEditor_InsertRow"]</span>
+                            </button>
+                            <button type="button" class="tm-document-table-rows-columns__button" data-testid="@TestId("document-table-sheet-row-before")" @onclick='() => RunTableSheetCommandAsync("insertTableRowBefore")'>
+                                <TmIcon Name="between-horizontal-start" Size="IconSize.Sm" /><span>@Loc["TmDocumentEditor_InsertRowBefore"]</span>
+                            </button>
+                            <button type="button" class="tm-document-table-rows-columns__button" data-testid="@TestId("document-table-sheet-column-after")" @onclick='() => RunTableSheetCommandAsync("insertTableColumnAfter")'>
+                                <TmIcon Name="between-vertical-end" Size="IconSize.Sm" /><span>@Loc["TmDocumentEditor_InsertColumn"]</span>
+                            </button>
+                            <button type="button" class="tm-document-table-rows-columns__button" data-testid="@TestId("document-table-sheet-column-before")" @onclick='() => RunTableSheetCommandAsync("insertTableColumnBefore")'>
+                                <TmIcon Name="panel-left-open" Size="IconSize.Sm" /><span>@Loc["TmDocumentEditor_InsertColumnBefore"]</span>
+                            </button>
+                            <button type="button" class="tm-document-table-rows-columns__button" data-testid="@TestId("document-table-sheet-delete-row")" @onclick='() => RunTableSheetCommandAsync("deleteTableRow")'>
+                                <TmIcon Name="rows-3" Size="IconSize.Sm" /><span>@Loc["TmDocumentEditor_DeleteRow"]</span>
+                            </button>
+                            <button type="button" class="tm-document-table-rows-columns__button" data-testid="@TestId("document-table-sheet-delete-column")" @onclick='() => RunTableSheetCommandAsync("deleteTableColumn")'>
+                                <TmIcon Name="columns-3" Size="IconSize.Sm" /><span>@Loc["TmDocumentEditor_DeleteColumn"]</span>
+                            </button>
+                        </div>
+                    </TmDocumentInspectorSection>
+                }
+            </section>
+        }
+    </text>;
+
+    // The find panel: the inspector's context on a desktop and on a tablet (the one side sheet); a phone shows the same fragment in its own sheet (see the floating root).
+    private RenderFragment FindInspector => @<text>
+        <TmDocumentFindPanel @ref="_findPanel"
+                             Document="@_document"
+                             ShowReplace="@_findReplaceMode"
+                             ShowHeader="false"
+                             OnClose="CloseFindPanelAsync"
+                             OnResultsChanged="HandleFindResultsChangedAsync"
+                             OnActiveResultChanged="HandleActiveSearchResultChangedAsync"
+                             OnReplaceOneRequested="HandleFindReplaceOneRequestedAsync"
+                             OnReplaceAllRequested="HandleFindReplaceAllRequestedAsync"
+                             OnSearchRequested="HandleFindSearchRequestedAsync"
+                             OnNavigateRequested="HandleFindNavigateAsync"
+                             ResultPageResolver="ResolveFindResultPagesAsync" />
+    </text>;
+
     private RenderFragment RetryAction => @<button type="button"
                                                    class="tm-document-editor__retry"
                                                    data-testid="@TestId("document-editor-retry")"
                                                    @onclick="RetryAsync">
         @Loc["TmDocumentEditor_Retry"]
     </button>;
+
+    // Redesign 146c7e1b, phase 7 (DE-1.8): the print preview. The ribbon is gone; the doc region carries a page / zoom bar, the inspector region
+    // (desktop) the actions and the read-only document information, the nav region the page thumbnails. A tablet / phone has no inspector
+    // region in the preview, so the same actions render as a bar of the doc region (a bottom bar on a phone, by CSS).
+    private RenderFragment PrintPreviewToolbar => @<div class="tm-document-print-toolbar"
+                                                          role="group"
+                                                          aria-label="@Loc["TmDocumentEditor_PrintPreviewToolbarLabel"]"
+                                                          data-testid="@TestId("document-print-preview-toolbar")">
+        <div class="tm-document-print-toolbar__group tm-document-print-toolbar__group--pages">
+            <button type="button"
+                    class="tm-document-print-toolbar__button"
+                    disabled="@(PrintPreviewCurrentPage <= 1)"
+                    aria-label="@Loc["TmDocumentEditor_PrintPreviewPreviousPage"]"
+                    title="@Loc["TmDocumentEditor_PrintPreviewPreviousPage"]"
+                    data-testid="@TestId("document-print-preview-previous")"
+                    @onclick="() => PrintPreviewStepPageAsync(-1)">
+                <TmIcon Name="chevron-left" Size="IconSize.Sm" />
+            </button>
+            <span class="tm-document-print-toolbar__page">
+                <input @key="_printPageInputEpoch"
+                       type="number"
+                       class="tm-document-print-toolbar__page-input"
+                       min="1"
+                       max="@PrintPreviewPageCount"
+                       value="@PrintPreviewCurrentPage"
+                       aria-label="@Loc["TmDocumentEditor_PrintPreviewPageInput"]"
+                       data-testid="@TestId("document-print-preview-page-input")"
+                       @onchange="PrintPreviewPageInputAsync" />
+                <span class="tm-document-print-toolbar__page-total" data-testid="@TestId("document-print-preview-page-of")">/ @PrintPreviewPageCount</span>
+            </span>
+            <button type="button"
+                    class="tm-document-print-toolbar__button"
+                    disabled="@(PrintPreviewCurrentPage >= PrintPreviewPageCount)"
+                    aria-label="@Loc["TmDocumentEditor_PrintPreviewNextPage"]"
+                    title="@Loc["TmDocumentEditor_PrintPreviewNextPage"]"
+                    data-testid="@TestId("document-print-preview-next")"
+                    @onclick="() => PrintPreviewStepPageAsync(1)">
+                <TmIcon Name="chevron-right" Size="IconSize.Sm" />
+            </button>
+        </div>
+        <div class="tm-document-print-toolbar__group tm-document-print-toolbar__group--zoom" role="group" aria-label="@Loc["TmDocumentEditor_ZoomGroupLabel"]">
+            <button type="button"
+                    class="tm-document-print-toolbar__button"
+                    disabled="@(_zoomPercent <= PrintPreviewZoomMin)"
+                    aria-label="@Loc["TmDocumentEditor_ZoomOut"]"
+                    title="@Loc["TmDocumentEditor_ZoomOut"]"
+                    data-testid="@TestId("document-print-preview-zoom-out")"
+                    @onclick="() => PrintPreviewStepZoomAsync(-PrintPreviewZoomStep)">
+                <TmIcon Name="zoom-out" Size="IconSize.Sm" />
+            </button>
+            <select class="tm-document-print-toolbar__zoom"
+                    aria-label="@Loc["TmDocumentEditor_ZoomGroupLabel"]"
+                    value="@PrintPreviewZoomValue"
+                    data-testid="@TestId("document-print-preview-zoom")"
+                    @onchange="PrintPreviewZoomSelectAsync">
+                @if (ShowAutomaticZoom)
+                {
+                    <option value="auto">@Loc["TmDocumentEditor_ZoomMenuAutomatic"]</option>
+                }
+                <option value="fit">@Loc["TmDocumentEditor_ZoomPageWidth"]</option>
+                @foreach (var preset in PrintPreviewZoomOptions)
+                {
+                    <option value="@preset">@(preset)%</option>
+                }
+            </select>
+            <button type="button"
+                    class="tm-document-print-toolbar__button"
+                    disabled="@(_zoomPercent >= PrintPreviewZoomMax)"
+                    aria-label="@Loc["TmDocumentEditor_ZoomIn"]"
+                    title="@Loc["TmDocumentEditor_ZoomIn"]"
+                    data-testid="@TestId("document-print-preview-zoom-in")"
+                    @onclick="() => PrintPreviewStepZoomAsync(PrintPreviewZoomStep)">
+                <TmIcon Name="zoom-in" Size="IconSize.Sm" />
+            </button>
+        </div>
+    </div>;
+
+    private RenderFragment PrintPreviewActions => @<section class="tm-document-print-actions"
+                                                           aria-labelledby="@_printActionsTitleId"
+                                                           data-testid="@TestId("document-print-preview-actions")">
+        <h2 id="@_printActionsTitleId" class="tm-document-print-actions__title">@Loc["TmDocumentEditor_PrintPreviewActions"]</h2>
+        <div class="tm-document-print-actions__list">
+            <button type="button"
+                    class="tm-document-print-actions__card tm-document-print-actions__card--primary"
+                    title="@Loc["TmDocumentEditor_PrintDocumentAria"]"
+                    @onclick="PrintCanvasDocumentAsync"
+                    data-testid="@TestId("document-print-preview-browser-print")">
+                <TmIcon Name="printer" Size="IconSize.Md" />
+                <span class="tm-document-print-actions__text">
+                    <span class="tm-document-print-actions__label">@Loc["TmDocumentEditor_PrintDocument"]</span>
+                    <span class="tm-document-print-actions__hint">@Loc["TmDocumentEditor_PrintPreviewPrintHint"]</span>
+                </span>
+            </button>
+            @if (CanExportPdf)
+            {
+                <button type="button"
+                        class="tm-document-print-actions__card"
+                        disabled="@_isExportingPdf"
+                        title="@Loc["TmDocumentEditor_PrintToPdfAria"]"
+                        @onclick="ExportPdfAsync"
+                        data-testid="@TestId("document-print-preview-export-pdf")">
+                    <TmIcon Name="file-down" Size="IconSize.Md" />
+                    <span class="tm-document-print-actions__text">
+                        <span class="tm-document-print-actions__label">@Loc["TmDocumentEditor_PrintToPdf"]</span>
+                        <span class="tm-document-print-actions__hint">@Loc["TmDocumentEditor_PrintPreviewPdfHint"]</span>
+                    </span>
+                </button>
+            }
+            <button type="button"
+                    class="tm-document-print-actions__card tm-document-print-actions__card--close"
+                    title="@Loc["TmDocumentEditor_ClosePrintPreview"]"
+                    @onclick="CloseCanvasPrintPreviewAsync"
+                    data-testid="@TestId("document-print-preview-close")">
+                <TmIcon Name="x" Size="IconSize.Md" />
+                <span class="tm-document-print-actions__text">
+                    <span class="tm-document-print-actions__label tm-document-print-actions__label--full">@Loc["TmDocumentEditor_ClosePrintPreview"]</span>
+                    <span class="tm-document-print-actions__label tm-document-print-actions__label--short" aria-hidden="true">@Loc["TmDocumentEditor_PrintPreviewCloseShort"]</span>
+                    <span class="tm-document-print-actions__hint">@Loc["TmDocumentEditor_PrintPreviewCloseHint"]</span>
+                </span>
+            </button>
+        </div>
+    </section>;
+
+    private RenderFragment PrintPreviewInfo => @<section class="tm-document-print-info"
+                                                         aria-labelledby="@_printInfoTitleId"
+                                                         data-testid="@TestId("document-print-preview-info")">
+        <h2 id="@_printInfoTitleId" class="tm-document-print-info__title">@Loc["TmDocumentEditor_PrintPreviewInfoTitle"]</h2>
+        <dl class="tm-document-print-info__list">
+            <div class="tm-document-print-info__row">
+                <dt>@Loc["TmDocumentEditor_PrintPreviewInfoName"]</dt>
+                <dd data-testid="@TestId("document-print-preview-info-name")">@DocumentTitle</dd>
+            </div>
+            <div class="tm-document-print-info__row">
+                <dt>@Loc["TmDocumentEditor_PrintPreviewInfoPages"]</dt>
+                <dd data-testid="@TestId("document-print-preview-info-pages")">@PrintPreviewPageCount</dd>
+            </div>
+            <div class="tm-document-print-info__row">
+                <dt>@Loc["TmDocumentEditor_PrintPreviewInfoPaper"]</dt>
+                <dd data-testid="@TestId("document-print-preview-info-paper")">@PrintPreviewPaperText</dd>
+            </div>
+            <div class="tm-document-print-info__row">
+                <dt>@Loc["TmDocumentEditor_PrintPreviewInfoOrientation"]</dt>
+                <dd data-testid="@TestId("document-print-preview-info-orientation")">@PrintPreviewOrientationText</dd>
+            </div>
+            <div class="tm-document-print-info__row">
+                <dt>@Loc["TmDocumentEditor_PrintPreviewInfoScale"]</dt>
+                <dd data-testid="@TestId("document-print-preview-info-scale")">@ZoomStatusLabel</dd>
+            </div>
+        </dl>
+    </section>;
 }

@@ -66,6 +66,12 @@
       "description": "Raised when a canvas comment or revision marker is selected."
     },
     {
+      "name": "OnNoteActivated",
+      "type": "EventCallback<CanvasEngineNoteActivation>",
+      "isRequired": false,
+      "description": "Raised when the reader taps a footnote / endnote reference of the phone's reading reflow (or presses Ctrl+Enter with the caret next to one): the host shows the note in a popover (a sheet on a phone). Decision DE-REFLOW-NOTES-BLOCK."
+    },
+    {
       "name": "OnChanged",
       "type": "Func<CanvasEngineChangedState, Task>?",
       "isRequired": false,
@@ -102,6 +108,12 @@
       "description": "Raised when a canvas keyboard shortcut requests focus to move to the ribbon."
     },
     {
+      "name": "OnLayoutProgress",
+      "type": "Func<Task>?",
+      "isRequired": false,
+      "description": "Raised (debounced, only when the layout really changed) after SubscribeLayoutProgressAsync: the progressive layout reached more pages or finished, or an edit re-paginated. The find panel uses it to refresh the pages of its results."
+    },
+    {
       "name": "OnUiStateChanged",
       "type": "Func<CanvasEngineUiState?, Task>?",
       "isRequired": false,
@@ -112,6 +124,13 @@
       "type": "EventCallback",
       "isRequired": false,
       "description": "Raised when a canvas keyboard shortcut requests the versions side panel."
+    },
+    {
+      "name": "PageFitMode",
+      "type": "DocumentPageFitMode",
+      "isRequired": false,
+      "default": "DocumentPageFitMode.Auto",
+      "description": "How the engine fits the page to the document column (a mode of the engine, re-applied by its own resize observer): Auto fits only a page wider than the column, Off never fits, FitWidth always follows the width. The bare canvas host defaults to Auto too (before phase 11 it kept 100 percent in a narrow column): pass Off to restore that. Changing it after mount replaces the reader's zoom with the new mode."
     },
     {
       "name": "Permissions",
@@ -150,6 +169,19 @@
       "type": "bool",
       "isRequired": false,
       "description": "Whether canvas tracked changes are enabled."
+    },
+    {
+      "name": "PageThumbnailMode",
+      "type": "DocumentPageThumbnailMode",
+      "isRequired": false,
+      "default": "DocumentPageThumbnailMode.Auto",
+      "description": "Auto (default) lets the page navigators that attach through IDocumentPageThumbnailSource paint real thumbnails; Placeholder attaches only their keyboard session (arrow keys, the active page) and paints nothing. Set by TmDocumentEditor.PageThumbnailMode."
+    },
+    {
+      "name": "OnFindStepRequested",
+      "type": "EventCallback<int>",
+      "isRequired": false,
+      "description": "Raised when F3 (1) or Shift+F3 (-1) is pressed with the focus in the document while a search is active. The host steps its find panel, which owns the active result index and drives the engine (find next / previous), so the engine and the panel stay in sync."
     }
   ]
 }

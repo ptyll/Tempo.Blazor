@@ -36,6 +36,9 @@ namespace Tempo.Blazor.Components.DocumentEditor;
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineClipboardResult))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineCommandState))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineAnnotationSelection))]
+[JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineNoteActivation))]
+[JsonSerializable(typeof(DocumentNoteInlineBlock))]
+[JsonSerializable(typeof(List<DocumentNoteInlineBlock>))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineUndoState))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineSearchState))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineSearchMatch))]
@@ -44,6 +47,7 @@ namespace Tempo.Blazor.Components.DocumentEditor;
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineSelectionState))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineContentControlState))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineSigningFieldSelection))]
+[JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineViewportRect))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineDiagnosticsState))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineRemoteApplyResult))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineRemoteConflict))]
@@ -54,6 +58,7 @@ namespace Tempo.Blazor.Components.DocumentEditor;
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineUiState))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineUiStateEnvelope))]
 [JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineAnnotations))]
+[JsonSerializable(typeof(TmDocumentCanvasEngineHost.CanvasEngineBlockPageMap))]
 internal sealed partial class CanvasEngineJsonContext : JsonSerializerContext
 {
 }

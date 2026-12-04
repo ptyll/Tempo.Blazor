@@ -1,6 +1,8 @@
 import { createTablePaginationState, ensureTableRowPage, tableHeaderRows } from './table-pagination.mjs';
 import { resolveTableCellStyle, tableCellPadding, tableCellSpacing, tableRepeatsHeaderRows } from './table-styles.mjs';
 
+import { createCanvasRunStyle } from '../layout/canvas-text-style.mjs';
+
 const DEFAULT_CELL_PADDING = 8;
 const DEFAULT_ROW_HEIGHT = 34;
 const DEFAULT_BORDER_COLOR = '#94a3b8';
@@ -10,12 +12,34 @@ export function layoutCanvasTable(context = {}) {
     const table = block?.content?.table || {};
     const rows = normalizeRows(table.rows || []);
     const page = context.page || { body: { x: 0, width: 600 } };
-    const body = page.body || {};
+    // Phase 31 review: in the reading reflow a table may use the side gutters of the text column (all but 4 px of them) - a narrow phone needs every pixel for its words.
+    const pageBody = page.body || {};
+    const bleed = context.reflow ? Math.max(0, (Number(context.reflow.gutter) || 0) - 4) : 0;
+    const body = bleed > 0
+        ? { ...pageBody, x: (Number(pageBody.x) || 0) - bleed, width: (Number(pageBody.width) || 0) + 2 * bleed }
+        : pageBody;
     const tableWidth = resolveTableWidth(table.layout, body.width);
     const tableX = resolveTableX(table.layout, body.x, body.width, tableWidth);
     const tableY = Number(context.y || 0) || 0;
     const columnCount = Math.max(1, maxColumnCount(rows));
-    const columnWidths = resolveColumnWidths(rows, columnCount, tableWidth);
+    let columnWidths = resolveColumnWidths(rows, columnCount, tableWidth);
+    // Phase 31 review (reading reflow): a column never shrinks below its longest word - a word is never broken in the middle of a cell. When the words only fit with
+    // less padding, the cell padding is halved (never below 2); a table whose words cannot fit even then keeps the proportional fit (and breaks the long word).
+    let paddingScale = 1;
+    if (context.reflow) {
+        let minimums = columnMinimumWidths(rows, columnCount, table, context, 1);
+        if (sum(minimums) > tableWidth + 0.001) {
+            paddingScale = 0.5;
+            minimums = columnMinimumWidths(rows, columnCount, table, context, paddingScale);
+        }
+
+        if (sum(minimums) <= tableWidth + 0.001) {
+            columnWidths = distributeAboveMinimums(columnWidths, minimums, tableWidth);
+        } else {
+            paddingScale = 1;
+        }
+    }
+
     const cellSpacing = tableCellSpacing(table);
     const measuredRows = [];
     const cellLayouts = [];
@@ -37,7 +61,7 @@ export function layoutCanvasTable(context = {}) {
             const columnIndex = Math.min(columnCount - 1, cursorColumn);
             const columnSpan = Math.max(1, Number(cell.columnSpan ?? cell.ColumnSpan ?? 1) || 1);
             const width = sumColumns(columnWidths, columnIndex, columnSpan);
-            const padding = tableCellPadding(table, cell, DEFAULT_CELL_PADDING);
+            const padding = scaledPadding(tableCellPadding(table, cell, DEFAULT_CELL_PADDING), paddingScale);
             const contentWidth = Math.max(1, width - padding * 2);
             const measured = measureCellContent({
                 ...context,
@@ -393,6 +417,97 @@ function normalizeBlockContent(content, fallbackType) {
     value.type = value.type || value.Type || fallbackType || 'paragraph';
     value.runs = Array.isArray(value.runs) ? value.runs : Array.isArray(value.Runs) ? value.Runs : [];
     return value;
+}
+
+function sum(values) {
+    return values.reduce((total, value) => total + value, 0);
+}
+
+function scaledPadding(padding, scale) {
+    return scale === 1 ? padding : Math.max(Math.min(2, padding), Math.round(padding * scale * 100) / 100);
+}
+
+// The width of the longest word of every column (cells that span columns do not constrain one), plus the cell padding on both sides.
+function columnMinimumWidths(rows, columnCount, table, context, paddingScale) {
+    const minimums = new Array(columnCount).fill(0);
+    for (const row of rows) {
+        let columnIndex = 0;
+        for (const cell of row.cells) {
+            if (cell.merge?.isOrigin === false || cell.merge?.IsOrigin === false) {
+                continue;
+            }
+
+            const span = Math.max(1, Number(cell.columnSpan ?? cell.ColumnSpan ?? 1) || 1);
+            if (span === 1 && columnIndex < columnCount) {
+                const padding = scaledPadding(tableCellPadding(table, cell, DEFAULT_CELL_PADDING), paddingScale);
+                minimums[columnIndex] = Math.max(minimums[columnIndex], longestCellWord(cell, context) + padding * 2);
+            }
+
+            columnIndex += span;
+        }
+    }
+
+    return minimums;
+}
+
+function longestCellWord(cell, context) {
+    let longest = 0;
+    const measure = context.metrics?.measureRun;
+    if (typeof measure !== 'function') {
+        return 0;
+    }
+
+    for (const block of Array.isArray(cell.blocks) ? cell.blocks : []) {
+        for (const run of Array.isArray(block?.content?.runs) ? block.content.runs : []) {
+            const text = String(run?.text ?? '');
+            if (!text) {
+                continue;
+            }
+
+            const style = createCanvasRunStyle(context.model, block, run);
+            for (const word of text.split(/\s+/)) {
+                if (word.length > 0) {
+                    const width = Number(context.metrics.measureRun({ text: word, fontFamily: style.fontFamily, fontSize: style.fontSize, fontWeight: style.fontWeight, fontStyle: style.fontStyle })?.width) || 0;
+                    longest = Math.max(longest, width);
+                }
+            }
+        }
+    }
+
+    return longest;
+}
+
+// The proportional widths, raised to their minimums: a column below its minimum gets the minimum, the room is taken from the columns above theirs in proportion to their excess.
+function distributeAboveMinimums(widths, minimums, tableWidth) {
+    const result = widths.slice();
+    const pinned = new Array(widths.length).fill(false);
+    for (let guard = 0; guard < widths.length + 1; guard += 1) {
+        let changed = false;
+        result.forEach((value, index) => {
+            if (!pinned[index] && value < minimums[index] - 0.001) {
+                result[index] = minimums[index];
+                pinned[index] = true;
+                changed = true;
+            }
+        });
+        const free = tableWidth - result.reduce((total, value, index) => total + (pinned[index] ? value : 0), 0);
+        const flexible = widths.map((value, index) => (pinned[index] ? 0 : value));
+        const flexibleTotal = sum(flexible);
+        if (flexibleTotal > 0) {
+            widths.forEach((value, index) => {
+                if (!pinned[index]) {
+                    result[index] = value * free / flexibleTotal;
+                }
+            });
+        }
+
+        const stillBelow = result.some((value, index) => !pinned[index] && value < minimums[index] - 0.001);
+        if (!changed && !stillBelow) {
+            break;
+        }
+    }
+
+    return result;
 }
 
 function maxColumnCount(rows) {

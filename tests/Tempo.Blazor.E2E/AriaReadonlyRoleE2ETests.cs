@@ -104,13 +104,17 @@ public sealed class AriaReadonlyRoleE2ETests : WasmTestBase
             "tm-signing-field-editor-panel--readonly",
             "hosts key the locked panel off the stable root class");
 
-        // The lock is announced where it applies — on the disabled controls.
+        // The lock is announced where it applies — a text editor is readonly, a select aria-readonly
+        // (phase 35, SIGNING-LOCKED-FIELDS-READONLY).
         var name = card.Locator(".tm-signing-field-editor-panel__name");
-        Assert.IsNotNull(await name.GetAttributeAsync("disabled"),
-            "the name editor is disabled — the lock is announced on the control");
+        Assert.IsNotNull(await name.GetAttributeAsync("readonly"),
+            "the name editor is readonly — the lock is announced on the control");
+        Assert.IsNull(await name.GetAttributeAsync("disabled"),
+            "a locked text value is readable at full contrast, not disabled");
         var type = card.Locator(".tm-signing-field-editor-panel__type");
-        Assert.IsNotNull(await type.GetAttributeAsync("disabled"),
-            "the type editor is disabled — the lock is announced on the control");
+        Assert.AreEqual("true", await type.GetAttributeAsync("aria-readonly"),
+            "the type select is aria-readonly (the core TmSelect.ReadOnly mode)");
+        Assert.IsNull(await type.GetAttributeAsync("disabled"), "a locked select stays focusable");
 
         await AssertNoAriaRoleViolationsAsync(page, ReadOnlyCard, "read-only field editor card");
 

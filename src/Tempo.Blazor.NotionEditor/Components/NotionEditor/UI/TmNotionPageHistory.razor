@@ -43,7 +43,10 @@
             }
 
             @* ── Version items ─────────────────────────────────────────────── *@
-            <div class="tm-nph__version-list" role="listbox" aria-label="@Loc["TmNotionPageHistory_VersionList"]" aria-multiselectable="true">
+            @* NOTION-HISTORY-COMPARE-PICK-STRUCTURE: a plain list of rows. Each row holds a version
+               BUTTON (preview) and a SEPARATE "compare" checkbox — siblings, so no interactive control
+               is nested in an option or a button (axe nested-interactive). *@
+            <div class="tm-nph__version-list">
 
                 @if (_versionsLoading)
                 {
@@ -58,66 +61,76 @@
                 }
                 else
                 {
+                    <ul class="tm-nph__versions" aria-label="@Loc["TmNotionPageHistory_VersionList"]" @ref="_versionListRef">
                     @foreach (var version in _versions)
                     {
                         var isSelected  = _selectedVersion?.Id == version.Id;
                         var isFrom      = _compareFromVersion?.Id == version.Id;
                         var isTo        = _compareToVersion?.Id == version.Id;
                         var isCurrent   = version.Id == _versions[0].Id && _page == 1;
+                        var isTabStop   = _focusedVersionId == version.Id;
 
-                        <div class="tm-nph__version-item
+                        <li class="tm-nph__version-item
                                     @(isSelected  ? "tm-nph__version-item--selected"  : "")
                                     @(isFrom      ? "tm-nph__version-item--compare-from" : "")
                                     @(isTo        ? "tm-nph__version-item--compare-to"   : "")"
-                             data-version-id="@version.Id.ToString("D")"
-                             role="option"
-                             aria-selected="@(_picked.Contains(version.Id).ToString().ToLowerInvariant())"
-                             tabindex="@(_focusedVersionId == version.Id ? 0 : -1)"
-                             @onclick="() => PreviewVersionAsync(version)"
-                             @onkeydown="e => HandleVersionKeyDownAsync(e, version)"
-                             @onkeydown:stopPropagation="true">
+                            data-version-id="@version.Id.ToString("D")">
 
-                            <input type="checkbox"
-                                   class="tm-nph__pick"
-                                   checked="@_picked.Contains(version.Id)"
-                                   tabindex="-1"
-                                   aria-label="@Loc["TmNotionPageHistory_Pick"]"
-                                   data-testid="@TestId("notion-history-pick")"
-                                   @onclick:stopPropagation="true"
-                                   @onchange="() => PickVersion(version)" />
+                            @* The compare checkbox comes FIRST (reading, tab and visual order agree). Its label is the
+                               touch hit area; the checkbox is named after the version it picks. *@
+                            <label class="tm-nph__pick-hit">
+                                <input type="checkbox"
+                                       class="tm-nph__pick"
+                                       checked="@_picked.Contains(version.Id)"
+                                       tabindex="@(isTabStop ? 0 : -1)"
+                                       aria-label="@string.Format(Loc["TmNotionPageHistory_PickVersion"], FormatVersionTime(version.EditedAt))"
+                                       data-testid="@TestId("notion-history-pick")"
+                                       @onchange="() => PickVersion(version)" />
+                            </label>
 
-                            <div class="tm-nph__version-time-group">
-                                <time class="tm-nph__version-time"
-                                      datetime="@version.EditedAt.ToString("O")"
-                                      title="@version.EditedAt.ToLocalTime().ToString("f")">
-                                    @FormatVersionTime(version.EditedAt)
-                                </time>
-                                @if (isCurrent)
+                            <button type="button"
+                                    class="tm-nph__version-btn"
+                                    aria-current="@(isSelected ? "true" : null)"
+                                    tabindex="@(isTabStop ? 0 : -1)"
+                                    @ref="_versionRefs[version.Id]"
+                                    @onclick="() => PreviewVersionAsync(version)"
+                                    @onkeydown="e => HandleVersionKeyDownAsync(e, version)">
+
+                                <span class="tm-nph__version-time-group">
+                                    <time class="tm-nph__version-time"
+                                          datetime="@version.EditedAt.ToString("O")"
+                                          title="@version.EditedAt.ToLocalTime().ToString("f")">
+                                        @FormatVersionTime(version.EditedAt)
+                                    </time>
+                                    @if (isCurrent)
+                                    {
+                                        <span class="tm-nph__current-badge">@Loc["TmNotionPageHistory_Current"]</span>
+                                    }
+                                    @if (isFrom)
+                                    {
+                                        <span class="tm-nph__compare-badge tm-nph__compare-badge--from">A</span>
+                                    }
+                                    @if (isTo)
+                                    {
+                                        <span class="tm-nph__compare-badge tm-nph__compare-badge--to">B</span>
+                                    }
+                                </span>
+
+                                <span class="tm-nph__version-author">
+                                    <TmAvatar Name="@version.EditedByDisplayName" Size="AvatarSize.Xs" />
+                                    <span class="tm-nph__version-author-name">@version.EditedByDisplayName</span>
+                                </span>
+
+                                @if (!string.IsNullOrEmpty(version.ChangeDescription))
                                 {
-                                    <span class="tm-nph__current-badge">@Loc["TmNotionPageHistory_Current"]</span>
+                                    <span class="tm-nph__version-desc">@version.ChangeDescription</span>
                                 }
-                                @if (isFrom)
-                                {
-                                    <span class="tm-nph__compare-badge tm-nph__compare-badge--from">A</span>
-                                }
-                                @if (isTo)
-                                {
-                                    <span class="tm-nph__compare-badge tm-nph__compare-badge--to">B</span>
-                                }
-                            </div>
 
-                            <div class="tm-nph__version-author">
-                                <TmAvatar Name="@version.EditedByDisplayName" Size="AvatarSize.Xs" />
-                                <span class="tm-nph__version-author-name">@version.EditedByDisplayName</span>
-                            </div>
+                            </button>
 
-                            @if (!string.IsNullOrEmpty(version.ChangeDescription))
-                            {
-                                <p class="tm-nph__version-desc">@version.ChangeDescription</p>
-                            }
-
-                        </div>
+                        </li>
                     }
+                    </ul>
                 }
 
             </div>

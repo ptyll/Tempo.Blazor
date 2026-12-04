@@ -1254,6 +1254,53 @@
             </TmAccordionItem>
         </TmAccordion>
     </div>
+
+    <!-- Opt-in APG wiring (AssociateIds) + conditionally inserted item -->
+    <div class="showcase-card mt-4" data-testid="accordion-apg-ids-card">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">APG ids (AssociateIds)</p>
+        <TmAccordion Multiple="true" ExpandedKeys="_apgExpandedKeys" ExpandedKeysChanged="OnApgExpandedKeysChanged" OnItemToggled="OnApgItemToggled">
+            <TmAccordionItem Key="apg-shipping" Title="Shipping" Subtitle="Header, body and ids are associated" AssociateIds="true">
+                <p class="text-sm">The header button has an <code class="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-xs font-mono">id</code> and <code class="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-xs font-mono">aria-controls</code> pointing at this region, and the region is labelled by the header.</p>
+            </TmAccordionItem>
+            @if (_apgShowExtra)
+            {
+                <TmAccordionItem Key="apg-extra" Title="Inserted in the middle" AssociateIds="true">
+                    <p class="text-sm">This item was inserted after the first render — its index and its place in the key snapshot follow the DOM.</p>
+                </TmAccordionItem>
+            }
+            <TmAccordionItem Key="apg-returns" Title="Returns" AssociateIds="true">
+                <p class="text-sm">Returns are accepted within 30 days.</p>
+            </TmAccordionItem>
+        </TmAccordion>
+        <div class="mt-3">
+            <TmCheckbox @bind-Value="_apgShowExtra" Label="Show the inserted item" data-testid="accordion-apg-extra-checkbox" />
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span class="whitespace-nowrap">Open keys: <code class="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded font-mono" data-testid="accordion-apg-keys">@(_apgExpandedKeys.Count == 0 ? "(none)" : string.Join(", ", _apgExpandedKeys))</code></span>
+            <span class="whitespace-nowrap">Last toggle: <code class="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded font-mono" data-testid="accordion-apg-last">@_apgLastToggle</code></span>
+        </p>
+    </div>
+
+    <!-- Opt-in heading wrapper (HeadingLevel) + pure re-order of retained keyed items -->
+    <div class="showcase-card mt-4" data-testid="accordion-heading-order-card">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">Headings (HeadingLevel) and a re-ordered list</p>
+        <TmAccordion Multiple="true" HeadingLevel="3"
+                     ExpandedKeys="_headingExpandedKeys" ExpandedKeysChanged="OnHeadingExpandedKeysChanged" OnItemToggled="OnHeadingItemToggled">
+            @foreach (var topic in _headingTopics)
+            {
+                <TmAccordionItem @key="topic.Key" Key="@topic.Key" Title="@topic.Title" Subtitle="@topic.Subtitle" AssociateIds="true">
+                    <p class="text-sm">@topic.Body</p>
+                </TmAccordionItem>
+            }
+        </TmAccordion>
+        <div class="mt-3">
+            <TmButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Sm" OnClick="ReverseHeadingTopics" data-testid="accordion-heading-reverse">Reverse the order</TmButton>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span class="whitespace-nowrap">Open keys: <code class="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded font-mono" data-testid="accordion-heading-keys">@(_headingExpandedKeys.Count == 0 ? "(none)" : string.Join(", ", _headingExpandedKeys))</code></span>
+            <span class="whitespace-nowrap">Last toggle: <code class="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded font-mono" data-testid="accordion-heading-last">@_headingLastToggle</code></span>
+        </p>
+    </div>
 </section>
 
 <!-- Number Input -->
@@ -1391,6 +1438,32 @@
 
     /// <summary>Shared state of the two-way <c>@@bind-IsExpanded</c> sample (checkbox ↔ item).</summary>
     private bool _boundExpanded;
+
+    /// <summary>State of the APG-ids sample: group-controlled keys, the conditionally inserted item and the last toggle read-out.</summary>
+    private sealed record HeadingTopic(string Key, string Title, string Subtitle, string Body);
+    private List<HeadingTopic> _headingTopics =
+    [
+        new("heading-install", "Install", "One package", "Add the package and register the services."),
+        new("heading-theme", "Theme", "Light and dark", "Tokens drive light and dark mode."),
+        new("heading-ship", "Ship", "When the tests pass", "Publish when the tests are green."),
+    ];
+    private IReadOnlyCollection<string> _headingExpandedKeys = Array.Empty<string>();
+    private string _headingLastToggle = "(none)";
+
+    private void ReverseHeadingTopics() => _headingTopics = [.. _headingTopics.AsEnumerable().Reverse()];
+    private void OnHeadingExpandedKeysChanged(IReadOnlyCollection<string> keys) => _headingExpandedKeys = keys;
+
+    private void OnHeadingItemToggled(AccordionItemToggleEventArgs e) =>
+        _headingLastToggle = $"{e.Key} -> {(e.Expanded ? "open" : "closed")} at index {e.Index}";
+
+    private IReadOnlyCollection<string> _apgExpandedKeys = Array.Empty<string>();
+    private bool _apgShowExtra;
+    private string _apgLastToggle = "(none)";
+
+    private void OnApgExpandedKeysChanged(IReadOnlyCollection<string> keys) => _apgExpandedKeys = keys;
+
+    private void OnApgItemToggled(AccordionItemToggleEventArgs e) =>
+        _apgLastToggle = $"{e.Key} -> {(e.Expanded ? "open" : "closed")} at index {e.Index}";
 
     protected override void OnParametersSet()
     {

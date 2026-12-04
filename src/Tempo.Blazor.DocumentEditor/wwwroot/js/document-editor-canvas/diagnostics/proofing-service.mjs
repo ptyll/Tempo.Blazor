@@ -1,4 +1,4 @@
-import { buildWordListChecker } from '../../document-editor/core-engine/core-editor.mjs';
+import { buildWordListChecker } from '../../document-editor/core-engine/word-list-checker.mjs';
 import { createCanvasRunText, normalizeMarkType, orderedCanvasBlocks } from '../layout/canvas-text-style.mjs';
 
 const WORD_PATTERN = /[\p{L}\p{M}][\p{L}\p{M}'’-]*/gu;

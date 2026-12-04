@@ -1,4 +1,5 @@
 import { mathToAccessibleText, normalizeMathRun } from '../math/math-model.mjs';
+import { formatNoteReference, normalizeReflowNotesLabels, notePlainText } from '../layout/reflow-notes.mjs';
 
 export function createAccessibilityMirror(options = {}) {
     const doc = options.document;
@@ -20,6 +21,9 @@ export function createAccessibilityMirror(options = {}) {
     root.style.overflow = 'hidden';
     root.style.clipPath = 'inset(50%)';
     root.style.whiteSpace = 'nowrap';
+    // Phase 41 (DE-REFLOW-NOTES-BLOCK): the names of the note references and of the notes groups (the same labels the reading reflow draws its closing block with).
+    const noteLabels = normalizeReflowNotesLabels(options.noteLabels);
+    const rootId = options.id || 'document-canvas-a11y-mirror';
 
     function update(model) {
         root.replaceChildren?.();
@@ -29,6 +33,7 @@ export function createAccessibilityMirror(options = {}) {
             }
         }
 
+        noteReferences.length = 0;
         const blocks = readingOrderBlocks(model);
         root.setAttribute('data-canvas-a11y-block-count', String(blocks.length));
         root.setAttribute('data-canvas-a11y-comment-count', String(Array.isArray(model?.comments) ? model.comments.length : 0));
@@ -37,6 +42,97 @@ export function createAccessibilityMirror(options = {}) {
         for (const block of blocks) {
             root.appendChild(renderBlock(block));
         }
+
+        appendNotes(model);
+    }
+
+    // The footnotes and endnotes as two labelled sections after the body (reading order: footnotes first), each with its own heading and a list. A note has no layout position the mirror
+    // could follow. Every note has an id the reference points at (`aria-details`).
+    function appendNotes(model) {
+        const notes = Array.isArray(model?.notes) ? model.notes : (Array.isArray(model?.Notes) ? model.Notes : []);
+        root.setAttribute('data-canvas-a11y-note-count', String(notes.length));
+        for (const [kind, type, label] of [['footnotes', 0, noteLabels.footnotes], ['endnotes', 1, noteLabels.endnotes]]) {
+            const group = notes.filter(note => noteTypeValue(note) === type);
+            if (group.length === 0) {
+                continue;
+            }
+
+            const headingId = `${rootId}-notes-${kind}`;
+            const container = doc.createElement('section');
+            container.setAttribute('aria-labelledby', headingId);
+            container.setAttribute('data-canvas-a11y-notes', kind);
+            const heading = doc.createElement('h2');
+            heading.setAttribute('id', headingId);
+            appendText(heading, label);
+            container.appendChild(heading);
+            const list = doc.createElement('ol');
+            for (const note of group) {
+                const item = doc.createElement('li');
+                item.setAttribute('id', noteItemId(note));
+                item.setAttribute('data-note-id', String(note?.id ?? note?.Id ?? ''));
+                const marker = doc.createElement('span');
+                marker.setAttribute('data-canvas-a11y-note-marker', 'true');
+                appendText(marker, String(note?.marker ?? note?.Marker ?? ''));
+                item.appendChild(marker);
+                appendText(item, ` ${notePlainText(note).replace(/\n/g, ' ')}`);
+                list.appendChild(item);
+            }
+
+            container.appendChild(list);
+            root.appendChild(container);
+        }
+    }
+
+    function noteItemId(note) {
+        return `${rootId}-note-${String(note?.id ?? note?.Id ?? '').replace(/[^A-Za-z0-9_-]/g, '_')}`;
+    }
+
+    function noteTypeValue(note) {
+        const value = note?.type ?? note?.Type;
+        return value === 1 || String(value || '').toLowerCase() === 'endnote' ? 1 : 0;
+    }
+
+    // The keys that open a note exist only in the reading reflow: the hint (and the shortcut) is on the references only while it is on.
+    let reflowActive = false;
+    const noteReferences = [];
+
+    function applyReferenceHint(node) {
+        if (reflowActive) {
+            node.setAttribute('aria-keyshortcuts', 'Control+Enter');
+            node.setAttribute('aria-description', noteLabels.referenceHint);
+        } else {
+            node.removeAttribute?.('aria-keyshortcuts');
+            node.removeAttribute?.('aria-description');
+        }
+    }
+
+    function setReflow(active) {
+        const next = active === true;
+        if (next === reflowActive) {
+            return;
+        }
+
+        reflowActive = next;
+        noteReferences.forEach(applyReferenceHint);
+    }
+
+    function renderNoteReference(run, blockId) {
+        const reference = run.noteReference || {};
+        const span = doc.createElement('sup');
+        span.setAttribute('data-block-id', blockId);
+        if (run?.id) {
+            span.setAttribute('data-run-id', run.id);
+        }
+
+        span.setAttribute('data-canvas-a11y-note-reference', 'true');
+        span.setAttribute('data-note-id', String(reference.noteId ?? ''));
+        // The note the reference cites (aria-details): the id of its list item below the body.
+        span.setAttribute('aria-details', noteItemId({ id: reference.noteId }));
+        const isEndnote = reference.noteType === 1 || String(reference.noteType || '').toLowerCase() === 'endnote';
+        span.textContent = formatNoteReference(noteLabels, isEndnote ? 1 : 0, reference.displayMarker ?? '');
+        noteReferences.push(span);
+        applyReferenceHint(span);
+        return span;
     }
 
     function renderBlock(block) {
@@ -95,6 +191,8 @@ export function createAccessibilityMirror(options = {}) {
         for (const run of runs) {
             if (String(run?.type || '').toLowerCase() === 'drawing' && run.drawing) {
                 node.appendChild(renderDrawingFigure(run.drawing, block?.id || '', run?.id || ''));
+            } else if (String(run?.type || '') === 'noteReference' && run.noteReference) {
+                node.appendChild(renderNoteReference(run, block?.id || ''));
             } else if (String(run?.type || '').toLowerCase() === 'math' || run?.math) {
                 node.appendChild(renderMathRun(run, block?.id || ''));
             } else if (String(run?.type || '').toLowerCase() === 'field' && run.field) {
@@ -153,6 +251,7 @@ export function createAccessibilityMirror(options = {}) {
         span.textContent = text;
         return span;
     }
+
 
     function appendText(node, text) {
         if (typeof doc.createTextNode === 'function') {
@@ -280,6 +379,7 @@ export function createAccessibilityMirror(options = {}) {
     return {
         root,
         update,
+        setReflow,
     };
 }
 

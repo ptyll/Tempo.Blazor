@@ -220,6 +220,8 @@ export function selectionForComment(comment) {
 function createMarkerElement(doc, marker) {
     const element = doc.createElement('button');
     element.type = 'button';
+    // aria-hidden root: no hidden tab stops (the comment rail is the keyboard path).
+    element.setAttribute('tabindex', '-1');
     element.className = marker.selected
         ? 'tm-document-canvas-comment-overlay__marker tm-document-canvas-comment-overlay__marker--selected'
         : 'tm-document-canvas-comment-overlay__marker';
@@ -352,13 +354,39 @@ function createMarkerFromRect(marker) {
     };
 }
 
+// One comment over several runs of the same line (a bold word inside the commented range splits it into three text commands) is ONE highlight: the boxes
+// that touch or overlap on the same line are merged, so the soft background has no seam (and no doubled alpha) at the run boundary.
 function mergeAdjacentMarkers(markers) {
-    return markers
+    const sorted = markers
         .sort((left, right) =>
             left.pageIndex - right.pageIndex
             || left.rect.y - right.rect.y
             || left.rect.x - right.rect.x
             || left.commentId.localeCompare(right.commentId));
+    const merged = [];
+    for (const marker of sorted) {
+        const previous = [...merged].reverse().find(candidate =>
+            candidate.commentId === marker.commentId
+            && candidate.pageIndex === marker.pageIndex
+            && Math.abs(candidate.rect.y - marker.rect.y) <= 1
+            && marker.rect.x <= candidate.rect.x + candidate.rect.width + 1);
+        if (!previous) {
+            merged.push(marker);
+            continue;
+        }
+
+        const right = Math.max(previous.rect.x + previous.rect.width, marker.rect.x + marker.rect.width);
+        previous.rect = {
+            x: Math.min(previous.rect.x, marker.rect.x),
+            y: Math.min(previous.rect.y, marker.rect.y),
+            width: right - Math.min(previous.rect.x, marker.rect.x),
+            height: Math.max(previous.rect.height, marker.rect.height),
+        };
+        previous.endOffset = previous.endOffset == null || marker.endOffset == null ? null : Math.max(previous.endOffset, marker.endOffset);
+        previous.selected = previous.selected || marker.selected;
+    }
+
+    return merged;
 }
 
 function commentStatus(comment) {

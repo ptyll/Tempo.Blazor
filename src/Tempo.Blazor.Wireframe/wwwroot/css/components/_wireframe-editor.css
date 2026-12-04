@@ -1448,19 +1448,46 @@
    9. PAGE TABS
    ════════════════════════════════════════════════════════════════ */
 
-.tm-wd-editor__page-tabs {
+/* The bar holds the tablist (ONLY the tab buttons) and, after it, the page actions (Add / Duplicate / Close page):
+   no control lives inside the tablist or inside a tab (WIREFRAME-PAGE-TAB-ACTIONS-OUTSIDE-TABLIST). */
+.tm-wd-editor__page-bar {
   display: flex;
   align-items: center;
   gap: var(--tm-space-0-5);
   padding: var(--tm-space-1) var(--tm-space-2) 0;
   background: var(--tm-wd-toolbar-bg);
   border-bottom: 1px solid var(--tm-wd-border);
-  overflow-x: auto;
   user-select: none;
+}
+
+/* The tablist scrolls (overflow-x: auto), and a scroll container clips the focus ring of its tabs: the padding gives the ring its room
+   inside the clip box and the equal negative margin keeps the layout where it was. */
+.tm-wd-editor__page-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--tm-space-0-5);
+  min-inline-size: 0;
+  padding: var(--tm-space-1);
+  margin: calc(var(--tm-space-1) * -1);
+  overflow-x: auto;
+}
+
+/* The actions group acts on the ACTIVE page: a hairline sets it apart from the tabs it follows. */
+.tm-wd-editor__page-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--tm-space-0-5);
+  margin-inline-start: var(--tm-space-1);
+  padding-inline-start: var(--tm-space-2);
+  border-inline-start: 1px solid var(--tm-wd-border);
 }
 
 .tm-wd-editor__page-tab {
   display: flex;
+  font-family: inherit;
+  line-height: inherit;
+  text-align: start;
   align-items: center;
   gap: var(--tm-space-1-5);
   padding: var(--tm-space-1-5) var(--tm-space-3);
@@ -1488,16 +1515,26 @@
   color: var(--tm-wd-text);
   border-color: var(--tm-wd-border);
   border-bottom: 1px solid var(--tm-wd-bg-surface);
-  margin-bottom: -1px;
 }
 
 .tm-wd-editor__page-tab-label {
+  min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* The slot a tab hands to its rename input: not a tab, so it neither hovers nor points. */
+.tm-wd-editor__page-tab--renaming,
+.tm-wd-editor__page-tab--renaming:hover {
+  cursor: default;
+  background: var(--tm-wd-bg-surface);
+  color: var(--tm-wd-text);
+}
+
 .tm-wd-editor__page-tab-input {
-  width: calc(var(--tm-space-20) + var(--tm-space-5));
+  inline-size: calc(var(--tm-space-20) + var(--tm-space-5));
+  min-inline-size: var(--tm-space-16);
+  max-inline-size: calc(var(--tm-space-20) * 3);
   padding: var(--tm-space-0-5) var(--tm-space-1);
   font-size: var(--tm-font-size-xs);
   font-family: inherit;
@@ -1506,6 +1543,13 @@
   background: var(--tm-wd-bg-surface);
   color: var(--tm-wd-text);
   outline: none;
+}
+
+@supports (field-sizing: content) {
+  .tm-wd-editor__page-tab-input {
+    inline-size: auto;
+    field-sizing: content;
+  }
 }
 
 .tm-wd-editor__page-tab-close {
@@ -1531,7 +1575,8 @@
 }
 
 .tm-wd-editor__page-tab-add,
-.tm-wd-editor__page-tab-dup {
+.tm-wd-editor__page-tab-dup,
+.tm-wd-editor__page-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1551,6 +1596,12 @@
 .tm-wd-editor__page-tab-dup:hover {
   background: var(--tm-wd-bg-muted);
   color: var(--tm-wd-text);
+}
+
+/* Delete page: a destructive action reads as one on hover. */
+.tm-wd-editor__page-close:hover {
+  background: var(--tm-wd-danger-subtle);
+  color: var(--tm-wd-danger);
 }
 
 /* ════════════════════════════════════════════════════════════════
@@ -2208,6 +2259,7 @@
 .tm-wd-editor__page-tab-add:focus-visible,
 .tm-wd-editor__page-tab-close:focus-visible,
 .tm-wd-editor__page-tab-dup:focus-visible,
+.tm-wd-editor__page-close:focus-visible,
 .tm-wd-editor__page-tab-input:focus-visible {
   outline: 2px solid transparent;
   outline-offset: 1px;
@@ -2225,6 +2277,7 @@
   .tm-wd-editor__context-item,
   .tm-wd-editor__dropdown-item,
   .tm-wd-editor__page-tab,
+  .tm-wd-editor__page-close,
   .tm-wd-editor__page-tab-add,
   .tm-wd-editor__page-tab-close,
   .tm-wd-editor__page-tab-dup,
@@ -2462,13 +2515,15 @@
   .tm-wd-toolbox__item,
   .tm-wd-editor__page-tab,
   .tm-wd-editor__page-tab-add,
-  .tm-wd-editor__page-tab-dup {
+  .tm-wd-editor__page-tab-dup,
+  .tm-wd-editor__page-close {
     min-block-size: var(--tm-touch-target);
   }
 
   .tm-wd-editor .tm-toolbar-btn--icon-only,
   .tm-wd-editor .tm-toolbar-more,
-  .tm-wd-editor__page-tab-add {
+  .tm-wd-editor__page-tab-add,
+  .tm-wd-editor__page-close {
     min-inline-size: var(--tm-touch-target);
   }
 
@@ -2478,8 +2533,14 @@
     block-size: var(--tm-touch-target);
   }
 
+  /* The per-tab X is a decorative pointer shortcut inside the tab: its finger-sized box overlaps the tab's own padding. */
   .tm-wd-editor__page-tab-close {
     margin-inline-end: calc(var(--tm-space-2) * -1);
+  }
+
+  /* Only the ACTIVE tab's X answers a finger: a tap in the middle of any other tab must select it, never delete it. */
+  .tm-wd-editor__page-tab:not(.tm-wd-editor__page-tab--active) .tm-wd-editor__page-tab-close {
+    pointer-events: none;
   }
 
   /* The inspector in the tablet sheet is a finger form: fields, selects, buttons and the toggle / checkbox rows reach the touch target. */
@@ -2771,6 +2832,7 @@
   .tm-wd-editor__page-tab,
   .tm-wd-editor__page-tab-add,
   .tm-wd-editor__page-tab-dup,
+  .tm-wd-editor__page-close,
   .tm-wd-editor .tm-editor-shell__sheet .tm-editor-shell__tab,
   .tm-wd-editor .tm-editor-shell__sheet .tm-wd-side__tabs .tm-tab,
   .tm-wd-editor .tm-editor-shell__sheet .tm-wd-pages__item,
@@ -2784,7 +2846,8 @@
 
   .tm-wd-editor .tm-toolbar-btn--icon-only,
   .tm-wd-editor .tm-toolbar-more,
-  .tm-wd-editor__page-tab-add {
+  .tm-wd-editor__page-tab-add,
+  .tm-wd-editor__page-close {
     min-inline-size: var(--tm-touch-target);
   }
 

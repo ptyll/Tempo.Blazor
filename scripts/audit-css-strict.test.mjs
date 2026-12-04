@@ -146,6 +146,13 @@ test('a dark-theme block inside a component stylesheet is reported', () => {
     `a component dark block must be a violation, got: ${JSON.stringify(violations)}`);
 });
 
+test('a documented attach({ property }) tracker option defines its token', () => {
+  const definitions = runtimeTokenDefinitions("tracker.attach(root, { id, property: '--tm-ai-composer-keyboard-inset' });");
+  assert.ok(definitions.has('--tm-ai-composer-keyboard-inset'));
+  // a commented-out occurrence defines nothing
+  assert.ok(!runtimeTokenDefinitions("// attach(root, { property: '--tm-gone' })").has('--tm-gone'));
+});
+
 test('a razor attribute-embedded interpolation defines its token', () => {
   const definitions = runtimeTokenDefinitions('style="@(c ? $"--tm-a: {c}" : null)"');
 

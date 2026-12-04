@@ -3,6 +3,7 @@
 @using System.Net.Http.Json
 @using System.Text.Json
 @using Microsoft.AspNetCore.Components.Forms
+@using Tempo.Blazor.Abstractions.Layout
 @using Tempo.Blazor.Components.DocumentEditor
 @using Tempo.Blazor.Components.DocumentEditor.Features
 @using Tempo.Blazor.DocumentEditor.Interfaces
@@ -22,7 +23,11 @@
 
 <PageTitle>Document Editor - Tempo.Blazor</PageTitle>
 
-<div class="mb-6">
+@* Bounded (the default): the page is a flex column of exactly the viewport under the demo chrome - the controls on top (capped, they scroll inside
+   themselves), the editor takes the rest, so the page itself does not scroll and the status bar of the editor is always on screen. Unbounded
+   (checkbox / ?bounded=false): the editor flows in the page as before and the cards below show. *@
+<div class="@(_bounded ? "demo-document-page" : null)" data-testid="document-editor-page-frame" data-bounded="@(_bounded ? "true" : "false")">
+<div class="@(_bounded ? "demo-document-page__controls" : "mb-6")" data-testid="document-editor-controls">
     <h1 class="text-3xl font-bold text-slate-900 dark:text-white mb-2">Document Editor</h1>
     <div class="flex flex-wrap items-center gap-3">
         <button type="button"
@@ -84,6 +89,77 @@
                 <option value="@DocumentToolbarMode.Compact">Compact</option>
                 <option value="@DocumentToolbarMode.DistractionFree">Distraction-free</option>
             </select>
+        </label>
+        <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            Layout
+            <select class="rounded-md border-slate-300 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    @bind="_layoutMode"
+                    data-testid="document-editor-layout-mode">
+                <option value="@TmLayoutMode.Auto">Auto (own container)</option>
+                <option value="@TmLayoutMode.Desktop">Desktop</option>
+                <option value="@TmLayoutMode.Tablet">Tablet</option>
+                <option value="@TmLayoutMode.Mobile">Mobile</option>
+            </select>
+        </label>
+        <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            Page fit
+            <select class="rounded-md border-slate-300 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    @bind="_pageFitMode"
+                    data-testid="document-editor-page-fit-mode">
+                <option value="@DocumentPageFitMode.Auto">Auto (only a narrow column)</option>
+                <option value="@DocumentPageFitMode.Off">Off (fixed zoom)</option>
+                <option value="@DocumentPageFitMode.FitWidth">Fit width (always)</option>
+            </select>
+        </label>
+        <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            Phone reading
+            <select class="rounded-md border-slate-300 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    @bind="_phoneReadingMode"
+                    data-testid="document-editor-phone-reading-mode">
+                <option value="@DocumentPhoneReadingMode.Reflow">Reflow (text at the column width; headers and footers are shown in Fit page)</option>
+                <option value="@DocumentPhoneReadingMode.FitPage">Fit page (scaled A4)</option>
+            </select>
+        </label>
+        <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            Page thumbnails
+            <select class="rounded-md border-slate-300 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    @bind="_pageThumbnailMode"
+                    data-testid="document-editor-page-thumbnail-mode">
+                <option value="@DocumentPageThumbnailMode.Auto">Auto (real page pictures)</option>
+                <option value="@DocumentPageThumbnailMode.Placeholder">Placeholder (static paper)</option>
+            </select>
+        </label>
+        <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            <input class="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                   type="checkbox"
+                   @bind="_bounded"
+                   data-testid="document-editor-bounded" />
+            Bounded frame
+        </label>
+        <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            Host width
+            <select class="rounded-md border-slate-300 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    @bind="_hostWidth"
+                    data-testid="document-editor-host-width">
+                <option value="">Fill the page</option>
+                <option value="420px">420 px (phone)</option>
+                <option value="800px">800 px (tablet)</option>
+                <option value="1280px">1280 px (desktop)</option>
+            </select>
+        </label>
+        <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            <input class="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                   type="checkbox"
+                   @bind="_showHeader"
+                   data-testid="document-editor-show-header" />
+            Header
+        </label>
+        <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            <input class="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                   type="checkbox"
+                   @bind="_headerSlots"
+                   data-testid="document-editor-header-slots" />
+            Header slots (Back, Share)
         </label>
         <span class="text-sm text-slate-500 dark:text-slate-400" data-testid="document-editor-loaded">
             @_loadedTitle
@@ -191,7 +267,17 @@
     </div>
 </div>
 
+<div style="@HostStyle" class="@(_bounded ? "demo-document-page__editor" : null)" data-testid="document-editor-host">
 <TmDocumentEditor DocumentId="@_documentId"
+                  LayoutMode="@_layoutMode"
+                  PageFitMode="@_pageFitMode"
+                  PhoneReadingMode="@_phoneReadingMode"
+                  PageThumbnailMode="@_pageThumbnailMode"
+                  Height="@BoundedHeight"
+                  ShowHeader="@_showHeader"
+                  Subtitle="@(_headerSlots ? "Demo document" : null)"
+                  HeaderStart="@(_headerSlots ? DemoHeaderStart : null)"
+                  HeaderActions="@(_headerSlots ? DemoHeaderActions : null)"
                   Provider="@DemoProvider"
                   CollaborationProvider="@CollaborationProvider"
                   SuggestionProvider="@SuggestionProvider"
@@ -215,9 +301,37 @@
                   DisabledFeatures="@DemoDisabledFeatures"
                   OnDocumentLoaded="HandleDocumentLoaded"
                   data-testid="document-editor-demo" />
+</div>
+</div>
+
+@if (!_bounded)
+{
+    <DocumentInspectorBuildingBlocksCard />
+
+    <DocumentComparisonModesCard />
+}
 
 @code {
     private string _documentId = "contract-demo";
+    private TmLayoutMode _layoutMode = TmLayoutMode.Auto;
+    private DocumentPageFitMode _pageFitMode = DocumentPageFitMode.Auto;
+    private DocumentPhoneReadingMode _phoneReadingMode = DocumentPhoneReadingMode.Reflow;
+    private DocumentPageThumbnailMode _pageThumbnailMode = DocumentPageThumbnailMode.Auto;
+    private string _hostWidth = string.Empty;
+
+    // The editor fills what is left of the viewport under the demo chrome (.demo-document-page): the ribbon cannot slide under the sticky demo top bar because
+    // a bounded frame has no page scroll to stick against, the status bar is always on screen and the document region is the scroller. `?bounded=false` (or the
+    // checkbox) returns to the editor that flows in the page, with the cards below it.
+    private bool _bounded = true;
+    private string? BoundedHeight => _bounded ? "100%" : null;
+    private bool _showHeader = true;
+    private bool _headerSlots;
+    private string HostStyle => string.IsNullOrEmpty(_hostWidth) ? "min-width: 0" : $"width: {_hostWidth}; max-width: 100%";
+
+    // The host slots of the editor header: the editor itself offers no Share and no Back (the host owns them).
+    private RenderFragment DemoHeaderStart => @<a class="tm-btn tm-btn-sm tm-btn-ghost" href="/" data-testid="document-editor-demo-back">Back</a>;
+
+    private RenderFragment DemoHeaderActions => @<button type="button" class="tm-btn tm-btn-sm tm-btn-primary" data-testid="document-editor-demo-share">Share</button>;
     private bool _readOnly;
     private bool _disableExport;
     private bool _disableImagesFeature;
@@ -261,6 +375,14 @@
     protected override void OnInitialized()
     {
         _documentId = ReadQueryString("documentId", _documentId);
+        _bounded = !string.Equals(ReadQueryString("bounded", "true"), "false", StringComparison.OrdinalIgnoreCase);
+        // ?phoneReading=fitpage keeps the scaled A4 page on a phone (the pre-reflow view); the default is the reading reflow.
+        _phoneReadingMode = string.Equals(ReadQueryString("phoneReading", "reflow"), "fitpage", StringComparison.OrdinalIgnoreCase)
+            ? DocumentPhoneReadingMode.FitPage
+            : DocumentPhoneReadingMode.Reflow;
+        _pageThumbnailMode = string.Equals(ReadQueryString("pageThumbnails", "auto"), "placeholder", StringComparison.OrdinalIgnoreCase)
+            ? DocumentPageThumbnailMode.Placeholder
+            : DocumentPageThumbnailMode.Auto;
         if (string.Equals(ReadQueryString("recovery", string.Empty), "2026-05-23", StringComparison.Ordinal))
         {
             _documentId = InMemoryDocumentEditorProvider.Recovery20260523DocumentId;

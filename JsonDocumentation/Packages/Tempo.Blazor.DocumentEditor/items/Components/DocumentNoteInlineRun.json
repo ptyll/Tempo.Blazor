@@ -1,0 +1,10 @@
+{
+  "kind": "Record",
+  "category": "Components",
+  "namespace": "Tempo.Blazor.Components.DocumentEditor",
+  "description": "A run of note text with uniform inline formatting. A field or a token is already resolved to its display text.",
+  "packageId": "Tempo.Blazor.DocumentEditor",
+  "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentNoteInline.cs",
+  "documentationStatus": "generated",
+  "itemName": "DocumentNoteInlineRun"
+}

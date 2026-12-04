@@ -52,6 +52,37 @@ test('renderer paints page frame, marked text, and annotations into their layers
     assert.ok(layers.get('annotations').context.calls.some(call => call.name === 'stroke'));
 });
 
+// Phase 25 (review C1): the revision overlay (DOM markers) owns the look of a tracked change; the canvas must not stroke a second, hard-coded amber underline for it.
+test('renderer paints no stroke for a revisionAnchor - the DOM overlay owns it - but still underlines a commentAnchor', () => {
+    const layers = () => new Map([
+        ['page-background', createCanvas()], ['content', createCanvas()], ['objects', createCanvas()],
+        ['selection-caret', createCanvas()], ['annotations', createCanvas()], ['diagnostics', createCanvas()],
+    ]);
+    const revision = layers();
+    const comment = layers();
+
+    paintDisplayList(revision, { commands: [{ id: 'rev', type: 'revisionAnchor', layer: 'annotations', x: 96, y: 96, width: 88, height: 24 }] });
+    paintDisplayList(comment, { commands: [{ id: 'cm', type: 'commentAnchor', layer: 'annotations', x: 96, y: 96, width: 88, height: 24 }] });
+
+    assert.equal(revision.get('annotations').context.calls.some(call => call.name === 'stroke'), false);
+    assert.equal(JSON.stringify(revision.get('annotations').context.calls).includes('f59e0b'), false);
+    assert.ok(comment.get('annotations').context.calls.some(call => call.name === 'stroke'));
+});
+
+// Phase 25 (UX 7): the comment underline is a 2 px line on the SCREEN at any zoom - at a fitted 0.39 a 2-unit stroke is 0.8 px and fades into the text.
+test('the commentAnchor underline keeps a 2 px screen width at a fitted zoom (the stroke grows to 2 / zoom document units)', () => {
+    const paint = zoomScale => {
+        const layer = createCanvas();
+        paintDisplayList(new Map([['annotations', layer]]), { commands: [{ id: 'cm', type: 'commentAnchor', layer: 'annotations', x: 96, y: 96, width: 88, height: 24 }] }, { zoomScale });
+        return layer.context.lineWidth;
+    };
+
+    assert.equal(paint(1), 2, 'at 100 % nothing changes');
+    assert.ok(Math.abs(paint(0.39) * 0.39 - 2) < 0.01, `2 px on screen at 0.39 (got ${paint(0.39) * 0.39})`);
+    assert.equal(paint(undefined), 2, 'no zoom reported: the document-unit width');
+    assert.equal(paint(2.5), 2, 'zooming in never thins the line below 2 units');
+});
+
 test('renderer leaves diagnostic layer untouched when the display list has no diagnostic commands', () => {
     const layers = new Map([
         ['page-background', createCanvas()],

@@ -28,6 +28,7 @@ public class DesignTokenDefinitionTests
     {
         // TmChat (wwwroot/css/components/_chat.css): the chat's layout knobs, incl. the two
         // runtime knobs chat.js writes into the root's inline style.
+        ["--tm-rte-token-sticky-top"] = "offset a host with its own sticky row above the token list gives the sticky section headers (fallback 0)",
         ["--tm-chat-min-height"] = "conversation floor a host pins to its own layout (fallback 300px, 0 in fill mode)",
         ["--tm-chat-composer-offset"] = "height of the host's own docked composer the thread panel must clear (fallback 0px)",
         ["--tm-chat-safe-area-bottom"] = "host opt-out when its chrome already pads the safe area (fallback env(safe-area-inset-bottom, 0px))",

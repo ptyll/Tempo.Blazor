@@ -138,21 +138,30 @@ public partial class TmSigningFieldEditorPanel
 
     private static Dictionary<string, object> Hook(string cssClass) => new() { ["class"] = cssClass };
 
+    private Dictionary<string, object> TextAreaHook(string cssClass)
+        => Hook(string.Concat(ReadOnly ? "tm-input tm-textarea tm-input-readonly " : "tm-input tm-textarea ", cssClass));
+
     private Dictionary<string, object> TypeSelectAttributes => Hook("tm-signing-field-editor-panel__type");
 
     private Dictionary<string, object> SubmitterSelectAttributes => Hook("tm-signing-field-editor-panel__submitter");
 
-    private Dictionary<string, object> DescriptionAttributes => Hook("tm-signing-field-editor-panel__description");
+    // A class passed through the splat REPLACES the component's own class attribute, so a hook on a text area
+    // carries the core classes (and the readonly modifier) itself - the same pattern as the number inputs below.
+    private Dictionary<string, object> DescriptionAttributes => TextAreaHook("tm-signing-field-editor-panel__description");
 
     private Dictionary<string, object> RequiredInputAttributes => Hook("tm-signing-field-editor-panel__required");
 
     private Dictionary<string, object> ReadOnlyInputAttributes => Hook("tm-signing-field-editor-panel__readonly");
 
+    /// <summary>The option's value editor has no visible label of its own, so it is named by its position.</summary>
+    private Dictionary<string, object> OptionValueAttributes(int optionNumber)
+        => new() { ["aria-label"] = Loc["TmSigningFieldEditorPanel_OptionValue", optionNumber] };
+
     private Dictionary<string, object> PrefillableInputAttributes => Hook("tm-signing-field-editor-panel__prefillable");
 
     private Dictionary<string, object> LocalizationCultureAttributes => Hook("tm-signing-field-editor-panel__localization-culture");
 
-    private Dictionary<string, object> LocalizedDescriptionAttributes => Hook("tm-signing-field-editor-panel__localized-description");
+    private Dictionary<string, object> LocalizedDescriptionAttributes => TextAreaHook("tm-signing-field-editor-panel__localized-description");
 
     private Dictionary<string, object> DefaultOptionAttributes => Hook("tm-signing-field-editor-panel__default-option");
 
@@ -175,6 +184,31 @@ public partial class TmSigningFieldEditorPanel
     private Dictionary<string, object> GeometryWidthAttributes => Hook("tm-number-input__input tm-signing-field-editor-panel__geometry-width");
 
     private Dictionary<string, object> GeometryHeightAttributes => Hook("tm-number-input__input tm-signing-field-editor-panel__geometry-height");
+
+    private static long _idSequence;
+
+    private readonly string _idPrefix = string.Concat("sfep", Interlocked.Increment(ref _idSequence).ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    private string TitleId => string.Concat(_idPrefix, "-title");
+
+    private string LockNoteId => string.Concat(_idPrefix, "-lock-note");
+
+    /// <summary>The root is named by the panel title; the empty state has no heading, so no reference is rendered.</summary>
+    private string? RootLabelledBy => HasField && !HostNamesTheRoot ? TitleId : null;
+
+    /// <summary>
+    /// A host that names the root itself (<c>aria-label</c> or <c>aria-labelledby</c>) keeps its name:
+    /// <c>aria-labelledby</c> outranks <c>aria-label</c> in the accessible name computation, so rendering ours
+    /// would silently replace the host's.
+    /// </summary>
+    private bool HostNamesTheRoot => AdditionalAttributes is { } attributes
+        && (attributes.ContainsKey("aria-label") || attributes.ContainsKey("aria-labelledby"));
+
+    /// <summary>While locked (and showing a field) the root is described by the visible lock note.</summary>
+    private string? RootDescribedBy => HasField && ReadOnly ? LockNoteId : null;
+
+    /// <summary>A locked panel has no rule action to offer, so it shows the section only when the field carries conditions.</summary>
+    private bool ShowRulesSection => !ReadOnly || (_field?.Conditions.Count ?? 0) > 0;
 
     private bool IsSectionExpanded(string section) => !_collapsedSections.Contains(section);
 
@@ -283,12 +317,12 @@ public partial class TmSigningFieldEditorPanel
         => UpdateFieldAsync(field => update(field, value));
 
     /// <summary>
-    /// The field's own ReadOnly flag. The panel parameter of the same name locks every other control,
-    /// but this toggle is the control that changes the flag, so it stays enabled.
+    /// The field's own ReadOnly flag. It is part of the lock: the checkbox renders disabled while the
+    /// panel is locked and a stray change is refused here as well.
     /// </summary>
     private Task HandleReadOnlyToggleAsync(bool value)
     {
-        if (_field is null)
+        if (ReadOnly || _field is null)
         {
             return Task.CompletedTask;
         }
@@ -506,7 +540,7 @@ public partial class TmSigningFieldEditorPanel
 
     private Task RequestOptionAreaMappingAsync(SigningFieldOption option)
     {
-        return _field is null
+        return _field is null || ReadOnly
             ? Task.CompletedTask
             : OptionAreaMappingRequested.InvokeAsync(new TmSigningFieldOptionAreaMappingEventArgs
             {

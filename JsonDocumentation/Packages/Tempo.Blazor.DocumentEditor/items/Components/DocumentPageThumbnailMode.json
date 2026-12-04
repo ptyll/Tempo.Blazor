@@ -1,0 +1,10 @@
+{
+  "kind": "Enum",
+  "category": "Components",
+  "namespace": "Tempo.Blazor.Components.DocumentEditor",
+  "description": "How the page navigator pictures a page. Auto (default) paints a lazily rendered, scaled-down picture of the real page; Placeholder keeps the static paper placeholder with no canvas and no script, for hosts that open giant documents.",
+  "packageId": "Tempo.Blazor.DocumentEditor",
+  "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentPageThumbnailMode.cs",
+  "documentationStatus": "generated",
+  "itemName": "DocumentPageThumbnailMode"
+}

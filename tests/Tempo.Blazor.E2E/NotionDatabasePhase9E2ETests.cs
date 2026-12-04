@@ -177,12 +177,16 @@ public sealed class NotionDatabasePhase9E2ETests : WasmTestBase
         await page.WaitForTimeoutAsync(400);
         if (await db.Locator(".tm-dbcal").CountAsync() == 0)
             await SwitchAsync(page, db, "Calendar");
-        var overflow = db.GetByTestId("notion-db-calendar-overflow").First;
-        if (await overflow.CountAsync() > 0)
-            await overflow.ClickAsync();
-        else
-            await db.GetByTestId("notion-db-calendar-cell").First.ClickAsync();
-        await Assertions.Expect(page.GetByTestId("notion-db-calendar-day-sheet")).ToBeVisibleAsync();
+        // A day that already has records: the sheet then lists "New record" plus every record of the day.
+        // The number is clicked because a click on a chip opens the record itself.
+        var busyDay = db.GetByTestId("notion-db-calendar-cell")
+            .Filter(new LocatorFilterOptions { Has = page.GetByTestId("notion-db-calendar-event") })
+            .First;
+        await busyDay.Locator(".tm-dbcal__cell-num").ClickAsync();
+        var daySheet = page.GetByTestId("notion-db-calendar-day-sheet");
+        await Assertions.Expect(daySheet).ToBeVisibleAsync();
+        Assert.IsTrue(await daySheet.Locator("li").CountAsync() >= 2,
+            "The day sheet must list a record besides the New record row.");
         await ShotPageAsync(page, "calendar-390-day-sheet", "[data-testid=notion-db-calendar-day-sheet]");
         await page.Keyboard.PressAsync("Escape");
 
@@ -323,16 +327,40 @@ public sealed class NotionDatabasePhase9E2ETests : WasmTestBase
     }
 
     private static Task ShotPageAsync(IPage page, string name, string selector) =>
-        ShotAsync(page, name, page.Locator("body"), selector);
+        ShotAsync(page, name, page.Locator("body"), selector, requireFullyVisible: true);
 
-    private static async Task ShotAsync(IPage page, string name, ILocator db, string selector)
+    private static async Task ShotAsync(IPage page, string name, ILocator db, string selector, bool requireFullyVisible = false)
     {
         var path = Path.Combine(ShotDir(), name + ".png");
+        // A sheet slides in from the bottom edge: clipping its box mid-slide yields a one pixel strip
+        // (the empty 182 byte capture). Wait until the box has been identical for several frames.
+        var settle = await db.EvaluateAsync<double[]>(
+            """
+            (root, selector) => new Promise(resolve => {
+                const el = root.querySelector(selector);
+                if (!el) { resolve([0, 0]); return; }
+                let last = '';
+                let steady = 0;
+                const started = performance.now();
+                const tick = () => {
+                    const r = el.getBoundingClientRect();
+                    const key = [r.x, r.y, r.width, r.height].map(v => Math.round(v * 10)).join(',');
+                    steady = key === last ? steady + 1 : 0;
+                    last = key;
+                    if (steady >= 6 || performance.now() - started > 4000) { resolve([1, steady]); return; }
+                    requestAnimationFrame(tick);
+                };
+                requestAnimationFrame(tick);
+            })
+            """,
+            selector);
+        Assert.AreEqual(1, settle[0], $"{name}: '{selector}' was not found.");
+        Assert.IsTrue(settle[1] >= 6, $"{name}: the box of '{selector}' was still moving after 4 s.");
         var frame = await db.EvaluateAsync<float[]>(
             """
             (root, selector) => {
                 const start = root.querySelector(selector);
-                if (!start) return [0, 0, 1, 1, window.innerWidth, window.innerHeight];
+                if (!start) return [0, 0, 0, 0, window.innerWidth, window.innerHeight];
                 const scrolling = document.scrollingElement;
                 if (scrolling) scrolling.style.scrollBehavior = 'auto';
                 start.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
@@ -341,6 +369,11 @@ public sealed class NotionDatabasePhase9E2ETests : WasmTestBase
             }
             """,
             selector);
+        Assert.IsTrue(frame[2] - frame[0] > 1 && frame[3] - frame[1] > 1 && frame[1] < frame[5] - 1,
+            $"{name}: '{selector}' has no visible box ({frame[0]},{frame[1]})-({frame[2]},{frame[3]}) in a {frame[4]}x{frame[5]} viewport.");
+        if (requireFullyVisible)
+            Assert.IsTrue(frame[3] <= frame[5] + 1,
+                $"{name}: '{selector}' ends at {frame[3]}px, below the {frame[5]}px viewport; the capture would be cut off.");
         var x = Math.Clamp(frame[0], 0, frame[4] - 1);
         var y = Math.Clamp(frame[1], 0, frame[5] - 1);
         await page.ScreenshotAsync(new PageScreenshotOptions

@@ -1494,5 +1494,14 @@
   "TmDensityDemo_TabActivityBody": "Every tab variant (line, pill, enclosed) follows the density — only the row padding is re-metered, the variant chrome is untouched.",
   "TmDensityDemo_SidebarSection": "Sidebar items",
   "TmDensityDemo_SidebarNavLabel": "Density demo navigation",
-  "TmDensityDemo_NavItem": "Interface Density"
+  "TmDensityDemo_NavItem": "Interface Density",
+  "TmFormsDemo_TextAreaExpandHeading": "Expand to fullscreen",
+  "TmFormsDemo_TextAreaExpandHint": "Opt-in AllowExpand: the icon in the field corner (or Ctrl+Shift+F) opens the same text in a fullscreen editor. It is live - there is no Save or Cancel; Done and Escape just go back.",
+  "TmFormsDemo_TextAreaExpandBasic": "Meeting notes",
+  "TmFormsDemo_TextAreaExpandBasicTitle": "Edit meeting notes",
+  "TmFormsDemo_TextAreaExpandReadOnly": "Contract draft (read-only)",
+  "TmFormsDemo_TextAreaExpandControlled": "Controlled (bind-Expanded)",
+  "TmFormsDemo_TextAreaExpandControlledHint": "The host owns the open state: the button only requests it.",
+  "TmFormsDemo_TextAreaExpandControlledOpen": "Open from outside",
+  "TmFormsDemo_TextAreaExpandState": "Expanded: {0}"
 }

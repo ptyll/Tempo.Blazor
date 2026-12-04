@@ -33,6 +33,26 @@ public class PaperTokenTests
             $"{token} must be a literal light value, not a var() alias that would capture a theme at declaration time");
     }
 
+    /// <summary>
+    /// Every <c>--tm-paper*</c> key of <c>tokens.css</c> is discovered (not listed): a new paper token - the marker hues of phase 33 among them - is a literal and is never re-declared in
+    /// the dark file, so a token added later cannot slip past the guard the five originals got.
+    /// </summary>
+    [Fact]
+    public void EveryDiscoveredPaperToken_IsALiteral_AndAbsentFromTheDarkFile()
+    {
+        var light = ThemeCss.Declarations(ThemeCss.CssPath("tokens.css"));
+        var dark = ThemeCss.Declarations(ThemeCss.CssPath("tokens-dark.css"));
+        var paper = light.Keys.Where(key => key.StartsWith("--tm-paper", StringComparison.Ordinal)).ToList();
+
+        paper.Should().Contain(["--tm-paper", "--tm-paper-ink", "--tm-paper-marker-info", "--tm-paper-marker-success-stroke", "--tm-paper-marker-change"],
+            "the discovery sees both the original tokens and the phase 33 ones");
+        foreach (var token in paper)
+        {
+            light[token].Should().NotContain("var(", $"{token} is a literal");
+            dark.Should().NotContainKey(token, $"{token} is theme-invariant");
+        }
+    }
+
     [Fact]
     public void PaperTokens_ResolveToPaperWhiteAndDarkInk_InBothThemes()
     {

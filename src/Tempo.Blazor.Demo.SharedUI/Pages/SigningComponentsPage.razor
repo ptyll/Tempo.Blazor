@@ -360,12 +360,13 @@
         </div>
     </div>
 
-    @* Fáze 4g (plan b75365fb): the locked panel — every editor disabled (the lock is announced
-        on the controls), the root carries the stable --readonly class and NO aria-readonly
-        (ARIA 1.2 does not support it on the aside's complementary role). *@
+    @* Fáze 4g (plan b75365fb) + phase 35 (plan 146c7e1b): the locked panel — the text editors are
+        readonly (readable at full contrast, in the Tab order), what cannot be readonly is disabled,
+        a visible lock note describes the panel, the root carries the stable --readonly class and NO
+        aria-readonly (ARIA 1.2 does not support it on the aside's complementary role). *@
     <div class="showcase-card" data-testid="field-editor-readonly-card">
         <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Read-only field editor</h3>
-        <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">A locked template renders the same panel with every editor disabled — the lock is announced on the controls themselves, and hosts key the locked panel off the <code>tm-signing-field-editor-panel--readonly</code> root class.</p>
+        <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">A locked template renders the same panel with a lock note: text values stay readable (readonly, still in the Tab order), controls that cannot be readonly are disabled, and hosts key the locked panel off the <code>tm-signing-field-editor-panel--readonly</code> root class.</p>
         <TmSigningFieldEditorPanel Field="_readOnlyEditorField"
                                    Fields="_editorFields"
                                    SubmitterRoles="_templateRoles"
@@ -891,9 +892,16 @@
     private IReadOnlyList<SigningSubmitterRole> _submissionRecipients = [];
     private string _templateRoleStatus = "2 roles";
     private string _submissionRecipientStatus = "2 recipients";
-    private SigningField _editorField = new()
+    private SigningField _editorField = CreateCountryEditorField("editor-country");
+    private string _fieldEditorStatus = "Country: Select, required: False, options: 2, conditions: 0";
+    // Fáze 4g / phase 35: a static locked field for the read-only field editor card. It carries the SAME values
+    // as the editable card's field, so the two panels differ only by the lock - the text editors are readonly,
+    // the selects aria-readonly, and a lock note describes the panel (no aria-readonly on the root).
+    private readonly SigningField _readOnlyEditorField = CreateCountryEditorField("editor-readonly-country");
+
+    private static SigningField CreateCountryEditorField(string uuid) => new()
     {
-        Uuid = "editor-country",
+        Uuid = uuid,
         SubmitterUuid = "template-signer",
         Name = "Country",
         Labels = Localized("Země", ("en-US", "Country")),
@@ -921,24 +929,7 @@
             new SigningFieldOption { Uuid = "editor-country-us", Value = "US", Labels = Localized("Spojené státy", ("en-US", "United States")) }
         ]
     };
-    private string _fieldEditorStatus = "Country: Select, required: False, options: 2, conditions: 0";
-    // Fáze 4g: a static locked field for the read-only field editor card — the panel renders
-    // every editor disabled and announces the lock on the controls (no aria-readonly on the root).
-    private readonly SigningField _readOnlyEditorField = new()
-    {
-        Uuid = "editor-readonly-country",
-        SubmitterUuid = "template-signer",
-        Name = "Country",
-        Title = "Country of residence",
-        Description = "Choose where the signer is located.",
-        Type = SigningFieldType.Select,
-        Required = true,
-        Options =
-        [
-            new SigningFieldOption { Uuid = "readonly-country-cz", Value = "CZ" },
-            new SigningFieldOption { Uuid = "readonly-country-us", Value = "US" }
-        ]
-    };
+
     private IReadOnlyList<SigningField> _designerFields =
     [
         new SigningField

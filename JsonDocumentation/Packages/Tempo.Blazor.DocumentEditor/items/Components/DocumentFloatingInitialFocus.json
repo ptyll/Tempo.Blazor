@@ -1,0 +1,10 @@
+{
+  "kind": "Enum",
+  "category": "Components",
+  "namespace": "Tempo.Blazor.Components.DocumentEditor",
+  "description": "Where focus lands when a TmDocumentFloatingPanel opens (decision DE-FLOATING-PANEL-INITIAL-FOCUS): Frame (the default), FirstControl (the first enabled form control of the body, the frame when there is none) or FirstControlUnlessKeyboard (FirstControl unless the last input was the keyboard; no focus in a phone layout or on a bottom sheet).",
+  "packageId": "Tempo.Blazor.DocumentEditor",
+  "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentFloatingPanelEnums.cs",
+  "documentationStatus": "generated",
+  "itemName": "DocumentFloatingInitialFocus"
+}

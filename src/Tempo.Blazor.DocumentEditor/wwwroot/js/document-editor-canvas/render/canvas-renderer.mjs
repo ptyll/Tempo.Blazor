@@ -153,8 +153,10 @@ export function paintCommand(context, command, options = {}) {
         case 'paragraphBox':
             return options.paintLayoutArtifacts === true ? paintLayoutArtifact(context, command) : false;
         case 'commentAnchor':
+            return paintAnnotation(context, command, options);
         case 'revisionAnchor':
-            return paintAnnotation(context, command);
+            // The revision overlay (annotations/revision-render.mjs, DOM markers) owns the look of a tracked change; a canvas stroke would be a second, theme-blind underline.
+            return false;
         case 'diagnosticOverlay':
         case 'debugBounds':
         case 'noteSeparator':
@@ -1029,10 +1031,12 @@ function paintLayoutArtifact(context, command) {
     return true;
 }
 
-function paintAnnotation(context, command) {
+function paintAnnotation(context, command, options = {}) {
     context.save?.();
-    context.strokeStyle = command.type === 'revisionAnchor' ? '#f59e0b' : '#2563eb';
-    context.lineWidth = 2;
+    context.strokeStyle = '#2563eb';
+    // 2 px on the SCREEN: the layer is painted in document units and scaled by the zoom, so a fitted 0.39 would thin a 2-unit stroke to 0.8 px.
+    const zoomScale = Number(options.zoomScale);
+    context.lineWidth = Number.isFinite(zoomScale) && zoomScale > 0 && zoomScale < 1 ? 2 / zoomScale : 2;
     context.beginPath?.();
     context.moveTo?.(command.x, command.y + command.height + 3);
     context.lineTo?.(command.x + command.width, command.y + command.height + 3);

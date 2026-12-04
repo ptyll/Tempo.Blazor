@@ -356,8 +356,7 @@
     /// </para>
     /// <para>
     /// Bidi machinery DOES exist inside the Blazor packages — the document editor's canvas ships a
-    /// Unicode bidi resolver (<c>document-editor/layout/bidi.mjs</c>) and stamps
-    /// <c>dir="rtl"</c> on the spans it renders (<c>render/atomic-renderer.mjs</c>) — but that is
+    /// Unicode bidi resolver (<c>document-editor/layout/bidi.mjs</c>) — but that is
     /// the editor laying out its OWN canvas text, not a direction context another component can
     /// read. Nothing hands a direction to a tab strip.
     /// </para>

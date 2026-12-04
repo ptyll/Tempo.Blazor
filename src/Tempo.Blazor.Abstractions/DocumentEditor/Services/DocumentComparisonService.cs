@@ -2,11 +2,14 @@ using Tempo.Blazor.DocumentEditor.Models;
 
 namespace Tempo.Blazor.DocumentEditor.Services;
 
-/// <summary>Compares document snapshots without relying on version history.</summary>
-public sealed class DocumentComparisonService
+/// <summary>
+/// Compares document snapshots without relying on version history. The service is stateless; the document editor package registers it with
+/// <c>TryAddSingleton</c> in <c>AddTempoBlazorDocumentEditor()</c>, so a host can register its own subclass first to change how documents are compared.
+/// </summary>
+public class DocumentComparisonService
 {
     /// <summary>Compares two document snapshots.</summary>
-    public DocumentCompareResult Compare(DocumentEditorDocument baseDocument, DocumentEditorDocument compareDocument)
+    public virtual DocumentCompareResult Compare(DocumentEditorDocument baseDocument, DocumentEditorDocument compareDocument)
     {
         var result = new DocumentCompareResult
         {

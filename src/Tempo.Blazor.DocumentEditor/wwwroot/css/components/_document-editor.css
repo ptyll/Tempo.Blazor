@@ -1,26 +1,75 @@
 .tm-document-editor {
-    --tm-document-z-behind-text: 0;
-    --tm-document-z-text: 10;
     --tm-document-z-revision: 12;
     --tm-document-z-comment: 14;
-    --tm-document-z-search: 16;
-    --tm-document-z-object: 20;
-    --tm-document-z-in-front: 30;
-    --tm-document-z-selection: 40;
-    --tm-document-z-object-overlay: 50;
     --tm-document-z-floating-ui: var(--tm-z-popover, 1000);
+    /* Height of the sticky ribbon (+ header), published by region-cycle.mjs; 0 until it has measured. */
+    --tm-document-ribbon-block-size: 0px;
+    /* Height of the sticky ruler that covers the top of the doc scroller, published by the engine's ruler tracking (ResizeObserver); 0 while there is no ruler. */
+    --tm-document-ruler-block-size: 0px;
+    /* The width of a tablet's side sheet: six finger-sized tabs and the close button (phase 8). */
+    --tm-document-sheet-width: 24rem;
+    /* The block size the sticky panels (navigation, inspector, print pages) are capped by: the viewport while the editor flows in the page, the
+       the cell of the frame while it is bounded (phase 12 - see the bounded frame below). */
+    --tm-document-frame-block-size: 100dvh;
 
     display: flex;
     flex-direction: column;
     min-height: 100%;
     max-width: 100%;
+    /* Highlight colours of the editor chrome and the canvas overlays: ONE mapping onto the core semantic
+       tokens. Those tokens flip with the theme, so these need (and have) no dark-mode override. The canvas
+       overlay CSS (TmDocumentCanvasEngineHost.razor.css) paints with them; the canvas drawing itself is not styled. */
+    --tm-document-highlight-match: color-mix(in srgb, var(--tm-color-warning) 35%, transparent);
+    --tm-document-highlight-match-active: color-mix(in srgb, var(--tm-color-warning) 45%, transparent);
+    --tm-document-highlight-insert: var(--tm-color-success);
+    --tm-document-highlight-delete: var(--tm-color-danger);
+    --tm-document-highlight-change: var(--tm-color-info);
+    /* Comment / revision MARKER hues (the washes and lines the canvas overlays paint ON THE PAGE; phase 33, decision DE-MARKER-WASH-PARITY). The page is white in every theme, so
+       they default to the theme-invariant paper marker tokens - the themed highlight tokens above are for the search, compare and diff chrome only. A host that re-pointed
+       --tm-color-info / -success / -danger to brand the markers now overrides THESE knobs. The -stroke knobs are the underline / strike lines (3:1 on the paper). */
+    --tm-document-marker-comment: var(--tm-paper-marker-info);
+    --tm-document-marker-comment-stroke: var(--tm-paper-marker-info-stroke);
+    --tm-document-marker-resolved: var(--tm-paper-ink-muted);
+    --tm-document-marker-insert: var(--tm-paper-marker-success);
+    --tm-document-marker-insert-stroke: var(--tm-paper-marker-success-stroke);
+    --tm-document-marker-delete: var(--tm-paper-marker-danger);
+    --tm-document-marker-delete-stroke: var(--tm-paper-marker-danger-stroke);
+    --tm-document-marker-change: var(--tm-paper-marker-change);
+
     color: var(--tm-color-text);
-    background:
-        linear-gradient(180deg, var(--tm-color-surface) 0, var(--tm-color-surface-secondary) 100%);
+    background: var(--tm-color-surface);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-card);
     overflow: visible;
-    box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--tm-color-gray-900) 7%, transparent);
+    box-shadow: var(--tm-shadow-card);
+}
+
+/* DE-1.1. The TmLayoutObserver root around the editor is a plain block that only reports a width (IsContainer=false); it
+   keeps the editor filling a host that gives it a height. */
+/* Compounded with .tm-layout so the flex column wins over the observer's block display whatever the stylesheet order. */
+.tm-layout.tm-document-editor-host {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    min-width: 0;
+}
+
+.tm-document-editor-host > .tm-document-editor {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* The editor's CSS size container. NOT the root and NOT the ribbon: a size container is the containing block of every
+   position:fixed descendant, and the ribbon pickers, the dialogs and the floating root position against the viewport. The
+   container holds the workspace and the status bar only; the @container rules answer to ITS inline size, which is the
+   editor's own width. */
+.tm-document-editor__main {
+    container: tm-doc-editor / inline-size;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
 }
 
 .tm-document-editor--readonly .tm-document-editor__page-surface {
@@ -81,7 +130,7 @@
     min-height: 2rem;
     padding: 0 var(--tm-space-3);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
     color: var(--tm-color-text);
     background: var(--tm-color-surface);
     cursor: pointer;
@@ -94,33 +143,242 @@
 /* Ribbon styly žijí v _document-editor-toolbar.css (Fáze 15: legacy blok odstraněn —
    prosakoval width:100% na ribbon-groups a min-width na tlačítka do nowrap+scroll modelu). */
 
+/* The workspace is a grid of NAMED regions (nav | doc | inspector). The STRUCTURE - which regions exist and how they are
+   arranged - is decided by data-layout on the root (the one value the editor, a forced LayoutMode and the tests share), so a
+   pinned LayoutMode and the markup can never disagree with the CSS. The size container (@container tm-doc-editor) only tunes
+   density and the cqw track widths. Mobile first: one column, the inspector under the document. */
 .tm-document-editor__workspace {
+    --tm-document-nav-width: clamp(14rem, 18cqw, 17rem);
+    --tm-document-inspector-width: clamp(22rem, 26cqw, 24rem);
+
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(18rem, clamp(20rem, 25vw, 24rem));
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+        "doc"
+        "inspector";
     align-items: start;
-    gap: var(--tm-space-4);
+    gap: var(--tm-space-3);
+    flex: 1 1 auto;
     min-height: 34rem;
     padding: var(--tm-space-4) var(--tm-space-4) var(--tm-space-3);
-    overflow: hidden;
-    background:
-        radial-gradient(circle at 50% 0, color-mix(in srgb, var(--tm-color-primary) 5%, transparent), transparent 22rem),
-        linear-gradient(180deg, var(--tm-color-surface-secondary), color-mix(in srgb, var(--tm-color-surface-secondary) 88%, var(--tm-color-gray-100)));
+    /* clip, not hidden: hidden makes the workspace a scroll container and a sticky descendant (the tablet's side sheet) would then stick
+       to it - which never scrolls - instead of to the viewport. */
+    overflow: clip;
+    background: var(--tm-bg-workspace);
 }
 
 .tm-document-editor__workspace > * {
     min-width: 0;
 }
 
-.tm-document-editor__workspace--side-panel-closed {
-    grid-template-columns: minmax(0, 1fr) auto;
+.tm-document-editor__workspace > [data-region="nav"] {
+    grid-area: nav;
 }
 
+.tm-document-editor__workspace > [data-region="doc"] {
+    grid-area: doc;
+}
+
+.tm-document-editor__workspace > [data-region="inspector"] {
+    grid-area: inspector;
+}
+
+/* Regions that carry a sticky panel stretch to the row, so the panel can stick inside its own column. */
+.tm-document-editor__navigation,
+.tm-document-editor__inspector {
+    align-self: stretch;
+    min-width: 0;
+}
+
+/* Tablet: ONE column. The inspector is a side sheet that overlays the document (phase 8, DE-2.7 - see _document-editor-sheets.css), so
+   opening or closing it never changes the width the page is laid out in. */
+.tm-document-editor[data-layout="tablet"] .tm-document-editor__workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "doc";
+    gap: var(--tm-space-4);
+}
+
+/* Desktop: navigation | document | inspector. */
+.tm-document-editor[data-layout="desktop"] .tm-document-editor__workspace {
+    grid-template-columns: var(--tm-document-nav-width) minmax(0, 1fr) minmax(16rem, var(--tm-document-inspector-width));
+    grid-template-areas: "nav doc inspector";
+    gap: var(--tm-space-4);
+}
+
+.tm-document-editor[data-layout="desktop"] .tm-document-editor__workspace--side-panel-closed {
+    grid-template-columns: var(--tm-document-nav-width) minmax(0, 1fr) auto;
+}
+
+.tm-document-editor[data-layout="desktop"] .tm-document-editor__workspace--nav-collapsed {
+    grid-template-columns: var(--tm-touch-target) minmax(0, 1fr) minmax(16rem, var(--tm-document-inspector-width));
+}
+
+.tm-document-editor[data-layout="desktop"] .tm-document-editor__workspace--nav-collapsed.tm-document-editor__workspace--side-panel-closed {
+    grid-template-columns: var(--tm-touch-target) minmax(0, 1fr) auto;
+}
+
+/* First-frame guard (Auto only): before the observer has measured, the markup default is Desktop even in a narrow host. Until
+   it reports, a container below the desktop step renders the tablet arrangement without the column. A forced LayoutMode is the
+   host's decision and is never second-guessed. */
+@container tm-doc-editor (width < 1024px) {
+    .tm-document-editor:not([data-layout-forced])[data-layout="desktop"] .tm-document-editor__workspace {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "doc";
+    }
+
+    .tm-document-editor:not([data-layout-forced])[data-layout="desktop"] .tm-document-editor__workspace > [data-region="nav"] {
+        display: none;
+    }
+}
+
+/* Density (size container): tighter gaps on a narrow container whatever the arrangement. */
+@container tm-doc-editor (width < 768px) {
+    .tm-document-editor__workspace {
+        gap: var(--tm-space-3);
+    }
+}
+
+/* ── Viewport-bounded frame (phase 12) ─────────────────────────────────────────────────────────────────
+   `Height` (or fullscreen, which is the same frame at 100dvh) bounds the editor: the root is a flex column of fixed height - header, ribbon, then the
+   main column that fills what is left - and the main column is the workspace (the bounded area) with the status bar under it, pinned because nothing
+   scrolls past it. Inside the workspace the DOCUMENT region is the one scroller (both axes), so the horizontal scrollbar of a page wider than its
+   column sits at the bottom of what the reader sees instead of at the end of a twelve-page document, and the page itself never scrolls. The
+   navigation and the inspector are cells of the same one-row grid: each is as tall as the cell and scrolls inside it, never the workspace.
+   Every rule keys on data-frame (the one value markup, CSS and tests share), never on a viewport media query: a bounded editor in a narrow host is
+   the same frame as one on a wide screen. Without Height none of this applies and the editor flows in the page exactly as before. The frame gets its
+   height from the flex chain only (flex-basis auto, min size 0): a percentage Height inside a parent that has no definite height resolves to auto and
+   the editor then flows at its natural height instead of collapsing. */
+.tm-document-editor[data-frame="bounded"] {
+    height: var(--tm-document-editor-height);
+    min-height: 0;
+}
+
+.tm-document-editor-host[data-frame="bounded"] {
+    height: var(--tm-document-editor-height);
+    min-height: 0;
+}
+
+/* Fullscreen is the same frame at the height of the viewport; this overrides the Height a host set on the observer wrapper. */
+.tm-document-editor[data-fullscreen="true"] {
+    --tm-document-editor-height: 100dvh;
+}
+
+/* The chrome above the main column keeps its own height; only the main column gives way. */
+.tm-document-editor[data-frame="bounded"] > :not(.tm-document-editor__main) {
+    flex-shrink: 0;
+}
+
+/* The ribbon is outside the scroller, so the columns park at its top edge (the published ribbon size is not subtracted), and the sticky panels are as
+   tall as their cell (a percentage of the stretched grid cell) instead of the viewport. */
+.tm-document-editor[data-frame="bounded"] .tm-document-editor__main {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    --tm-document-ribbon-block-size: 0px;
+    --tm-document-frame-block-size: 100%;
+}
+
+/* The workspace is the bounded area: one row as tall as the frame leaves it, so no region can stretch it past the frame. Nothing in it scrolls but the
+   regions (the document, the navigation, the inspector), each inside its own cell. */
+.tm-document-editor[data-frame="bounded"] .tm-document-editor__workspace {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-block-size: 0;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    padding-block-start: 0;
+    overflow: hidden;
+}
+
+.tm-document-editor[data-frame="bounded"][data-layout="mobile"] .tm-document-editor__workspace {
+    grid-template-areas: "doc";
+}
+
+/* Phase 13: an on-screen keyboard covers the bottom of the LAYOUT viewport without shrinking it, so the phone frame (whose pinned status bar and
+   action bar are its last rows) would end UNDER the keyboard. tm-visual-viewport.js writes how far the keyboard reaches into the frame on the
+   root as --tm-visual-viewport-inset-block-end (0px by default from tokens.css; a frame that ends above the keyboard gets 0); the frame keeps
+   its height and its content gives that room up. Only a bounded phone frame has a bottom edge a keyboard can cover, so only it is tracked. */
+.tm-document-editor[data-frame="bounded"][data-layout="mobile"] {
+    box-sizing: border-box;
+    padding-block-end: var(--tm-visual-viewport-inset-block-end, 0px);
+}
+
+/* A docked column is as tall as its cell and scrolls inside it. (A tablet / readable-floor sheet is a floating panel capped by the same cell.) */
+.tm-document-editor[data-frame="bounded"] .tm-document-editor__navigation,
+.tm-document-editor[data-frame="bounded"] [data-region="inspector"][data-presentation="docked"] {
+    min-block-size: 0;
+    max-block-size: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* The docked inspector panel fills its column: its body scrolls, not the column. */
+.tm-document-editor[data-frame="bounded"] [data-region="inspector"][data-presentation="docked"] > .tm-document-side-panel {
+    block-size: 100%;
+    max-block-size: 100%;
+}
+
+/* The document region scrolls the document in both axes. The canvas host inside it stops being a scroller of its own (it grows with the pages, so its
+   scrollbar would sit at the end of the document). */
+.tm-document-editor[data-frame="bounded"] [data-region="doc"][data-scroll-viewport="true"] {
+    min-block-size: 0;
+    min-inline-size: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    /* The engine mounts and unmounts whole pages under the reader and sizes the gaps itself (a virtualized document): the browser's own scroll anchoring
+       would "compensate" for that by moving the scroll position by several pages (a jump from page 8 to page 11 within 100 ms). */
+    overflow-anchor: none;
+}
+
+.tm-document-editor[data-frame="bounded"] [data-region="doc"][data-scroll-viewport="true"] > * {
+    flex-shrink: 0;
+}
+
+.tm-document-editor[data-frame="bounded"] .tm-document-canvas-engine-host {
+    overflow: visible;
+}
+
+/* A panel's own list is not a second scroller in a frame: the comment rail grows and the side panel body scrolls. */
+.tm-document-editor[data-frame="bounded"] .tm-document-editor__comment-rail {
+    max-height: none;
+}
+
+/* The status bar is pinned under the scroller; the last edge of the frame keeps clear of a home indicator. A phone's last edge is the action bar. */
+.tm-document-editor[data-frame="bounded"] .tm-document-editor__status-bar {
+    flex: 0 0 auto;
+}
+
+.tm-document-editor[data-frame="bounded"] .tm-document-editor__status-bar:last-child {
+    padding-block-end: env(safe-area-inset-bottom);
+}
+
+/* The docked inspector panel is capped by the frame, not by the viewport minus a header allowance. */
+.tm-document-editor[data-frame="bounded"] .tm-document-side-panel {
+    max-height: calc(var(--tm-document-frame-block-size) - var(--tm-space-6));
+}
+
+/* The surface does not clip: the canvas host inside it is the horizontal scroller, so a page wider than the doc region stays
+   reachable instead of being cut off. */
 .tm-document-editor__surface {
     display: flex;
-    justify-content: center;
+    flex-direction: column;
+    gap: var(--tm-space-3);
     min-width: 0;
-    overflow: hidden;
+    /* The workspace token paints the whole document column; the canvas stage is transparent, so the page column never shows as a lighter band. */
+    background: var(--tm-bg-workspace);
+}
+
+/* The internal banner slot of the doc region (the review summary today; the version preview and the diff later). It takes
+   no room while empty. */
+.tm-document-editor__doc-banners {
+    display: grid;
+    gap: var(--tm-space-2);
+    min-width: 0;
+}
+
+.tm-document-editor__doc-banners:empty {
+    display: none;
 }
 
 .tm-document-editor__page-surface {
@@ -128,33 +386,252 @@
     min-width: 0;
     min-height: 44rem;
     padding: 0;
-    overflow: hidden;
     background: transparent;
     border: 0;
     box-shadow: none;
 }
 
-.tm-document-editor__page-header {
+/* ── Header (DE-1.1) ──────────────────────────────────────────────────────────────────────────────────
+   The document title and the save state on the left, the document actions on the right. The header is a sibling of the
+   ribbon, OUTSIDE the main size container (its host slots may open fixed overlays) and NOT a container itself (a second
+   container would be a second source of truth for the mode): its density follows data-layout like the ribbon does. */
+.tm-document-editor__header {
+    min-width: 0;
+    background: var(--tm-color-surface);
+    border-bottom: 1px solid var(--tm-color-border-subtle);
+    border-radius: var(--tm-radius-card) var(--tm-radius-card) 0 0;
+}
+
+.tm-document-editor__header-row {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: var(--tm-space-3);
-    padding-bottom: var(--tm-space-4);
-    border-bottom: 1px solid var(--tm-color-border);
+    min-width: 0;
+    padding: var(--tm-space-2) var(--tm-space-4);
+}
+
+.tm-document-editor__header-main {
+    display: flex;
+    align-items: center;
+    gap: var(--tm-space-3);
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.tm-document-editor__header-icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--tm-color-primary);
+}
+
+.tm-document-editor__header-start {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--tm-space-2);
+    flex: 0 0 auto;
+}
+
+.tm-document-editor__header-titles {
+    display: flex;
+    align-items: baseline;
+    gap: var(--tm-space-3);
+    min-width: 0;
 }
 
 .tm-document-editor__document-title {
     margin: 0;
+    min-width: 0;
+    overflow: hidden;
     color: var(--tm-color-text);
-    font-size: var(--tm-font-size-xl);
+    font-size: var(--tm-font-size-lg);
     font-weight: var(--tm-font-weight-semibold);
     line-height: var(--tm-line-height-tight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.tm-document-editor__status {
-    flex: 0 0 auto;
+.tm-document-editor__header-subtitle {
+    min-width: 0;
+    overflow: hidden;
     color: var(--tm-color-text-muted);
     font-size: var(--tm-font-size-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tm-document-editor__header-mode {
+    flex: 0 0 auto;
+    padding: 0 var(--tm-space-2);
+    color: var(--tm-color-info-text);
+    background: var(--tm-color-info-subtle);
+    border-radius: var(--tm-radius-pill);
+    font-size: var(--tm-font-size-xs);
+    line-height: var(--tm-line-height-tight);
+    white-space: nowrap;
+}
+
+.tm-document-editor__header-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--tm-space-2);
+    min-width: 0;
+    flex: 0 1 auto;
+    color: var(--tm-color-text-muted);
+    font-size: var(--tm-font-size-sm);
+}
+
+.tm-document-editor__header-status[data-state="none"] {
+    display: none;
+}
+
+.tm-document-editor__header-status-dot {
+    flex: 0 0 auto;
+    width: var(--tm-space-2);
+    height: var(--tm-space-2);
+    background: var(--tm-color-success);
+    border-radius: var(--tm-radius-pill);
+}
+
+.tm-document-editor__header-status[data-state="dirty"] .tm-document-editor__header-status-dot {
+    background: var(--tm-color-warning);
+}
+
+.tm-document-editor__header-status[data-state="saving"] .tm-document-editor__header-status-dot {
+    background: var(--tm-color-primary);
+}
+
+.tm-document-editor__header-status-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tm-document-editor__header-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--tm-space-2);
+    flex: 0 0 auto;
+}
+
+.tm-document-editor__header-divider {
+    align-self: stretch;
+    width: 1px;
+    margin-block: var(--tm-space-1);
+    background: var(--tm-color-border-subtle);
+}
+
+.tm-document-editor__header-host-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--tm-space-2);
+}
+
+.tm-document-editor__header-button {
+    flex: 0 0 auto;
+    gap: var(--tm-space-2);
+}
+
+/* A disabled quick action states its reason (decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE): aria-disabled, not :disabled, so it stays in the Tab order. The look is the one
+   disabled look of the buttons: the content dims (the reason card is a child and stays opaque), a filled button drops to the muted surface, and hover changes nothing. */
+.tm-document-editor__header-button[data-tm-reason][aria-disabled="true"],
+.tm-document-editor__header-button[data-tm-reason][aria-disabled="true"]:hover {
+    cursor: not-allowed;
+    background: none;
+    /* the quiet border of a surface, not the control border of a live button (the keyboard focus ring is its own rule and stays) */
+    border-color: var(--tm-border-color);
+}
+
+.tm-document-editor__header-button[data-tm-reason][aria-disabled="true"] > :not(.tm-toolbar-btn-reason) {
+    opacity: var(--tm-opacity-disabled);
+}
+
+.tm-document-editor__header-button.tm-btn-primary[data-tm-reason][aria-disabled="true"],
+.tm-document-editor__header-button.tm-btn-primary[data-tm-reason][aria-disabled="true"]:hover {
+    background: var(--tm-bg-muted);
+    color: var(--tm-text-secondary);
+    border-color: var(--tm-border-color);
+}
+
+/* A header outside the desktop layout keeps the icons and drops the text of the labelled actions (their accessible name stays
+   on the button): the subtitle goes first, then the labels. */
+.tm-document-editor:not([data-layout="desktop"]) .tm-document-editor__header-subtitle,
+.tm-document-editor:not([data-layout="desktop"]) .tm-document-editor__header-button--labelled > .tm-document-editor__header-button-label {
+    display: none;
+}
+
+/* A header toggle that is on (Print preview while the preview is up) reads as on: the tinted pressed surface of the ribbon toggles. */
+.tm-document-editor__header-button[aria-pressed="true"],
+.tm-document-editor__header-button[aria-pressed="true"]:hover:not(:disabled) {
+    color: var(--tm-color-primary);
+    background: var(--tm-color-primary-subtle);
+    border-color: var(--tm-color-primary);
+}
+
+.tm-document-editor:not([data-layout="desktop"]) .tm-document-editor__header-button--labelled {
+    width: auto;
+    padding: 0;
+    aspect-ratio: 1;
+}
+
+/* A phone header is ONE row (phase 8): the title block takes what the actions leave, the state is an icon and the actions are Search,
+   Undo, Redo and the kebab - never a second line, never a horizontal overflow. */
+.tm-document-editor[data-layout="mobile"] .tm-document-editor__header-row {
+    flex-wrap: nowrap;
+    gap: var(--tm-space-2);
+    padding-inline: var(--tm-space-3);
+}
+
+.tm-document-editor[data-layout="mobile"] .tm-document-editor__header-main {
+    flex: 1 1 auto;
+    gap: var(--tm-space-2);
+}
+
+.tm-document-editor[data-layout="mobile"] .tm-document-editor__header-titles {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.tm-document-editor[data-layout="mobile"] .tm-document-editor__header-actions {
+    flex: 0 0 auto;
+    gap: 0;
+}
+
+.tm-document-editor[data-layout="mobile"] .tm-document-editor__header-divider {
+    display: none;
+}
+
+.tm-document-editor[data-layout="mobile"] .tm-document-editor__header-status-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+
+.tm-document-editor__header-status-icon {
+    display: inline-flex;
+    color: var(--tm-color-success);
+}
+
+.tm-document-editor__header-status[data-state="dirty"] .tm-document-editor__header-status-icon {
+    color: var(--tm-color-warning);
+}
+
+.tm-document-editor__header-status[data-state="saving"] .tm-document-editor__header-status-icon {
+    color: var(--tm-color-primary);
+}
+
+/* Finger-sized header actions on a coarse pointer. */
+@media (pointer: coarse) {
+    .tm-document-editor[data-layout="mobile"] .tm-document-editor__header-button,
+    .tm-document-editor[data-layout="tablet"] .tm-document-editor__header-button {
+        min-inline-size: var(--tm-touch-target);
+        min-block-size: var(--tm-touch-target);
+    }
 }
 
 .tm-document-editor__empty,
@@ -193,7 +670,77 @@
 
 .tm-document-editor__status-bar-group--metrics {
     flex: 0 1 auto;
+}
+
+/* Phase 7 (DE-1.8): the zoom and the fullscreen switch are CONTROLS of the bar, on its right edge. */
+.tm-document-editor__status-bar-group--controls {
+    flex: 0 0 auto;
     justify-content: flex-end;
+    gap: var(--tm-space-2);
+}
+
+.tm-document-editor__status-zoom {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--tm-space-1);
+}
+
+.tm-document-editor__status-zoom-value {
+    min-inline-size: 3rem;
+    color: var(--tm-color-text);
+    text-align: center;
+}
+
+/* The zoom value is a menu button (Automatic / Page width / Whole page / percents). Its text changes length while a fitted page is resized
+   ("Fit 62 %" -> "Fit 100 %"), so the trigger keeps a stable width and tabular digits: the controls beside it never jump. */
+.tm-document-editor__status-zoom-menu .tm-dropdown-trigger {
+    min-inline-size: 11ch;
+    justify-content: center;
+    padding-inline: var(--tm-space-2);
+    color: var(--tm-color-text);
+    font-size: var(--tm-font-size-xs);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.tm-document-editor__status-button {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    padding: 0;
+    color: var(--tm-color-text-secondary);
+    background: transparent;
+    border: 0;
+    border-radius: var(--tm-radius-control);
+    cursor: pointer;
+}
+
+.tm-document-editor__status-button:hover:not(:disabled) {
+    color: var(--tm-color-text);
+    background: var(--tm-color-surface-hover);
+}
+
+.tm-document-editor__status-button[aria-pressed="true"] {
+    color: var(--tm-color-primary);
+    background: var(--tm-color-primary-subtle);
+}
+
+.tm-document-editor__status-button:disabled {
+    cursor: not-allowed;
+    opacity: var(--tm-opacity-disabled);
+}
+
+.tm-document-editor__status-button:focus-visible {
+    outline: 2px solid var(--tm-color-primary);
+    outline-offset: var(--tm-space-1);
+}
+
+@media (pointer: coarse) {
+    .tm-document-editor__status-button {
+        inline-size: var(--tm-touch-target);
+        block-size: var(--tm-touch-target);
+    }
 }
 
 .tm-document-editor__status-bar span {
@@ -203,8 +750,8 @@
 }
 
 .tm-document-editor__empty {
-    border: 1px dashed var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
+    border: 1px dashed var(--tm-color-border-subtle);
+    border-radius: var(--tm-radius-card);
     background: var(--tm-color-surface-secondary);
 }
 
@@ -441,8 +988,8 @@
 .tm-document-image--wrap-behind-text {
     position: absolute;
     pointer-events: none;
-    opacity: var(--tm-opacity-muted, .72);
-    z-index: var(--tm-z-below, 0);
+    opacity: .72;
+    z-index: 0;
 }
 
 .tm-document-image--wrap-in-front-of-text {
@@ -490,105 +1037,31 @@
     border-radius: 0;
 }
 
-.tm-document-editor__comment-rail h3,
-.tm-document-editor__version-panel h3 {
+.tm-document-editor__comment-rail h3 {
     margin: 0 0 var(--tm-space-2);
     color: var(--tm-color-text);
     font-size: var(--tm-font-size-base);
     font-weight: var(--tm-font-weight-semibold);
 }
 
-.tm-document-version-panel__header,
-.tm-document-version-dialog__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--tm-space-2);
-}
-
-.tm-document-version-panel__icon-button,
-.tm-document-version-dialog__icon-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2rem;
-    height: 2rem;
-    color: var(--tm-color-text-muted);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-version-panel__icon-button:hover,
-.tm-document-version-dialog__icon-button:hover {
-    color: var(--tm-color-text);
-    background: var(--tm-color-surface-hover);
-    border-color: var(--tm-color-border);
-}
-
-.tm-document-version-panel__create,
-.tm-document-version-panel__preview button,
-.tm-document-version-panel__confirm button,
-.tm-document-version-dialog__actions button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--tm-space-1);
-    min-height: 2rem;
-    padding: var(--tm-space-1) var(--tm-space-2);
-    color: var(--tm-color-text);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-version-panel__create:hover:not(:disabled),
-.tm-document-version-panel__preview button:hover,
-.tm-document-version-panel__confirm button:hover,
-.tm-document-version-dialog__actions button:hover:not(:disabled) {
-    background: var(--tm-color-surface-hover);
-}
-
-.tm-document-version-panel__status,
-.tm-document-version-panel__empty,
-.tm-document-version-panel__preview,
-.tm-document-version-panel__confirm {
-    display: grid;
-    gap: var(--tm-space-2);
-    margin-top: var(--tm-space-2);
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-sm);
-}
-
-.tm-document-version-panel__confirm {
-    padding: var(--tm-space-2);
-    background: var(--tm-color-warning-subtle);
-    border: 1px solid var(--tm-color-warning);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-version-panel__list {
-    display: grid;
-    gap: var(--tm-space-2);
-    margin: var(--tm-space-3) 0 0;
-    padding: 0;
-    list-style: none;
-}
-
+/* The version actions are library buttons (tm-btn + a variant); only the grid placement is local. */
 .tm-document-side-panel {
-    align-self: stretch;
+    /* Bounded by the viewport, not by the (arbitrarily tall) document next to it: the body scrolls inside. */
+    align-self: start;
+    position: sticky;
+    top: var(--tm-space-2);
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
     min-width: 0;
     width: 100%;
     min-height: 0;
     height: auto;
-    max-height: none;
+    max-height: calc(var(--tm-document-frame-block-size) - 8rem);
     overflow: hidden;
     background: var(--tm-color-surface-elevated);
     border: 1px solid var(--tm-color-border-subtle);
-    border-radius: var(--tm-radius-sm);
-    box-shadow: 0 0.75rem 1.75rem color-mix(in srgb, var(--tm-color-gray-900) 8%, transparent);
+    border-radius: var(--tm-radius-card);
+    box-shadow: var(--tm-shadow-card);
 }
 
 .tm-document-side-panel[data-panel-layout="docked-tabs"] {
@@ -611,10 +1084,12 @@
     grid-template-columns: repeat(auto-fit, minmax(2.75rem, 1fr));
     gap: var(--tm-space-1);
     min-width: 0;
-    padding: var(--tm-space-1);
-    background: var(--tm-color-surface-secondary);
-    border: 1px solid var(--tm-color-border-subtle);
-    border-radius: var(--tm-radius-sm);
+    /* room for the focus ring of a tab that sits on the edge of the row */
+    padding: 2px 0;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--tm-color-border-subtle);
+    border-radius: 0;
 }
 
 .tm-document-side-panel__tab,
@@ -628,13 +1103,190 @@
     color: var(--tm-color-text-muted);
     background: transparent;
     border: 1px solid transparent;
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
 }
 
 .tm-document-side-panel__tab {
     min-width: 0;
     padding: var(--tm-space-1);
     font-size: var(--tm-font-size-xs);
+    border-radius: 0;
+}
+
+/* The desktop inspector: text-only tabs in ONE left-aligned row (Properties, Comments, Revisions, Versions). A narrow inspector
+   scrolls the row sideways instead of wrapping it onto a second line; the close button lives in the header grid, outside the scroller. */
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: var(--tm-space-1);
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs::-webkit-scrollbar {
+    display: none;
+}
+
+/* The overflow cue: side-panel-tabs.mjs publishes which side still hides tabs, and that edge fades out (the mask only uses alpha). */
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs[data-overflow-end="true"] {
+    mask-image: linear-gradient(to right, var(--tm-color-text) calc(100% - var(--tm-space-6)), transparent);
+}
+
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs[data-overflow-start="true"] {
+    mask-image: linear-gradient(to right, transparent, var(--tm-color-text) var(--tm-space-6));
+}
+
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs[data-overflow-start="true"][data-overflow-end="true"] {
+    mask-image: linear-gradient(to right, transparent, var(--tm-color-text) var(--tm-space-6), var(--tm-color-text) calc(100% - var(--tm-space-6)), transparent);
+}
+
+/* The sides are LOGICAL (inline start / end): in a right-to-left row the start is the right edge, so the fade mirrors. The script publishes `data-tabs-dir` (the computed direction of the row); `:dir(rtl)` covers a row it has not reached. */
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs:is([data-tabs-dir="rtl"], :dir(rtl))[data-overflow-end="true"] {
+    mask-image: linear-gradient(to left, var(--tm-color-text) calc(100% - var(--tm-space-6)), transparent);
+}
+
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs:is([data-tabs-dir="rtl"], :dir(rtl))[data-overflow-start="true"] {
+    mask-image: linear-gradient(to left, transparent, var(--tm-color-text) var(--tm-space-6));
+}
+
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs:is([data-tabs-dir="rtl"], :dir(rtl))[data-overflow-start="true"][data-overflow-end="true"] {
+    mask-image: linear-gradient(to left, transparent, var(--tm-color-text) var(--tm-space-6), var(--tm-color-text) calc(100% - var(--tm-space-6)), transparent);
+}
+
+/* The panel is a size container for its own density: a narrow dock (below 23 rem) fits four labels and their count badges on one row by tightening the
+   tab gutter and the type size, so no tab is half-hidden behind the edge fade. */
+.tm-document-side-panel[data-tab-style="text"] {
+    container: tm-doc-panel / inline-size;
+}
+
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tab {
+    flex: 0 0 auto;
+    padding-inline: var(--tm-space-2);
+    font-size: var(--tm-font-size-sm);
+    white-space: nowrap;
+}
+
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__badge {
+    min-width: 1rem;
+    height: 1rem;
+    padding-inline: 0.25rem;
+}
+
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__close {
+    flex: none;
+}
+
+@container tm-doc-panel (width < 23rem) {
+    /* The labels keep a visible gap (phase 25: four tabs read as one run of text at gap 0); the room for it comes from the header's own padding, not from the tabs. */
+    .tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs {
+        gap: var(--tm-space-1);
+    }
+
+    .tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__header {
+        gap: var(--tm-space-1);
+        padding-inline: var(--tm-space-1);
+    }
+
+    .tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__badge {
+        min-width: 0.875rem;
+        height: 0.875rem;
+        padding-inline: 0.125rem;
+    }
+}
+
+/* The count badge leaves the row (visually only: the number stays in the accessible name of the tab, a display:none pill would take it away from a
+   screen reader) when the row REALLY overflows with it - side-panel-tabs.mjs publishes data-tabs-overflow and brings the badge back once the row has
+   grown to the width it needed - or when the dock is below 19 rem. The tab keeps its size (--tm-font-size-sm) and, while the row has room, its gutter
+   (--tm-space-2); a row that overflows takes the gutter down to --tm-space-1 with the pill, and one that still overflows scrolls with the edge fade
+   instead of shrinking the type. Keyed on the panel's own size container, never on the viewport. */
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs[data-tabs-overflow="true"] .tm-document-side-panel__tab {
+    position: relative;
+    /* with the pill gone the row still has to hold four labels at --tm-font-size-sm: the gutter gives way, never the type size */
+    padding-inline: var(--tm-space-1);
+}
+
+.tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tabs[data-tabs-overflow="true"] .tm-document-side-panel__badge {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+@container tm-doc-panel (width < 19rem) {
+    .tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__tab {
+        position: relative;
+    }
+
+    .tm-document-side-panel[data-tab-style="text"] .tm-document-side-panel__badge {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        min-width: 0;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+/* Icon tabs sit in ONE row, whatever the panel width: equal columns that never shrink below the tab size, the close button
+   on its own line under them (it would otherwise take 2rem from a row that has ~230 px for six 44 px tabs), and a scroll as the
+   last resort for a very narrow panel. */
+.tm-document-side-panel[data-tab-style="icon"] .tm-document-side-panel__header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+}
+
+.tm-document-side-panel[data-tab-style="icon"] .tm-document-side-panel__tabs {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(2.25rem, 1fr);
+    gap: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+
+.tm-document-side-panel[data-tab-style="icon"] .tm-document-side-panel__close {
+    justify-self: end;
+    margin-inline-end: var(--tm-space-1);
+}
+
+@media (pointer: coarse) {
+    .tm-document-side-panel[data-tab-style="icon"] .tm-document-side-panel__tabs {
+        grid-auto-columns: minmax(var(--tm-touch-target), 1fr);
+    }
+}
+
+/* Icon tabs (tablet / phone): the label stays as the accessible name (visually hidden, a title tooltip shows it), the badge
+   rides the icon, and a coarse pointer gets finger-sized tabs. */
+.tm-document-side-panel[data-tab-style="icon"] .tm-document-side-panel__tab {
+    position: relative;
+}
+
+.tm-document-side-panel[data-tab-style="icon"] .tm-document-side-panel__badge {
+    position: absolute;
+    /* The badge rides the icon's corner (the tab cell is wider than the icon, so the cell edge would detach it). */
+    inset-block-start: var(--tm-space-1);
+    inset-inline-start: calc(50% + var(--tm-space-1));
+    min-width: 1rem;
+    height: 1rem;
+}
+
+@media (pointer: coarse) {
+    .tm-document-side-panel[data-tab-style="icon"] .tm-document-side-panel__tab {
+        min-width: var(--tm-touch-target);
+        min-height: var(--tm-touch-target);
+    }
+}
+
+.tm-document-side-panel__tab:focus-visible {
+    outline: 2px solid var(--tm-border-color-focus);
+    outline-offset: -2px;
 }
 
 .tm-document-side-panel__tab span:not(.tm-document-side-panel__badge) {
@@ -651,11 +1303,14 @@
     border-color: var(--tm-color-border);
 }
 
-.tm-document-side-panel__tab--active {
+/* Active tab = a primary underline (the tray + raised pill of the pre-redesign editor is gone). */
+.tm-document-side-panel__tab--active,
+.tm-document-side-panel__tab--active:hover {
     color: var(--tm-color-primary);
-    background: var(--tm-color-surface-elevated);
-    border-color: color-mix(in srgb, var(--tm-color-primary) 35%, var(--tm-color-border));
-    box-shadow: var(--tm-shadow-xs, 0 1px 2px color-mix(in srgb, var(--tm-color-gray-900) 8%, transparent));
+    background: transparent;
+    border-color: transparent;
+    border-bottom-color: var(--tm-color-primary);
+    box-shadow: inset 0 -2px 0 var(--tm-color-primary);
 }
 
 .tm-document-side-panel__badge {
@@ -673,10 +1328,16 @@
     line-height: 1;
 }
 
-.tm-document-side-panel__close,
-.tm-document-side-panel__edge-toggle {
+.tm-document-side-panel__close {
     width: 2rem;
     height: 2rem;
+}
+
+/* The same finger-sized square as the folded navigation rail on the other side of the document (a lone square on the document's edge: the close button
+   shares the tab row and keeps its 2rem, or a tab no longer fits the docked tablist). */
+.tm-document-side-panel__edge-toggle {
+    width: var(--tm-touch-target);
+    height: var(--tm-touch-target);
 }
 
 .tm-document-side-panel__edge-toggle {
@@ -734,7 +1395,7 @@
 }
 
 .tm-document-outline-panel__minimap-marker:focus-visible {
-    outline: 2px solid var(--tm-color-focus, var(--tm-color-primary));
+    outline: 2px solid var(--tm-color-primary);
     outline-offset: 2px;
 }
 
@@ -776,7 +1437,7 @@
     color: var(--tm-color-text);
     background: transparent;
     border: 0;
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
     font-size: var(--tm-font-size-sm);
     text-align: start;
     text-overflow: ellipsis;
@@ -797,6 +1458,8 @@
 }
 
 .tm-document-page-navigator {
+    /* The page ratio a thumbnail reserves until the module has measured its page (it then sets this on the thumbnail itself). */
+    --tm-document-thumbnail-aspect: 210 / 297;
     display: grid;
     gap: var(--tm-space-3);
 }
@@ -816,59 +1479,102 @@
     font-size: var(--tm-font-size-sm);
 }
 
+/* Fáze 16: the pages are a grid of paper cards with their number underneath (the reference), not a list of rows. The card is a real, lazily
+   painted picture of the page (a JS-owned canvas inside the thumbnail span - see view/page-thumbnails.mjs) over the paper placeholder. */
 .tm-document-page-navigator__list {
     display: grid;
-    gap: var(--tm-space-2);
+    grid-template-columns: repeat(auto-fill, minmax(var(--tm-space-20), 1fr));
+    gap: var(--tm-space-3);
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
+.tm-document-page-navigator__list > li {
+    min-width: 0;
+}
+
 .tm-document-page-navigator__item {
     display: grid;
-    grid-template-columns: 3rem minmax(0, 1fr);
-    gap: var(--tm-space-2);
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: var(--tm-space-1);
+    align-items: start;
     inline-size: 100%;
-    padding: var(--tm-space-2);
-    color: var(--tm-color-text);
+    padding: var(--tm-space-1);
+    color: var(--tm-color-text-muted);
     background: transparent;
-    border: 1px solid var(--tm-color-border-subtle);
-    border-radius: var(--tm-radius-sm);
-    text-align: start;
+    border: 1px solid transparent;
+    border-radius: var(--tm-radius-control);
+    text-align: center;
     cursor: pointer;
 }
 
-.tm-document-page-navigator__item:hover,
+.tm-document-page-navigator__item:hover {
+    background: var(--tm-color-surface-hover);
+}
+
+/* The keyboard ring is an OUTLINE on the button with an offset, so it sits outside the card frame (the active frame is on the card inside): the two never
+   merge, and a focused active page shows both. */
 .tm-document-page-navigator__item:focus-visible {
     background: var(--tm-color-surface-hover);
-    outline: none;
+    outline: 2px solid var(--tm-border-color-focus);
+    outline-offset: 2px;
 }
 
+/* The active page is framed on its CARD (the picture), and its number takes the primary colour; the frame is a token, never part of the bitmap. */
 .tm-document-page-navigator__item--active {
-    border-color: color-mix(in srgb, var(--tm-color-primary) 45%, var(--tm-color-border));
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--tm-color-primary) 16%, transparent);
+    color: var(--tm-color-primary);
+    font-weight: var(--tm-font-weight-semibold);
 }
 
+.tm-document-page-navigator__item--active .tm-document-page-navigator__thumbnail {
+    border-color: var(--tm-color-primary);
+    box-shadow: 0 0 0 1px var(--tm-color-primary);
+}
+
+/* The paper is the PAGE of the document, not the theme: white in light and in dark mode (the canvas paints the document's own page colour on
+   top). The aspect ratio is the page's, published by the module once it knows the page; A4 until then. */
 .tm-document-page-navigator__thumbnail {
+    position: relative;
     display: block;
-    aspect-ratio: 0.72;
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
+    inline-size: 100%;
+    overflow: hidden;
+    aspect-ratio: var(--tm-document-thumbnail-aspect);
+    background: var(--tm-paper);
+    border: 1px solid var(--tm-paper-border);
     border-radius: var(--tm-radius-xs);
     box-shadow: var(--tm-shadow-xs);
 }
 
-.tm-document-page-navigator__virtual {
+.tm-document-page-navigator__thumbnail > canvas {
     display: block;
     inline-size: 100%;
-    block-size: 100%;
+    /* Never stretched: the canvas is painted at the page's own ratio, so its height follows its width. */
+    block-size: auto;
+}
+
+/* The placeholder (a page that is not painted: not near the viewport yet, not laid out yet, a failed paint, or PageThumbnailMode.Placeholder):
+   a few lines of text on the paper. A virtual page keeps the hatch. Both disappear once the canvas has painted. */
+.tm-document-page-navigator__thumbnail:not([data-thumbnail-state="painted"])::after {
+    content: "";
+    position: absolute;
+    inset: 14% 12%;
+    background: repeating-linear-gradient(to bottom, var(--tm-paper-border) 0 2px, transparent 2px 7px);
+    opacity: 0.5;
+}
+
+.tm-document-page-navigator__thumbnail[data-virtual="true"]:not([data-thumbnail-state="painted"])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    /* The hatch is paper ink too, so it reads the same in both themes (a theme border colour was invisible on the white paper in dark mode). */
     background: repeating-linear-gradient(
         135deg,
         transparent,
         transparent var(--tm-space-1),
-        color-mix(in srgb, var(--tm-color-border) 40%, transparent) var(--tm-space-1),
-        color-mix(in srgb, var(--tm-color-border) 40%, transparent) calc(var(--tm-space-1) * 2)
+        color-mix(in srgb, var(--tm-paper-border) 50%, transparent) var(--tm-space-1),
+        color-mix(in srgb, var(--tm-paper-border) 50%, transparent) calc(var(--tm-space-1) * 2)
     );
 }
 
@@ -880,7 +1586,7 @@
 }
 
 .tm-document-page-navigator__overflow {
-    grid-column: 2;
+    grid-column: 1;
     color: var(--tm-color-warning-text);
     font-size: var(--tm-font-size-xs);
 }
@@ -926,108 +1632,20 @@
     font-size: var(--tm-font-size-sm);
 }
 
-.tm-document-version-panel__item {
-    display: grid;
-    gap: var(--tm-space-1);
-    width: 100%;
-    padding: var(--tm-space-2);
-    text-align: left;
-    color: var(--tm-color-text);
-    background: var(--tm-color-surface-secondary);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-}
+/* ── Modal surfaces rendered in the floating root (phase 1, DE-2.0) ──
+   Temporary hand-rolled modality: phase 5 moves these dialogs onto TmModal and deletes these rules. */
+/* The scrim's own z-index only orders it among the floating root's children: the effective layer is the
+   floating root's (--tm-document-z-floating-ui), because the root is the stacking context. */
 
-.tm-document-version-panel__item:hover,
-.tm-document-version-panel__item--active {
-    border-color: var(--tm-color-primary);
-    background: var(--tm-color-primary-subtle);
-}
-
-.tm-document-version-panel__item-title {
-    color: var(--tm-color-text);
-    font-weight: var(--tm-font-weight-semibold);
-}
-
-.tm-document-version-panel__item-meta,
-.tm-document-version-panel__item-description {
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-xs);
-}
-
-.tm-document-version-dialog {
-    box-sizing: border-box;
-    display: grid;
-    gap: var(--tm-space-3);
-    width: min(52rem, calc(100% - (var(--tm-space-3) * 2)));
-    max-width: calc(100vw - (var(--tm-space-3) * 2));
-    max-height: calc(100vh - (var(--tm-space-3) * 2));
-    margin: var(--tm-space-3) auto;
-    padding: var(--tm-space-3);
-    overflow: auto;
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-    box-shadow: var(--tm-shadow-md);
-}
-
-.tm-document-version-dialog h3 {
-    margin: 0;
-    font-size: var(--tm-font-size-base);
-}
-
-.tm-document-version-dialog label {
-    display: grid;
-    gap: var(--tm-space-1);
+/* Muted secondary text of the comment rail and the version panel. A CLASS, never a bare "span" under the panel:
+   a type selector there out-specified the ink of every .tm-btn label inside the panel (the primary "Create
+   version" label rendered muted grey on the primary fill, ~1.2:1). */
+.tm-document-panel__meta,
+.tm-document-comment-legend__name,
+.tm-document-comment-thread__status,
+.tm-document-comment-entry__external {
     color: var(--tm-color-text-muted);
     font-size: var(--tm-font-size-sm);
-}
-
-.tm-document-version-dialog input,
-.tm-document-version-dialog select,
-.tm-document-version-dialog textarea {
-    width: 100%;
-    min-height: 2.25rem;
-    padding: var(--tm-space-2);
-    color: var(--tm-color-text);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-version-dialog textarea {
-    min-height: 5rem;
-    resize: vertical;
-}
-
-.tm-document-version-dialog__error {
-    padding: var(--tm-space-2);
-    color: var(--tm-color-danger);
-    background: var(--tm-color-danger-subtle);
-    border: 1px solid var(--tm-color-danger);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-version-dialog__actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--tm-space-2);
-}
-
-.tm-document-editor__comment-rail span,
-.tm-document-editor__version-panel span {
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-sm);
-}
-
-.tm-document-editor__version-panel .tm-document-version-panel__item-title {
-    color: var(--tm-color-text);
-}
-
-.tm-document-editor__version-panel .tm-document-version-panel__item-meta,
-.tm-document-editor__version-panel .tm-document-version-panel__item-description {
-    font-size: var(--tm-font-size-xs);
 }
 
 .tm-document-comment-rail__header {
@@ -1042,10 +1660,11 @@
 .tm-document-comment-composer__actions button {
     min-height: 2rem;
     padding: var(--tm-space-1) var(--tm-space-2);
+    font-size: var(--tm-font-size-sm);
     color: var(--tm-color-text);
     background: var(--tm-color-surface);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
 }
 
 .tm-document-comment-rail__header button:hover:not(:disabled),
@@ -1077,7 +1696,7 @@
     padding: var(--tm-space-2);
     background: var(--tm-color-surface);
     border: 1px solid var(--tm-color-border-subtle);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-card);
 }
 
 .tm-document-comment-thread {
@@ -1086,7 +1705,7 @@
     padding: var(--tm-space-3);
     background: var(--tm-color-surface);
     border: 1px solid var(--tm-color-border-subtle);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-card);
 }
 
 .tm-document-comment-thread--selected {
@@ -1193,7 +1812,7 @@
     resize: vertical;
     background: var(--tm-color-surface);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
 }
 
 .tm-document-inline--comment-anchor {
@@ -1220,23 +1839,15 @@
     pointer-events: none;
 }
 
-.tm-wysiwyg-marker--comment {
-    background: color-mix(in srgb, var(--tm-color-warning-subtle) 62%, transparent);
-    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--tm-color-warning) 82%, transparent);
-}
-
-.tm-document-inline--comment-anchor--resolved,
-.tm-wysiwyg-marker--comment[data-comment-status="resolved"] {
+.tm-document-inline--comment-anchor--resolved {
     background: color-mix(in srgb, var(--tm-color-warning-subtle) 46%, transparent);
     box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--tm-color-warning) 55%, transparent);
 }
 
-.tm-document-inline--comment-anchor--resolved::after,
-.tm-wysiwyg-marker--comment[data-comment-status="resolved"]::after {
+.tm-document-inline--comment-anchor--resolved::after {
     background: var(--tm-color-text-muted);
 }
 
-.tm-wysiwyg-marker--comment-active,
 .tm-document-inline--comment-anchor--selected {
     background: color-mix(in srgb, var(--tm-color-warning) 22%, var(--tm-color-warning-subtle));
     box-shadow:
@@ -1244,54 +1855,30 @@
         0 0 0 3px color-mix(in srgb, var(--tm-color-warning) 22%, transparent);
 }
 
-.tm-document-inline--comment-anchor:hover,
-.tm-wysiwyg-marker--comment:hover {
+.tm-document-inline--comment-anchor:hover {
     background: color-mix(in srgb, var(--tm-color-warning-subtle) 78%, transparent);
     box-shadow:
         inset 0 -2px 0 var(--tm-color-warning),
         0 0 0 2px color-mix(in srgb, var(--tm-color-warning) 12%, transparent);
 }
 
-.tm-wysiwyg-marker,
-.tm-document-inline--comment-anchor,
-.tm-document-inline--revision,
-.tm-wysiwyg-revision {
+.tm-document-inline--comment-anchor, .tm-document-inline--revision {
     line-height: inherit;
     vertical-align: baseline;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
 }
 
-.tm-wysiwyg-marker--revision,
-.tm-document-inline--revision,
-.tm-wysiwyg-revision {
+.tm-document-inline--revision {
     position: relative;
     z-index: var(--tm-document-z-revision, 12);
 }
 
-.tm-wysiwyg-marker--comment,
 .tm-document-inline--comment-anchor {
     position: relative;
     z-index: var(--tm-document-z-comment, 14);
 }
 
-.tm-wysiwyg-marker--search,
-.tm-wysiwyg-search-match {
-    position: relative;
-    z-index: var(--tm-document-z-search, 16);
-    background: color-mix(in srgb, var(--tm-color-primary-subtle) 72%, transparent);
-    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--tm-color-primary) 72%, transparent);
-}
-
-.tm-wysiwyg-marker--search-active,
-.tm-wysiwyg-search-match--active {
-    background: color-mix(in srgb, var(--tm-color-primary) 28%, var(--tm-color-primary-subtle));
-    box-shadow:
-        inset 0 0 0 2px var(--tm-color-primary),
-        0 0 0 3px color-mix(in srgb, var(--tm-color-primary) 20%, transparent);
-}
-
-.tm-wysiwyg-marker--revision .tm-wysiwyg-marker--comment,
 .tm-document-inline--revision .tm-document-inline--comment-anchor {
     background: linear-gradient(
         180deg,
@@ -1299,15 +1886,6 @@
         color-mix(in srgb, var(--tm-color-success-subtle) 64%, transparent)
     );
     box-shadow: inset 0 -2px 0 var(--tm-color-warning);
-}
-
-.tm-wysiwyg-marker--search.tm-wysiwyg-marker--comment,
-.tm-wysiwyg-search-match.tm-wysiwyg-marker--comment,
-.tm-wysiwyg-search-match .tm-wysiwyg-marker--comment {
-    background: color-mix(in srgb, var(--tm-color-primary-subtle) 58%, var(--tm-color-warning-subtle));
-    box-shadow:
-        inset 0 -2px 0 var(--tm-color-warning),
-        inset 0 0 0 1px color-mix(in srgb, var(--tm-color-primary) 52%, transparent);
 }
 
 .tm-document-editor__dirty,
@@ -1326,7 +1904,7 @@
     color: var(--tm-color-primary);
     background: transparent;
     border: 1px solid color-mix(in srgb, var(--tm-color-primary) 45%, var(--tm-color-border));
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-card);
     font-size: var(--tm-font-size-xs);
     cursor: pointer;
 }
@@ -1422,107 +2000,7 @@
     color: var(--tm-color-text);
     background: var(--tm-color-surface);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-editor__link-dialog {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: var(--tm-space-2);
-    padding: var(--tm-space-2);
-    border-top: 1px solid var(--tm-color-border);
-    background: var(--tm-color-surface-subtle);
-}
-
-.tm-document-editor__link-dialog label {
-    display: grid;
-    gap: var(--tm-space-1);
-    min-width: min(100%, 18rem);
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-xs);
-}
-
-.tm-document-editor__link-dialog input {
-    min-height: 2rem;
-    padding: 0 var(--tm-space-2);
-    color: var(--tm-color-text);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-header-footer-menu-wrapper,
-.tm-document-page-layout-menu-wrapper {
-    position: relative;
-    display: inline-flex;
-}
-
-.tm-document-header-footer-menu,
-.tm-document-page-layout-inspector {
-    position: absolute;
-    top: calc(100% + var(--tm-space-1));
-    left: 0;
-    z-index: var(--tm-z-popover, 1000);
-    width: min(24rem, calc(100vw - 2rem));
-    max-height: min(70vh, 30rem);
-    overflow: auto;
-    padding: var(--tm-space-2);
-    color: var(--tm-color-text);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-    box-shadow: var(--tm-shadow-lg);
-}
-
-.tm-document-header-footer-menu {
-    display: grid;
-    gap: var(--tm-space-1);
-}
-
-.tm-document-header-footer-menu button {
-    display: grid;
-    grid-template-columns: 1rem minmax(0, 1fr);
-    align-items: center;
-    gap: var(--tm-space-2);
-    min-height: 2rem;
-    padding: var(--tm-space-1) var(--tm-space-2);
-    color: var(--tm-color-text);
-    text-align: left;
-    background: transparent;
-    border: 0;
-    border-radius: var(--tm-radius-xs);
-}
-
-.tm-document-header-footer-menu button:hover,
-.tm-document-header-footer-menu button:focus-visible {
-    background: var(--tm-color-surface-subtle);
-    outline: none;
-}
-
-.tm-document-header-footer-menu__preview {
-    display: block;
-    width: 1.25rem;
-    height: 1.5rem;
-    border: 1px solid var(--tm-color-border);
-    background: linear-gradient(var(--tm-color-surface) 0 0) padding-box;
-    box-shadow: inset 0 -0.25rem 0 color-mix(in srgb, var(--tm-color-primary) 18%, transparent);
-}
-
-.tm-document-header-footer-menu__preview--center {
-    box-shadow: inset 0 -0.25rem 0 color-mix(in srgb, var(--tm-color-primary) 18%, transparent);
-}
-
-.tm-document-header-footer-menu__preview--right {
-    background:
-        linear-gradient(90deg, transparent 0 55%, color-mix(in srgb, var(--tm-color-primary) 35%, transparent) 55% 90%, transparent 90%),
-        var(--tm-color-surface);
-}
-
-.tm-document-header-footer-menu__preview--split {
-    background:
-        linear-gradient(90deg, color-mix(in srgb, var(--tm-color-primary) 28%, transparent) 0 38%, transparent 38% 62%, color-mix(in srgb, var(--tm-color-primary) 35%, transparent) 62% 100%),
-        var(--tm-color-surface);
+    border-radius: var(--tm-radius-control);
 }
 
 .tm-document-header-footer-scope {
@@ -1535,90 +2013,7 @@
     font-size: var(--tm-font-size-sm);
     font-weight: var(--tm-font-weight-medium);
     background: var(--tm-color-primary-subtle);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-page-layout-inspector {
-    display: grid;
-    grid-template-columns: minmax(5rem, 7rem) minmax(0, 1fr);
-    gap: var(--tm-space-2);
-}
-
-.tm-document-page-layout-inspector label {
-    display: grid;
-    gap: var(--tm-space-1);
-    min-width: 0;
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-xs);
-}
-
-.tm-document-page-layout-inspector select,
-.tm-document-page-layout-inspector input {
-    min-height: 2rem;
-    width: 100%;
-    color: var(--tm-color-text);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-page-layout-inspector__segmented {
-    display: inline-flex;
-    gap: var(--tm-space-1);
-}
-
-.tm-document-page-layout-inspector__segment {
-    min-height: 1.75rem;
-    padding: 0 var(--tm-space-2);
-    color: var(--tm-color-text);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-    cursor: pointer;
-}
-
-.tm-document-page-layout-inspector__segment--active {
-    color: var(--tm-color-primary);
-    background: var(--tm-color-primary-subtle);
-    border-color: var(--tm-color-primary);
-}
-
-.tm-document-page-layout-inspector__preview {
-    grid-row: span 3;
-    position: relative;
-    width: 5rem;
-    aspect-ratio: 0.71;
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    box-shadow: var(--tm-shadow-sm);
-}
-
-.tm-document-page-layout-inspector__preview[data-orientation="landscape"] {
-    width: 6.5rem;
-    aspect-ratio: 1.41;
-}
-
-.tm-document-page-layout-inspector__preview span {
-    position: absolute;
-    inset: 18% 14%;
-    border: 1px dashed color-mix(in srgb, var(--tm-color-primary) 55%, transparent);
-    background: color-mix(in srgb, var(--tm-color-primary) 6%, transparent);
-}
-
-.tm-document-page-layout-inspector__grid {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--tm-space-2);
-}
-
-.tm-document-editor__link-dialog button {
-    min-height: 2rem;
-    padding: 0 var(--tm-space-3);
-    color: var(--tm-color-text);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-card);
 }
 
 .tm-document-editor__link-error {
@@ -1633,18 +2028,16 @@
 }
 
 .tm-document-insert-panel button,
-.tm-document-image-dialog button,
 .tm-document-revisions-panel button {
     min-height: 2rem;
     padding: var(--tm-space-1) var(--tm-space-2);
     color: var(--tm-color-text);
     background: var(--tm-color-surface);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
 }
 
 .tm-document-insert-panel button:hover,
-.tm-document-image-dialog button:hover,
 .tm-document-revisions-panel button:hover {
     background: var(--tm-color-surface-hover);
 }
@@ -1664,30 +2057,7 @@
     outline-offset: -2px;
 }
 
-.tm-wysiwyg-table-cell--active {
-    outline: 2px solid var(--tm-color-primary);
-    outline-offset: -2px;
-}
-
-.tm-wysiwyg-table-cell--range-selected {
-    background: var(--tm-color-primary-subtle);
-    box-shadow: inset 0 0 0 2px var(--tm-color-primary);
-}
-
-.tm-wysiwyg-table-handle {
-    inline-size: 1rem;
-    block-size: 1rem;
-    padding: 0;
-    color: var(--tm-color-primary);
-    background: var(--tm-color-primary-subtle);
-    border: 1px solid var(--tm-color-primary);
-    border-radius: var(--tm-radius-xs);
-    cursor: pointer;
-}
-
-.tm-document-table-toolbar,
-.tm-document-table-properties,
-.tm-document-cell-properties {
+.tm-document-table-toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1697,20 +2067,11 @@
     color: var(--tm-color-text);
     background: var(--tm-color-surface-elevated);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-md);
+    border-radius: var(--tm-radius-card);
     box-shadow: var(--tm-shadow-lg);
 }
 
-.tm-document-table-properties,
-.tm-document-cell-properties {
-    align-items: stretch;
-    flex-direction: column;
-    inline-size: min(22rem, calc(100vw - var(--tm-space-6)));
-}
-
-.tm-document-table-toolbar button,
-.tm-document-table-properties button,
-.tm-document-cell-properties button {
+.tm-document-table-toolbar button {
     display: inline-flex;
     align-items: center;
     gap: var(--tm-space-1);
@@ -1719,63 +2080,10 @@
     color: var(--tm-color-text);
     background: var(--tm-color-surface);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-table-properties header,
-.tm-document-cell-properties header,
-.tm-document-table-properties label,
-.tm-document-cell-properties label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--tm-space-2);
-}
-
-.tm-document-table-properties input,
-.tm-document-table-properties select,
-.tm-document-cell-properties input,
-.tm-document-cell-properties select {
-    min-inline-size: 7rem;
-}
-
-.tm-document-table-properties__segmented,
-.tm-document-cell-properties__segmented {
-    display: inline-flex;
-    gap: var(--tm-space-1);
-}
-
-.tm-document-table-properties__segment--active,
-.tm-document-cell-properties__segment--active {
-    color: var(--tm-color-primary);
-    background: var(--tm-color-primary-subtle);
-    border-color: var(--tm-color-primary);
-}
-
-.tm-document-cell-properties__meta {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--tm-space-2);
-    margin: 0;
-}
-
-.tm-document-cell-properties__meta div {
-    display: grid;
-    gap: var(--tm-space-1);
-}
-
-.tm-document-cell-properties__meta dt {
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-xs);
-}
-
-.tm-document-cell-properties__meta dd {
-    margin: 0;
+    border-radius: var(--tm-radius-control);
 }
 
 .tm-document-image-editor__fields,
-.tm-document-image-dialog,
-.tm-document-image-inspector,
 .tm-document-image-wrap-panel,
 .tm-document-notes-editor,
 .tm-document-revisions-panel,
@@ -1786,7 +2094,7 @@
     padding: var(--tm-space-3);
     background: var(--tm-color-surface-secondary);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
 }
 
 .tm-document-image-editor__fields {
@@ -1794,8 +2102,6 @@
 }
 
 .tm-document-image-editor__fields label,
-.tm-document-image-dialog label,
-.tm-document-image-inspector__field,
 .tm-document-note-editor,
 .tm-document-header-footer-surface {
     display: grid;
@@ -1805,8 +2111,6 @@
 }
 
 .tm-document-image-editor__fields input,
-.tm-document-image-dialog input,
-.tm-document-image-inspector input,
 .tm-document-note-editor input,
 .tm-document-header-footer-surface input {
     width: 100%;
@@ -1814,206 +2118,12 @@
     color: var(--tm-color-text);
     background: var(--tm-color-surface);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-image-insert-menu-wrapper {
-    position: relative;
-    z-index: calc(var(--tm-z-popover, 1000) + 20);
-}
-
-.tm-document-image-insert-menu {
-    position: absolute;
-    z-index: calc(var(--tm-z-popover, 1000) + 21);
-    inset-block-start: calc(100% + var(--tm-space-1));
-    inset-inline-start: 0;
-    display: grid;
-    min-width: 13rem;
-    padding: var(--tm-space-1);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-    box-shadow: var(--tm-shadow-lg);
-}
-
-.tm-document-image-insert-menu button,
-.tm-document-image-inspector__command,
-.tm-document-image-inspector__swatch {
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-start;
-    gap: var(--tm-space-1);
-    min-height: 2rem;
-    padding: var(--tm-space-1) var(--tm-space-2);
-    color: var(--tm-color-text);
-    font: inherit;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--tm-radius-sm);
-    cursor: pointer;
-}
-
-.tm-document-image-insert-menu button:hover:not(:disabled),
-.tm-document-image-insert-menu button:focus-visible,
-.tm-document-image-inspector__command:hover,
-.tm-document-image-inspector__command:focus-visible,
-.tm-document-image-inspector__swatch:hover,
-.tm-document-image-inspector__swatch:focus-visible {
-    background: var(--tm-color-primary-subtle);
-    outline: none;
-}
-
-.tm-document-image-insert-menu button:disabled {
-    color: var(--tm-color-text-muted);
-    cursor: not-allowed;
-    opacity: 0.6;
-}
-
-.tm-document-image-inspector {
-    box-sizing: border-box;
-    width: min(100vw - var(--tm-space-4), 22rem);
-    max-width: 100%;
-    max-height: calc(100vh - var(--tm-space-8));
-    align-content: start;
-    overflow: auto;
-}
-
-.tm-document-image-inspector__header,
-.tm-document-image-inspector__group,
-.tm-document-image-inspector__size {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--tm-space-2);
-}
-
-.tm-document-image-inspector__header {
-    font-weight: var(--tm-font-weight-semibold);
-    color: var(--tm-color-text);
-}
-
-.tm-document-image-inspector__section {
-    overflow: hidden;
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border-subtle);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-image-inspector__section summary {
-    display: flex;
-    align-items: center;
-    gap: var(--tm-space-2);
-    min-height: 2rem;
-    padding: var(--tm-space-2);
-    color: var(--tm-color-text);
-    font-weight: var(--tm-font-weight-semibold);
-    cursor: pointer;
-    list-style: none;
-}
-
-.tm-document-image-inspector__section summary::-webkit-details-marker {
-    display: none;
-}
-
-.tm-document-image-inspector__section summary::after {
-    margin-inline-start: auto;
-    color: var(--tm-color-text-muted);
-    content: "+";
-}
-
-.tm-document-image-inspector__section[open] summary::after {
-    content: "-";
-}
-
-.tm-document-image-inspector__section-body {
-    display: grid;
-    gap: var(--tm-space-2);
-    padding: 0 var(--tm-space-2) var(--tm-space-2);
-}
-
-.tm-document-image-inspector__group {
-    padding-block-start: var(--tm-space-1);
-    border-block-start: 1px solid var(--tm-color-border-subtle);
-}
-
-.tm-document-image-inspector__section-body .tm-document-image-inspector__group[role="group"] {
-    display: inline-flex;
-    width: fit-content;
-    max-width: 100%;
-    gap: 0;
-    padding: var(--tm-space-1);
-    background: var(--tm-color-surface-secondary);
-    border: 1px solid var(--tm-color-border-subtle);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-image-inspector__size {
-    align-items: flex-start;
-}
-
-.tm-document-image-inspector__size .tm-document-image-inspector__field {
-    flex: 1 1 8rem;
-}
-
-.tm-document-image-inspector__checkbox {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-}
-
-.tm-document-image-inspector__checkbox input {
-    width: auto;
-}
-
-.tm-document-image-inspector__asset {
-    display: grid;
-    gap: var(--tm-space-1);
-    padding: var(--tm-space-2);
-    color: var(--tm-color-text-muted);
-    background: var(--tm-color-surface-secondary);
-    border: 1px solid var(--tm-color-border-subtle);
-    border-radius: var(--tm-radius-sm);
-    font-size: var(--tm-font-size-xs);
-}
-
-.tm-document-image-inspector__asset strong {
-    overflow: hidden;
-    color: var(--tm-color-text);
-    font-weight: var(--tm-font-weight-medium);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.tm-document-image-inspector input[readonly] {
-    color: var(--tm-color-text-muted);
-    background: var(--tm-color-surface-secondary);
-}
-
-.tm-document-image-inspector__swatch--active {
-    color: var(--tm-color-primary);
-    background: var(--tm-color-primary-subtle);
-    border-color: var(--tm-color-primary);
-}
-
-.tm-document-image-inspector__section-body .tm-document-image-inspector__group[role="group"] .tm-document-image-inspector__swatch {
-    justify-content: center;
-    min-width: 2rem;
-    min-height: 2rem;
-    padding: var(--tm-space-1);
-    border-radius: var(--tm-radius-xs);
-}
-
-.tm-document-image-inspector__warning {
-    padding: var(--tm-space-1) var(--tm-space-2);
-    color: var(--tm-color-warning-text, var(--tm-color-text));
-    background: var(--tm-color-warning-subtle, var(--tm-color-surface-secondary));
-    border: 1px solid var(--tm-color-warning-border, var(--tm-color-border));
-    border-radius: var(--tm-radius-sm);
-    font-size: var(--tm-font-size-xs);
+    border-radius: var(--tm-radius-control);
 }
 
 .tm-document-image-wrap-panel {
     width: fit-content;
-    max-width: min(24rem, calc(100vw - var(--tm-space-6)));
+    max-width: min(calc(24rem + var(--tm-space-8)), calc(100vw - var(--tm-space-6)));
     align-content: start;
     gap: var(--tm-space-2);
     background: var(--tm-color-surface-elevated);
@@ -2036,11 +2146,12 @@
 .tm-document-image-wrap-panel__group--segmented {
     width: fit-content;
     max-width: 100%;
+    flex-wrap: nowrap;
     gap: 0;
     padding: var(--tm-space-1);
     background: var(--tm-color-surface-secondary);
     border: 1px solid var(--tm-color-border-subtle);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-card);
 }
 
 .tm-document-image-wrap-panel__group--segmented .tm-document-image-wrap-panel__label {
@@ -2048,9 +2159,24 @@
     margin-inline-end: var(--tm-space-1);
 }
 
+/* ActionsOnly (beside an open Image inspector): the one row is the whole card - no gap to a second row. */
+.tm-document-image-wrap-panel[data-actions-only="true"] {
+    gap: 0;
+}
+
 .tm-document-image-wrap-panel__group:last-child {
     padding-block-end: 0;
     border-block-end: 0;
+}
+
+/* Inside the floating object card the panel is the card's CONTENT, not a second card: the card already has the surface, the border, the radius and the
+   shadow, so the panel keeps none of them (a card inside a card read as a double frame). */
+.tm-document-editor__mini-toolbar--object .tm-document-image-wrap-panel {
+    padding: var(--tm-space-1);
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
 }
 
 .tm-document-image-wrap-panel__label {
@@ -2072,7 +2198,7 @@
     font-size: var(--tm-font-size-xs);
     background: var(--tm-color-surface);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
     cursor: pointer;
 }
 
@@ -2084,13 +2210,48 @@
     border-radius: var(--tm-radius-xs);
 }
 
-.tm-document-image-wrap-panel__btn:hover,
+/* Hover is only the neutral surface (the inspector tiles' rule): a hovered radio must not read as the CHECKED one. The checked radio keeps the primary tint. */
+.tm-document-image-wrap-panel__btn:hover {
+    background: var(--tm-color-surface-hover);
+}
+
 .tm-document-image-wrap-panel__btn:focus-visible,
 .tm-document-image-wrap-panel__btn--active {
     color: var(--tm-color-primary);
     background: var(--tm-color-primary-subtle);
     border-color: var(--tm-color-primary);
     outline: none;
+}
+
+.tm-document-image-wrap-panel__btn--active:hover {
+    background: var(--tm-color-primary-subtle);
+}
+
+/* A roving radio keeps ONE tab stop that moves with the arrows: the keyboard focus is an outline inside the button, distinct from the tint of the checked radio. */
+.tm-document-image-wrap-panel__btn:focus-visible {
+    outline: 2px solid var(--tm-color-text);
+    outline-offset: -2px;
+}
+
+/* The wrap modes and the position are radio groups (decision DE-IMAGE-TILES-RADIOGROUP): the checked radio is told apart in forced colors too - filled with Highlight under
+   HighlightText (its glyph follows currentColor) - and the keyboard focus is an outline inside the button (the card clips an outer one). */
+@media (forced-colors: active) {
+    .tm-document-image-wrap-panel__btn--active,
+    .tm-document-image-wrap-panel__btn[aria-checked="true"] {
+        forced-color-adjust: none;
+        color: HighlightText;
+        background: Highlight;
+        border-color: Highlight;
+    }
+
+    .tm-document-image-wrap-panel__btn:focus-visible {
+        outline: 2px solid CanvasText;
+        outline-offset: -3px;
+    }
+
+    .tm-document-image-wrap-panel__btn[aria-checked="true"]:focus-visible {
+        outline-color: HighlightText;
+    }
 }
 
 .tm-document-image-wrap-panel__btn--danger:hover,
@@ -2117,7 +2278,7 @@
     color: var(--tm-color-text);
     background: var(--tm-color-surface);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
 }
 
 .tm-document-image-wrap-panel__checkbox-label {
@@ -2149,90 +2310,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--tm-space-2);
-}
-
-.tm-document-version-panel__diff-actions {
-    display: flex;
-    gap: var(--tm-space-1);
-    padding: var(--tm-space-1) 0 var(--tm-space-2);
-}
-
-.tm-document-version-panel__diff-button {
-    display: inline-flex;
-    align-items: center;
-    min-height: 1.75rem;
-    padding: 0 var(--tm-space-2);
-    color: var(--tm-color-text-muted);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-    cursor: pointer;
-}
-
-.tm-document-version-panel__diff-button--active {
-    color: var(--tm-color-primary);
-    border-color: var(--tm-color-primary);
-    background: var(--tm-color-primary-subtle);
-}
-
-.tm-document-diff {
-    display: grid;
-    gap: var(--tm-space-3);
-    margin-top: var(--tm-space-3);
-    padding-top: var(--tm-space-3);
-    border-top: 1px solid var(--tm-color-border);
-}
-
-.tm-document-diff__header {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--tm-space-2);
-    align-items: center;
-}
-
-.tm-document-diff__header h4,
-.tm-document-diff__pane h5 {
-    margin: 0;
-}
-
-.tm-document-diff__side-by-side {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--tm-space-2);
-}
-
-.tm-document-diff__pane {
-    min-width: 0;
-    display: grid;
-    gap: var(--tm-space-1);
-}
-
-.tm-document-diff__pane pre {
-    margin: 0;
-    min-height: 7rem;
-    max-height: 14rem;
-    overflow: auto;
-    white-space: pre-wrap;
-    padding: var(--tm-space-2);
-    color: var(--tm-color-text);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-diff__inline {
-    line-height: 1.8;
-}
-
-.tm-document-diff__segment--added {
-    color: var(--tm-color-success-text);
-    background: var(--tm-color-success-subtle);
-}
-
-.tm-document-diff__segment--removed {
-    color: var(--tm-color-danger-text);
-    background: var(--tm-color-danger-subtle);
-    text-decoration: line-through;
 }
 
 .tm-document-cursors {
@@ -2287,29 +2364,29 @@
 
 .tm-document-paste-report {
     position: absolute;
-    right: var(--tm-space-4, 16px);
-    bottom: var(--tm-space-4, 16px);
+    right: var(--tm-space-4);
+    bottom: var(--tm-space-4);
     width: min(420px, calc(100vw - 32px));
-    padding: var(--tm-space-3, 12px);
-    border: 1px solid var(--tm-color-warning, #f59e0b);
-    border-radius: var(--tm-radius-md, 6px);
-    background: var(--tm-color-surface, #fff);
-    box-shadow: var(--tm-shadow-lg, 0 12px 32px rgb(0 0 0 / 0.16));
-    color: var(--tm-color-text, #1f2937);
-    font-size: var(--tm-font-size-sm, 14px);
+    padding: var(--tm-space-3);
+    border: 1px solid var(--tm-color-warning);
+    border-radius: var(--tm-radius-card);
+    background: var(--tm-color-surface);
+    box-shadow: var(--tm-shadow-popover);
+    color: var(--tm-color-text);
+    font-size: var(--tm-font-size-sm);
 }
 
 .tm-document-paste-report__summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: var(--tm-space-2, 8px);
+    gap: var(--tm-space-2);
     align-items: center;
 }
 
 .tm-document-paste-report__summary button {
-    border: 1px solid var(--tm-color-border, #d1d5db);
-    border-radius: var(--tm-radius-sm, 4px);
-    background: var(--tm-color-surface-muted, #f9fafb);
+    border: 1px solid var(--tm-color-border);
+    border-radius: var(--tm-radius-control);
+    background: var(--tm-color-surface-muted);
     color: inherit;
     font: inherit;
     cursor: pointer;
@@ -2317,9 +2394,9 @@
 
 .tm-document-paste-report__details {
     display: grid;
-    gap: var(--tm-space-1, 4px);
-    margin: var(--tm-space-2, 8px) 0 0;
-    padding-left: var(--tm-space-4, 16px);
+    gap: var(--tm-space-1);
+    margin: var(--tm-space-2) 0 0;
+    padding-left: var(--tm-space-4);
 }
 
 .tm-document-paste-report__details li {
@@ -2340,63 +2417,31 @@
     min-inline-size: 0;
 }
 
-.tm-document-editor__page-surface:focus-within {
+/* The ring is the keyboard's: the engine marks its host data-focus-visible="true" only for a focus that arrived from the keyboard (Tab into the page).
+   The hidden textarea always matches :focus-visible, so a :focus-within ring painted after every mouse click into the document. */
+.tm-document-editor__page-surface:has([data-focus-visible="true"]) {
     outline: 2px solid var(--tm-color-primary);
     outline-offset: 2px;
 }
 
-.tm-document-version-panel__preview {
-    border-left: 3px solid var(--tm-color-primary);
-    background: var(--tm-color-primary-subtle);
+/* A bounded frame (phase 13): the page surface is as tall as the whole document, so its ring was clipped by the scroller and showed as ONE stray blue
+   line at the right edge of the visible column (a ring on the scroller would be painted UNDER the canvas pages and show up the same way). The focus
+   indicator of the canvas is the engine's own: the caret, the selection and the outline of the active page. */
+.tm-document-editor[data-frame="bounded"] .tm-document-editor__page-surface:has([data-focus-visible="true"]) {
+    outline: none;
 }
 
-.tm-document-diff__segment--added,
-.tm-document-diff__segment--removed {
-    padding: 0 var(--tm-space-1);
-    border-radius: var(--tm-radius-xs);
+/* The print preview is a read-only view of the pages: a focus frame around the whole preview area reads as an error state, the toolbar and the actions
+   carry their own focus rings. */
+.tm-document-editor__workspace--print-preview .tm-document-editor__page-surface:has([data-focus-visible="true"]) {
+    outline: none;
 }
 
-[data-theme="dark"] .tm-document-editor,
-.tm-dark .tm-document-editor {
-    background:
-        linear-gradient(180deg, var(--tm-color-surface), color-mix(in srgb, var(--tm-color-surface) 82%, var(--tm-color-gray-900)));
-    border-color: var(--tm-color-border-subtle);
-}
-
-[data-theme="dark"] .tm-document-editor__page-surface,
-.tm-dark .tm-document-editor__page-surface {
-    background: var(--tm-color-surface-elevated);
-    border-color: var(--tm-color-border-subtle);
-}
-
-[data-theme="dark"] .tm-document-editor__empty,
-.tm-dark .tm-document-editor__empty {
-    background: var(--tm-color-surface);
-    border-color: var(--tm-color-border-subtle);
-}
-
-[data-theme="dark"] .tm-document-diff__pane pre,
-.tm-dark .tm-document-diff__pane pre {
-    background: var(--tm-color-surface-elevated);
-    border-color: var(--tm-color-border-subtle);
-}
-
-[data-theme="dark"] .tm-document-editor__page-surface:focus-within,
-.tm-dark .tm-document-editor__page-surface:focus-within {
-    outline-color: var(--tm-color-primary);
-}
-
-@media (max-width: 36rem) {
+/* Phone container: ONE column, the document only. The inspector is a sheet of the floating root (phase 8). */
+@container tm-doc-editor (width < 640px) {
     .tm-document-editor__workspace {
-        grid-template-columns: minmax(0, 1fr);
         gap: var(--tm-space-3);
         overflow: hidden;
-    }
-
-    .tm-document-side-panel {
-        order: 2;
-        height: auto;
-        max-height: min(24rem, 42vh);
     }
 
     .tm-document-editor__comment-rail,
@@ -2405,11 +2450,13 @@
     }
 }
 
-@media (max-width: 40rem) {
-    .tm-document-editor {
-        border-radius: 0;
-    }
+/* The root's flat corners are the one rule the root itself needs: it is outside the size container, so it follows the
+   resolved layout (data-layout). Everything below answers to the container. */
+.tm-document-editor[data-layout="mobile"] {
+    border-radius: 0;
+}
 
+@container tm-doc-editor (width < 640px) {
     .tm-document-editor__workspace {
         gap: var(--tm-space-2);
         padding: var(--tm-space-2);
@@ -2423,17 +2470,7 @@
         padding: 0;
     }
 
-    .tm-document-wysiwyg-host.tm-wysiwyg-host--paginated {
-        padding: var(--tm-space-3);
-    }
-
-    .tm-document-wysiwyg-host.tm-wysiwyg-host--paginated .tm-wysiwyg-page {
-        width: var(--tm-document-page-width, 210mm) !important;
-        max-width: none;
-        zoom: var(--tm-document-page-fit-zoom, 1);
-    }
-
-    .tm-document-editor__status-bar {
+            .tm-document-editor__status-bar {
         align-items: flex-start;
         flex-direction: column;
         gap: var(--tm-space-1);
@@ -2444,11 +2481,6 @@
         width: 100%;
         flex-wrap: wrap;
         gap: var(--tm-space-2);
-    }
-
-    .tm-document-editor__page-header {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
     }
 
     .tm-document-heading--h1 {
@@ -2464,1622 +2496,141 @@
         overflow-x: auto;
     }
 
-    .tm-document-diff__side-by-side {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .tm-document-version-dialog {
-        position: fixed;
-        inset: var(--tm-space-2);
-        z-index: var(--tm-z-modal);
-        width: auto;
-        max-width: none;
-        max-height: none;
-        margin: 0;
-    }
-
-    .tm-document-editor__comment-rail,
-    .tm-document-editor__version-panel {
-        max-height: none;
-    }
-
-    .tm-document-side-panel {
-        position: relative;
-        inset: auto;
-        z-index: 1;
-        width: 100%;
-        height: auto;
-        max-height: min(20rem, 42vh);
-    }
-
-    .tm-document-side-panel__tabs {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
 }
 
-/* ── WYSIWYG JS Engine Surface ─────────────────────────────────────────── */
-
-.tm-document-wysiwyg-host {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    min-width: 0;
-    min-height: 28rem;
-    padding: var(--tm-space-4);
-    max-width: 100%;
-    color: var(--tm-color-text);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-    outline: none;
+/* The region F6 just entered shows a ring for a moment (region-cycle.mjs sets data-region-focus; a pointer action clears it), so
+   the keyboard user sees where the cycle landed even when the focused control itself is small. */
+[data-focus-region][data-region-focus] {
+    outline: 2px solid var(--tm-border-color-focus);
+    outline-offset: -2px;
 }
 
-.tm-document-wysiwyg-host:focus-within {
-    box-shadow: 0 0 0 2px var(--tm-color-primary);
-}
-
-.tm-wysiwyg-remote-cursors {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    z-index: 35;
-}
-
-.tm-wysiwyg-remote-cursor {
-    position: absolute;
-    display: inline-flex;
-    align-items: flex-start;
-    min-height: 1.25rem;
-    color: var(--tm-wysiwyg-remote-cursor-color, var(--tm-color-primary));
-    transform: translateY(-1px);
-}
-
-.tm-wysiwyg-remote-cursor__bar {
-    width: 2px;
-    height: 1.25rem;
-    background: currentColor;
-    box-shadow: 0 0 0 1px var(--tm-color-surface);
-}
-
-.tm-wysiwyg-remote-cursor__label {
-    margin-left: var(--tm-space-1);
-    padding: 0 var(--tm-space-1);
-    max-width: 10rem;
-    overflow: hidden;
-    /* This is the ONE place where the ink does NOT sit on a primary fill: the background is
-       --tm-wysiwyg-remote-cursor-color, a per-collaborator RUNTIME colour. --tm-color-on-primary is
-       therefore the wrong name here, and once it flips to dark ink in the dark theme it would stop
-       being the theme-independent white this label was built on — a behaviour change, not just a gap
-       in coverage. It gets its own paired knob instead, defaulting to white exactly as before: whoever
-       sets the cursor colour sets the ink with it. Computing the ink from the background's luminance
-       (color-mix / light-dark) is the real fix and is recorded as a carry-forward. */
-    color: var(--tm-wysiwyg-remote-cursor-ink, var(--tm-color-white));
-    background: var(--tm-wysiwyg-remote-cursor-color, var(--tm-color-primary));
-    border-radius: var(--tm-radius-xs);
-    font-size: var(--tm-font-size-xs);
-    line-height: 1.25rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* Phase 11: Pagination mode - grey background with white A4 pages */
-.tm-document-wysiwyg-host.tm-wysiwyg-host--paginated {
-    gap: var(--tm-space-6);
-    align-items: center;
-    padding: var(--tm-space-6);
-    max-height: calc(100vh - 10rem);
-    overflow: auto;
-    overscroll-behavior: contain;
-    background:
-        linear-gradient(180deg, color-mix(in srgb, var(--tm-color-surface) 68%, var(--tm-color-gray-100)), var(--tm-color-surface-secondary));
-    border: 1px solid var(--tm-color-border-subtle);
-    box-shadow: inset 0 1px 0 var(--tm-color-surface);
-    container-type: inline-size;
-}
-
-[data-theme="dark"] .tm-document-wysiwyg-host.tm-wysiwyg-host--paginated,
-.tm-dark .tm-document-wysiwyg-host.tm-wysiwyg-host--paginated {
-    background: var(--tm-color-gray-800);
-}
-
-.tm-wysiwyg-page {
-    position: relative;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    flex: 0 0 auto;
-    max-width: none;
-    background: var(--tm-color-surface);
-    box-shadow: 0 1.2rem 2.8rem color-mix(in srgb, var(--tm-color-gray-900) 18%, transparent),
-        0 0.15rem 0.45rem color-mix(in srgb, var(--tm-color-gray-900) 10%, transparent);
-    border: 1px solid color-mix(in srgb, var(--tm-color-border) 65%, transparent);
-    border-radius: 2px;
-    overflow: hidden;
-    zoom: var(--tm-document-zoom, 1);
-}
-
-.tm-document-wysiwyg-host--zoom-page-width .tm-wysiwyg-page {
-    width: var(--tm-document-page-width, 210mm) !important;
-    max-width: none;
-    zoom: var(--tm-document-page-fit-zoom, 1);
-}
-
-.tm-document-wysiwyg-host--ruler.tm-wysiwyg-host--paginated::before {
-    content: "";
+/* ── Navigation column (DE-1.1, desktop only) ────────────────────────────────────────────────────────── */
+.tm-document-navigation {
     position: sticky;
-    top: 0;
-    z-index: 2;
-    flex: 0 0 auto;
-    width: min(var(--tm-document-page-width, 210mm), calc(100% - (2 * var(--tm-space-6))));
-    height: 1rem;
-    border: 1px solid color-mix(in srgb, var(--tm-color-border) 70%, transparent);
-    border-radius: var(--tm-radius-xs);
-    background:
-        linear-gradient(
-            90deg,
-            transparent 0,
-            transparent var(--tm-document-page-margin-left, 25.4mm),
-            color-mix(in srgb, var(--tm-color-primary) 8%, transparent) var(--tm-document-page-margin-left, 25.4mm),
-            color-mix(in srgb, var(--tm-color-primary) 8%, transparent) calc(100% - var(--tm-document-page-margin-right, 25.4mm)),
-            transparent calc(100% - var(--tm-document-page-margin-right, 25.4mm))
-        ),
-        repeating-linear-gradient(
-            90deg,
-            color-mix(in srgb, var(--tm-color-border) 65%, transparent) 0 1px,
-            transparent 1px 12px,
-            color-mix(in srgb, var(--tm-color-border-subtle) 70%, transparent) 12px 13px,
-            transparent 13px 24px
-        ),
-        color-mix(in srgb, var(--tm-color-surface) 92%, transparent);
-    box-shadow: 0 0.15rem 0.35rem color-mix(in srgb, var(--tm-color-gray-900) 5%, transparent);
-}
-
-[data-theme="dark"] .tm-wysiwyg-page,
-.tm-dark .tm-wysiwyg-page {
-    background: var(--tm-color-surface-elevated);
-    box-shadow: var(--tm-shadow-md);
-}
-
-.tm-wysiwyg-page--overflow {
-    outline: 2px dashed var(--tm-color-warning);
-    outline-offset: -2px;
-}
-
-.tm-wysiwyg-page--virtual {
-    visibility: hidden;
-    pointer-events: none;
-}
-
-/* Phase 12: Header/Footer regions */
-.tm-wysiwyg-page__header,
-.tm-wysiwyg-page__footer {
-    position: relative;
-    box-sizing: border-box;
-    flex: 0 0 auto;
-    min-height: var(--tm-document-header-distance-from-top, 12.7mm);
-    padding: var(--tm-space-1) 0;
-    font-size: var(--tm-font-size-sm);
-    color: var(--tm-color-text-muted);
-    border: 1px dashed transparent;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-
-.tm-wysiwyg-page__header {
-    border-bottom: 1px solid color-mix(in srgb, var(--tm-color-gray-300) 80%, transparent);
-    margin-bottom: var(--tm-space-2);
-}
-
-.tm-wysiwyg-page__footer {
-    min-height: var(--tm-document-footer-distance-from-bottom, 12.7mm);
-    border-top: 1px solid color-mix(in srgb, var(--tm-color-gray-300) 80%, transparent);
-    margin-top: var(--tm-space-2);
-}
-
-.tm-wysiwyg-field {
-    display: inline-flex;
-    align-items: baseline;
-    min-width: 1ch;
-    padding: 0 0.15rem;
-    border-radius: var(--tm-radius-xs);
-    background: color-mix(in srgb, var(--tm-color-primary) 9%, transparent);
-    color: var(--tm-color-text);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tm-color-primary) 18%, transparent);
-    white-space: nowrap;
-    cursor: default;
-    user-select: none;
-}
-
-.tm-wysiwyg-field:focus {
-    outline: 2px solid var(--tm-color-primary);
-    outline-offset: 1px;
-}
-
-/* Empty state: show subtle dashed border to indicate editability */
-.tm-wysiwyg-page__header--empty,
-.tm-wysiwyg-page__footer--empty {
-    border: 1px dashed transparent;
-    border-radius: var(--tm-radius-xs);
-    min-height: 2rem;
-}
-
-.tm-wysiwyg-page__header--empty::before,
-.tm-wysiwyg-page__footer--empty::before {
-    content: attr(data-placeholder);
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--tm-font-size-xs);
-    text-transform: capitalize;
-    color: var(--tm-text-tertiary);
-    opacity: 0;
-    pointer-events: none;
-}
-
-.tm-wysiwyg-page__header--empty:hover,
-.tm-wysiwyg-page__footer--empty:hover,
-.tm-wysiwyg-page__header--empty:focus,
-.tm-wysiwyg-page__footer--empty:focus,
-.tm-wysiwyg-page__header--empty:focus-within,
-.tm-wysiwyg-page__footer--empty:focus-within,
-.tm-document-wysiwyg-host[data-active-region="Header"] .tm-wysiwyg-page__header--empty,
-.tm-document-wysiwyg-host[data-active-region="Footer"] .tm-wysiwyg-page__footer--empty {
-    border-color: color-mix(in srgb, var(--tm-color-gray-300) 65%, transparent);
-}
-
-.tm-wysiwyg-page__header--empty:hover::before,
-.tm-wysiwyg-page__footer--empty:hover::before,
-.tm-wysiwyg-page__header--empty:focus::before,
-.tm-wysiwyg-page__footer--empty:focus::before,
-.tm-wysiwyg-page__header--empty:focus-within::before,
-.tm-wysiwyg-page__footer--empty:focus-within::before,
-.tm-document-wysiwyg-host[data-active-region="Header"] .tm-wysiwyg-page__header--empty::before,
-.tm-document-wysiwyg-host[data-active-region="Footer"] .tm-wysiwyg-page__footer--empty::before {
-    opacity: 1;
-}
-
-/* Hover/active states for better UX */
-.tm-wysiwyg-page__header:hover,
-.tm-wysiwyg-page__footer:hover {
-    background: color-mix(in srgb, var(--tm-color-gray-50) 70%, transparent);
-}
-
-.tm-wysiwyg-page__header:focus-within,
-.tm-wysiwyg-page__footer:focus-within {
-    background: var(--tm-color-primary-subtle);
-    border-color: var(--tm-color-primary);
-}
-
-/* Body region: fills remaining space */
-.tm-wysiwyg-page__body {
-    flex: 1 0 auto;
-    min-height: 0;
-    position: relative;
-    font-family: var(--tm-document-body-font-family, var(--tm-font-sans));
-    font-size: var(--tm-document-body-font-size, 11pt);
-    line-height: var(--tm-document-body-line-height, 1.45);
-}
-
-.tm-wysiwyg-page__body[contenteditable="true"],
-.tm-wysiwyg-page__body[contenteditable="false"] {
-    display: block;
-    box-sizing: border-box;
-    width: 100%;
-    min-height: 0;
-    padding: 0;
-    outline: none;
-}
-
-.tm-wysiwyg-page__body[contenteditable="false"] {
-    cursor: default;
-    opacity: 0.7;
-}
-
-.tm-wysiwyg-page__body--empty::before {
-    content: attr(data-placeholder);
-    position: absolute;
-    inset-block-start: var(--tm-space-2);
-    inset-inline-start: var(--tm-space-2);
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-sm);
-    pointer-events: none;
-}
-
-.tm-wysiwyg-page__body--layout {
-    isolation: isolate;
-    overflow: visible;
-}
-
-.tm-wysiwyg-page__layer {
-    position: absolute;
-    inset: 0;
-    box-sizing: border-box;
-    min-width: 100%;
-}
-
-.tm-wysiwyg-page__layer--behind-text {
-    z-index: var(--tm-document-z-behind-text, 0);
-    pointer-events: none;
-}
-
-.tm-wysiwyg-page__layer--body-text {
-    position: relative;
-    inset: auto;
-    z-index: var(--tm-document-z-text, 10);
-    min-width: 0;
-    pointer-events: auto;
-}
-
-.tm-wysiwyg-page__layer--object {
-    z-index: var(--tm-document-z-object, 20);
-    pointer-events: none;
-}
-
-.tm-wysiwyg-page__layer--in-front-of-text {
-    z-index: var(--tm-document-z-in-front, 30);
-    pointer-events: none;
-}
-
-.tm-wysiwyg-page__layer--selection {
-    z-index: var(--tm-document-z-selection, 40);
-    pointer-events: none;
-}
-
-.tm-wysiwyg-page__layer--guides {
-    z-index: var(--tm-document-z-object-overlay, 50);
-    pointer-events: none;
-}
-
-.tm-wysiwyg-page__layer--object > .tm-wysiwyg-layout-object,
-.tm-wysiwyg-page__layer--object > .tm-wysiwyg-object-layer-item,
-.tm-wysiwyg-page__layer--in-front-of-text > .tm-wysiwyg-layout-object,
-.tm-wysiwyg-page__layer--in-front-of-text > .tm-wysiwyg-object-layer-item {
-    pointer-events: auto;
-}
-
-.tm-wysiwyg-page__layer--selection > .tm-wysiwyg-behind-object-handle {
-    pointer-events: auto;
-}
-
-.tm-wysiwyg-page__layer--selection > .tm-wysiwyg-object-selection-overlay,
-.tm-wysiwyg-page__layer--guides > .tm-wysiwyg-object-guides-overlay {
-    pointer-events: none;
-}
-
-.tm-wysiwyg-object-track--predrag {
-    cursor: grabbing;
-}
-
-.tm-wysiwyg-object-track--active {
-    cursor: grabbing;
-    opacity: .92;
-    will-change: transform, width, height;
-}
-
-.tm-wysiwyg-object-drag-guide {
-    position: absolute;
-    z-index: calc(var(--tm-document-z-object-overlay, 50) + 1);
-    pointer-events: none;
-    color: color-mix(in srgb, var(--tm-color-primary) 72%, transparent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--tm-color-surface) 78%, transparent);
-}
-
-.tm-wysiwyg-object-drag-guide--vertical {
-    width: 0;
-    border-inline-start: 1px dashed currentColor;
-}
-
-.tm-wysiwyg-object-drag-guide--horizontal {
-    height: 0;
-    border-block-start: 1px dashed currentColor;
-}
-
-.tm-wysiwyg-behind-object-handle {
-    appearance: none;
-    position: absolute;
-    z-index: var(--tm-document-z-object-overlay, 50);
-    display: inline-grid;
-    width: 1.25rem;
-    height: 1.25rem;
-    place-items: center;
-    padding: 0;
-    color: var(--tm-color-primary);
-    background: var(--tm-color-surface-elevated);
-    border: 1px solid color-mix(in srgb, var(--tm-color-primary) 52%, var(--tm-color-border));
-    border-radius: 999px;
-    box-shadow: var(--tm-shadow-sm);
-    cursor: pointer;
-}
-
-.tm-wysiwyg-behind-object-handle::before {
-    content: "";
-    width: .45rem;
-    height: .45rem;
-    border: 2px solid currentColor;
-    border-radius: 50%;
-}
-
-.tm-wysiwyg-behind-object-handle:hover,
-.tm-wysiwyg-behind-object-handle:focus-visible {
-    color: var(--tm-color-primary-contrast);
-    background: var(--tm-color-primary);
-    outline: none;
-}
-
-.tm-wysiwyg-layout-paragraph {
-    position: absolute;
-    box-sizing: border-box;
-    margin: 0;
-    max-width: none;
-    overflow: visible;
-}
-
-.tm-wysiwyg-paragraph-anchor-glyph {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-start: -1.75rem;
-    z-index: 2;
-    display: inline-grid;
-    width: 1.25rem;
-    height: 1.25rem;
-    place-items: center;
-    color: var(--tm-color-primary);
-    font: inherit;
-    font-size: var(--tm-font-size-xs);
-    background: var(--tm-color-surface-elevated);
-    border: 1px solid color-mix(in srgb, var(--tm-color-primary) 45%, var(--tm-color-border));
-    border-radius: 999px;
-    box-shadow: var(--tm-shadow-sm);
-    opacity: 0;
-    pointer-events: none;
-    cursor: pointer;
-}
-
-.tm-wysiwyg-paragraph-anchor-glyph--active,
-.tm-wysiwyg--show-nonprinting .tm-wysiwyg-paragraph-anchor-glyph {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-.tm-wysiwyg-paragraph-anchor-glyph:hover,
-.tm-wysiwyg-paragraph-anchor-glyph:focus-visible {
-    color: var(--tm-color-primary-contrast);
-    background: var(--tm-color-primary);
-    outline: none;
-}
-
-.tm-wysiwyg-layout-line {
-    position: absolute;
-    display: block;
-    box-sizing: border-box;
-    white-space: pre;
-    overflow-wrap: normal;
-    word-break: normal;
-}
-
-.tm-wysiwyg-layout-segment {
-    position: absolute;
-    display: block;
-    box-sizing: border-box;
-    min-width: 1px;
-    white-space: pre;
-    overflow-wrap: normal;
-    word-break: normal;
-}
-
-.tm-wysiwyg-page .tm-wysiwyg-layout-segment[data-inline-id] {
-    white-space: pre;
-    overflow-wrap: normal;
-    word-break: normal;
-}
-
-.tm-document-wysiwyg-host ::selection {
-    color: var(--tm-color-text);
-    background: color-mix(in srgb, var(--tm-color-primary) 34%, transparent);
-}
-
-.tm-wysiwyg-region--active {
-    outline: 2px solid color-mix(in srgb, var(--tm-color-primary) 58%, transparent);
-    outline-offset: 4px;
-}
-
-.tm-wysiwyg-page__header.tm-wysiwyg-region--active::after,
-.tm-wysiwyg-page__footer.tm-wysiwyg-region--active::after {
-    content: attr(data-region-label);
-    position: absolute;
-    inset-block-start: calc(-1 * var(--tm-space-5));
-    inset-inline-start: 0;
-    z-index: 1;
-    padding: 0 var(--tm-space-2);
-    color: var(--tm-color-primary);
-    font-size: var(--tm-font-size-xs);
-    font-weight: var(--tm-font-weight-semibold);
-    line-height: 1.5rem;
-    background: var(--tm-color-primary-subtle);
-    border: 1px solid color-mix(in srgb, var(--tm-color-primary) 30%, transparent);
-    border-radius: var(--tm-radius-xs);
-}
-
-.tm-document-wysiwyg-host[data-active-region="Header"] .tm-wysiwyg-page__body,
-.tm-document-wysiwyg-host[data-active-region="Footer"] .tm-wysiwyg-page__body {
-    opacity: 0.64;
-    transition: opacity 0.15s ease;
-}
-
-.tm-document-wysiwyg-host[data-active-region="Body"] .tm-wysiwyg-page__body:focus,
-.tm-document-wysiwyg-host[data-active-region="Body"] .tm-wysiwyg-page__body:focus-within,
-.tm-wysiwyg-page__body.tm-wysiwyg-region--active {
-    outline: 2px solid color-mix(in srgb, var(--tm-color-primary) 58%, transparent);
-    outline-offset: 8px;
-}
-
-/* Dark mode */
-[data-theme="dark"] .tm-wysiwyg-page__header,
-.tm-dark .tm-wysiwyg-page__header,
-[data-theme="dark"] .tm-wysiwyg-page__footer,
-.tm-dark .tm-wysiwyg-page__footer {
-    color: var(--tm-color-text-muted);
-    border-color: var(--tm-color-gray-600);
-}
-
-[data-theme="dark"] .tm-wysiwyg-page__header,
-.tm-dark .tm-wysiwyg-page__header {
-    border-bottom-color: var(--tm-color-gray-600);
-}
-
-[data-theme="dark"] .tm-wysiwyg-page__footer,
-.tm-dark .tm-wysiwyg-page__footer {
-    border-top-color: var(--tm-color-gray-600);
-}
-
-[data-theme="dark"] .tm-wysiwyg-page__header--empty,
-.tm-dark .tm-wysiwyg-page__header--empty,
-[data-theme="dark"] .tm-wysiwyg-page__footer--empty,
-.tm-dark .tm-wysiwyg-page__footer--empty {
-    border-color: var(--tm-color-gray-600);
-}
-
-[data-theme="dark"] .tm-wysiwyg-page__header:hover,
-.tm-dark .tm-wysiwyg-page__header:hover,
-[data-theme="dark"] .tm-wysiwyg-page__footer:hover,
-.tm-dark .tm-wysiwyg-page__footer:hover {
-    background: var(--tm-color-gray-800);
-}
-
-[data-theme="dark"] .tm-wysiwyg-page__header:focus-within,
-.tm-dark .tm-wysiwyg-page__header:focus-within,
-[data-theme="dark"] .tm-wysiwyg-page__footer:focus-within,
-.tm-dark .tm-wysiwyg-page__footer:focus-within {
-    background: var(--tm-color-primary-subtle);
-    border-color: var(--tm-color-primary);
-}
-
-.tm-wysiwyg-page__overflow-warning {
-    position: absolute;
-    right: var(--tm-space-2);
-    bottom: var(--tm-space-2);
-    z-index: 1;
-    padding: var(--tm-space-1) var(--tm-space-2);
-    color: var(--tm-color-warning-text);
-    font-size: var(--tm-font-size-xs);
-    line-height: 1;
-    background: var(--tm-color-warning-subtle);
-    border: 1px solid var(--tm-color-warning);
-    border-radius: var(--tm-radius-sm);
-    display: inline-flex;
-    gap: var(--tm-space-2);
-    align-items: center;
-    pointer-events: auto;
-}
-
-.tm-wysiwyg-page__overflow-warning button {
-    padding: 0 var(--tm-space-1);
-    color: var(--tm-color-warning-text);
-    background: transparent;
-    border: 1px solid currentColor;
-    border-radius: var(--tm-radius-xs);
-    cursor: pointer;
-}
-
-[data-theme="dark"] .tm-wysiwyg-page__overflow-warning,
-.tm-dark .tm-wysiwyg-page__overflow-warning {
-    color: var(--tm-color-warning-subtle);
-    background: var(--tm-color-warning);
-    border-color: var(--tm-color-warning);
-}
-
-.tm-document-wysiwyg-host__fallback {
-    padding: var(--tm-space-4);
-}
-
-.tm-document-wysiwyg-host__loading {
-    display: grid;
-    gap: var(--tm-space-4);
-    justify-items: center;
-    padding: var(--tm-space-4);
-}
-
-.tm-document-wysiwyg-host__loading .tm-skeleton {
-    width: min(100%, 34rem);
-}
-
-.tm-document-wysiwyg-host__sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    font-size: 0;
-    line-height: 0;
-    border: 0;
-}
-
-.tm-wysiwyg-block {
-    max-width: 100%;
-    margin: 0 0 var(--tm-document-paragraph-spacing-after, 8pt);
-    overflow-wrap: anywhere;
-    word-break: normal;
-    line-height: inherit;
-    font-family: inherit;
-    font-size: inherit;
-}
-
-.tm-wysiwyg-page__body > p.tm-wysiwyg-block,
-.tm-wysiwyg-page__layer--body-text > p.tm-wysiwyg-block {
-    white-space: break-spaces;
-}
-
-.tm-wysiwyg-page [data-inline-id]:not(.tm-wysiwyg-layout-segment):not(.tm-wysiwyg-field):not(.tm-wysiwyg-token) {
-    white-space: break-spaces;
-}
-
-.tm-wysiwyg-page .tm-wysiwyg-layout-line,
-.tm-wysiwyg-page .tm-wysiwyg-layout-segment,
-.tm-wysiwyg-page .tm-wysiwyg-layout-segment[data-inline-id] {
-    text-align: left;
-    white-space: pre;
-    overflow-wrap: normal;
-    word-break: normal;
-}
-
-.tm-wysiwyg-block--projected-layout {
-    overflow-wrap: normal;
-    word-break: normal;
-    white-space: normal !important;
-}
-
-.tm-wysiwyg-block--projected-layout .tm-wysiwyg-layout-line {
-    border: 0;
-    opacity: 0;
-}
-
-.tm-wysiwyg-block--projected-layout .tm-wysiwyg-layout-text-line {
-    box-sizing: border-box;
-    white-space: pre;
-    overflow-wrap: normal;
-    word-break: normal;
-}
-
-.tm-wysiwyg-block--projected-layout .tm-wysiwyg-layout-segment {
-    z-index: 1;
-    overflow: visible;
-    user-select: text;
-}
-
-.tm-wysiwyg-block p {
-    margin: 0;
-    min-height: 1.15em;
-    overflow-wrap: anywhere;
-}
-
-.tm-wysiwyg-block h1,
-.tm-wysiwyg-block h2,
-.tm-wysiwyg-block h3,
-.tm-wysiwyg-block h4,
-.tm-wysiwyg-block h5,
-.tm-wysiwyg-block h6 {
-    margin: var(--tm-space-2) 0;
-    font-weight: var(--tm-font-weight-semibold);
-    line-height: var(--tm-line-height-tight);
-    overflow-wrap: anywhere;
-}
-
-.tm-wysiwyg-block h1 { font-size: var(--tm-font-size-2xl); }
-.tm-wysiwyg-block h2 { font-size: var(--tm-font-size-xl); }
-.tm-wysiwyg-block h3 { font-size: var(--tm-font-size-lg); }
-.tm-wysiwyg-block h4,
-.tm-wysiwyg-block h5,
-.tm-wysiwyg-block h6 { font-size: var(--tm-font-size-base); }
-
-.tm-wysiwyg-block blockquote {
-    margin: var(--tm-space-2) 0;
-    padding: var(--tm-space-2) var(--tm-space-4);
-    color: var(--tm-color-text-muted);
-    border-left: 3px solid var(--tm-color-primary);
-}
-
-.tm-wysiwyg-block ul,
-.tm-wysiwyg-block ol {
-    margin: var(--tm-space-2) 0;
-    padding-left: var(--tm-space-6);
-}
-
-.tm-wysiwyg-block li {
-    margin: var(--tm-space-1) 0;
-}
-
-.tm-wysiwyg-page-break {
-    position: relative;
-    min-height: 1.5rem;
-    margin: var(--tm-space-4) 0;
-    border: 0;
-    border-top: 1px dashed var(--tm-color-border);
-    outline: none;
-}
-
-.tm-wysiwyg--show-blocks .tm-wysiwyg-page-break::after,
-.tm-wysiwyg--show-nonprinting .tm-wysiwyg-page-break::after {
-    content: "Page break";
-    position: absolute;
-    inset-block-start: -0.75rem;
-    inset-inline-start: 50%;
-    padding: 0 var(--tm-space-2);
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-xs);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-xs);
-    transform: translateX(-50%);
-}
-
-.tm-wysiwyg-page-break--selected {
-    border-top-color: var(--tm-color-primary);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--tm-color-primary) 28%, transparent);
-}
-
-.tm-wysiwyg-nonprinting-text {
-    margin-inline-start: var(--tm-space-1);
-    color: var(--tm-color-text-muted);
-    font-size: 0.85em;
-    opacity: 0.72;
-    pointer-events: none;
-}
-
-.tm-wysiwyg-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin: var(--tm-space-2) 0;
-}
-
-.tm-wysiwyg-table td,
-.tm-wysiwyg-table th {
-    min-width: 7rem;
-    padding: var(--tm-space-2);
-    vertical-align: top;
-    border: 1px solid var(--tm-color-border);
-    transition: background-color 0.15s ease, outline 0.15s ease;
-}
-
-.tm-wysiwyg-table-cell--empty {
-    position: relative;
-}
-
-.tm-wysiwyg-table-cell--empty::before {
-    content: attr(data-placeholder);
-    position: absolute;
-    inset-block-start: var(--tm-space-1);
-    inset-inline-start: var(--tm-space-2);
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-xs);
-    pointer-events: none;
-}
-
-/* Phase 13: Active cell highlighting */
-.tm-wysiwyg-table td:focus,
-.tm-wysiwyg-table td:focus-within,
-.tm-wysiwyg-table th:focus,
-.tm-wysiwyg-table th:focus-within {
-    background: var(--tm-color-primary-subtle);
-    outline: 2px solid var(--tm-color-primary);
-    outline-offset: -2px;
-}
-
-/* Dark mode */
-[data-theme="dark"] .tm-wysiwyg-table td:focus,
-.tm-dark .tm-wysiwyg-table td:focus,
-[data-theme="dark"] .tm-wysiwyg-table td:focus-within,
-.tm-dark .tm-wysiwyg-table td:focus-within,
-[data-theme="dark"] .tm-wysiwyg-table th:focus,
-.tm-dark .tm-wysiwyg-table th:focus,
-[data-theme="dark"] .tm-wysiwyg-table th:focus-within,
-.tm-dark .tm-wysiwyg-table th:focus-within {
-    background: var(--tm-color-primary-subtle);
-    outline-color: var(--tm-color-primary);
-}
-
-.tm-wysiwyg-image {
-    position: relative;
+    /* The ribbon is sticky at the top of the viewport: the column parks below it, not under it. The editor publishes the
+       ribbon height as --tm-document-ribbon-block-size (region-cycle.mjs observes it). */
+    top: calc(var(--tm-document-ribbon-block-size) + var(--tm-space-2));
     display: flex;
     flex-direction: column;
-    gap: var(--tm-space-2);
-    align-items: center;
-    margin: var(--tm-space-2) 0;
-    width: max-content;
-    max-width: 100%;
-    outline: 2px solid transparent;
-    outline-offset: var(--tm-space-1);
-    cursor: default;
-}
-
-.tm-wysiwyg-image__placeholder {
-    display: grid;
-    width: 100%;
-    min-height: 4rem;
-    place-items: center;
+    gap: var(--tm-space-3);
+    max-height: calc(var(--tm-document-frame-block-size) - var(--tm-document-ribbon-block-size) - var(--tm-space-6));
     padding: var(--tm-space-3);
-    color: var(--tm-color-text-muted);
-    text-align: center;
-    background: var(--tm-color-surface-subtle);
-    border: 1px solid var(--tm-color-border);
-}
-
-.tm-wysiwyg-image img {
-    display: block;
-    max-width: 100%;
-    height: auto;
-    border: 1px solid var(--tm-color-border);
-}
-
-.tm-wysiwyg-image figcaption {
-    display: block;
-    clear: both;
-    margin-top: var(--tm-space-2);
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-sm);
-    line-height: 1.35;
-    text-align: center;
-}
-
-.tm-wysiwyg-inline-drawing {
-    position: relative;
-    display: inline-block;
-    box-sizing: border-box;
-    /* No source sets these tokens today; the auto fallback keeps the historical
-       computed value (guaranteed-invalid var() also resolved to auto) while
-       letting a future renderer size the element by defining them inline. */
-    inline-size: var(--tm-wysiwyg-inline-drawing-width, auto);
-    block-size: var(--tm-wysiwyg-inline-drawing-height, auto);
-    max-inline-size: 100%;
-    margin: 0;
-    line-height: 0;
-    vertical-align: baseline;
-    outline: 2px solid transparent;
-    outline-offset: var(--tm-space-1);
-    cursor: default;
-    user-select: all;
-}
-
-.tm-wysiwyg-inline-drawing img,
-.tm-wysiwyg-inline-drawing__placeholder {
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
-}
-
-.tm-wysiwyg-inline-drawing img {
-    object-fit: contain;
-    border: 1px solid var(--tm-color-border);
-}
-
-.tm-wysiwyg-inline-drawing__placeholder {
-    display: grid;
-    place-items: center;
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-xs);
-    line-height: 1.2;
-    text-align: center;
-    background: var(--tm-color-surface-subtle);
-    border: 1px dashed var(--tm-color-border);
-}
-
-.tm-wysiwyg-drawing-anchor {
-    box-sizing: border-box;
-    margin: 0;
-    border: 0;
-    outline: 0;
-    user-select: none;
-    pointer-events: none;
-}
-
-.tm-wysiwyg-drawing-anchor--inline {
-    display: inline-block;
-    inline-size: var(--tm-wysiwyg-drawing-anchor-width);
-    block-size: var(--tm-wysiwyg-drawing-anchor-height);
-    line-height: 0;
-    vertical-align: baseline;
-}
-
-.tm-wysiwyg-drawing-anchor--anchored {
-    display: inline-block;
-    inline-size: 0;
-    block-size: 0;
-    overflow: hidden;
-    vertical-align: baseline;
-}
-
-.tm-wysiwyg-image--floating {
-    position: absolute;
-    width: max-content;
-    max-width: none;
-    margin: 0;
-    outline: 1px dashed transparent;
-}
-
-.tm-wysiwyg-image--floating:hover,
-.tm-wysiwyg-image--selected,
-.tm-wysiwyg-object--selected {
-    outline-color: var(--tm-color-primary);
-    outline-style: solid;
-    outline-width: 2px;
-    box-shadow: 0 0 0 3px var(--tm-color-primary-subtle);
-}
-
-.tm-wysiwyg-image__a11y-status {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-}
-
-.tm-wysiwyg-image[data-image-alt-warning="true"] img {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--tm-color-warning, var(--tm-color-primary)) 42%, transparent);
-}
-
-.tm-wysiwyg-image--dragging {
-    outline-color: var(--tm-color-primary);
-    box-shadow: 0 0 0 2px var(--tm-color-primary-subtle);
-}
-
-.tm-wysiwyg-image[data-image-load-state="loading"] img {
-    opacity: var(--tm-opacity-muted, .72);
-}
-
-.tm-wysiwyg-image[data-image-load-state="error"] img {
-    border-style: dashed;
-    opacity: var(--tm-opacity-disabled, .48);
-}
-
-.tm-wysiwyg-image--uploading,
-.tm-wysiwyg-image--upload-error {
-    display: inline-grid;
-    place-items: center;
-    gap: var(--tm-space-2);
-    min-width: 12rem;
-    min-height: 7rem;
-    padding: var(--tm-space-3);
-    color: var(--tm-color-text-muted);
-    background: var(--tm-color-surface-secondary);
-    border: 1px dashed var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-wysiwyg-image--upload-error {
-    color: var(--tm-color-danger);
-    border-color: var(--tm-color-danger);
-}
-
-.tm-wysiwyg-image__upload-status {
-    font-size: var(--tm-font-size-sm);
-}
-
-.tm-wysiwyg-image__upload-action {
-    min-height: 2rem;
-    padding: var(--tm-space-1) var(--tm-space-2);
-    color: var(--tm-color-text);
-    font: inherit;
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-    cursor: pointer;
-}
-
-.tm-wysiwyg-image--wrap-top-bottom {
-    display: block;
-    margin-inline: auto;
-}
-
-.tm-wysiwyg-image--wrap-behind-text {
-    position: absolute;
-    pointer-events: none;
-    opacity: var(--tm-opacity-muted, .72);
-    z-index: var(--tm-z-below, 0);
-}
-
-.tm-wysiwyg-image--wrap-in-front-of-text {
-    position: absolute;
-    z-index: var(--tm-z-overlay, 20);
-}
-
-.tm-wysiwyg-object-selection-pane {
-    display: grid;
-    gap: var(--tm-space-2);
-    width: min(18rem, calc(100vw - 2rem));
-    max-height: min(24rem, calc(100vh - 2rem));
-    padding: var(--tm-space-3);
-    color: var(--tm-color-text);
-    background: var(--tm-color-surface-elevated);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-md);
-    box-shadow: var(--tm-shadow-lg);
     overflow: auto;
+    background: var(--tm-color-surface-elevated);
+    border: 1px solid var(--tm-color-border-subtle);
+    border-radius: var(--tm-radius-card);
 }
 
-.tm-wysiwyg-object-selection-pane__header {
+.tm-document-navigation--collapsed {
+    align-items: center;
+    padding: var(--tm-space-1);
+}
+
+.tm-document-navigation__header {
     display: flex;
-    gap: var(--tm-space-2);
     align-items: center;
     justify-content: space-between;
+    gap: var(--tm-space-2);
 }
 
-.tm-wysiwyg-object-selection-pane__header button,
-.tm-wysiwyg-object-selection-pane__item {
-    min-height: 2rem;
-    color: inherit;
-    font: inherit;
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-    cursor: pointer;
-}
-
-.tm-wysiwyg-object-selection-pane__list {
-    display: grid;
-    gap: var(--tm-space-1);
-}
-
-.tm-wysiwyg-object-selection-pane__item {
-    padding: var(--tm-space-1) var(--tm-space-2);
-    text-align: start;
-}
-
-.tm-wysiwyg-object-selection-pane__item:hover,
-.tm-wysiwyg-object-selection-pane__item:focus-visible,
-.tm-wysiwyg-object-selection-pane__header button:hover,
-.tm-wysiwyg-object-selection-pane__header button:focus-visible {
-    background: var(--tm-color-primary-subtle);
-    border-color: var(--tm-color-primary);
-    outline: none;
-}
-
-.tm-wysiwyg-object-selection-pane__empty {
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-sm);
-}
-
-.tm-wysiwyg-layout-object {
-    position: absolute;
-    box-sizing: border-box;
-    width: var(--tm-layout-object-width);
-    min-height: var(--tm-layout-object-height);
-    max-width: none;
+.tm-document-navigation__title {
     margin: 0;
-    transform-origin: center center;
-}
-
-.tm-wysiwyg-object-layer-item {
-    display: block;
-    overflow: visible;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    user-select: none;
-}
-
-.tm-wysiwyg-object-layer-item img {
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
-    object-fit: fill;
-    border: 1px solid var(--tm-color-border);
-}
-
-.tm-wysiwyg-object-layer-item figcaption {
-    display: block;
-    margin-block-start: var(--tm-space-1);
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-xs);
-    line-height: 1.25;
-    text-align: center;
-}
-
-.tm-wysiwyg-object-selection-overlay,
-.tm-wysiwyg-object-guides-overlay {
-    position: absolute;
-    box-sizing: border-box;
-    width: var(--tm-layout-object-width);
-    height: var(--tm-layout-object-height);
-    pointer-events: none;
-}
-
-.tm-wysiwyg-layout-object img {
-    width: var(--tm-layout-object-width);
-    height: var(--tm-layout-object-height);
-    object-fit: fill;
-}
-
-.tm-wysiwyg-selection-box {
-    position: absolute;
-    inset: 0;
-    border: 1px solid var(--tm-color-primary);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--tm-color-primary) 22%, transparent);
-    pointer-events: none;
-    opacity: 0;
-}
-
-.tm-wysiwyg-layout-object:hover .tm-wysiwyg-selection-box,
-.tm-wysiwyg-layout-object.tm-wysiwyg-image--selected .tm-wysiwyg-selection-box,
-.tm-wysiwyg-image--selected .tm-wysiwyg-selection-box,
-.tm-wysiwyg-object--selected .tm-wysiwyg-selection-box,
-.tm-wysiwyg-object-selection-overlay.tm-wysiwyg-object--selected .tm-wysiwyg-selection-box {
-    opacity: 1;
-}
-
-.tm-wysiwyg-object-resize-handle,
-.tm-wysiwyg-object-rotation-handle {
-    position: absolute;
-    z-index: var(--tm-document-z-object-overlay, 50);
-    width: max(0.625rem, var(--tm-space-2));
-    height: max(0.625rem, var(--tm-space-2));
-    background: var(--tm-color-surface);
-    border: 2px solid var(--tm-color-primary);
-    border-radius: var(--tm-radius-xs);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--tm-color-gray-900) 18%, transparent);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--tm-duration-fast, 120ms) ease;
-}
-
-.tm-wysiwyg-layout-object:hover .tm-wysiwyg-object-resize-handle,
-.tm-wysiwyg-layout-object:hover .tm-wysiwyg-object-rotation-handle,
-.tm-wysiwyg-layout-object.tm-wysiwyg-image--selected .tm-wysiwyg-object-resize-handle,
-.tm-wysiwyg-layout-object.tm-wysiwyg-image--selected .tm-wysiwyg-object-rotation-handle,
-.tm-wysiwyg-image:hover .tm-wysiwyg-object-resize-handle,
-.tm-wysiwyg-image--selected .tm-wysiwyg-object-resize-handle,
-.tm-wysiwyg-object--selected .tm-wysiwyg-object-resize-handle,
-.tm-wysiwyg-object--selected .tm-wysiwyg-object-rotation-handle,
-.tm-wysiwyg-object-selection-overlay:hover .tm-wysiwyg-object-resize-handle,
-.tm-wysiwyg-object-selection-overlay:hover .tm-wysiwyg-object-rotation-handle,
-.tm-wysiwyg-object-selection-overlay.tm-wysiwyg-object--selected .tm-wysiwyg-object-resize-handle,
-.tm-wysiwyg-object-selection-overlay.tm-wysiwyg-object--selected .tm-wysiwyg-object-rotation-handle {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-.tm-wysiwyg-object-resize-handle--nw { top: -0.3125rem; left: -0.3125rem; cursor: nwse-resize !important; }
-.tm-wysiwyg-object-resize-handle--n { top: -0.3125rem; left: 50%; transform: translateX(-50%); cursor: ns-resize !important; }
-.tm-wysiwyg-object-resize-handle--ne { top: -0.3125rem; right: -0.3125rem; cursor: nesw-resize !important; }
-.tm-wysiwyg-object-resize-handle--e { top: 50%; right: -0.3125rem; transform: translateY(-50%); cursor: ew-resize !important; }
-.tm-wysiwyg-object-resize-handle--se { right: -0.3125rem; bottom: -0.3125rem; cursor: nwse-resize !important; }
-.tm-wysiwyg-object-resize-handle--s { bottom: -0.3125rem; left: 50%; transform: translateX(-50%); cursor: ns-resize !important; }
-.tm-wysiwyg-object-resize-handle--sw { bottom: -0.3125rem; left: -0.3125rem; cursor: nesw-resize !important; }
-.tm-wysiwyg-object-resize-handle--w { top: 50%; left: -0.3125rem; transform: translateY(-50%); cursor: ew-resize !important; }
-
-.tm-wysiwyg-object-rotation-handle {
-    top: -1.875rem;
-    left: 50%;
-    border-radius: 50%;
-    transform: translateX(-50%);
-    cursor: grab;
-}
-
-.tm-wysiwyg-object-rotation-handle::before {
-    content: "";
-    position: absolute;
-    inset-block-start: 100%;
-    inset-inline-start: 50%;
-    width: 1px;
-    height: 1.125rem;
-    background: color-mix(in srgb, var(--tm-color-primary) 62%, transparent);
-    transform: translateX(-50%);
-}
-
-.tm-wysiwyg-anchor-glyph {
-    position: absolute;
-    top: -1.5rem;
-    left: -1.5rem;
-    z-index: var(--tm-document-z-object-overlay, 50);
-    display: inline-grid;
-    width: 1.125rem;
-    height: 1.125rem;
-    place-items: center;
-    color: var(--tm-color-primary);
-    font-size: var(--tm-font-size-xs);
-    background: var(--tm-color-surface-elevated);
-    border: 1px solid var(--tm-color-border);
-    border-radius: 999px;
-    box-shadow: var(--tm-shadow-sm);
-    opacity: 0;
-    pointer-events: none;
-}
-
-.tm-wysiwyg-layout-object:hover .tm-wysiwyg-anchor-glyph,
-.tm-wysiwyg-layout-object.tm-wysiwyg-image--selected .tm-wysiwyg-anchor-glyph {
-    opacity: 1;
-}
-
-.tm-wysiwyg-layout-bubble {
-    position: absolute;
-    top: -2.25rem;
-    left: 0;
-    z-index: var(--tm-document-z-floating-ui, 1000);
-    display: none;
-    align-items: center;
-    gap: 2px;
-    max-width: calc(100vw - 1rem);
-    min-height: 2rem;
-    padding: 2px;
     color: var(--tm-color-text);
-    font: inherit;
-    font-size: var(--tm-font-size-xs);
-    background: var(--tm-color-surface-elevated);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-    box-shadow: var(--tm-shadow-md);
-    cursor: default;
-    opacity: 0;
-    pointer-events: none;
-    white-space: nowrap;
+    font-size: var(--tm-font-size-md);
+    font-weight: var(--tm-font-weight-semibold);
+    line-height: var(--tm-line-height-tight);
 }
 
-.tm-wysiwyg-layout-object:hover .tm-wysiwyg-layout-bubble,
-.tm-wysiwyg-layout-object.tm-wysiwyg-image--selected .tm-wysiwyg-layout-bubble,
-.tm-wysiwyg-image:hover .tm-wysiwyg-layout-bubble,
-.tm-wysiwyg-image--selected .tm-wysiwyg-layout-bubble,
-.tm-wysiwyg-object--selected .tm-wysiwyg-layout-bubble,
-.tm-wysiwyg-object-guides-overlay.tm-wysiwyg-object--selected .tm-wysiwyg-layout-bubble,
-.tm-wysiwyg-layout-bubble--keyboard-open {
-    display: inline-flex;
-    opacity: 1;
-    pointer-events: auto;
-}
-
-.tm-wysiwyg-layout-bubble__button {
+.tm-document-navigation__toggle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-width: 2rem;
-    min-height: 1.625rem;
-    padding: 0 var(--tm-space-2);
-    color: var(--tm-color-text);
-    font: inherit;
-    font-size: var(--tm-font-size-xs);
+    min-height: 2rem;
+    padding: 0;
+    color: var(--tm-color-text-muted);
     background: transparent;
     border: 1px solid transparent;
-    border-radius: var(--tm-radius-xs);
+    border-radius: var(--tm-radius-control);
     cursor: pointer;
 }
 
-.tm-wysiwyg-layout-bubble__button:hover,
-.tm-wysiwyg-layout-bubble__button:focus-visible,
-.tm-wysiwyg-layout-bubble__button--active {
-    color: var(--tm-color-primary);
-    background: var(--tm-color-primary-subtle);
-    border-color: color-mix(in srgb, var(--tm-color-primary) 40%, var(--tm-color-border));
-    outline: none;
-}
-
-.tm-wysiwyg-wrap-points-editor {
-    position: absolute;
-    z-index: 4;
-    overflow: visible;
-    pointer-events: auto;
-    touch-action: none;
-}
-
-.tm-wysiwyg-wrap-points-editor:focus-visible {
-    outline: none;
-}
-
-.tm-wysiwyg-wrap-points-editor__polygon {
-    fill: color-mix(in srgb, var(--tm-color-primary) 8%, transparent);
-    stroke: var(--tm-color-primary);
-    stroke-width: 1.5;
-    stroke-dasharray: 4 3;
-    vector-effect: non-scaling-stroke;
-    pointer-events: none;
-}
-
-.tm-wysiwyg-wrap-points-editor__edge-hit {
-    fill: none;
-    stroke: transparent;
-    stroke-width: 14;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    cursor: copy;
-    pointer-events: stroke;
-}
-
-.tm-wysiwyg-wrap-points-editor__point {
-    fill: var(--tm-color-surface);
-    stroke: var(--tm-color-primary);
-    stroke-width: 2;
-    filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--tm-color-text) 25%, transparent));
-    cursor: grab;
-    pointer-events: auto;
-}
-
-.tm-wysiwyg-wrap-points-editor__point:hover,
-.tm-wysiwyg-wrap-points-editor__point:focus-visible,
-.tm-wysiwyg-wrap-points-editor__point--active {
-    fill: var(--tm-color-primary);
-    stroke: var(--tm-color-surface);
-    outline: none;
-}
-
-.tm-wysiwyg-guide-line {
-    position: absolute;
-    background: var(--tm-color-primary);
-    opacity: 0.72;
-    pointer-events: none;
-}
-
-.tm-wysiwyg-guide-line--horizontal {
-    height: 1px;
-}
-
-.tm-wysiwyg-guide-line--vertical {
-    width: 1px;
-}
-
-.tm-wysiwyg-image-move-preview {
-    position: absolute;
-    z-index: calc(var(--tm-document-z-object-overlay, 50) + 1);
-    box-sizing: border-box;
-    border: 1px dashed var(--tm-color-primary);
-    background: color-mix(in srgb, var(--tm-color-primary) 8%, transparent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--tm-color-primary) 18%, transparent);
-    pointer-events: none;
-}
-
-.tm-wysiwyg-image-wrap-preview-exclusion {
-    position: absolute;
-    z-index: var(--tm-document-z-object-overlay, 50);
-    box-sizing: border-box;
-    border: 1px dashed color-mix(in srgb, var(--tm-color-primary) 60%, var(--tm-color-warning));
-    background: color-mix(in srgb, var(--tm-color-primary) 10%, transparent);
-    pointer-events: none;
-}
-
-.tm-wysiwyg-image-resize-size-badge {
-    position: absolute;
-    z-index: 6;
-    display: inline-flex;
-    align-items: center;
-    min-width: 4.75rem;
-    min-height: 1.5rem;
-    padding: 0 var(--tm-space-2);
-    color: var(--tm-text-inverse);
-    font-size: var(--tm-font-size-xs);
-    font-weight: var(--tm-font-weight-medium);
-    line-height: 1;
-    background: var(--tm-color-neutral-900);
-    border-radius: var(--tm-radius-sm);
-    box-shadow: var(--tm-shadow-md);
-    pointer-events: none;
-}
-
-.tm-wysiwyg--protected .tm-wysiwyg-block {
-    cursor: not-allowed;
-}
-
-.tm-wysiwyg--protected .tm-wysiwyg-restricted-editable {
-    cursor: text;
-    outline: 2px dashed color-mix(in srgb, var(--tm-color-success, #22c55e) 70%, transparent);
-    outline-offset: 2px;
-    background: color-mix(in srgb, var(--tm-color-success, #22c55e) 7%, transparent);
-}
-
-@media (max-width: 40rem) {
-    .tm-wysiwyg-page__body--layout {
-        overflow-x: auto;
-    }
-
-    .tm-wysiwyg-layout-bubble {
-        top: -2rem;
-        left: 0;
-    }
-
-}
-
-.tm-wysiwyg-image__resize-handle {
-    position: absolute;
-    right: calc(-1 * var(--tm-space-1));
-    bottom: calc(-1 * var(--tm-space-1));
-    width: max(0.625rem, var(--tm-space-2));
-    height: max(0.625rem, var(--tm-space-2));
-    cursor: nwse-resize;
-    background: var(--tm-color-surface);
-    border: 2px solid var(--tm-color-primary);
-    border-radius: var(--tm-radius-xs);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--tm-color-gray-900) 18%, transparent);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--tm-duration-fast, 120ms) ease;
-}
-
-.tm-wysiwyg-image:hover .tm-wysiwyg-image__resize-handle,
-.tm-wysiwyg-image--selected .tm-wysiwyg-image__resize-handle {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-.tm-wysiwyg-image:has(figcaption) .tm-wysiwyg-image__resize-handle {
-    top: var(--tm-space-1);
-    bottom: auto;
-}
-
-.tm-wysiwyg-image__resize-handle:focus-visible {
-    outline: 2px solid var(--tm-color-focus, var(--tm-color-primary));
-    outline-offset: 2px;
-}
-
-.tm-wysiwyg-image__retry {
-    position: absolute;
-    inset-block-start: 50%;
-    inset-inline-start: 50%;
-    transform: translate(-50%, -50%);
-    padding: var(--tm-space-1) var(--tm-space-2);
+.tm-document-navigation__toggle:hover {
     color: var(--tm-color-text);
-    font: inherit;
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-    box-shadow: var(--tm-shadow-sm);
-    cursor: pointer;
+    background: var(--tm-color-surface-hover);
 }
 
-.tm-wysiwyg-image-insertion-caret {
-    height: 0;
-    margin: var(--tm-space-2) 0;
-    border-block-start: 2px solid var(--tm-color-primary);
-    pointer-events: none;
+.tm-document-navigation__toggle:focus-visible,
+.tm-document-navigation__search:focus-visible {
+    outline: 2px solid var(--tm-color-primary);
+    outline-offset: 2px;
 }
 
-.tm-wysiwyg-image-context-menu,
-.tm-wysiwyg-image-replace-menu {
-    position: absolute;
-    z-index: var(--tm-z-popover, 1000);
-    display: grid;
-    min-width: 14rem;
-    padding: var(--tm-space-1);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-md);
-    box-shadow: var(--tm-shadow-lg);
-}
-
-.tm-wysiwyg-image-context-menu button,
-.tm-wysiwyg-image-replace-menu button {
+/* The search entry looks like a field but is a button: it only opens the editor's find panel. */
+.tm-document-navigation__search {
     display: flex;
     align-items: center;
-    min-height: 2rem;
-    padding: var(--tm-space-1) var(--tm-space-2);
-    color: var(--tm-color-text);
-    font: inherit;
-    text-align: left;
-    background: transparent;
-    border: 0;
-    border-radius: var(--tm-radius-sm);
-    cursor: pointer;
-}
-
-.tm-wysiwyg-image-context-menu__group {
-    display: grid;
-    gap: 1px;
-    padding-block: var(--tm-space-1);
-    border-block-start: 1px solid var(--tm-color-border-subtle);
-}
-
-.tm-wysiwyg-image-context-menu__heading {
-    padding: var(--tm-space-1) var(--tm-space-2) 0;
+    gap: var(--tm-space-2);
+    width: 100%;
+    min-height: var(--tm-input-height-sm);
+    padding: 0 var(--tm-space-3);
     color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-xs);
-    font-weight: var(--tm-font-weight-semibold);
-    text-transform: uppercase;
+    background: var(--tm-color-surface);
+    border: 1px solid var(--tm-color-border);
+    border-radius: var(--tm-radius-control);
+    font: inherit;
+    font-size: var(--tm-font-size-sm);
+    text-align: start;
+    cursor: text;
 }
 
-.tm-wysiwyg-image-context-menu button:hover,
-.tm-wysiwyg-image-context-menu button:focus-visible,
-.tm-wysiwyg-image-replace-menu button:hover,
-.tm-wysiwyg-image-replace-menu button:focus-visible {
-    background: var(--tm-color-primary-subtle);
-    outline: 2px solid var(--tm-color-primary);
-    outline-offset: -2px;
+.tm-document-navigation__search:hover {
+    border-color: var(--tm-color-primary);
 }
 
-.tm-document-wysiwyg-host--image-drop-target::after {
-    position: absolute;
-    inset: var(--tm-space-3);
-    z-index: var(--tm-z-overlay, 20);
-    display: grid;
-    content: "";
-    background: color-mix(in srgb, var(--tm-color-primary-subtle) 70%, transparent);
-    border: 2px dashed var(--tm-color-primary);
-    border-radius: var(--tm-radius-lg);
-    pointer-events: none;
+.tm-document-navigation__section {
+    min-width: 0;
+}
+
+/* The column shows the plain structure list of the reference; the outline panel's own minimap strip belongs to the
+   narrow inspector tab. */
+.tm-document-navigation .tm-document-outline-panel {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.tm-document-navigation .tm-document-outline-panel__minimap {
+    display: none;
+}
+
+.tm-document-navigation__section--pages {
+    padding-top: var(--tm-space-3);
+    border-top: 1px solid var(--tm-color-border-subtle);
 }
 
 .tm-document-editor__floating-root {
     position: fixed;
     inset: 0;
-    z-index: var(--tm-document-z-floating-ui, var(--tm-z-popover, 1000));
+    z-index: var(--tm-document-z-floating-ui);
     pointer-events: none;
-}
-
-.tm-document-editor__floating-root--wysiwyg {
-    top: var(--tm-space-6);
-    right: calc(clamp(20rem, 25vw, 24rem) + var(--tm-space-16) + var(--tm-space-16));
-    bottom: auto;
-    left: auto;
-    display: grid;
-    justify-items: end;
-    max-width: min(20rem, calc(100vw - var(--tm-space-6)));
-    max-height: calc(100vh - var(--tm-space-8));
-}
-
-.tm-document-editor__floating-root--wysiwyg.tm-document-editor__floating-root--object-anchored {
-    right: auto;
-    bottom: auto;
-    left: var(--tm-space-4);
-    max-width: min(20rem, calc(100vw - var(--tm-space-6)));
 }
 
 .tm-document-editor__floating-root > * {
     pointer-events: auto;
 }
 
-.tm-document-editor__floating-root--wysiwyg > * {
-    max-height: inherit;
-    overflow: auto;
-}
-
-@media (max-width: 80rem) {
-    .tm-document-editor__floating-root--wysiwyg {
-        right: calc(20rem + var(--tm-space-16));
-    }
-}
-
-@media (max-width: 36rem) {
-    .tm-document-editor__floating-root--wysiwyg {
-        right: var(--tm-space-4);
-        left: var(--tm-space-4);
-        max-width: calc(100vw - var(--tm-space-8));
-    }
-}
-
 .tm-document-token-popover {
     position: fixed;
     top: var(--tm-space-6);
     left: 50%;
-    z-index: var(--tm-document-z-floating-ui, var(--tm-z-popover, 1000));
+    z-index: var(--tm-document-z-floating-ui);
     display: grid;
     width: min(24rem, calc(100vw - var(--tm-space-6)));
     overflow: hidden;
     color: var(--tm-color-text);
     background: var(--tm-color-surface-elevated);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-md);
+    border-radius: var(--tm-radius-card);
     box-shadow: var(--tm-shadow-lg);
     transform: translateX(-50%);
 }
@@ -4100,7 +2651,7 @@
     color: var(--tm-color-text);
     background: var(--tm-color-surface);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
 }
 
 .tm-document-token-popover__close {
@@ -4112,7 +2663,7 @@
     color: var(--tm-color-text-muted);
     background: transparent;
     border: 0;
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
     cursor: pointer;
 }
 
@@ -4151,7 +2702,7 @@
     text-align: left;
     background: transparent;
     border: 0;
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
     cursor: pointer;
 }
 
@@ -4168,7 +2719,7 @@
     block-size: 1.75rem;
     color: var(--tm-color-primary);
     background: var(--tm-color-surface-muted);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
     font-weight: var(--tm-font-weight-semibold);
 }
 
@@ -4199,7 +2750,7 @@
 .tm-document-editor__mini-toolbar {
     box-sizing: border-box;
     position: fixed;
-    z-index: var(--tm-document-z-floating-ui, var(--tm-z-popover, 1000));
+    z-index: var(--tm-document-z-floating-ui);
     display: inline-flex;
     gap: var(--tm-space-1);
     align-items: center;
@@ -4211,10 +2762,10 @@
     color: var(--tm-color-text);
     background: var(--tm-color-surface-elevated);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-md);
+    border-radius: var(--tm-radius-card);
     box-shadow: var(--tm-shadow-lg);
     transform: translateY(-0.125rem);
-    animation: tm-document-mini-toolbar-in var(--tm-duration-fast, 120ms) ease-out;
+    animation: tm-document-mini-toolbar-in var(--tm-duration-quick) ease-out;
     will-change: transform, opacity;
 }
 
@@ -4246,7 +2797,7 @@
     color: var(--tm-color-text);
     background: transparent;
     border: 0;
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
     cursor: pointer;
 }
 
@@ -4279,7 +2830,7 @@
     color: var(--tm-color-text);
     background: var(--tm-color-surface);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-card);
     font-size: var(--tm-font-size-xs);
 }
 
@@ -4290,7 +2841,7 @@
 }
 
 .tm-document-editor__mini-color-picker.tm-color-picker--open {
-    z-index: calc(var(--tm-document-z-floating-ui, var(--tm-z-popover, 1000)) + 1);
+    z-index: calc(var(--tm-document-z-floating-ui) + 1);
 }
 
 .tm-document-editor__mini-color-picker .tm-color-picker-trigger {
@@ -4303,7 +2854,7 @@
     color: var(--tm-color-text);
     background: transparent;
     border: 0;
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
 }
 
 .tm-document-editor__mini-color-picker .tm-color-picker-trigger:hover,
@@ -4315,6 +2866,16 @@
 .tm-document-editor__mini-color-picker--mixed .tm-color-picker-trigger {
     background: var(--tm-color-warning-subtle);
     box-shadow: inset 0 -2px 0 var(--tm-color-warning);
+}
+
+/* The same glyph-with-a-bar trigger as the ribbon's colour buttons (type / highlighter icon, the current colour as the bar under it). */
+.tm-document-editor__mini-color-picker .tm-color-picker-trigger-glyph .tm-icon {
+    width: 1rem;
+    height: 1rem;
+}
+
+.tm-document-editor__mini-color-picker .tm-color-picker-trigger-bar {
+    inline-size: 1rem;
 }
 
 .tm-document-editor__mini-color-picker .tm-color-picker-trigger-bg {
@@ -4355,8 +2916,8 @@
     overflow: auto;
     background: var(--tm-color-surface-elevated);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-md);
-    box-shadow: 0 1rem 2.5rem color-mix(in srgb, var(--tm-color-gray-900) 18%, transparent);
+    border-radius: var(--tm-radius-card);
+    box-shadow: var(--tm-shadow-popover);
 }
 
 .tm-document-editor__mini-color-picker .tm-flat-color-picker {
@@ -4364,7 +2925,7 @@
     min-height: 0;
     overflow: auto;
     border: 0;
-    border-radius: var(--tm-radius-md) var(--tm-radius-md) 0 0;
+    border-radius: var(--tm-radius-card) var(--tm-radius-card) 0 0;
     box-shadow: none;
 }
 
@@ -4377,7 +2938,7 @@
 .tm-document-editor__floating-backdrop {
     position: fixed;
     inset: 0;
-    z-index: calc(var(--tm-document-z-floating-ui, var(--tm-z-popover, 1000)) - 1);
+    z-index: calc(var(--tm-document-z-floating-ui) - 1);
     padding: 0;
     background: transparent;
     border: 0;
@@ -4387,7 +2948,7 @@
 .tm-document-editor__text-context-menu,
 .tm-document-editor__table-context-menu {
     position: fixed;
-    z-index: var(--tm-document-z-floating-ui, var(--tm-z-popover, 1000));
+    z-index: var(--tm-document-z-floating-ui);
     display: grid;
     min-width: 15rem;
     max-block-size: calc(100vh - var(--tm-space-4));
@@ -4396,7 +2957,7 @@
     color: var(--tm-color-text);
     background: var(--tm-color-surface-elevated);
     border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-md);
+    border-radius: var(--tm-radius-card);
     box-shadow: var(--tm-shadow-lg);
 }
 
@@ -4412,7 +2973,7 @@
     text-align: left;
     background: transparent;
     border: 0;
-    border-radius: var(--tm-radius-sm);
+    border-radius: var(--tm-radius-control);
     cursor: pointer;
 }
 
@@ -4438,61 +2999,12 @@
     background: var(--tm-color-border-subtle);
 }
 
-.tm-wysiwyg-token {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--tm-space-1);
-    min-height: 1.25rem;
-    padding: 0 var(--tm-space-1);
-    color: var(--tm-color-primary);
-    background: var(--tm-color-primary-subtle);
-    border-radius: var(--tm-radius-sm);
-    user-select: all;
-    white-space: nowrap;
-}
-
-.tm-wysiwyg-note-ref {
-    color: var(--tm-color-primary);
-    font-size: var(--tm-font-size-xs);
-    font-weight: var(--tm-font-weight-semibold);
-    cursor: pointer;
-}
-
-.tm-wysiwyg-page__notes {
-    display: grid;
-    gap: var(--tm-space-2);
-    margin-top: var(--tm-space-4);
-    padding-top: var(--tm-space-2);
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-sm);
-    border-top: 1px solid var(--tm-color-border);
-}
-
-.tm-wysiwyg-note {
-    display: grid;
-    grid-template-columns: minmax(1.5rem, max-content) 1fr;
-    gap: var(--tm-space-2);
-    align-items: start;
-}
-
-.tm-wysiwyg-note__marker {
-    color: var(--tm-color-primary);
-    font-weight: var(--tm-font-weight-semibold);
-    text-align: right;
-}
-
-.tm-document-inline--revision,
-.tm-wysiwyg-revision {
+.tm-document-inline--revision {
     border-radius: var(--tm-radius-xs);
     padding-inline: 0.05rem;
 }
 
-.tm-wysiwyg-layout-segment.tm-wysiwyg-revision {
-    padding-inline: 0;
-}
-
-.tm-document-inline--revision-insert,
-.tm-wysiwyg-revision--insert {
+.tm-document-inline--revision-insert {
     color: var(--tm-color-success-text);
     background: color-mix(in srgb, var(--tm-color-success-subtle) 82%, transparent);
     text-decoration-line: underline;
@@ -4500,145 +3012,11 @@
     text-underline-offset: 0.15em;
 }
 
-.tm-document-inline--revision-delete,
-.tm-wysiwyg-revision--delete {
+.tm-document-inline--revision-delete {
     color: var(--tm-color-danger-text);
     background: color-mix(in srgb, var(--tm-color-danger-subtle) 82%, transparent);
     text-decoration-line: line-through;
     text-decoration-thickness: 2px;
-}
-
-.tm-wysiwyg-revision--format {
-    background: var(--tm-color-warning-subtle);
-    box-shadow: inset 0 -2px 0 var(--tm-color-warning);
-}
-
-.tm-wysiwyg-revision--selected {
-    outline: 2px solid var(--tm-color-primary);
-    outline-offset: 2px;
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-wysiwyg-revision-review {
-    position: absolute;
-    z-index: var(--tm-document-z-floating-ui, 1000);
-    display: inline-flex;
-    gap: var(--tm-space-1);
-    padding: var(--tm-space-1);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-md);
-    background: var(--tm-color-surface);
-    box-shadow: var(--tm-shadow-md);
-}
-
-.tm-wysiwyg-revision-review button {
-    border: 0;
-    border-radius: var(--tm-radius-sm);
-    padding: var(--tm-space-1) var(--tm-space-2);
-    background: var(--tm-color-surface-muted);
-    color: var(--tm-color-text);
-    font: inherit;
-    cursor: pointer;
-}
-
-.tm-wysiwyg-revision-review button:hover {
-    background: var(--tm-color-primary-subtle);
-    color: var(--tm-color-primary);
-}
-
-.tm-wysiwyg-host--review-simple-markup .tm-wysiwyg-revision {
-    color: inherit;
-    background: transparent;
-    text-decoration-line: inherit;
-    box-shadow: inset 3px 0 0 var(--tm-color-primary);
-    padding-left: var(--tm-space-1);
-}
-
-.tm-wysiwyg-host--review-no-markup .tm-wysiwyg-revision {
-    color: inherit;
-    background: transparent;
-    text-decoration-line: inherit;
-    box-shadow: none;
-}
-
-.tm-wysiwyg-host--review-no-markup .tm-wysiwyg-revision--delete {
-    display: none;
-}
-
-.tm-wysiwyg-host--review-original .tm-wysiwyg-revision {
-    color: inherit;
-    background: transparent;
-    text-decoration-line: inherit;
-    box-shadow: none;
-}
-
-.tm-wysiwyg-host--review-original .tm-wysiwyg-revision--insert {
-    display: none;
-}
-
-.tm-wysiwyg-host--review-original .tm-wysiwyg-revision--delete {
-    color: inherit;
-    background: transparent;
-    text-decoration-line: inherit;
-}
-
-.tm-document-review-summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--tm-space-3);
-    margin: 0 var(--tm-space-4) var(--tm-space-3);
-    padding: var(--tm-space-3);
-    color: var(--tm-color-text);
-    background: var(--tm-color-warning-subtle);
-    border: 1px solid color-mix(in srgb, var(--tm-color-warning) 35%, var(--tm-color-border));
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-review-summary__text {
-    display: grid;
-    gap: var(--tm-space-1);
-    min-width: 0;
-}
-
-.tm-document-review-summary__text span {
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-sm);
-}
-
-.tm-document-review-summary__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--tm-space-2);
-}
-
-.tm-document-review-summary__actions button,
-.tm-document-revision-panel__toolbar button,
-.tm-document-revision-panel__toolbar select {
-    min-height: 2rem;
-    padding: var(--tm-space-1) var(--tm-space-2);
-    color: var(--tm-color-text);
-    background: var(--tm-color-surface);
-    border: 1px solid var(--tm-color-border);
-    border-radius: var(--tm-radius-sm);
-}
-
-.tm-document-revision-panel__toolbar {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--tm-space-2);
-    margin-block-end: var(--tm-space-3);
-}
-
-.tm-document-revision-panel__toolbar label {
-    display: grid;
-    gap: var(--tm-space-1);
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-xs);
-}
-
-.tm-document-revision-panel__toolbar button {
-    align-self: end;
 }
 
 .tm-document-suggestion {
@@ -4654,192 +3032,17 @@
 }
 
 .tm-document-suggestion--insert {
-    color: var(--tm-color-success-foreground, var(--tm-color-success));
+    color: var(--tm-color-success-text);
     background: var(--tm-color-success-subtle);
     text-decoration: underline;
     text-decoration-thickness: 2px;
 }
 
 .tm-document-suggestion--delete {
-    color: var(--tm-color-danger-foreground, var(--tm-color-danger));
+    color: var(--tm-color-danger-text);
     background: var(--tm-color-danger-subtle);
     text-decoration: line-through;
     text-decoration-thickness: 2px;
-}
-
-.tm-document-suggestion-panel,
-.tm-document-revision-panel {
-    width: 100%;
-    padding: 0;
-    border-inline-start: 0;
-    background: var(--tm-color-surface);
-}
-
-.tm-document-suggestion-panel__title,
-.tm-document-revision-panel__title {
-    margin: 0 0 var(--tm-space-3);
-    font-size: var(--tm-font-size-base);
-    font-weight: var(--tm-font-weight-semibold);
-}
-
-.tm-document-suggestion-panel__list,
-.tm-document-revision-panel__list {
-    display: grid;
-    gap: var(--tm-space-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.tm-document-suggestion-panel__item,
-.tm-document-revision-panel__item {
-    display: grid;
-    gap: var(--tm-space-2);
-    padding: var(--tm-space-3);
-    text-align: start;
-    border: 1px solid var(--tm-color-border-subtle);
-    border-radius: var(--tm-radius-sm);
-    background: var(--tm-color-surface);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--tm-color-gray-900) 5%, transparent);
-}
-
-.tm-document-revision-panel__item--selected {
-    border-color: var(--tm-color-primary);
-    background: var(--tm-color-primary-subtle);
-    box-shadow:
-        inset 3px 0 0 var(--tm-color-primary),
-        0 1px 2px color-mix(in srgb, var(--tm-color-gray-900) 5%, transparent);
-}
-
-.tm-document-revision-panel__summary {
-    display: grid;
-    gap: var(--tm-space-1);
-    padding: 0;
-    color: var(--tm-color-text);
-    text-align: start;
-    background: transparent;
-    border: 0;
-}
-
-.tm-document-suggestion-panel__meta,
-.tm-document-revision-panel__meta {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--tm-space-2);
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-xs);
-}
-
-.tm-document-suggestion-panel__preview,
-.tm-document-revision-panel__preview {
-    overflow-wrap: anywhere;
-    color: var(--tm-color-text);
-    font-size: var(--tm-font-size-sm);
-    line-height: 1.45;
-}
-
-.tm-document-suggestion-panel__actions,
-.tm-document-revision-panel__actions {
-    display: flex;
-    gap: var(--tm-space-2);
-}
-
-.tm-document-suggestion-panel__actions button,
-.tm-document-revision-panel__action {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--tm-space-1);
-    padding: var(--tm-space-1) var(--tm-space-2);
-    border: 1px solid var(--tm-color-border-subtle);
-    border-radius: var(--tm-radius-xs);
-    background: var(--tm-color-surface);
-    color: var(--tm-color-text);
-}
-
-.tm-document-suggestion-panel__actions button:first-child,
-.tm-document-revision-panel__action--accept,
-.tm-document-revision-panel__batch-action--accept {
-    color: var(--tm-color-success-text);
-    background: var(--tm-color-success-subtle);
-    border-color: color-mix(in srgb, var(--tm-color-success) 35%, var(--tm-color-border));
-}
-
-.tm-document-suggestion-panel__actions button:last-child,
-.tm-document-revision-panel__action--reject,
-.tm-document-revision-panel__batch-action--reject {
-    color: var(--tm-color-danger-text);
-    background: var(--tm-color-danger-subtle);
-    border-color: color-mix(in srgb, var(--tm-color-danger) 35%, var(--tm-color-border));
-}
-
-.tm-document-revision-panel__toolbar button,
-.tm-document-revision-panel__batch-action {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--tm-space-1);
-}
-
-.tm-document-revision-panel__action:hover:not(:disabled),
-.tm-document-revision-panel__batch-action:hover:not(:disabled) {
-    border-color: currentColor;
-    box-shadow: inset 0 0 0 1px currentColor;
-}
-
-.tm-document-revision-panel__action:active:not(:disabled),
-.tm-document-revision-panel__batch-action:active:not(:disabled) {
-    transform: translateY(1px);
-}
-
-.tm-document-revision-panel__action:disabled,
-.tm-document-revision-panel__batch-action:disabled {
-    color: var(--tm-color-text-muted);
-    background: var(--tm-color-surface-secondary);
-    border-color: var(--tm-color-border-subtle);
-    box-shadow: none;
-    cursor: not-allowed;
-    opacity: 0.58;
-}
-
-.tm-document-suggestion-panel__status,
-.tm-document-revision-panel__status {
-    margin-block-end: var(--tm-space-2);
-    color: var(--tm-color-text-muted);
-    font-size: var(--tm-font-size-sm);
-}
-
-[data-theme="dark"] .tm-document-wysiwyg-host,
-.tm-dark .tm-document-wysiwyg-host {
-    background: var(--tm-color-surface-elevated);
-    border-color: var(--tm-color-border-subtle);
-}
-
-/* ── Show blocks mode ─────────────────────────────────────────────────── */
-
-.tm-wysiwyg--show-blocks .tm-wysiwyg-block {
-    position: relative;
-    outline: 1px dashed var(--tm-color-primary, #6366f1);
-    outline-offset: 2px;
-}
-
-.tm-wysiwyg--show-blocks .tm-wysiwyg-block::before {
-    position: absolute;
-    top: -1px;
-    left: 0;
-    content: attr(data-block-type);
-    padding: 0 4px;
-    background: var(--tm-color-primary, #6366f1);
-    color: #fff;
-    font-size: 9px;
-    font-family: monospace;
-    line-height: 1.4;
-    white-space: nowrap;
-    pointer-events: none;
-    z-index: 1;
-}
-
-[data-theme="dark"] .tm-wysiwyg--show-blocks .tm-wysiwyg-block,
-.tm-dark .tm-wysiwyg--show-blocks .tm-wysiwyg-block {
-    outline-color: var(--tm-color-primary-light, #818cf8);
 }
 
 /* ── Reduced motion ──────────────────────────────────────────────────────────
@@ -4848,23 +3051,7 @@
    Guarded by ReducedMotionSelectorTests.SplitPackage_UncoveredAnimatedSubjects_AreOnlyTheFrozenBaseline
    (the package's uncovered-subject baseline lives in ReducedMotionUncoveredBaseline.json). */
 @media (prefers-reduced-motion: reduce) {
-  .tm-document-comment-legend__chip,
-  .tm-document-editor__mini-toolbar,
-  .tm-document-editor__mini-toolbar--object-above,
-  .tm-document-editor__ribbon-button,
-  .tm-document-editor__ribbon-tab,
-  .tm-document-editor__track-toggle,
-  .tm-document-editor__track-toggle::after,
-  .tm-document-find-panel__btn,
-  .tm-document-table-grid-picker__cell,
-  .tm-wysiwyg-image__resize-handle,
-  .tm-wysiwyg-object-resize-handle,
-  .tm-wysiwyg-object-rotation-handle,
-  .tm-wysiwyg-page__body,
-  .tm-wysiwyg-page__footer,
-  .tm-wysiwyg-page__header,
-  .tm-wysiwyg-table td,
-  .tm-wysiwyg-table th {
+  .tm-document-comment-legend__chip, .tm-document-editor__mini-toolbar, .tm-document-editor__mini-toolbar--object-above, .tm-document-editor__ribbon-button, .tm-document-editor__ribbon-tab, .tm-document-editor__track-toggle, .tm-document-editor__track-toggle::after, .tm-document-find-panel__btn, .tm-document-table-grid-picker__cell {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

@@ -1,13 +1,17 @@
 import { mapDiagnosticRects } from './proofing-service.mjs';
-
-const SQUIGGLE_COLOR = '#dc2626';
+import { extractTextRects } from '../render/text-rects.mjs';
+import { canvasPaletteFallback } from '../render/canvas-palette.mjs';
 
 export function createCanvasProofingSquiggleOverlay(options = {}) {
     const doc = options.document || globalThis.document;
     const canvasStack = options.canvasStack;
+    // The colour of the squiggle is a design token (--tm-document-canvas-squiggle-spelling) resolved by the engine's palette; a canvas cannot read a var().
+    const getPalette = typeof options.getPalette === 'function' ? options.getPalette : () => null;
     let painted = [];
+    let last = null;
 
     function update(proofingSnapshot, render) {
+        last = { proofingSnapshot, render };
         clearCanvases();
         clearMetadataLayers();
         const diagnostics = proofingSnapshot?.diagnostics || [];
@@ -27,6 +31,15 @@ export function createCanvasProofingSquiggleOverlay(options = {}) {
         canvasStack?.root?.setAttribute?.('data-canvas-proofing-squiggle-count', String(painted.length));
         canvasStack?.root?.setAttribute?.('data-canvas-proofing-revision', String(proofingSnapshot?.revision || 0));
         return snapshot();
+    }
+
+    // The palette changed (a theme flip): paint the squiggles of the last analysis again in the new colour. No layout, no analysis - the geometry is the same.
+    function repaint() {
+        if (!last) {
+            return snapshot();
+        }
+
+        return update(last.proofingSnapshot, last.render);
     }
 
     function diagnosticAtPoint(pageIndex, x, y) {
@@ -59,6 +72,7 @@ export function createCanvasProofingSquiggleOverlay(options = {}) {
         clearCanvases();
         clearMetadataLayers();
         painted = [];
+        last = null;
     }
 
     function paintSquiggle(rect) {
@@ -71,7 +85,7 @@ export function createCanvasProofingSquiggleOverlay(options = {}) {
         const width = Math.max(1, Number(rect.width || 0) || 0);
         const y = (Number(rect.y || 0) || 0) + Math.max(1, Number(rect.height || 0) || 16) - 2;
         context.save?.();
-        context.strokeStyle = SQUIGGLE_COLOR;
+        context.strokeStyle = getPalette()?.squiggleSpelling || canvasPaletteFallback('squiggleSpelling');
         context.lineWidth = 1.35;
         context.beginPath?.();
         let cursor = x;
@@ -155,44 +169,9 @@ export function createCanvasProofingSquiggleOverlay(options = {}) {
 
     return {
         update,
+        repaint,
         diagnosticAtPoint,
         snapshot,
         destroy,
-    };
-}
-
-function extractTextRects(render) {
-    const commands = Array.isArray(render?.displayList?.commands)
-        ? render.displayList.commands
-        : Array.isArray(render?.commands)
-            ? render.commands
-            : [];
-    const commandRects = commands
-        .filter(command => command?.type === 'textRun' || command?.type === 'field' || command?.type === 'listLabel')
-        .map(normalizeTextRect);
-    if (commandRects.some(rect => rect.end > rect.start)) {
-        return commandRects;
-    }
-
-    const layoutRects = Array.isArray(render?.displayList?.textRects)
-        ? render.displayList.textRects
-        : Array.isArray(render?.selectionLayout?.textRects)
-            ? render.selectionLayout.textRects
-            : [];
-    return layoutRects.map(normalizeTextRect);
-}
-
-function normalizeTextRect(item) {
-    const rect = item?.rect || item || {};
-    return {
-        blockId: String(item?.blockId || ''),
-        start: Number(item?.start ?? item?.startOffset ?? 0) || 0,
-        end: Number(item?.end ?? item?.endOffset ?? 0) || 0,
-        pageIndex: Number(item?.pageIndex || 0) || 0,
-        x: Number(rect?.x || 0) || 0,
-        y: Number(rect?.y || 0) || 0,
-        width: Math.max(0, Number(rect?.width || 0) || 0),
-        height: Math.max(1, Number(rect?.height || 0) || 16),
-        baseline: Number(item?.baseline || 0) || 0,
     };
 }

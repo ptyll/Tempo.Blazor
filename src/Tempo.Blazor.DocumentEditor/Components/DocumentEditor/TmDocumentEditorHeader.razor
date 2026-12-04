@@ -1,0 +1,413 @@
+@namespace Tempo.Blazor.Components.DocumentEditor
+@inherits Tempo.Blazor.Components.TmComponentBase
+@using Tempo.Blazor.Abstractions.Layout
+@using Tempo.Blazor.Components.DocumentEditor.Registry
+@using Tempo.Blazor.Components.Overlay
+
+@* The document header (redesign 146c7e1b, DE-1.1): the title and the save state on the left, the document actions on
+   the right and two host slots. Undo / Redo / Save carry the test ids and data-command values they had in the ribbon
+   quick-access group: the editor renders each of them in exactly ONE place (this header, or the ribbon when
+   ShowHeader is false). Built-in actions exist only with the capability behind them (Print to PDF needs an export
+   provider); anything else - Share, Back - is a host slot. *@
+<header class="tm-document-editor__header"
+        role="group"
+        aria-label="@Loc["TmDocumentEditor_HeaderLabel"]"
+        data-focus-region="header"
+        data-compact="@(Compact ? "true" : null)"
+        data-testid="@TestId("document-header")">
+    @* The header element is the size container, so the rules that adapt the row answer to ITS width and style the row inside it. *@
+    <div class="tm-document-editor__header-row">
+    <div class="tm-document-editor__header-main">
+        <span class="tm-document-editor__header-icon" aria-hidden="true">
+            <TmIcon Name="file-text" Size="IconSize.Md" />
+        </span>
+        @if (HeaderStart is not null)
+        {
+            <div class="tm-document-editor__header-start" data-testid="@TestId("document-header-start")">@HeaderStart</div>
+        }
+        <div class="tm-document-editor__header-titles">
+            <h2 class="tm-document-editor__document-title" data-testid="@TestId("document-title")">@Title</h2>
+            @if (!string.IsNullOrWhiteSpace(Subtitle))
+            {
+                <span class="tm-document-editor__header-subtitle" data-testid="@TestId("document-header-subtitle")">@Subtitle</span>
+            }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(ModeLabel))
+        {
+            <span class="tm-document-editor__header-mode" data-testid="@TestId("document-header-mode")">@ModeLabel</span>
+        }
+        <span class="tm-document-editor__header-status"
+              data-testid="@TestId("document-header-status")"
+              data-state="@StatusState"
+              title="@(Compact && StatusState != "none" ? StatusText : null)">
+            @if (StatusState != "none")
+            {
+                @if (Compact)
+                {
+                    @* The phone keeps the state as an icon (the words ride the title attribute and the live region of the editor). *@
+                    <span class="tm-document-editor__header-status-icon" aria-hidden="true"><TmIcon Name="@StatusIcon" Size="IconSize.Sm" /></span>
+                }
+                else
+                {
+                    <span class="tm-document-editor__header-status-dot" aria-hidden="true"></span>
+                }
+                @if (StatusState == "saved")
+                {
+                    <TmDocumentSavedStamp LastSavedAt="@LastSavedAt"
+                                          Class="tm-document-editor__header-status-text"
+                                          DataTestId="@TestId("document-last-saved")" />
+                }
+                else
+                {
+                    <span class="tm-document-editor__header-status-text">@StatusText</span>
+                }
+            }
+        </span>
+    </div>
+
+    <div class="tm-document-editor__header-actions"
+         role="group"
+         aria-label="@Loc["TmDocumentEditor_HeaderActionsLabel"]"
+         data-testid="@TestId("document-header-actions")">
+        <button type="button"
+                class="tm-btn tm-btn-sm tm-btn-ghost tm-btn-icon tm-document-editor__header-button"
+                title="@Loc["TmDocumentEditor_HeaderSearch"]"
+                aria-label="@Loc["TmDocumentEditor_HeaderSearch"]"
+                aria-pressed="@(SearchPressed ? "true" : "false")"
+                @onclick="OnSearch"
+                data-testid="@TestId("document-header-search")">
+            <TmIcon Name="search" Size="IconSize.Sm" />
+        </button>
+        @if (!(Compact && Dense))
+        {
+        <span class="tm-document-editor__header-divider" aria-hidden="true"></span>
+        @* Decision DE-RIBBON-DISABLED-REASON-ACCESSIBLE (widened to the header): a disabled quick action is an aria-disabled stop described by its reason, never a native title. *@
+        <DocumentReasonButton Class="tm-btn tm-btn-sm tm-btn-ghost tm-btn-icon tm-document-editor__header-button"
+                              Command="undo"
+                              TestId="@TestId("document-undo")"
+                              Label="@Loc["TmDocumentEditor_Undo"]"
+                              EnabledTitle="@UndoTitle"
+                              KeyShortcuts="Control+Z"
+                              Disabled="@(!CanExecuteUndo)"
+                              Reason="@UndoReason"
+                              OnClick='() => ExecuteAsync("undo", OnUndo, !ReadOnly && CanUndo)'>
+            <TmIcon Name="undo-2" Size="IconSize.Sm" />
+        </DocumentReasonButton>
+        <DocumentReasonButton Class="tm-btn tm-btn-sm tm-btn-ghost tm-btn-icon tm-document-editor__header-button"
+                              Command="redo"
+                              TestId="@TestId("document-redo")"
+                              Label="@Loc["TmDocumentEditor_Redo"]"
+                              EnabledTitle="@RedoTitle"
+                              KeyShortcuts="Control+Y Control+Shift+Z"
+                              Disabled="@(!CanExecuteRedo)"
+                              Reason="@RedoReason"
+                              OnClick='() => ExecuteAsync("redo", OnRedo, !ReadOnly && CanRedo)'>
+            <TmIcon Name="redo-2" Size="IconSize.Sm" />
+        </DocumentReasonButton>
+        }
+        @if (!Compact)
+        {
+        @if (ShowPrintPreview)
+            {
+                <DocumentReasonButton Class="tm-btn tm-btn-sm tm-btn-secondary tm-document-editor__header-button tm-document-editor__header-button--labelled"
+                                      Command="openPrintPreview"
+                                      TestId="@TestId("document-header-print-preview")"
+                                      Label="@Loc["TmDocumentEditor_PrintPreview"]"
+                                      Disabled="@(!CanOpenPrintPreview)"
+                                      Reason="@PrintPreviewReason"
+                                      aria-pressed="@(PrintPreviewActive ? "true" : "false")"
+                                      OnClick='() => ExecuteAsync("openPrintPreview", OnOpenPrintPreview, true)'>
+                    <TmIcon Name="book-open" Size="IconSize.Sm" />
+                    <span class="tm-document-editor__header-button-label">@Loc["TmDocumentEditor_PrintPreview"]</span>
+                </DocumentReasonButton>
+            }
+            @if (CanExportPdf)
+            {
+                <DocumentReasonButton Class="tm-btn tm-btn-sm tm-btn-secondary tm-document-editor__header-button tm-document-editor__header-button--labelled"
+                                      Command="exportPdf"
+                                      TestId="@TestId("document-header-export-pdf")"
+                                      Label="@Loc["TmDocumentEditor_PrintToPdf"]"
+                                      Disabled="@(!CanRunExportPdf)"
+                                      Reason="@ExportPdfReason"
+                                      aria-busy="@(IsExportingPdf ? "true" : "false")"
+                                      OnClick='() => ExecuteAsync("exportPdf", OnExportPdf, !IsExportingPdf)'>
+                    <TmIcon Name="file-down" Size="IconSize.Sm" />
+                    <span class="tm-document-editor__header-button-label">@Loc["TmDocumentEditor_PrintToPdf"]</span>
+                </DocumentReasonButton>
+            }
+            <DocumentReasonButton Class="tm-btn tm-btn-sm tm-btn-primary tm-document-editor__header-button tm-document-editor__header-button--labelled"
+                                  Command="save"
+                                  TestId="@TestId("document-save")"
+                                  Label="@Loc["TmDocumentEditor_Save"]"
+                                  EnabledTitle="@SaveTitle"
+                                  KeyShortcuts="Control+S"
+                                  Disabled="@(!CanExecuteSave)"
+                                  Reason="@SaveReason"
+                                  TooltipAlign="end"
+                                  OnClick='() => ExecuteAsync("save", OnSave, !ReadOnly && !IsSaving)'>
+                <TmIcon Name="save" Size="IconSize.Sm" />
+                <span class="tm-document-editor__header-button-label">@Loc["TmDocumentEditor_Save"]</span>
+            </DocumentReasonButton>
+            @if (HeaderActions is not null)
+            {
+                <div class="tm-document-editor__header-host-actions" data-testid="@TestId("document-header-host-actions")">@HeaderActions</div>
+            }
+        }
+        else if (HeaderActions is not null || CanExportPdf || Dense)
+        {
+            @* A phone (decision G2): Search, Undo and Redo stay in the header; Save, Comments, Print preview and "More" are the action bar's, and the host's
+               own actions (Share ...) live behind the kebab. *@
+            <button type="button"
+                    @ref="_kebab"
+                    class="tm-btn tm-btn-sm tm-btn-ghost tm-btn-icon tm-document-editor__header-button tm-document-editor__header-kebab"
+                    title="@Loc["TmDocumentEditor_HeaderMore"]"
+                    aria-label="@Loc["TmDocumentEditor_HeaderMore"]"
+                    aria-haspopup="dialog"
+                    aria-expanded="@(_kebabOpen ? "true" : "false")"
+                    aria-controls="@(_kebabOpen ? _kebabPanelId : null)"
+                    @onclick="ToggleKebab"
+                    data-testid="@TestId("document-header-kebab")">
+                <TmIcon Name="more-vertical" Size="IconSize.Sm" />
+            </button>
+        }
+    </div>
+    </div>
+</header>
+
+@if (Compact && _kebabOpen && (HeaderActions is not null || CanExportPdf || Dense))
+{
+    @* The panel of the kebab: the host's header actions and the built-in exports, in the core overlay panel (a bottom sheet on a phone layout). *@
+    <TmOverlayPanel Id="@_kebabPanelId"
+                    Anchor="@_kebab"
+                    Placement="OverlayPlacement.Bottom"
+                    Align="OverlayAlign.End"
+                    IsOpen="true"
+                    IsOpenChanged="HandleKebabOpenChanged"
+                    Role="dialog"
+                    AriaLabel="@Loc["TmDocumentEditor_HeaderActionsLabel"]"
+                    Title="@Loc["TmDocumentEditor_HeaderActionsLabel"]"
+                    MobilePresentation="PanelPresentation.Auto"
+                    LayoutMode="@TmLayoutMode.Mobile"
+                    Class="tm-document-editor__header-kebab-panel"
+                    data-testid="@TestId("document-header-kebab-panel")">
+        <div class="tm-document-editor__header-kebab-body">
+            @* The kebab's items are the same aria-disabled stops as the row's (a disabled one runs nothing and keeps the panel open, so its reason can be read). *@
+            @if (Dense)
+            {
+                <DocumentReasonButton Class="tm-btn tm-btn-secondary tm-document-editor__header-kebab-item"
+                                      Command="undo"
+                                      TestId="@TestId("document-undo")"
+                                      Label="@Loc["TmDocumentEditor_Undo"]"
+                                      EnabledTitle="@UndoTitle"
+                                      KeyShortcuts="Control+Z"
+                                      Disabled="@(!CanExecuteUndo)"
+                                      Reason="@UndoReason"
+                                      OnClick='() => RunFromKebabAsync("undo", OnUndo, !ReadOnly && CanUndo)'>
+                    <TmIcon Name="undo-2" Size="IconSize.Sm" />
+                    <span>@(CanExecuteUndo ? UndoTitle : Loc["TmDocumentEditor_Undo"])</span>
+                </DocumentReasonButton>
+                <DocumentReasonButton Class="tm-btn tm-btn-secondary tm-document-editor__header-kebab-item"
+                                      Command="redo"
+                                      TestId="@TestId("document-redo")"
+                                      Label="@Loc["TmDocumentEditor_Redo"]"
+                                      EnabledTitle="@RedoTitle"
+                                      KeyShortcuts="Control+Y Control+Shift+Z"
+                                      Disabled="@(!CanExecuteRedo)"
+                                      Reason="@RedoReason"
+                                      OnClick='() => RunFromKebabAsync("redo", OnRedo, !ReadOnly && CanRedo)'>
+                    <TmIcon Name="redo-2" Size="IconSize.Sm" />
+                    <span>@(CanExecuteRedo ? RedoTitle : Loc["TmDocumentEditor_Redo"])</span>
+                </DocumentReasonButton>
+            }
+            @if (CanExportPdf)
+            {
+                <DocumentReasonButton Class="tm-btn tm-btn-secondary tm-document-editor__header-kebab-item"
+                                      Command="exportPdf"
+                                      TestId="@TestId("document-header-export-pdf")"
+                                      Label="@Loc["TmDocumentEditor_PrintToPdf"]"
+                                      Disabled="@(!CanRunExportPdf)"
+                                      Reason="@ExportPdfReason"
+                                      OnClick='() => RunFromKebabAsync("exportPdf", OnExportPdf, !IsExportingPdf)'>
+                    <TmIcon Name="file-down" Size="IconSize.Sm" />
+                    <span>@Loc["TmDocumentEditor_PrintToPdf"]</span>
+                </DocumentReasonButton>
+            }
+            @if (HeaderActions is not null)
+            {
+                <div class="tm-document-editor__header-host-actions" data-testid="@TestId("document-header-host-actions")">@HeaderActions</div>
+            }
+        </div>
+    </TmOverlayPanel>
+}
+
+@code {
+    /// <summary>
+    /// The phone header (decision G2): the title, the save state as an icon, Search, Undo, Redo and a kebab. Save, Print preview and the
+    /// export move to the action bar and the kebab; the host's <see cref="HeaderActions"/> render inside the kebab panel. Defaults to
+    /// <c>false</c> (the full header).
+    /// </summary>
+    [Parameter] public bool Compact { get; set; }
+
+    /// <summary>
+    /// The densest phone row (a container narrower than 340 px, i.e. a 320 px phone: the editor sits a gutter inside the viewport): with <see cref="Compact"/>, Undo and Redo leave the row for the kebab panel so the
+    /// title keeps its room. The editor sets it from its measured container width; defaults to <c>false</c>.
+    /// </summary>
+    [Parameter] public bool Dense { get; set; }
+
+    /// <summary>Document title shown in the header (the editor passes the host's <c>Title</c> or the document metadata title).</summary>
+    [Parameter] public string Title { get; set; } = string.Empty;
+
+    /// <summary>Optional second line / chip next to the title. Hidden when empty.</summary>
+    [Parameter] public string? Subtitle { get; set; }
+
+    /// <summary>Optional mode chip (version preview, template preview). Hidden when empty.</summary>
+    [Parameter] public string? ModeLabel { get; set; }
+
+    /// <summary>Whether the editor is read-only; Save, Undo and Redo are disabled.</summary>
+    [Parameter] public bool ReadOnly { get; set; }
+
+    /// <summary>Whether a save is in flight.</summary>
+    [Parameter] public bool IsSaving { get; set; }
+
+    /// <summary>Whether the document has unsaved changes.</summary>
+    [Parameter] public bool IsDirty { get; set; }
+
+    /// <summary>Timestamp of the latest successful save.</summary>
+    [Parameter] public DateTimeOffset? LastSavedAt { get; set; }
+
+    /// <summary>Whether the undo stack has an entry.</summary>
+    [Parameter] public bool CanUndo { get; set; }
+
+    /// <summary>Whether the redo stack has an entry.</summary>
+    [Parameter] public bool CanRedo { get; set; }
+
+    /// <summary>Description of the next undo step, shown in the tooltip.</summary>
+    [Parameter] public string? NextUndoDescription { get; set; }
+
+    /// <summary>Description of the next redo step, shown in the tooltip.</summary>
+    [Parameter] public string? NextRedoDescription { get; set; }
+
+    /// <summary>The editor command registry; its state wins over the plain flags exactly like in the ribbon.</summary>
+    [Parameter] public DocumentEditorCommandRegistry? CommandRegistry { get; set; }
+
+    /// <summary>Whether the Print preview action is offered.</summary>
+    [Parameter] public bool ShowPrintPreview { get; set; }
+
+    /// <summary>Whether the print preview is currently active.</summary>
+    [Parameter] public bool PrintPreviewActive { get; set; }
+
+    /// <summary>Whether Print to PDF is available (an export provider exists and the user may export). The button is not rendered otherwise.</summary>
+    [Parameter] public bool CanExportPdf { get; set; }
+
+    /// <summary>Whether a PDF export is in flight.</summary>
+    [Parameter] public bool IsExportingPdf { get; set; }
+
+    /// <summary>Host content before the title block (a back link, a logo).</summary>
+    [Parameter] public RenderFragment? HeaderStart { get; set; }
+
+    /// <summary>Host actions after the built-in ones (Share).</summary>
+    [Parameter] public RenderFragment? HeaderActions { get; set; }
+
+    /// <summary>Raised by the Search button; the editor opens its find panel.</summary>
+    [Parameter] public EventCallback OnSearch { get; set; }
+
+    /// <summary>Whether the find panel is open: the Search button is a toggle (<c>aria-pressed</c>, pressed style) and <see cref="OnSearch"/> opens or closes it.</summary>
+    [Parameter] public bool SearchPressed { get; set; }
+
+    /// <summary>Raised by the Undo button.</summary>
+    [Parameter] public EventCallback OnUndo { get; set; }
+
+    /// <summary>Raised by the Redo button.</summary>
+    [Parameter] public EventCallback OnRedo { get; set; }
+
+    /// <summary>Raised by the Save button.</summary>
+    [Parameter] public EventCallback OnSave { get; set; }
+
+    /// <summary>Raised by the Print preview button.</summary>
+    [Parameter] public EventCallback OnOpenPrintPreview { get; set; }
+
+    /// <summary>Raised by the Print to PDF button.</summary>
+    [Parameter] public EventCallback OnExportPdf { get; set; }
+
+    private readonly string _kebabPanelId = $"tm-document-header-kebab-{Guid.NewGuid():N}";
+    private ElementReference _kebab;
+    private bool _kebabOpen;
+
+    private void ToggleKebab() => _kebabOpen = !_kebabOpen;
+
+    private void HandleKebabOpenChanged(bool open) => _kebabOpen = open;
+
+    private async Task RunFromKebabAsync(string commandName, EventCallback callback, bool fallback)
+    {
+        _kebabOpen = false;
+        await ExecuteAsync(commandName, callback, fallback);
+    }
+
+    private string StatusState => IsSaving
+        ? "saving"
+        : IsDirty
+            ? "dirty"
+            : LastSavedAt is not null
+                ? "saved"
+                : "none";
+
+    private string StatusIcon => StatusState switch
+    {
+        "saving" => "refresh",
+        "dirty" => "cloud-upload",
+        _ => "check"
+    };
+
+    private string StatusText => StatusState switch
+    {
+        "saving" => Loc["TmDocumentEditor_Saving"],
+        "dirty" => Loc["TmDocumentEditor_UnsavedChanges"],
+        "saved" => Loc["TmDocumentEditor_LastSavedAt", LastSavedAt!.Value.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture)],
+        _ => string.Empty
+    };
+
+    private DocumentQuickActionState QuickActions
+        => DocumentQuickActionState.Resolve(CommandRegistry, ReadOnly, IsSaving, CanUndo, CanRedo);
+
+    private bool CanExecuteSave => QuickActions.CanSave;
+
+    private bool CanExecuteUndo => QuickActions.CanUndo;
+
+    private bool CanExecuteRedo => QuickActions.CanRedo;
+
+    private bool IsCommandEnabled(string commandName, bool fallback)
+        => CommandRegistry is null ? fallback : CommandRegistry.GetState(commandName)?.IsEnabled ?? false;
+
+    private Task ExecuteAsync(string commandName, EventCallback callback, bool fallback)
+        => IsCommandEnabled(commandName, fallback) ? callback.InvokeAsync() : Task.CompletedTask;
+
+    // The words behind a disabled quick action: the same helpers the ribbon states them with (one source), never blank while the action is disabled.
+    private string? SaveReason => CanExecuteSave ? null : DocumentQuickActionState.SaveDisabledReason(Loc, ReadOnly, IsSaving, CanExecuteSave) ?? Loc["TmDocumentEditor_CommandDisabledUnavailable"];
+
+    private string? UndoReason => DocumentQuickActionState.UndoDisabledReason(Loc, ReadOnly, CanExecuteUndo);
+
+    private string? RedoReason => DocumentQuickActionState.RedoDisabledReason(Loc, ReadOnly, CanExecuteRedo);
+
+    private bool CanOpenPrintPreview => IsCommandEnabled("openPrintPreview", true);
+
+    private bool CanRunExportPdf => IsCommandEnabled("exportPdf", !IsExportingPdf);
+
+    // Print preview and Export PDF: the registry's own reason when it names one (the same words the command palette shows), else "already running" while an export is in flight, else "unavailable".
+    private string? PrintPreviewReason => CanOpenPrintPreview ? null : RegistryReason("openPrintPreview") ?? Loc["TmDocumentEditor_CommandDisabledUnavailable"];
+
+    private string? ExportPdfReason => CanRunExportPdf
+        ? null
+        : RegistryReason("exportPdf") is { } registryReason && !IsExportingPdf
+            ? registryReason
+            : Loc[IsExportingPdf ? "TmDocumentEditor_CommandDisabledBusy" : "TmDocumentEditor_CommandDisabledUnavailable"];
+
+    private string? RegistryReason(string commandName)
+        => CommandRegistry?.GetState(commandName)?.DisabledReasonKey is { Length: > 0 } key ? Loc[key] : null;
+
+    private string SaveTitle => DocumentQuickActionState.SaveTitle(Loc, ReadOnly, IsSaving, CanExecuteSave);
+
+    private string UndoTitle => DocumentQuickActionState.UndoTitle(Loc, ReadOnly, CanExecuteUndo, NextUndoDescription);
+
+    private string RedoTitle => DocumentQuickActionState.RedoTitle(Loc, ReadOnly, CanExecuteRedo, NextRedoDescription);
+
+}

@@ -1,0 +1,488 @@
+@namespace Tempo.Blazor.Components.DocumentEditor
+@inherits Tempo.Blazor.Components.TmComponentBase
+@implements IAsyncDisposable
+@using Microsoft.JSInterop
+@inject IJSRuntime JSRuntime
+@using Tempo.Blazor.Abstractions.Layout
+@using Tempo.Blazor.Components.Layout
+@using Tempo.Blazor.Components.Overlay
+
+@* The one frame of every floating surface of the editor (redesign 146c7e1b, phase 5, DE-1.4..DE-1.7): the ribbon popups, the
+   image / link / token panels and the field popovers. It is a THIN wrapper over the core TmOverlayPanel - no sheet, no focus
+   trap and no positioning of its own: the core panel anchors the popover (top layer, so no ancestor's overflow, container or
+   stacking context clips it), dismisses it on Escape and on an outside press WITHOUT swallowing that press (a click on the
+   header Undo still runs), and presents it as the core bottom sheet on a mobile layout (MobilePresentation=Auto). The frame adds
+   the editor's chrome: a header with the title and an X, a body, an optional footer, and the selection guard - presses and clicks
+   inside the frame never reach the editor root, so the canvas selection survives. *@
+<TmOverlayPanel Id="@ResolvedPanelId"
+                Anchor="@Anchor"
+                Placement="@Placement"
+                Align="@Align"
+                IsOpen="@IsOpen"
+                IsOpenChanged="HandleOpenChangedAsync"
+                Role="@Role"
+                AriaLabelledBy="@(_sheet ? null : ResolvedTitleId)"
+                AriaLabel="@(_sheet ? Title : null)"
+                Title="@Title"
+                SheetTitle="@Title"
+                CloseOnEscape="true"
+                CloseOnOutsidePointerDown="@CloseOnOutsidePointerDown"
+                OnDismissed="HandleDismissedAsync"
+                OnOpened="HandleOpenedAsync"
+                OnSheetDone="HandleSheetDoneAsync"
+                ShowSheetDone="@(!FooterConfirmsTheSheet)"
+                SheetInitialFocusSelector="@(InitialFocus == DocumentFloatingInitialFocus.FirstControl && FocusOnOpen ? FirstControlSelector : null)"
+                ConstrainHeight="true"
+                FlipMinRoom="Math.Max(0, FlipMinRoom)"
+                MobilePresentation="PanelPresentation.Auto"
+                LayoutMode="@LayoutMode"
+                IsSheetChanged="HandleIsSheetChanged"
+                aria-describedby="@DescribedById"
+                Class="@PanelClass"
+                data-testid="@(string.IsNullOrEmpty(PanelTestId) ? null : TestId(PanelTestId))"
+                data-floating-kind="@Kind"
+                @attributes="AdditionalAttributes">
+    <CascadingValue Name="TmDocumentFloatingSheet" Value="_sheet" IsFixed="false">
+    @* The panel root carries the kind in popover mode only: in sheet mode the core renders its own drawer and the root class is not applied.
+       The frame is the DE-owned element in BOTH modes, so the kind (and every rule keyed off the frame) is repeated here. *@
+    <div @ref="_frame"
+         class="tm-document-floating-panel__frame"
+         data-floating-kind="@Kind"
+         data-footer-confirms="@(FooterConfirmsTheSheet ? "true" : null)"
+         tabindex="-1"
+         aria-describedby="@DescribedById"
+         @onclick:stopPropagation="true"
+         @onpointerdown:stopPropagation="true"
+         @onkeydown:stopPropagation="true">
+        @if (!_sheet)
+        {
+            @* The title of a dialog opened over the page is a level-2 heading (the sheet title of the core panel is an h2 as well): a level-3 one under a page whose last heading
+               is an h1 breaks the heading order (axe heading-order). *@
+            <TmDocumentInspectorHeader Class="tm-document-floating-panel__header"
+                                       Title="@Title"
+                                       TitleId="@ResolvedTitleId"
+                                       Subtitle="@Subtitle"
+                                       Icon="@Icon"
+                                       HeadingLevel="2"
+                                       CloseTestId="@CloseTestId"
+                                       TestIdPrefix="@TestIdPrefix"
+                                       OnClose="CloseFromButtonAsync" />
+        }
+        <div @ref="_body" class="tm-document-floating-panel__body">
+            @ChildContent
+        </div>
+        @if (Footer is not null && !(_sheet && HideFooterInSheet))
+        {
+            <footer class="tm-document-floating-panel__footer">
+                @Footer
+            </footer>
+        }
+    </div>
+    </CascadingValue>
+</TmOverlayPanel>
+
+@code {
+    private readonly string _generatedPanelId = $"tm-document-floating-{Guid.NewGuid():N}";
+    private readonly string _generatedTitleId = $"tm-document-floating-title-{Guid.NewGuid():N}";
+    // The first enabled form control of the body - the same set as FIRST_CONTROL_SELECTOR of floating-panel.mjs (a test keeps the two equal; a file input is not an editor to type
+    // into). A bottom sheet focuses its own first element when its drawer activates (the header Done, else the first focusable), which could come after the module's focus
+    // move; naming the control as the sheet's initial focus makes the sheet itself land on it, so the two agree.
+    private const string FirstControlSelector = ".tm-document-floating-panel__body :is(input:not([type=\"hidden\"]):not([type=\"file\"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [contenteditable=\"true\"])";
+
+    private const string ModulePath = "./_content/Tempo.Blazor.DocumentEditor/js/document-editor/interop/floating-panel.mjs";
+
+    private ElementReference _frame;
+    private ElementReference _body;
+    // ONE import for the panel's life (single-flight): the scroll cue and the focus move may ask for the module in the same frame.
+    private Task<IJSObjectReference>? _moduleTask;
+    // The body the cue is attached to - detach must name the SAME element even when a later render replaced the reference.
+    private ElementReference? _cueBody;
+    private bool _disposed;
+    private bool _sheet;
+    private bool _wasOpen;
+    // One close per open: the core panel reports a sheet's Escape through BOTH IsOpenChanged and OnDismissed.
+    private bool _closeRaised;
+
+    /// <summary>Whether the panel is open. The host owns the state and closes the panel from <see cref="OnClose"/>.</summary>
+    [Parameter] public bool IsOpen { get; set; }
+
+    /// <summary>The element the panel anchors to (the ribbon button that opened it, the selection's field). It is exempt from the outside-press dismissal, so a click on it toggles.</summary>
+    [Parameter] public ElementReference Anchor { get; set; }
+
+    /// <summary>Preferred side of <see cref="Anchor"/>. Defaults to below.</summary>
+    [Parameter] public OverlayPlacement Placement { get; set; } = OverlayPlacement.Bottom;
+
+    /// <summary>
+    /// Room (px, 0 or more - a negative value is taken as 0) on the preferred side that is enough to stay there; the panel is capped to the room it gets. Defaults to 240, which suits a list that scrolls inside its panel.
+    /// A panel that must be seen whole (the table grid) passes 0: it flips to the opposite side as soon as its natural height does not fit below.
+    /// </summary>
+    [Parameter] public int FlipMinRoom { get; set; } = 240;
+
+    /// <summary>Cross-axis alignment against <see cref="Anchor"/>. Defaults to the start edge.</summary>
+    [Parameter] public OverlayAlign Align { get; set; } = OverlayAlign.Start;
+
+    /// <summary>The visible heading and the dialog's accessible name. Rendered by the header (and by the core sheet header on a mobile layout).</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    /// <summary>Optional secondary line under the title (the kind of a form field, a unit hint).</summary>
+    [Parameter] public string? Subtitle { get; set; }
+
+    /// <summary>Optional leading icon of the header.</summary>
+    [Parameter] public string? Icon { get; set; }
+
+    /// <summary>The id of the title heading (<c>aria-labelledby</c> of the dialog). Generated when omitted.</summary>
+    [Parameter] public string? TitleId { get; set; }
+
+    /// <summary>The id of the panel element; generated when omitted. Set it when the trigger declares <c>aria-controls</c>.</summary>
+    [Parameter] public string? PanelId { get; set; }
+
+    /// <summary>ARIA role of the panel. Defaults to <c>dialog</c>.</summary>
+    [Parameter] public string Role { get; set; } = "dialog";
+
+    /// <summary>Width class of the panel. Defaults to <see cref="DocumentFloatingPanelWidth.Medium"/>.</summary>
+    [Parameter] public DocumentFloatingPanelWidth Width { get; set; } = DocumentFloatingPanelWidth.Medium;
+
+    /// <summary>Stable kind marker (<c>data-floating-kind</c>) the E2E specs and the host CSS key off, for example <c>style-gallery</c>.</summary>
+    [Parameter] public string? Kind { get; set; }
+
+    /// <summary>Unprefixed test id of the panel root (resolved through <c>TestIdPrefix</c>).</summary>
+    [Parameter] public string? PanelTestId { get; set; }
+
+    /// <summary>Unprefixed test id of the close (X) button.</summary>
+    [Parameter] public string? CloseTestId { get; set; }
+
+    /// <summary>
+    /// Where focus goes when the panel closes through Escape or the X button - normally the editor's canvas, so typing continues
+    /// where the selection is. Null leaves the core panel's own restore (the anchor). A close through an outside press never
+    /// restores focus: the user clicked somewhere else.
+    /// </summary>
+    [Parameter] public ElementReference? RestoreFocusTarget { get; set; }
+
+    /// <summary>
+    /// Close on a pointer press outside the panel and its anchor. Defaults to true. The press is NOT swallowed - it still
+    /// reaches its target, so a click on the header Undo closes the panel and undoes.
+    /// </summary>
+    [Parameter] public bool CloseOnOutsidePointerDown { get; set; } = true;
+
+    /// <summary>
+    /// Move focus to the panel frame when it opens (so the keyboard lands inside and Tab walks the panel). Defaults to true; a host
+    /// that focuses a field itself from <see cref="OnOpened"/> still gets the frame first.
+    /// </summary>
+    [Parameter] public bool FocusOnOpen { get; set; } = true;
+
+    /// <summary>
+    /// Where focus goes when the panel opens and <see cref="FocusOnOpen"/> is on (decision <c>DE-FLOATING-PANEL-INITIAL-FOCUS</c>). Defaults to
+    /// <see cref="DocumentFloatingInitialFocus.Frame"/>; <see cref="DocumentFloatingInitialFocus.FirstControl"/> lands on the first enabled form control
+    /// of the body and falls back to the frame when there is none; <see cref="DocumentFloatingInitialFocus.FirstControlUnlessKeyboard"/> does the same but leaves the focus alone when the
+    /// last input was the keyboard, and in a phone layout (the editor's resolved layout) or on a bottom sheet takes NO focus at all (the sheet keeps its default focus, so the soft keyboard cannot open under a field the caret merely arrived at).
+    /// <see cref="DocumentFloatingInitialFocus.FirstControl"/> on a sheet names the control as the sheet's initial focus. It runs BEFORE <see cref="OnOpened"/>, so a host no longer focuses a field itself.
+    /// </summary>
+    [Parameter] public DocumentFloatingInitialFocus InitialFocus { get; set; } = DocumentFloatingInitialFocus.Frame;
+
+    /// <summary>
+    /// Fade the edge of the scrolling body that still hides content (<c>data-scroll-start</c> / <c>data-scroll-end</c>, styled by the stylesheet). Opt-in
+    /// for a tall form (the page layout); popover mode only - a sheet scrolls in the core drawer body. Defaults to false.
+    /// </summary>
+    [Parameter] public bool ScrollCue { get; set; }
+
+    /// <summary>
+    /// The <see cref="Footer"/> carries the panel's own confirmation (Apply / Cancel): while the panel is a bottom sheet the core header Done is not
+    /// rendered, so the sheet has ONE set of actions (decision <c>DE-SHEET-SINGLE-CONFIRM</c>). A popover is unchanged. Defaults to false.
+    /// </summary>
+    [Parameter] public bool FooterConfirmsInSheet { get; set; }
+
+    /// <summary>The layout the sheet-versus-popover choice resolves from; <see cref="TmLayoutMode.Auto"/> follows the viewport. A forced value never measures.</summary>
+    [Parameter] public TmLayoutMode LayoutMode { get; set; } = TmLayoutMode.Auto;
+
+    /// <summary>Additional CSS class on the panel root.</summary>
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>The body.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// Id of the element inside the panel that describes it (a read-only note's text): emitted as <c>aria-describedby</c> on the dialog (popover and bottom sheet) and on the focusable frame,
+    /// so a screen reader announces the description with the name when the panel takes the focus. Null emits nothing.
+    /// </summary>
+    [Parameter] public string? DescribedById { get; set; }
+
+    /// <summary>
+    /// Raised with the sheet-versus-popover answer of the core panel: the first resolution and every later change (the wrapper reports the core's <c>IsSheetChanged</c>), so a host never
+    /// re-derives it (a popover anchored to a viewport rectangle closes on a canvas scroll, a sheet does not).
+    /// </summary>
+    [Parameter] public EventCallback<bool> IsSheetChanged { get; set; }
+
+    /// <summary>Optional footer. Immediate-apply panels (G8) have none; a panel that only needs a way out renders a single close action.</summary>
+    [Parameter] public RenderFragment? Footer { get; set; }
+
+    /// <summary>
+    /// Drop <see cref="Footer"/> while the panel is a bottom sheet. A footer that only offers a way out (a Close button) duplicates the
+    /// sheet's own Done action; a footer with real actions (Apply, Insert) keeps rendering. Defaults to false.
+    /// </summary>
+    [Parameter] public bool HideFooterInSheet { get; set; }
+
+    /// <summary>Raised when the panel asks to be closed (X, Escape, an outside press, the sheet's Done). The host sets <see cref="IsOpen"/> to false.</summary>
+    [Parameter] public EventCallback<DocumentFloatingCloseReason> OnClose { get; set; }
+
+    /// <summary>
+    /// Raised when the panel closes through Escape or the X button, so the host can give focus back to its canvas (the editor's
+    /// canvas is not an element the wrapper can focus itself). Runs after <see cref="RestoreFocusTarget"/>.
+    /// </summary>
+    [Parameter] public EventCallback OnRestoreFocus { get; set; }
+
+    /// <summary>Raised once the panel is displayed (after the frame took focus). The host moves focus into a field from here.</summary>
+    [Parameter] public EventCallback OnOpened { get; set; }
+
+    /// <summary>Additional attributes of the panel root.</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    // The footer carries the panel's confirmation, so a SHEET drops the core Done. Not keyed off _sheet: a popover has no Done, and the answer must not depend on the order in which
+    // the core reports the layout. A footer that HideFooterInSheet drops cannot confirm anything.
+    private bool FooterConfirmsTheSheet => FooterConfirmsInSheet && Footer is not null && !HideFooterInSheet;
+
+    private string ResolvedPanelId => string.IsNullOrWhiteSpace(PanelId) ? _generatedPanelId : PanelId!;
+
+    private string ResolvedTitleId => string.IsNullOrWhiteSpace(TitleId) ? _generatedTitleId : TitleId!;
+
+    private string PanelClass => string.Join(' ', new[]
+    {
+        "tm-document-floating-panel",
+        $"tm-document-floating-panel--{Width.ToString().ToLowerInvariant()}",
+        Class,
+    }.Where(static c => !string.IsNullOrWhiteSpace(c)));
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (IsOpen && !_wasOpen)
+        {
+            _closeRaised = false;
+        }
+
+        _wasOpen = IsOpen;
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await SyncScrollCueAsync();
+    }
+
+    // The cue lives on the body of a POPOVER that asked for it; it follows the open state and the sheet switch.
+    private bool CueWanted => ScrollCue && IsOpen && !_sheet && !_disposed;
+
+    private async Task SyncScrollCueAsync()
+    {
+        if (CueWanted == (_cueBody is not null))
+        {
+            return;
+        }
+
+        try
+        {
+            if (CueWanted)
+            {
+                if (_body.Id is null)
+                {
+                    return;
+                }
+
+                var body = _body;
+                var module = await GetModuleAsync();
+                // The import is asynchronous: the panel may have closed, turned into a sheet or been disposed while it ran - do not attach to a body that is gone.
+                if (module is null || !CueWanted || _cueBody is not null)
+                {
+                    return;
+                }
+
+                await module.InvokeVoidAsync("attachScrollCue", body);
+                _cueBody = body;
+            }
+            else if (_cueBody is { } attached)
+            {
+                _cueBody = null;
+                var module = await GetModuleAsync();
+                if (module is not null)
+                {
+                    await module.InvokeVoidAsync("detachScrollCue", attached);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        {
+            // The panel closed (or the circuit went away) before the module answered; the cue is cosmetic.
+        }
+    }
+
+    // Single-flight: every caller awaits the SAME import, so two callers in one frame never import twice and a dispose can await it.
+    private async Task<IJSObjectReference?> GetModuleAsync()
+    {
+        if (_disposed)
+        {
+            return null;
+        }
+
+        _moduleTask ??= JSRuntime.InvokeAsync<IJSObjectReference>("import", ModulePath).AsTask();
+        var module = await _moduleTask;
+        return _disposed ? null : module;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        var moduleTask = _moduleTask;
+        _moduleTask = null;
+        if (moduleTask is null)
+        {
+            return;
+        }
+
+        try
+        {
+            // An import still in flight is awaited here, so its module reference is disposed instead of leaked.
+            var module = await moduleTask;
+            if (_cueBody is { } attached)
+            {
+                _cueBody = null;
+                await module.InvokeVoidAsync("detachScrollCue", attached);
+            }
+
+            await module.DisposeAsync();
+        }
+        catch
+        {
+            // The JS runtime may already be disconnected during teardown (or the import failed).
+        }
+    }
+
+    // The sheet-versus-popover answer has ONE source: the core panel. It reports the FIRST resolution (a forced LayoutMode, a viewport
+    // scope, the first probe measurement) and every later change through IsSheetChanged, so the wrapper no longer reads the viewport
+    // scope or the forced mode itself.
+    private async Task HandleIsSheetChanged(bool sheet)
+    {
+        _sheet = sheet;
+        await IsSheetChanged.InvokeAsync(sheet);
+    }
+
+    // A popover closes only through OnDismissed (Escape, an outside press): its IsOpenChanged echo is ignored. A sheet also closes through
+    // IsOpenChanged alone (the backdrop, the swipe), which carries no reason.
+    private async Task HandleOpenChangedAsync(bool open)
+    {
+        if (!open && _sheet)
+        {
+            await RaiseCloseOnceAsync(DocumentFloatingCloseReason.Outside);
+        }
+    }
+
+    private async Task HandleDismissedAsync(string reason)
+    {
+        var mapped = reason == "escape" ? DocumentFloatingCloseReason.Escape : DocumentFloatingCloseReason.Outside;
+        await RaiseCloseOnceAsync(mapped);
+        if (mapped == DocumentFloatingCloseReason.Escape)
+        {
+            await RestoreFocusAsync();
+        }
+    }
+
+    // The core runs OnSheetDone BEFORE it closes the sheet, so Done is the first (and only) close report of the open.
+    private async Task HandleSheetDoneAsync()
+    {
+        await RaiseCloseOnceAsync(DocumentFloatingCloseReason.Done);
+        await RestoreFocusAsync();
+    }
+
+    private async Task CloseFromButtonAsync()
+    {
+        await RaiseCloseOnceAsync(DocumentFloatingCloseReason.Button);
+        await RestoreFocusAsync();
+    }
+
+    private async Task RaiseCloseOnceAsync(DocumentFloatingCloseReason reason)
+    {
+        if (_closeRaised)
+        {
+            return;
+        }
+
+        _closeRaised = true;
+        await OnClose.InvokeAsync(reason);
+    }
+
+    private async Task HandleOpenedAsync()
+    {
+        if (FocusOnOpen && !SheetKeepsItsDefaultFocus && !await KeyboardKeepsTheFocusAsync())
+        {
+            var focused = InitialFocus != DocumentFloatingInitialFocus.Frame && await TryFocusFirstControlAsync();
+            if (!focused)
+            {
+                try
+                {
+                    await _frame.FocusAsync(preventScroll: true);
+                }
+                catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+                {
+                    // The panel closed (or the circuit went away) between the open report and this focus move.
+                }
+            }
+        }
+
+        await OnOpened.InvokeAsync();
+    }
+
+    // FirstControlUnlessKeyboard on a PHONE sheet takes no focus at all: the sheet keeps its default focus (the header Done), so the soft keyboard cannot open under a field
+    // the caret merely arrived at (it resized the viewport and the popover's own resize guard closed it again).
+    private bool SheetKeepsItsDefaultFocus => _sheet && InitialFocus == DocumentFloatingInitialFocus.FirstControlUnlessKeyboard;
+
+    // FirstControlUnlessKeyboard: a popover opened while the reader walks the fields with the keyboard - or in a phone layout, where a focused field opens the soft keyboard - leaves the
+    // focus alone. The module answers from the editor (last input, resolved layout): the panel's own sheet flag may not have flipped yet when it opens.
+    private async Task<bool> KeyboardKeepsTheFocusAsync()
+    {
+        if (InitialFocus != DocumentFloatingInitialFocus.FirstControlUnlessKeyboard)
+        {
+            return false;
+        }
+
+        try
+        {
+            var module = await GetModuleAsync();
+            return module is not null && await module.InvokeAsync<bool>("leavesTheFocusAlone", _body);
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        {
+            // The panel closed (or the circuit went away): nothing to decide.
+            return false;
+        }
+    }
+
+    private async Task<bool> TryFocusFirstControlAsync()
+    {
+        try
+        {
+            var module = await GetModuleAsync();
+            return module is not null && await module.InvokeAsync<bool>("focusFirstControl", _body);
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        {
+            // The panel closed (or the circuit went away) between the open report and this focus move: the frame is the fallback.
+            return false;
+        }
+    }
+
+    private async Task RestoreFocusAsync()
+    {
+        if (RestoreFocusTarget is { } target)
+        {
+            try
+            {
+                await target.FocusAsync(preventScroll: true);
+            }
+            catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+            {
+                // The target is gone (the editor was torn down); there is nothing to focus.
+            }
+        }
+
+        await OnRestoreFocus.InvokeAsync();
+    }
+}

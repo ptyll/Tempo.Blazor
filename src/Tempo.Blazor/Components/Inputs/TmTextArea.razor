@@ -1,7 +1,13 @@
 @namespace Tempo.Blazor.Components.Inputs
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Logging
+@using Tempo.Blazor.Helpers
 @inherits Tempo.Blazor.Components.TmComponentBase
+@implements IAsyncDisposable
+@* Resolved lazily (only an opt-in AllowExpand touches them), so a bare host without JS interop or logging still renders a plain textarea. *@
+@inject IServiceProvider Services
 
-<div class="tm-input-wrapper @Class">
+<div class="@WrapperClass">
     @if (LabelTrailing is not null)
     {
         <span class="tm-input-label-row">
@@ -16,6 +22,81 @@
     {
         <label for="@Id" class="tm-input-label @(Required ? "tm-input-label-required" : "")">@Label</label>
     }
+    @if (AllowExpand)
+    {
+        @* The anchor of the expand button: it sits over the field only, never over the label row. *@
+        <div class="tm-textarea-field">
+            @Field
+            @if (!Disabled)
+            {
+                <button type="button"
+                        class="tm-textarea__expand"
+                        data-testid="@TestId("textarea-expand")"
+                        aria-label="@Loc["TmTextArea_Expand"]"
+                        title="@Loc["TmTextArea_ExpandShortcutHint"]"
+                        aria-keyshortcuts="Control+Shift+F"
+                        aria-haspopup="dialog"
+                        aria-expanded="@(_open ? "true" : "false")"
+                        @onclick="RequestOpenAsync">
+                    <TmIcon Name="@IconNames.Maximize2" Size="IconSize.Sm" />
+                </button>
+            }
+        </div>
+    }
+    else
+    {
+        @Field
+    }
+    @if (!string.IsNullOrEmpty(Error))
+    {
+        <div id="@ErrorId" data-testid="@TestId("error-message")" class="tm-input-error-message" role="@(AnnounceError && !_open ? "alert" : null)">@Error</div>
+    }
+    @if (AllowExpand && _open && !Disabled)
+    {
+        <TmModal Show="true"
+                 Title="@ExpandedModalTitle"
+                 Size="ModalSize.Fullscreen"
+                 MobilePresentation="MobilePresentation.Fullscreen"
+                 TrackVirtualKeyboard="true"
+                 RestoreFocus="false"
+                 InitialFocusTargetId="@ExpandedId"
+                 Class="tm-textarea-expand-modal"
+                 OnClose="RequestCloseAsync">
+            <ChildContent>
+                <textarea @ref="_expandedElement"
+                          id="@ExpandedId"
+                          data-testid="@TestId("textarea-expanded-field")"
+                          class="@ExpandedFieldClass"
+                          value="@Value"
+                          placeholder="@Placeholder"
+                          maxlength="@MaxLength"
+                          readonly="@ReadOnly"
+                          required="@Required"
+                          aria-label="@ExpandedModalTitle"
+                          aria-required="@(Required ? "true" : null)"
+                          aria-invalid="@(IsInvalid ? "true" : null)"
+                          aria-describedby="@ExpandedDescribedBy"
+                          @oninput="HandleExpandedInput"></textarea>
+                @if (MaxLength is not null)
+                {
+                    <div id="@ExpandedCounterId" class="tm-textarea-expand__counter">@Loc["TmTextArea_CharacterCount", Value?.Length ?? 0, MaxLength.Value]</div>
+                }
+                @if (!string.IsNullOrEmpty(Error))
+                {
+                    <div id="@ExpandedErrorId" data-testid="@TestId("expanded-error-message")" class="tm-input-error-message tm-textarea-expand__error" role="@(AnnounceError ? "alert" : null)">@Error</div>
+                }
+            </ChildContent>
+            <Footer>
+                <TmButton Variant="ButtonVariant.Primary"
+                          OnClick="RequestCloseAsync"
+                          data-testid="@TestId("textarea-expand-done")">@Loc["TmTextArea_Done"]</TmButton>
+            </Footer>
+        </TmModal>
+    }
+</div>
+
+@code {
+    private RenderFragment Field => @<text>
     <textarea @ref="_element"
               id="@Id"
               value="@Value"
@@ -31,16 +112,309 @@
               aria-invalid="@(IsInvalid ? "true" : null)"
               aria-describedby="@DescribedBy"
               class="@InputCssClass"
-              @attributes="AdditionalAttributes"
+              @attributes="FieldAttributes"
               @onchange="HandleOnChange"
               @oninput="HandleOnInput"></textarea>
-    @if (!string.IsNullOrEmpty(Error))
-    {
-        <div id="@ErrorId" data-testid="@TestId("error-message")" class="tm-input-error-message" role="@(AnnounceError ? "alert" : null)">@Error</div>
-    }
-</div>
+    </text>;
 
-@code {
+    // ── Expand to fullscreen (opt-in) ─────────────────────────────
+    /// <summary>
+    /// Offers an icon button (top right of the field, also Ctrl+Shift+F in the textarea) that opens the same value in a fullscreen
+    /// <c>TmModal</c> for long-form editing. The big field is live: it shares <see cref="Value"/>, <see cref="Immediate"/>-independent
+    /// <see cref="ValueChanged"/> and every validation state with this one, so there is no commit/cancel step — "Done", Escape and the
+    /// close button only return to the page. Disabled fields get no button; <see cref="ReadOnly"/> ones open a read-only big field.
+    /// Default <c>false</c>: the markup is then byte-identical to a plain textarea.
+    /// </summary>
+    [Parameter] public bool AllowExpand { get; set; }
+
+    /// <summary>Title of the fullscreen editor. Falls back to <see cref="Label"/>, then to a localized generic title.</summary>
+    [Parameter] public string? ExpandedTitle { get; set; }
+
+    /// <summary>
+    /// Whether the fullscreen editor is open (two-way, <c>@bind-Expanded</c>). UNCONTROLLED (no <see cref="ExpandedChanged"/>): the value
+    /// seeds the state and only a real change of the parameter re-applies it, so a parent re-render never undoes the user's toggle.
+    /// CONTROLLED (<see cref="ExpandedChanged"/> present): the parameter is the single source of truth — a click or a close only
+    /// REQUESTS the change through the callback, and a host that ignores it keeps the state. The parameter is never assigned inside.
+    /// Has no effect without <see cref="AllowExpand"/> or while <see cref="Disabled"/>.
+    /// </summary>
+    [Parameter] public bool Expanded { get; set; }
+
+    /// <summary>Raised with the requested state when the user opens or closes the fullscreen editor. Presence makes <see cref="Expanded"/> controlled.</summary>
+    [Parameter] public EventCallback<bool> ExpandedChanged { get; set; }
+
+    private const string ModulePath = "./_content/Tempo.Blazor/js/tm-textarea-expand.js";
+
+    private ElementReference _expandedElement;
+    private LazyJsModule? _caretModule;
+    private bool _open;
+    private bool _paramsSeen;
+    private bool _lastExpandedParam;
+    private bool _applyOnOpen;
+    private bool _focusBackPending;
+    private CaretRange? _caret;
+    private bool _warned;
+    private string? _shortcutAttemptId;
+    private bool _shortcutAttached;
+    private bool _shortcutFailed;
+    private bool _shortcutRetried;
+    private string? _committedOnOpen;
+    private bool _forcedCloseReported;
+    private bool _notifyForcedClose;
+    private DotNetObjectReference<TmTextArea>? _selfRef;
+    private EventCallback<KeyboardEventArgs> _keyDown;
+    private Dictionary<string, object>? _fieldAttributes;
+
+    /// <summary>The selection of a textarea plus its live text, as <c>tm-textarea-expand.js</c> reports it.</summary>
+    internal sealed record CaretRange(int Start, int End, string? Value);
+
+    // "tm-input-wrapper {Class}" exactly as before; the modifier is appended only with AllowExpand.
+    private string WrapperClass => $"tm-input-wrapper {Class}{(AllowExpand ? " tm-input-wrapper--expandable" : "")}";
+
+    private string ExpandedFieldClass =>
+        $"tm-input tm-textarea tm-textarea-expand__field{(string.IsNullOrEmpty(Error) ? "" : " tm-input-error")}{(ReadOnly ? " tm-input-readonly" : "")}";
+
+    private string ExpandedId => $"{Id}-expanded";
+    private string ExpandedErrorId => $"{Id}-expanded-error";
+    private string ExpandedCounterId => $"{Id}-expanded-count";
+    private string ExpandedModalTitle =>
+        !string.IsNullOrEmpty(ExpandedTitle) ? ExpandedTitle!
+        : !string.IsNullOrEmpty(Label) ? Label!
+        : Loc["TmTextArea_ExpandedTitleFallback"];
+
+    private string? ExpandedDescribedBy => Tempo.Blazor.Components.Forms.TmDescribedBy.Join(
+        !string.IsNullOrEmpty(Error) ? ExpandedErrorId : FormFieldErrorId,
+        FormFieldDescribedByIds,
+        AriaDescribedBy,
+        MaxLength is not null ? ExpandedCounterId : null);
+
+    // The chord normally lives in tm-textarea-expand.js (it can preventDefault, .NET cannot). A .NET keydown handler exists ONLY as the
+    // fallback after that module failed, and never over a host-supplied onkeydown (the host handler wins; the chord is then unavailable
+    // in the fallback). The merged dictionary is rebuilt per parameter pass, not per render, and the callback is created once.
+    private Dictionary<string, object>? FieldAttributes => _fieldAttributes;
+
+    private void RebuildFieldAttributes()
+    {
+        if (!AllowExpand || !_shortcutFailed || (AdditionalAttributes is not null && AdditionalAttributes.ContainsKey("onkeydown")))
+        {
+            _fieldAttributes = AdditionalAttributes;
+            return;
+        }
+        var merged = AdditionalAttributes is null
+            ? new Dictionary<string, object>()
+            : new Dictionary<string, object>(AdditionalAttributes);
+        merged["onkeydown"] = _keyDown;
+        _fieldAttributes = merged;
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        _keyDown = EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleFieldKeyDown);
+    }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        var wanted = AllowExpand && !Disabled && Expanded;
+        if (ExpandedChanged.HasDelegate)
+        {
+            ApplyOpen(wanted);
+        }
+        else if (!_paramsSeen || Expanded != _lastExpandedParam)
+        {
+            ApplyOpen(wanted);
+        }
+        else if (_open && (!AllowExpand || Disabled))
+        {
+            ApplyOpen(false);
+        }
+        _lastExpandedParam = Expanded;
+        _paramsSeen = true;
+
+        // A controlled host that still says "open" for a field that can no longer open is told once that it closed.
+        var forced = ExpandedChanged.HasDelegate && Expanded && (!AllowExpand || Disabled);
+        if (forced)
+        {
+            if (!_forcedCloseReported)
+            {
+                _forcedCloseReported = true;
+                _notifyForcedClose = true;
+            }
+        }
+        else
+        {
+            _forcedCloseReported = false;
+        }
+
+        RebuildFieldAttributes();
+    }
+
+    private void ApplyOpen(bool open)
+    {
+        if (open == _open) return;
+        _open = open;
+        if (open) _applyOnOpen = true;
+        else _focusBackPending = true;
+    }
+
+    private async Task HandleFieldKeyDown(KeyboardEventArgs e)
+    {
+        if (e.CtrlKey && e.ShiftKey && string.Equals(e.Key, "f", StringComparison.OrdinalIgnoreCase))
+            await RequestOpenAsync();
+    }
+
+    private async Task RequestOpenAsync()
+    {
+        if (!AllowExpand || Disabled || _open) return;
+        _caret = await ReadCaretAsync(_element);
+        // The chord opens the modal without a blur, so the browser has not fired `change` yet: commit what the user typed first.
+        if (!Immediate && !IsLocked && _caret?.Value is { } live && live != Value)
+        {
+            _committedOnOpen = live;
+            await ValueChanged.InvokeAsync(live);
+        }
+        if (ExpandedChanged.HasDelegate)
+        {
+            await ExpandedChanged.InvokeAsync(true);
+        }
+        else
+        {
+            ApplyOpen(true);
+        }
+    }
+
+    private async Task RequestCloseAsync()
+    {
+        if (!_open) return;
+        _caret = await ReadCaretAsync(_expandedElement);
+        if (ExpandedChanged.HasDelegate)
+        {
+            await ExpandedChanged.InvokeAsync(false);
+        }
+        else
+        {
+            ApplyOpen(false);
+        }
+    }
+
+    private async Task HandleExpandedInput(ChangeEventArgs e)
+    {
+        _committedOnOpen = null;
+        if (IsLocked) return;
+        await ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+    }
+
+    /// <summary>Raised by <c>tm-textarea-expand.js</c> for Ctrl+Shift+F on the inline textarea.</summary>
+    [JSInvokable]
+    public Task OnExpandShortcut() => InvokeAsync(async () =>
+    {
+        await RequestOpenAsync();
+        StateHasChanged();   // not an event-handler path: nothing re-renders for us
+    });
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_notifyForcedClose)
+        {
+            _notifyForcedClose = false;
+            await ExpandedChanged.InvokeAsync(false);
+        }
+
+        await AttachShortcutAsync();
+
+        if (_open && _applyOnOpen)
+        {
+            _applyOnOpen = false;
+            await MoveCaretAsync(_expandedElement, _caret);
+            _caret = null;
+        }
+        else if (!_open && _focusBackPending)
+        {
+            _focusBackPending = false;
+            if (AllowExpand && !Disabled) await MoveCaretAsync(_element, _caret);
+            _caret = null;
+        }
+    }
+
+    private async Task AttachShortcutAsync()
+    {
+        if (!AllowExpand || Disabled || _element.Id is null || _shortcutAttemptId == _element.Id) return;
+        _shortcutAttemptId = _element.Id;
+        _shortcutAttached = false;
+        if (!EnsureModule()) return;
+        _selfRef ??= DotNetObjectReference.Create(this);
+        if (await _caretModule!.TryInvokeVoidAsync("attachShortcut", _element, _selfRef))
+        {
+            _shortcutAttached = true;
+            return;
+        }
+        // One retry on the next render (a transient import failure); then the .NET handler takes over for good, without preventDefault.
+        if (!_shortcutRetried)
+        {
+            _shortcutRetried = true;
+            _shortcutAttemptId = null;
+            StateHasChanged();
+            return;
+        }
+        WarnOnce();
+        _shortcutFailed = true;
+        RebuildFieldAttributes();
+        StateHasChanged();
+    }
+
+    private async Task<CaretRange?> ReadCaretAsync(ElementReference element)
+    {
+        if (element.Id is null) return null;
+        if (!EnsureModule()) return null;
+        var (ok, range) = await _caretModule!.TryInvokeAsync<CaretRange>("getSelection", element);
+        if (!ok) WarnOnce();
+        return ok ? range : null;
+    }
+
+    private async Task MoveCaretAsync(ElementReference element, CaretRange? range)
+    {
+        if (element.Id is null) return;
+        var ok = EnsureModule() && await _caretModule!.TryInvokeVoidAsync("setSelection", element, range?.Start, range?.End);
+        if (ok) return;
+        WarnOnce();
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException or JSDisconnectedException or OperationCanceledException)
+        {
+        }
+    }
+
+    private bool EnsureModule()
+    {
+        if (_caretModule is not null) return true;
+        var js = Services.GetService<IJSRuntime>();
+        if (js is null) return false;
+        _caretModule = new LazyJsModule(js, ModulePath);
+        return true;
+    }
+
+    // Import failure (prerender, CSP without the module, a closed circuit): the field keeps working, only the caret is not carried over.
+    private void WarnOnce()
+    {
+        if (_warned) return;
+        _warned = true;
+        Services.GetService<ILogger<TmTextArea>>()?.LogWarning("TmTextArea: tm-textarea-expand.js could not be used; the caret position is not carried over between the inline and the fullscreen field.");
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (_caretModule is not null)
+        {
+            if (_shortcutAttached) await _caretModule.TryInvokeVoidAsync("detachShortcut", _element);
+            await _caretModule.DisposeAsync();
+        }
+        _selfRef?.Dispose();
+    }
+
     /// <summary>Current text value.</summary>
     [Parameter] public string Value { get; set; } = string.Empty;
 
@@ -184,14 +558,29 @@
     private string InputCssClass =>
         $"tm-input tm-textarea{(string.IsNullOrEmpty(Error) ? "" : " tm-input-error")}{(Disabled ? " tm-input-disabled" : "")}{(ReadOnly ? " tm-input-readonly" : "")}";
 
+    // A browser fires neither input nor change on a readonly or disabled control (typing, paste and drop
+    // included); the guard keeps a stray or synthetic event from raising ValueChanged anyway.
+    private bool IsLocked => ReadOnly || Disabled;
+
     private async Task HandleOnChange(ChangeEventArgs e)
     {
+        if (IsLocked) return;
+        var text = e.Value?.ToString() ?? string.Empty;
+        // The chord already committed this very text on open: the blur `change` that follows must not report it a second time.
+        if (_committedOnOpen is not null)
+        {
+            var repeated = text == _committedOnOpen;
+            _committedOnOpen = null;
+            if (repeated) return;
+        }
         if (!Immediate)
-            await ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+            await ValueChanged.InvokeAsync(text);
     }
 
     private async Task HandleOnInput(ChangeEventArgs e)
     {
+        _committedOnOpen = null;
+        if (IsLocked) return;
         if (Immediate)
             await ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
     }

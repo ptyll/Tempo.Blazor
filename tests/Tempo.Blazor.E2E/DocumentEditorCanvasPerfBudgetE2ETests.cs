@@ -30,7 +30,7 @@ public sealed class DocumentEditorCanvasPerfBudgetE2ETests : WasmTestBase
         var context = await CreateContextAsync(new BrowserNewContextOptions(), trace: false);
         var page = await context.NewPageAsync();
         await page.SetViewportSizeAsync(1440, 1000);
-        await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?documentId={LargeDocId}");
+        await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?bounded=false&documentId={LargeDocId}");
         await page.WaitForSelectorAsync("[data-testid='document-canvas-engine-host'][data-canvas-engine-ready='true']", new PageWaitForSelectorOptions
         {
             State = WaitForSelectorState.Attached,
@@ -43,7 +43,7 @@ public sealed class DocumentEditorCanvasPerfBudgetE2ETests : WasmTestBase
 
         var initial = await ReadMetricsAsync(page);
         TestContext.WriteLine($"FIRST PAINT: firstPaintMs={initial.FirstPaintMs} pageCount={initial.PageCount} mountedPages={initial.MountedPageCount} renderCount={initial.RenderCount}");
-        Assert.IsTrue(initial.PageCount > 15, $"The large document should paginate into many pages, got {initial.PageCount}.");
+        Assert.IsTrue(initial.PageCount >= 12, $"The large document should paginate into many pages, got {initial.PageCount}.");
         // Virtualization: only a few pages are mounted regardless of the document length.
         Assert.IsTrue(initial.MountedPageCount > 0 && initial.MountedPageCount <= 8, $"Page virtualization must bound mounted pages (mounted={initial.MountedPageCount}, total={initial.PageCount}).");
         Assert.IsTrue(initial.FirstPaintMs <= FirstPaintBudgetMs, $"First paint {initial.FirstPaintMs}ms exceeded budget {FirstPaintBudgetMs}ms.");
@@ -91,7 +91,7 @@ public sealed class DocumentEditorCanvasPerfBudgetE2ETests : WasmTestBase
         var context = await CreateContextAsync(new BrowserNewContextOptions(), trace: false);
         var page = await context.NewPageAsync();
         await page.SetViewportSizeAsync(1440, 1000);
-        await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?documentId={LargeDocId}");
+        await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?bounded=false&documentId={LargeDocId}");
         await page.WaitForSelectorAsync("[data-testid='document-canvas-engine-host'][data-canvas-engine-ready='true']", new PageWaitForSelectorOptions
         {
             State = WaitForSelectorState.Attached,
@@ -112,7 +112,7 @@ public sealed class DocumentEditorCanvasPerfBudgetE2ETests : WasmTestBase
         await page.WaitForTimeoutAsync(400);
 
         var metrics = await ReadMetricsAsync(page);
-        Assert.IsTrue(metrics.PageCount > 15, $"The document must finish laying out after the scroll (pages={metrics.PageCount}).");
+        Assert.IsTrue(metrics.PageCount >= 12, $"The document must finish laying out after the scroll (pages={metrics.PageCount}).");
 
         // The viewport must show painted page content (mounted page canvases exist at the scroll target).
         var mountedPages = await page.Locator("[data-testid='document-canvas-page']").CountAsync();

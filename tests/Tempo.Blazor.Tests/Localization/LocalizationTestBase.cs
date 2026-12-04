@@ -15,6 +15,7 @@ public abstract class LocalizationTestBase : BunitContext
     private const string DocumentCanvasInteropModulePath = "./_content/Tempo.Blazor.DocumentEditor/js/document-editor-canvas/interop.mjs";
 
     private BunitJSModuleInterop? _documentCanvasModule;
+    private JSRuntimeInvocationHandler<bool>? _documentCanvasIsDirty;
     private JSRuntimeInvocationHandler<string?>? _documentCanvasGetModelJson;
     private JSRuntimeInvocationHandler<string?>? _documentCanvasExecCommand;
     private JSRuntimeInvocationHandler<string?>? _documentCanvasGetFormattingStateJson;
@@ -22,6 +23,8 @@ public abstract class LocalizationTestBase : BunitContext
     private JSRuntimeInvocationHandler<string?>? _documentCanvasGetSelectionStateJson;
     private JSRuntimeInvocationHandler<string?>? _documentCanvasGetAnnotationsJson;
     private JSRuntimeInvocationHandler<string>? _documentCanvasGetPageMetricsJson;
+    private JSRuntimeInvocationHandler<string?>? _documentCanvasGetBlockPageMapJson;
+    private JSRuntimeInvocationHandler<bool>? _documentCanvasSubscribeLayoutProgress;
     private JSRuntimeInvocationHandler<string?>? _documentCanvasApplyRemoteOperationBatch;
     private JSRuntimeInvocationHandler<string>? _documentCanvasGetRuntimeDebugSnapshotJson;
     private JSRuntimeInvocationHandler<string?>? _documentCanvasGetClipboardDebugSnapshotJson;
@@ -44,6 +47,44 @@ public abstract class LocalizationTestBase : BunitContext
         JSInterop.SetupVoid("tmColorPicker.unregister", _ => true).SetVoidResult();
     }
 
+    /// <summary>
+    /// Polls <paramref name="assertion"/> until it holds - it never renders anything. bUnit's <c>WaitForAssertion</c> is event-driven (it re-checks only
+    /// when the handle it waits on renders), so a condition that becomes true WITHOUT such a render (a JS call recorded by the mock, a callback captured by
+    /// the test, a provider's stored state) is never re-checked and the wait runs into its timeout on a loaded machine. Use it for exactly those
+    /// conditions. The last failure is rethrown when the time is up.
+    /// </summary>
+    /// <param name="assertion">The expectation; it may throw while the state is not there yet.</param>
+    /// <param name="timeout">How long to keep trying (5 seconds by default, bUnit's own budget for this suite).</param>
+    protected static Task EventuallyAsync(Action assertion, TimeSpan? timeout = null)
+        => EventuallyAsync(() => { assertion(); return Task.CompletedTask; }, timeout);
+
+    /// <summary><see cref="EventuallyAsync(Action, TimeSpan?)"/> for an assertion that awaits (a provider read).</summary>
+    protected static async Task EventuallyAsync(Func<Task> assertion, TimeSpan? timeout = null)
+    {
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(5));
+        while (true)
+        {
+            try
+            {
+                await assertion();
+                return;
+            }
+            catch (Exception) when (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20);
+            }
+        }
+    }
+
+    /// <summary>
+    /// <see cref="EventuallyAsync(Action, TimeSpan?)"/> that also re-renders <paramref name="cut"/> before every attempt. ONLY for a child component that
+    /// re-renders on its own, where the snapshot of the parent handle goes stale (prefer waiting on the child's own <c>IRenderedComponent</c>); a forced
+    /// render can hide a missing one, so it is not the default.
+    /// </summary>
+    protected static async Task EventuallyWithRenderAsync<TComponent>(IRenderedComponent<TComponent> cut, Action assertion, TimeSpan? timeout = null)
+        where TComponent : Microsoft.AspNetCore.Components.IComponent
+        => await EventuallyAsync(() => { cut.Render(); assertion(); }, timeout);
+
     /// <summary>Renders <see cref="TmDocumentEditor"/> with the default canvas-only shell.</summary>
     protected IRenderedComponent<TmDocumentEditor> RenderDocumentEditor(
         Action<ComponentParameterCollectionBuilder<TmDocumentEditor>> configure)
@@ -55,6 +96,86 @@ public abstract class LocalizationTestBase : BunitContext
         });
     }
 
+    private BunitJSModuleInterop? _layoutObserverModule;
+
+    /// <summary>Registers (once) the mock of the shared <c>layout-observer.js</c> module a TmLayoutObserver-hosted component imports.</summary>
+    protected BunitJSModuleInterop SetupLayoutObserverModule()
+    {
+        if (_layoutObserverModule is not null)
+        {
+            return _layoutObserverModule;
+        }
+
+        _layoutObserverModule = JSInterop.SetupModule("./_content/Tempo.Blazor/js/layout-observer.js");
+        _layoutObserverModule.SetupVoid("observe", _ => true).SetVoidResult();
+        _layoutObserverModule.SetupVoid("disconnect", _ => true).SetVoidResult();
+        return _layoutObserverModule;
+    }
+
+    private BunitJSModuleInterop? _toolbarModule;
+
+    /// <summary>Registers (once) the mock of the core <c>tm-toolbar.js</c> module the ribbon's TmToolbar imports to measure its fit.</summary>
+    protected BunitJSModuleInterop SetupToolbarModule()
+    {
+        if (_toolbarModule is not null)
+        {
+            return _toolbarModule;
+        }
+
+        _toolbarModule = JSInterop.SetupModule("./_content/Tempo.Blazor/js/tm-toolbar.js");
+        _toolbarModule.SetupVoid("attach", _ => true).SetVoidResult();
+        _toolbarModule.SetupVoid("detach", _ => true).SetVoidResult();
+        return _toolbarModule;
+    }
+
+    private BunitJSModuleInterop? _regionCycleModule;
+
+    /// <summary>Registers (once) the mock of the editor's F6 region-cycle module (attached to the root on the first render).</summary>
+    protected BunitJSModuleInterop SetupRegionCycleModule()
+    {
+        if (_regionCycleModule is not null)
+        {
+            return _regionCycleModule;
+        }
+
+        _regionCycleModule = JSInterop.SetupModule("./_content/Tempo.Blazor.DocumentEditor/js/document-editor/interop/region-cycle.mjs");
+        _regionCycleModule.SetupVoid("attachRegionCycle", _ => true).SetVoidResult();
+        _regionCycleModule.SetupVoid("detachRegionCycle", _ => true).SetVoidResult();
+        return _regionCycleModule;
+    }
+
+    private BunitJSModuleInterop? _findPanelKeysModule;
+
+    /// <summary>Registers (once) the mock of the find panel's F3 key module (it cancels the browser's own find bar and hands the step to the panel).</summary>
+    protected BunitJSModuleInterop SetupFindPanelKeysModule()
+    {
+        if (_findPanelKeysModule is not null)
+        {
+            return _findPanelKeysModule;
+        }
+
+        _findPanelKeysModule = JSInterop.SetupModule("./_content/Tempo.Blazor.DocumentEditor/js/document-editor/interop/find-panel-keys.mjs");
+        _findPanelKeysModule.SetupVoid("attachFindKeys", _ => true).SetVoidResult();
+        _findPanelKeysModule.SetupVoid("detachFindKeys", _ => true).SetVoidResult();
+        return _findPanelKeysModule;
+    }
+
+    private BunitJSModuleInterop? _sidePanelTabsModule;
+
+    /// <summary>Registers (once) the mock of the inspector's text-tab scroller module (scrolls the active tab into view, publishes the overflow cue).</summary>
+    protected BunitJSModuleInterop SetupSidePanelTabsModule()
+    {
+        if (_sidePanelTabsModule is not null)
+        {
+            return _sidePanelTabsModule;
+        }
+
+        _sidePanelTabsModule = JSInterop.SetupModule("./_content/Tempo.Blazor.DocumentEditor/js/document-editor/interop/side-panel-tabs.mjs");
+        _sidePanelTabsModule.SetupVoid("attachTabScroller", _ => true).SetVoidResult();
+        _sidePanelTabsModule.SetupVoid("syncTabScroller", _ => true).SetVoidResult();
+        return _sidePanelTabsModule;
+    }
+
     /// <summary>Registers the minimal ES module mock used by the canvas-only document editor shell.</summary>
     protected BunitJSModuleInterop SetupDocumentCanvasModule()
     {
@@ -63,6 +184,13 @@ public abstract class LocalizationTestBase : BunitContext
             return _documentCanvasModule;
         }
 
+        // The editor measures its own container through the shared TmLayoutObserver (Auto), which imports this module on
+        // the first render; a Strict-mode test would otherwise fail on the unconfigured import.
+        SetupLayoutObserverModule();
+        SetupRegionCycleModule();
+        SetupSidePanelTabsModule();
+        SetupFindPanelKeysModule();
+        SetupToolbarModule();
         var module = JSInterop.SetupModule(DocumentCanvasInteropModulePath);
         module.Setup<string>("mount", _ => true).SetResult("document-canvas-test-handle");
         _documentCanvasGetModelJson = module.Setup<string?>("getModelJson", _ => true);
@@ -72,7 +200,8 @@ public abstract class LocalizationTestBase : BunitContext
         module.Setup<string?>("getOfflineStateJson", _ => true).SetResult(null);
         module.Setup<string?>("getLayoutSnapshotJson", _ => true).SetResult(null);
         module.Setup<string?>("getCollaborationStateJson", _ => true).SetResult(null);
-        module.Setup<bool>("isDirty", _ => true).SetResult(false);
+        _documentCanvasIsDirty = module.Setup<bool>("isDirty", _ => true);
+        _documentCanvasIsDirty.SetResult(false);
         module.Setup<string?>("takeLocalOperationBatchesJson", _ => true).SetResult("[]");
         _documentCanvasApplyRemoteOperationBatch = module.Setup<string?>("applyRemoteOperationBatch", _ => true);
         _documentCanvasApplyRemoteOperationBatch.SetResult("""{"success":true,"changed":true}""");
@@ -84,6 +213,9 @@ public abstract class LocalizationTestBase : BunitContext
         module.Setup<string?>("cutSelection", _ => true).SetResult("""{"handled":true,"operation":"cut"}""");
         module.Setup<string?>("pasteFromSystemClipboard", _ => true).SetResult("""{"handled":true,"operation":"paste"}""");
         module.Setup<string?>("getSigningFieldsJson", _ => true).SetResult("[]");
+        // Fáze 16: the page navigator attaches its thumbnails through the canvas module (no page is painted under bUnit).
+        module.Setup<bool>("attachPageThumbnails", _ => true).SetResult(true);
+        module.SetupVoid("detachPageThumbnails", _ => true).SetVoidResult();
         module.Setup<string?>("captureCommentAnchorJson", _ => true).SetResult(null);
         module.Setup<string?>("setTrackChangesEnabled", _ => true).SetResult("{}");
         module.Setup<string?>("setReviewDisplayMode", _ => true).SetResult("{}");
@@ -102,6 +234,12 @@ public abstract class LocalizationTestBase : BunitContext
         _documentCanvasGetPageMetricsJson = module.Setup<string>("getPageMetricsJson", _ => true);
         _documentCanvasGetPageMetricsJson.SetResult("""{"totalPages":1,"renderedPages":1,"pages":[{"pageIndex":0,"pageNumber":1}]}""");
         module.Setup<string?>("getDiagnosticsJson", _ => true).SetResult("""{"architectureName":"CanvasDocumentEngine","pageSurfaceStrategy":"canvas-per-visible-page","pageCount":1}""");
+        // Phase 17: the page of each find result (one page per requested location; empty = none known).
+        _documentCanvasGetBlockPageMapJson = module.Setup<string?>("getBlockPageMapJson", _ => true);
+        _documentCanvasGetBlockPageMapJson.SetResult("""{"pages":[],"layoutComplete":true}""");
+        _documentCanvasSubscribeLayoutProgress = module.Setup<bool>("subscribeLayoutProgress", _ => true);
+        _documentCanvasSubscribeLayoutProgress.SetResult(true);
+        module.SetupVoid("unsubscribeLayoutProgress", _ => true).SetVoidResult();
         module.Setup<string?>("getSearchStateJson", _ => true).SetResult("{}");
         module.Setup<string?>("getNavigationStateJson", _ => true).SetResult("{}");
         module.Setup<string?>("getPrintPreviewStateJson", _ => true).SetResult("{}");
@@ -116,6 +254,20 @@ public abstract class LocalizationTestBase : BunitContext
 
         _documentCanvasModule = module;
         return module;
+    }
+
+    /// <summary>Sets what the mocked engine's <c>subscribeLayoutProgress</c> answers (<c>false</c> = the engine could not subscribe yet).</summary>
+    protected void SetDocumentCanvasLayoutProgressSubscribeResult(bool subscribed)
+    {
+        SetupDocumentCanvasModule();
+        _documentCanvasSubscribeLayoutProgress?.SetResult(subscribed);
+    }
+
+    /// <summary>Sets the answer of the mocked engine's <c>getBlockPageMapJson</c> (the page of each find result: <c>{"pages":[...],"layoutComplete":bool}</c>, one page per request in request order).</summary>
+    protected void SetDocumentCanvasBlockPageMapJson(string? answerJson)
+    {
+        SetupDocumentCanvasModule();
+        _documentCanvasGetBlockPageMapJson?.SetResult(answerJson);
     }
 
     /// <summary>Sets the canonical canvas model returned by the mocked canvas engine.</summary>
@@ -160,6 +312,17 @@ public abstract class LocalizationTestBase : BunitContext
     {
         SetupDocumentCanvasModule();
         _documentCanvasGetSelectionStateJson?.SetResult(stateJson);
+    }
+
+    /// <summary>
+    /// Sets the dirty flag the mocked canvas engine reports (default <c>false</c>). A real engine stays dirty until a
+    /// save is acknowledged; a test that exercises a save which must stay pending/fail pins <c>true</c> so the editor's
+    /// debounced state read-back cannot flip the document clean behind the test's back.
+    /// </summary>
+    protected void SetDocumentCanvasIsDirty(bool isDirty)
+    {
+        SetupDocumentCanvasModule();
+        _documentCanvasIsDirty?.SetResult(isDirty);
     }
 
     /// <summary>Sets the annotation state returned by the mocked canvas engine.</summary>
@@ -448,6 +611,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmNavigationGuard_Stay"] = "Stay",
         ["TmNavigationGuard_SaveAndLeave"] = "Save and leave",
         ["TmToolbar_AriaLabel"] = "Toolbar",
+        ["TmToolbarReasonProxy_Unavailable"] = "Not available",
         ["TmEditorShell_Panels"] = "Panels",
         ["TmEditorShell_LeftPanel"] = "Left panel",
         ["TmEditorShell_RightPanel"] = "Right panel",
@@ -495,6 +659,13 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmNotionPageSettingsMenu_AISummarize"] = "Summarize with AI",
         ["TmNotionPageSettingsMenu_AIAskPage"] = "Ask AI about page",
         ["TmNotionPageSettingsMenu_Favorite"] = "Favorite",
+        ["TmNotionPageSettingsMenu_MoveTo"] = "Move to",
+        ["TmNotionPageSettingsMenu_MoveToLabel"] = "Move page to",
+        ["TmNotionPageSettingsMenu_MoveToNoResults"] = "No pages found",
+        ["TmNotionPageSettingsMenu_MoveToResultCount"] = "Results: {0}",
+        ["TmNotionPageSettingsMenu_MoveToResults"] = "Pages",
+        ["TmNotionPageSettingsMenu_MoveToSearchPlaceholder"] = "Search pages…",
+        ["TmNotionPageSettingsMenu_MoveToSearching"] = "Searching…",
         ["TmNotionSlashMenu_CategoryAdvanced"] = "Advanced blocks",
         ["TmNotionSlashMenu_ItemDesc_AI"] = "Draft, improve, summarize, or ask about this page",
         ["TmNotionSlashMenu_ItemName_InfoPanel"] = "Info panel",
@@ -1474,6 +1645,11 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmMultiSelect_ConfirmButton"] = "Done",
         ["TmMultiSelect_CreateOption"] = "Create \"{0}\"",
         ["TmSegmentedControl_DefaultLabel"] = "Options",
+        ["TmTextArea_Expand"] = "Expand",
+        ["TmTextArea_Done"] = "Done",
+        ["TmTextArea_ExpandedTitleFallback"] = "Expanded text field",
+        ["TmTextArea_ExpandShortcutHint"] = "Expand (Ctrl+Shift+F)",
+        ["TmTextArea_CharacterCount"] = "{0} / {1}",
         ["TmMultiSelect_SelectedCount"] = "{0} selected",
 
         // TmFilterBuilder operators
@@ -1571,6 +1747,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmNotionPageTree_BulkMoveDescendantError"] = "Selected pages cannot be moved into their own descendants.",
         ["TmNotionPageTree_BulkOperationError"] = "Could not complete the bulk page operation.",
         ["TmNotionPageHistory_ExitDiff"] = "Exit comparison",
+        ["TmNotionPageHistory_PickVersion"] = "Compare version from {0}",
         ["TmNotionPageHistory_DiffModeInline"] = "Inline",
         ["TmNotionPageHistory_DiffModeSideBySide"] = "Side by side",
         ["TmNotionPageHistory_ContentLabel"] = "Version content",
@@ -1667,6 +1844,7 @@ public abstract class LocalizationTestBase : BunitContext
         // TmRichEditor - Tokens
         ["TmRichEditor_Token"]          = "Insert variable",
         ["TmRichEditor_TokenEmpty"]     = "No variables found",
+        ["TmRichEditor_TokenListAria"] = "Available tokens",
         ["TmRichEditor_TokenCreateNew"] = "Create new variable...",
         ["TmRichEditor_TokenSearch"]    = "Search variables...",
         ["TmRichEditor_MentionEmpty"]   = "No users found",
@@ -2315,7 +2493,15 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDiagramEditor_ConnectArrowLeft"] = "Connect left",
         ["TmDiagramEditor_SelectStencilTitle"] = "Select shape to connect",
         ["TmDiagramEditor_AddPage"] = "Add page",
-        ["TmDiagramEditor_ClosePage"] = "Close page \"{0}\"",
+        ["TmDiagramEditor_PageTabsLabel"] = "Pages",
+        ["TmDiagramEditor_PageHasChanges"] = "Has undoable changes",
+        ["TmDiagramEditor_PageMoved"] = "\"{0}\" moved to position {1} of {2}",
+        ["TmWireframe_PageMoved"] = "\"{0}\" moved to position {1} of {2}",
+        ["TmDiagramEditor_RenamePage"] = "Rename page",
+        ["TmDiagramEditor_PageActionsGroup"] = "Actions for {0}",
+        ["TmDiagramEditor_DeletePageNamed"] = "Delete page \"{0}\"",
+        ["TmDiagramEditor_DeletePageTitle"] = "Delete page",
+        ["TmDiagramEditor_DeletePageConfirm"] = "Delete page \"{0}\" and everything on it? This cannot be undone.",
         ["TmDiagramEditor_PageName"] = "Page",
         ["TmDiagramEditor_DuplicatePage"] = "Duplicate page",
         ["TmDiagramEditor_CopySuffix"] = "copy",
@@ -2395,7 +2581,6 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmWireframe_AlignRight"] = "Align Right",
         ["TmWireframe_AlignTop"] = "Align Top",
         ["TmWireframe_BringToFront"] = "Bring to front",
-        ["TmWireframe_ClosePage"] = "Close page",
         ["TmWireframe_ConnectorTool"] = "Connector tool",
         ["TmWireframe_CopyStyle"] = "Copy style (Ctrl+Shift+C)",
         ["TmWireframe_CtxAlign"] = "Align",
@@ -2419,7 +2604,6 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmWireframe_DistributeHorizontal"] = "Distribute Horizontal",
         ["TmWireframe_DistributeVertical"] = "Distribute Vertical",
         ["TmWireframe_DuplicatePage"] = "Duplicate page",
-        ["TmWireframe_DuplicatePageShort"] = "Dup",
         ["TmWireframe_Group"] = "Group",
         ["TmWireframe_Lock"] = "Lock",
         ["TmWireframe_PasteSize"] = "Paste size (Ctrl+Shift+S)",
@@ -2525,6 +2709,12 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmWireframeProps_Types"] = "Types",
         ["TmWireframe_Page"] = "Page",
         ["TmWireframe_Copy"] = "copy",
+        ["TmWireframe_DeletePageNamed"] = "Delete page \"{0}\"",
+        ["TmWireframe_DeletePageTitle"] = "Delete page",
+        ["TmWireframe_DeletePageConfirm"] = "Delete page \"{0}\" and everything on it? This cannot be undone.",
+        ["TmWireframe_PageActionsGroup"] = "Actions for {0}",
+        ["TmSpreadsheet_DoubleUnderline"] = "Double underline",
+        ["TmSpreadsheet_FontStyle"] = "Style",
         ["TmWireframe_AddPage"] = "Add page",
         ["TmWireframeProps_SectionCanvas"] = "Canvas",
         ["TmWireframeProps_SectionPage"] = "Page",
@@ -3577,10 +3767,13 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmSigningFieldEditorPanel_Options"] = "Options",
         ["TmSigningFieldEditorPanel_AddOption"] = "Add option",
         ["TmSigningFieldEditorPanel_NewOption"] = "Option {0}",
-        ["TmSigningFieldEditorPanel_MoveOptionUp"] = "Move option up",
-        ["TmSigningFieldEditorPanel_MoveOptionDown"] = "Move option down",
+        ["TmSigningFieldEditorPanel_MoveOptionUp"] = "Move option {0} up",
+        ["TmSigningFieldEditorPanel_MoveOptionDown"] = "Move option {0} down",
         ["TmSigningFieldEditorPanel_MapOption"] = "Map area",
-        ["TmSigningFieldEditorPanel_RemoveOption"] = "Remove option",
+        ["TmSigningFieldEditorPanel_RemoveOption"] = "Remove option {0}",
+        ["TmSigningFieldEditorPanel_OptionValue"] = "Option {0} value",
+        ["TmSigningFieldEditorPanel_LockNote"] = "This panel is locked. Values stay readable but cannot be changed.",
+        ["TmSigningFieldEditorPanel_ReadOnlyHelp"] = "Signers see this field but cannot change its value.",
         ["TmSigningFieldEditorPanel_DefaultValue"] = "Default value",
         ["TmSigningFieldEditorPanel_NoDefault"] = "No default",
         ["TmSigningFieldEditorPanel_Validation"] = "Validation",
@@ -3688,7 +3881,8 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentComments_NewPlaceholder"] = "Add a comment to this document...",
         ["TmDocumentComments_NewLabel"] = "New comment",
         ["TmDocumentComments_AddComment"] = "Add comment",
-        ["TmDocumentComments_MentionCount"] = "{0} mentions",
+        ["TmDocumentComments_MentionCount_One"] = "{0} mention",
+        ["TmDocumentComments_MentionCount_Other"] = "{0} mentions",
         ["TmDocumentComments_Cancel"] = "Cancel",
         ["TmDocumentComments_LayerLabel"] = "Document comment markers",
         ["TmDocumentComments_MarkerAriaLabel"] = "Comment {0} on page {1}, {2}",
@@ -4287,6 +4481,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_ViewDocumentJson"] = "View JSON",
         ["TmDocumentEditor_ViewClipboardHtml"] = "View clipboard HTML",
         ["TmDocumentEditor_DebugDocumentJsonTitle"] = "Document JSON",
+        ["TmDocumentEditor_DebugNoData"] = "No data",
         ["TmDocumentEditor_DebugCanonicalDocument"] = "Canonical document",
         ["TmDocumentEditor_DebugRuntimeState"] = "Runtime state",
         ["TmDocumentEditor_DebugDocxDrawingMetadata"] = "DOCX DrawingML metadata",
@@ -4306,6 +4501,12 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_CommandDisabledReadOnly"] = "Read-only document",
         ["TmDocumentEditor_CommandDisabledUnavailable"] = "Command is unavailable",
         ["TmDocumentEditor_CommandDisabledBusy"] = "Command is already running",
+        ["TmDocumentEditor_CommandDisabledBodyOnly"] = "Only in the document body",
+        ["TmDocumentEditor_CommandDisabledHeaderFooterOnly"] = "Only in a header or footer",
+        ["TmDocumentEditor_CommandDisabledNeedsCanvasEngine"] = "Needs the canvas editing engine",
+        ["TmDocumentEditor_CommandDisabledNothingToRedo"] = "Nothing to redo",
+        ["TmDocumentEditor_CommandDisabledNothingToUndo"] = "Nothing to undo",
+        ["TmDocumentEditor_CommandDisabledProtected"] = "Not available in protected text",
         ["TmDocumentEditor_Save"] = "Save",
         ["TmDocumentEditor_Undo"] = "Undo",
         ["TmDocumentEditor_Redo"] = "Redo",
@@ -4346,6 +4547,31 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_CancelColor"] = "Cancel",
         ["TmDocumentEditor_Cancel"] = "Cancel",
         ["TmDocumentEditor_Close"] = "Close",
+        ["TmDocumentEditor_CommentCountVisible_One"] = "{1} of {0} comment",
+        ["TmDocumentEditor_CommentCountVisible_Other"] = "{1} of {0} comments",
+        ["TmDocumentEditor_RevisionsShowMore"] = "Show {0} more",
+        ["TmDocumentEditor_InspectorBack"] = "Back to tabs",
+        ["TmDocumentEditor_TableInspector"] = "Table",
+        ["TmDocumentEditor_FindPanelTitle"] = "Find and replace",
+        ["TmDocumentEditor_ImageAnchorCurrent"] = "Current paragraph",
+        ["TmDocumentEditor_UnitPx"] = "px",
+        ["TmDocumentEditor_UnitDegrees"] = "°",
+        ["TmDocumentEditor_BorderCustom"] = "Custom",
+        ["TmDocumentEditor_NoColor"] = "No color",
+        ["TmDocumentEditor_FindLabel"] = "Find",
+        ["TmDocumentEditor_ReplaceLabel"] = "Replace with",
+        ["TmDocumentEditor_FindClear"] = "Clear search text",
+        ["TmDocumentEditor_ReplaceClear"] = "Clear replacement text",
+        ["TmDocumentEditor_FindReplaceToggle"] = "Replace",
+        ["TmDocumentEditor_FindResultsHeading"] = "Results ({0})",
+        ["TmDocumentEditor_FindResultPage"] = "Page {0}",
+        ["TmDocumentEditor_FindOptionsLabel"] = "Search options",
+        ["TmDocumentEditor_RevisionFormatOn"] = "{0}: on",
+        ["TmDocumentEditor_RevisionFormatOff"] = "{0}: off",
+        ["TmDocumentEditor_RevisionFormatGeneric"] = "Text formatting",
+        ["TmDocumentEditor_VersionCurrentPreview"] = "Current preview",
+        ["TmDocumentEditor_ViewingVersion"] = "You are viewing version {0}",
+        ["TmDocumentEditor_VersionPreviewStripLabel"] = "Version preview",
         ["TmDocumentEditor_ClearFormatting"] = "Clear formatting",
         ["TmDocumentEditor_SpellIgnoreOnce"] = "Ignore once",
         ["TmDocumentEditor_SpellIgnoreAll"] = "Ignore all",
@@ -4448,6 +4674,8 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_CanvasSurfaceLabel"] = "Canvas document surface",
         ["TmDocumentEditor_CanvasInputLabel"] = "Canvas document editing input",
         ["TmDocumentEditor_CanvasLiveRegionLabel"] = "Canvas document status",
+        ["TmDocumentEditor_RulerTabType"] = "Tab stop type",
+        ["TmDocumentEditor_RulerTabLeader"] = "Tab stop leader",
         ["TmDocumentEditor_CanvasCaretAnnouncement"] = "Caret in block {0}, offset {1}",
         ["TmDocumentEditor_CanvasSearchResultAnnouncement"] = "Match {0} of {1}",
         ["TmDocumentEditor_CanvasSearchNoResultsAnnouncement"] = "No canvas matches for {0}",
@@ -4482,8 +4710,6 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_UntitledDocument"] = "Untitled document",
         ["TmDocumentEditor_StatusLoaded"] = "Loaded",
         ["TmDocumentEditor_EmptyDocument"] = "This document is empty",
-        ["TmDocumentEditor_BlockPreviewLabel"] = "Document block preview",
-        ["TmDocumentEditor_BlockPreview"] = "{0} document blocks loaded",
         ["TmDocumentEditor_SidePanelLabel"] = "Document side panel",
         ["TmDocumentEditor_SidePanelTabsLabel"] = "Side panel tabs",
         ["TmDocumentEditor_CloseSidePanel"] = "Close side panel",
@@ -4500,7 +4726,6 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_CommentsPlaceholder"] = "No comments yet",
         ["TmDocumentEditor_CommentCount_One"] = "{0} comment",
         ["TmDocumentEditor_CommentCount_Other"] = "{0} comments",
-        ["TmDocumentEditor_CommentCountVisible"] = "{0} of {1} comments",
         ["TmDocumentEditor_NewComment"] = "New comment",
         ["TmDocumentEditor_LoadingComments"] = "Loading comments...",
         ["TmDocumentEditor_NoComments"] = "No comments yet",
@@ -4563,6 +4788,10 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_VersionKindRestore"] = "Restore point",
         ["TmDocumentEditor_VersionLabel"] = "Label",
         ["TmDocumentEditor_VersionDescription"] = "Description",
+        ["TmDocumentEditor_VersionDialogIntro"] = "A version is a saved snapshot of the document. You can compare it with another version, preview it and restore it later.",
+        ["TmDocumentEditor_VersionKindHint"] = "A major version marks a milestone; a minor version is an everyday checkpoint.",
+        ["TmDocumentEditor_VersionLabelHint"] = "A short name, for example \"Sent to the client\".",
+        ["TmDocumentEditor_VersionDescriptionHint"] = "What changed since the previous version. Required for a major version when the host asks for it.",
         ["TmDocumentEditor_MajorVersionDescriptionRequired"] = "Major versions require a description.",
         ["TmDocumentEditor_VersionCreated"] = "Version created",
         ["TmDocumentEditor_VersionCreateFailed"] = "Version could not be created.",
@@ -4575,11 +4804,72 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_DiffOld"] = "Old version",
         ["TmDocumentEditor_DiffNew"] = "New version",
         ["TmDocumentEditor_DiffSummary"] = "{0} added, {1} removed",
+        ["TmDocumentEditor_CompareRunHint"] = "Choose both sources to compare.",
+        ["TmDocumentEditor_DiffSegmentAdded"] = "Added:",
+        ["TmDocumentEditor_DiffSegmentRemoved"] = "Removed:",
+        ["TmDocumentEditor_PrintPreviewCloseShort"] = "Close",
+        ["TmDocumentEditor_CompareSourceKind"] = "Source",
+        ["TmDocumentEditor_StatusPageOf"] = "Page {0} of {1}",
+        ["TmDocumentEditor_ZoomGroupLabel"] = "Zoom",
+        ["TmDocumentEditor_WordCount_One"] = "{0} word",
+        ["TmDocumentEditor_WordCount_Other"] = "{0} words",
+        ["TmDocumentEditor_PageCount_One"] = "{0} page",
+        ["TmDocumentEditor_PageCount_Other"] = "{0} pages",
+        ["TmDocumentEditor_DiffBack"] = "Back to document",
+        ["TmDocumentEditor_DiffDegraded"] = "The documents are too large for a word-level comparison; the differences are shown line by line.",
+        ["TmDocumentEditor_DiffViewMode"] = "View",
+        ["TmDocumentEditor_DiffViewSideBySide"] = "Side by side",
+        ["TmDocumentEditor_DiffViewUnified"] = "Unified",
+        ["TmDocumentEditor_DiffNavigationLabel"] = "Change navigation",
+        ["TmDocumentEditor_DiffPrevious"] = "Previous change",
+        ["TmDocumentEditor_DiffNext"] = "Next change",
+        ["TmDocumentEditor_DiffLegendLabel"] = "Legend",
+        ["TmDocumentEditor_DiffLegendAdded"] = "Added",
+        ["TmDocumentEditor_DiffLegendRemoved"] = "Removed",
+        ["TmDocumentEditor_DiffLegendChanged"] = "Changed",
+        ["TmDocumentEditor_DiffPosition"] = "Change {0} of {1}",
+        ["TmDocumentEditor_DiffPositionNone"] = "– / {0}",
+        ["TmDocumentEditor_DiffFoundChanges_One"] = "{0} change found ({1} added, {2} removed, {3} changed)",
+        ["TmDocumentEditor_DiffFoundChanges_Other"] = "{0} changes found ({1} added, {2} removed, {3} changed)",
+        ["TmDocumentEditor_CompareBaseSource"] = "Original document",
+        ["TmDocumentEditor_CompareTargetSource"] = "New document",
+        ["TmDocumentEditor_CompareChangeSource"] = "Change…",
+        ["TmDocumentEditor_CompareChangeSourceAria"] = "Change source: {0}",
+        ["TmDocumentEditor_CompareSourceVersion"] = "Version from history",
+        ["TmDocumentEditor_CompareSourceCurrentHint"] = "The document open in the editor",
+        ["TmDocumentEditor_CompareVersionNone"] = "No version chosen yet",
+        ["TmDocumentEditor_CompareVersionPlaceholder"] = "Choose a version",
+        ["TmDocumentEditor_CompareBaseVersionAria"] = "Version of the original document",
+        ["TmDocumentEditor_CompareTargetVersionAria"] = "Version of the new document",
+        ["TmDocumentEditor_CompareDocumentIdNone"] = "No document selected",
+        ["TmDocumentEditor_CompareUploadNone"] = "No file chosen yet",
+        ["TmDocumentEditor_CompareResultTitle"] = "Result",
+        ["TmDocumentEditor_CompareOpenComparison"] = "Open comparison",
+        ["TmDocumentEditor_CompareNoDifferencesTitle"] = "No differences found",
+        ["TmDocumentEditor_CompareNoDifferencesHint"] = "The two documents have the same text.",
+        ["TmDocumentEditor_CompareChangesList"] = "Changes ({0})",
+        ["TmDocumentEditor_CompareShowChangeAria"] = "Open the comparison at this change ({0}): {1}",
+        ["TmDocumentEditor_PrintPreviewPagesLabel"] = "Page thumbnails",
+        ["TmDocumentEditor_PrintPreviewToolbarLabel"] = "Print preview pages and zoom",
+        ["TmDocumentEditor_PrintPreviewPreviousPage"] = "Previous page",
+        ["TmDocumentEditor_PrintPreviewNextPage"] = "Next page",
+        ["TmDocumentEditor_PrintPreviewPageInput"] = "Page number",
+        ["TmDocumentEditor_PrintPreviewPrintHint"] = "Print the document",
+        ["TmDocumentEditor_PrintPreviewPdfHint"] = "Export the print preview to PDF",
+        ["TmDocumentEditor_PrintPreviewCloseHint"] = "Return to editing",
+        ["TmDocumentEditor_PrintPreviewInfoTitle"] = "Document information",
+        ["TmDocumentEditor_PrintPreviewInfoName"] = "Name",
+        ["TmDocumentEditor_PrintPreviewInfoPages"] = "Pages",
+        ["TmDocumentEditor_PrintPreviewInfoPaper"] = "Paper size",
+        ["TmDocumentEditor_PrintPreviewInfoOrientation"] = "Orientation",
+        ["TmDocumentEditor_PrintPreviewInfoScale"] = "Scale",
+        ["TmDocumentEditor_PrintPreviewPaperNamed"] = "{0} ({1} × {2} mm)",
+        ["TmDocumentEditor_PrintPreviewPaperCustom"] = "{0} × {1} mm",
+        ["TmDocumentEditor_VersionShowDiff"] = "Show differences",
+        ["TmDocumentEditor_VersionShowDiffHint"] = "Pick a Base and a Compare version first.",
         ["TmDocumentEditor_DiffNoChanges"] = "No changes",
         ["TmDocumentEditor_CompareDocuments"] = "Compare",
         ["TmDocumentEditor_CompareDialogTitle"] = "Compare documents",
-        ["TmDocumentEditor_CompareBaseSource"] = "Base source",
-        ["TmDocumentEditor_CompareTargetSource"] = "Compare source",
         ["TmDocumentEditor_CompareBaseSourceAria"] = "Base comparison source",
         ["TmDocumentEditor_CompareTargetSourceAria"] = "Target comparison source",
         ["TmDocumentEditor_CompareSourceCurrent"] = "Current document",
@@ -4621,6 +4911,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_ExportPdfFailed"] = "PDF export failed",
         ["TmDocumentEditor_ExportPdfAria"] = "Export document as PDF",
         ["TmDocumentEditor_PrintPreview"] = "Print preview",
+        ["TmDocumentEditor_PrintPreviewTile"] = "Preview",
         ["TmDocumentEditor_PrintPreviewActions"] = "Print preview actions",
         ["TmDocumentEditor_PrintDocument"] = "Print",
         ["TmDocumentEditor_PrintDocumentAria"] = "Print document",
@@ -4639,6 +4930,20 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_AutoSaveComplete"] = "Autosaved",
         ["TmDocumentEditor_AutosaveWaiting"] = "Autosave pending...",
         ["TmDocumentEditor_LastSavedAt"] = "Last saved {0}",
+        ["TmDocumentEditor_ZoomPillTitle"] = "Zoom",
+        ["TmDocumentEditor_ZoomPillLabel"] = "Zoom: {0}",
+        ["TmDocumentEditor_ZoomFitPage"] = "Fit page",
+        ["TmDocumentEditor_ZoomFitTextColumn"] = "Fit text column",
+        ["TmDocumentEditor_ZoomReflow"] = "Fit text to screen",
+        ["TmDocumentEditor_ZoomReflowPercent"] = "Text {0}",
+        ["TmDocumentEditor_ZoomReflowPillLabel"] = "Text size {0}, fitted to screen",
+        ["TmDocumentEditor_ZoomReflowPillLabelPage"] = "Text size {0}, fitted to screen, page {1} of {2}",
+        ["TmDocumentEditor_TableRowsColumns"] = "Rows and columns",
+        ["TmDocumentEditor_LastSavedRelative"] = "Last saved {0}",
+        ["TmDocumentEditor_LastSavedJustNow"] = "Last saved just now",
+        ["TmDocumentEditor_UnavailableWhileComparing"] = "Not available while comparing versions",
+        ["TmDocumentEditor_SpacingBeforeCommand"] = "Spacing before",
+        ["TmDocumentEditor_SpacingAfterCommand"] = "Spacing after",
         ["TmDocumentEditor_SaveConflict"] = "The document changed on the server.",
         ["TmDocumentEditor_SaveFailed"] = "Save failed.",
         ["TmDocumentEditor_CollaborationUnavailable"] = "Collaboration is unavailable.",
@@ -4689,7 +4994,8 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_ExportingDocx"] = "Exporting DOCX...",
         ["TmDocumentEditor_UploadingImage"] = "Uploading image...",
         ["TmDocumentEditor_CollaborationSyncing"] = "Syncing...",
-        ["TmDocumentEditor_PendingActions"] = "{0} operations pending",
+        ["TmDocumentEditor_PendingActions_One"] = "{0} operation pending",
+        ["TmDocumentEditor_PendingActions_Other"] = "{0} operations pending",
         ["TmDocumentEditor_RuntimeRecovered"] = "Editor recovered after an error. Your work has been preserved.",
         ["TmDocumentEditor_RuntimeRecoveredCommand"] = "Editor recovered after a command error. Your work has been preserved.",
         ["TmDocumentEditor_RuntimeRecoveredRemoteOperation"] = "Editor recovered after a remote operation error. Your work has been preserved.",
@@ -4697,16 +5003,22 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_RuntimeRecoveredSerialization"] = "Editor recovered after a serialization error. Your work has been preserved.",
         ["TmDocumentEditor_RuntimeRecoveredSnapshotFallback"] = "The last stable snapshot was used.",
         ["TmDocumentEditor_RuntimeRecoveryFailed"] = "Editor recovery failed. Please reload the page.",
-        ["TmDocumentEditor_WordCount"] = "{0} words",
-        ["TmDocumentEditor_PageCount"] = "{0} pages",
         ["TmDocumentEditor_Pages"] = "Pages",
         ["TmDocumentEditor_PageLabelFormat"] = "Page {0}",
+        ["TmDocumentEditor_PageNavigatorItemLabel"] = "Page {0} of {1}",
+        ["TmDocumentEditor_PageNavigatorItemLabelWithName"] = "{0}, {1}",
         ["TmDocumentEditor_PageNavigatorEmpty"] = "No pages available",
         ["TmDocumentEditor_PageOverflow"] = "Overflow",
         ["TmDocumentEditor_NonPrintingCharacters"] = "Non-printing characters",
         ["TmDocumentEditor_DeletePageBreak"] = "Delete page break",
         ["TmDocumentEditor_ActiveRegion"] = "Editing {0}",
         ["TmDocumentEditor_ZoomStatus"] = "Zoom {0}",
+        ["TmDocumentEditor_ZoomAutoFitPercent"] = "Fit {0}",
+        ["TmDocumentEditor_ZoomPageWidthPercent"] = "Page width · {0}",
+        ["TmDocumentEditor_ZoomStatusFitted"] = "Zoom {0} percent, fitted to width",
+        ["TmDocumentEditor_ZoomAutomatic"] = "Automatic zoom",
+        ["TmDocumentEditor_ZoomMenuAutomatic"] = "Automatic",
+        ["TmDocumentEditor_ZoomWholePage"] = "Whole page",
         ["TmDocumentEditor_RegionBody"] = "body",
         ["TmDocumentEditor_RegionHeader"] = "header",
         ["TmDocumentEditor_RegionFooter"] = "footer",
@@ -4717,9 +5029,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_TrackChanges"] = "Track changes",
         ["TmDocumentEditor_ProtectDocument"] = "Protect document",
         ["TmDocumentEditor_MarkEditableRegion"] = "Mark editable region",
-        ["TmDocumentEditor_More"] = "More",
         ["TmDocumentEditor_MoreCommands"] = "More commands",
-        ["TmDocumentEditor_OverflowNoResults"] = "No matching commands",
         ["TmDocumentEditor_ShowMarkup"] = "Show markup",
         ["TmDocumentEditor_ReviewModeAllMarkup"] = "All markup",
         ["TmDocumentEditor_ReviewModeSimpleMarkup"] = "Simple markup",
@@ -4826,6 +5136,22 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_FloatingImage"] = "Floating",
         ["TmDocumentEditor_DeleteImage"] = "Delete image",
         ["TmDocumentEditor_Header"] = "Header",
+        ["TmDocumentEditor_HeaderActionsLabel"] = "Document actions",
+        ["TmDocumentEditor_HeaderLabel"] = "Document header",
+        ["TmDocumentEditor_HeaderSearch"] = "Search in document",
+        ["TmDocumentEditor_HeaderMore"] = "More document actions",
+        ["TmDocumentEditor_ActionBarLabel"] = "Quick actions",
+        ["TmDocumentEditor_DiffSegmentsLabel"] = "What to show",
+        ["TmDocumentEditor_DiffSegmentOlder"] = "Older",
+        ["TmDocumentEditor_DiffSegmentNewer"] = "Newer",
+        ["TmDocumentEditor_DiffSegmentDiff"] = "Differences",
+        ["TmDocumentEditor_ReviewBadge_One"] = "{0} item to review",
+        ["TmDocumentEditor_ReviewBadge_Other"] = "{0} items to review",
+        ["TmDocumentEditor_NavigationCollapse"] = "Hide navigation",
+        ["TmDocumentEditor_NavigationExpand"] = "Show navigation",
+        ["TmDocumentEditor_NavigationLabel"] = "Document navigation",
+        ["TmDocumentEditor_NavigationSearch"] = "Search in document…",
+        ["TmDocumentEditor_NavigationTitle"] = "Document structure",
         ["TmDocumentEditor_Footer"] = "Footer",
         ["TmDocumentEditor_Notes"] = "Notes",
         ["TmDocumentEditor_InsertFootnote"] = "Footnote",
@@ -4845,8 +5171,10 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_RevisionsEmpty"] = "No pending revisions",
         ["TmDocumentEditor_RevisionAccepted"] = "Revision accepted",
         ["TmDocumentEditor_RevisionRejected"] = "Revision rejected",
-        ["TmDocumentEditor_AllRevisionsAccepted"] = "{0} revisions accepted",
-        ["TmDocumentEditor_AllRevisionsRejected"] = "{0} revisions rejected",
+        ["TmDocumentEditor_AllRevisionsAccepted_One"] = "{0} revision accepted",
+        ["TmDocumentEditor_AllRevisionsAccepted_Other"] = "{0} revisions accepted",
+        ["TmDocumentEditor_AllRevisionsRejected_One"] = "{0} revision rejected",
+        ["TmDocumentEditor_AllRevisionsRejected_Other"] = "{0} revisions rejected",
         ["TmDocumentEditor_AcceptRevision"] = "Accept",
         ["TmDocumentEditor_RejectRevision"] = "Reject",
         ["TmDocumentEditor_AcceptAllRevisions"] = "Accept all",
@@ -4857,14 +5185,15 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_RevisionFilterAllTypes"] = "All types",
         ["TmDocumentEditor_AcceptRevisionAria"] = "Accept revision from {0}",
         ["TmDocumentEditor_RejectRevisionAria"] = "Reject revision from {0}",
-        ["TmDocumentEditor_RevisionTypeInsertion"] = "Insertion",
-        ["TmDocumentEditor_RevisionTypeDeletion"] = "Deletion",
-        ["TmDocumentEditor_RevisionTypeFormatting"] = "Formatting",
-        ["TmDocumentEditor_RevisionTypeMove"] = "Move",
-        ["TmDocumentEditor_RevisionTypeStructure"] = "Structure",
-        ["TmDocumentEditor_RevisionTypeImage"] = "Image",
-        ["TmDocumentEditor_RevisionTypeTable"] = "Table",
+        ["TmDocumentEditor_RevisionTypeInsertion"] = "Inserted text",
+        ["TmDocumentEditor_RevisionTypeDeletion"] = "Deleted text",
+        ["TmDocumentEditor_RevisionTypeFormatting"] = "Formatting change",
+        ["TmDocumentEditor_RevisionTypeMove"] = "Moved content",
+        ["TmDocumentEditor_RevisionTypeStructure"] = "Structure change",
+        ["TmDocumentEditor_RevisionTypeImage"] = "Image change",
+        ["TmDocumentEditor_RevisionTypeTable"] = "Table change",
         ["TmDocumentEditor_RevisionPreviewUnavailable"] = "No preview available",
+        ["TmDocumentEditor_RevisionPreviewStructured"] = "Details available in the document",
         ["TmDocumentEditor_TrackChangesOn"] = "Track changes on",
         ["TmDocumentEditor_TrackChangesOff"] = "Track changes off",
         ["TmDocumentEditor_InsertParagraph"] = "Paragraph",
@@ -4941,6 +5270,9 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_ImageUploading"] = "Uploading image...",
         ["TmDocumentEditor_ImageInsertMenu"] = "Insert image options",
         ["TmDocumentEditor_ImageInsertUrl"] = "From URL",
+        ["TmDocumentEditor_ImageTabUrl"] = "URL",
+        ["TmDocumentEditor_ImageTabUpload"] = "Upload",
+        ["TmDocumentEditor_ImageTabAssets"] = "Assets",
         ["TmDocumentEditor_ImageInsertAsset"] = "From assets",
         ["TmDocumentEditor_ImageInspectorLabel"] = "Image inspector",
         ["TmDocumentEditor_ImageAltMissing"] = "Add alt text for accessibility.",
@@ -4949,13 +5281,15 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_ImageLink"] = "Image link",
         ["TmDocumentEditor_ImageHeight"] = "Height",
         ["TmDocumentEditor_ImageAlignment"] = "Image alignment",
+        ["TmDocumentEditor_ImageAlignInlineHint"] = "Aligns the paragraph the picture sits in",
         ["TmDocumentEditor_ImageAlignStart"] = "Start",
         ["TmDocumentEditor_ImageAlignCenter"] = "Center",
         ["TmDocumentEditor_ImageAlignEnd"] = "End",
         ["TmDocumentEditor_ImageToggleCaption"] = "Toggle caption",
         ["TmDocumentEditor_ReplaceImage"] = "Replace image",
         ["TmDocumentEditor_ImageSize"] = "Image size",
-        ["TmDocumentEditor_PasteReportSummary"] = "Paste adjusted {0} item(s).",
+        ["TmDocumentEditor_PasteReportSummary_One"] = "Paste adjusted {0} item.",
+        ["TmDocumentEditor_PasteReportSummary_Other"] = "Paste adjusted {0} items.",
         ["TmDocumentEditor_PasteReportShowDetails"] = "Details",
         ["TmDocumentEditor_PasteReportHideDetails"] = "Hide",
         ["TmDocumentEditor_PasteReportClose"] = "Close paste report",
@@ -4998,6 +5332,38 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_ImageResetSize"] = "Reset size",
         ["TmDocumentEditor_PageBreak"] = "Page break",
         ["TmDocumentEditor_GroupSigning"] = "Signing fields",
+        ["TmDocumentEditor_GroupMoreFormatting"] = "More formatting",
+        ["TmDocumentEditor_GroupStyle"] = "Style",
+        ["TmDocumentEditor_GroupCharacter"] = "Character",
+        ["TmDocumentEditor_GroupAlignment"] = "Alignment",
+        ["TmDocumentEditor_CommandTitleFormat"] = "{0}: {1}",
+        ["TmDocumentEditor_ColorTriggerLabel"] = "{0}: {1}",
+        ["TmDocumentEditor_ColorNotSet"] = "not set",
+        ["TmDocumentEditor_NoHighlight"] = "No highlight",
+        ["TmDocumentEditor_Color_111827"] = "Near black",
+        ["TmDocumentEditor_Color_374151"] = "Dark gray",
+        ["TmDocumentEditor_Color_6b7280"] = "Gray",
+        ["TmDocumentEditor_Color_000000"] = "Black",
+        ["TmDocumentEditor_Color_ffffff"] = "White",
+        ["TmDocumentEditor_Color_dc2626"] = "Red",
+        ["TmDocumentEditor_Color_ea580c"] = "Orange",
+        ["TmDocumentEditor_Color_d97706"] = "Amber",
+        ["TmDocumentEditor_Color_059669"] = "Green",
+        ["TmDocumentEditor_Color_2563eb"] = "Blue",
+        ["TmDocumentEditor_Color_4f46e5"] = "Indigo",
+        ["TmDocumentEditor_Color_7c3aed"] = "Violet",
+        ["TmDocumentEditor_Color_fef3c7"] = "Pale yellow",
+        ["TmDocumentEditor_Color_fde68a"] = "Yellow",
+        ["TmDocumentEditor_Color_fee2e2"] = "Pale red",
+        ["TmDocumentEditor_Color_ffedd5"] = "Pale orange",
+        ["TmDocumentEditor_Color_dcfce7"] = "Pale green",
+        ["TmDocumentEditor_Color_dbeafe"] = "Pale blue",
+        ["TmDocumentEditor_Color_e0e7ff"] = "Pale indigo",
+        ["TmDocumentEditor_Color_f3e8ff"] = "Pale violet",
+        ["TmDocumentEditor_Color_f3f4f6"] = "Light gray",
+        ["TmDocumentEditor_Color_d1d5db"] = "Silver",
+        ["TmDocumentEditor_Color_9ca3af"] = "Medium gray",
+        ["TmDocumentEditor_RibbonCommandsLabel"] = "Ribbon commands",
         ["TmDocumentEditor_InsertSigningField"] = "Signature field",
         ["TmDocumentEditor_SigningRepeatsEveryPage"] = "Repeats on every page",
         ["TmDocumentEditor_SigningFieldLabel"] = "Label",
@@ -5037,6 +5403,33 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_FindScopeComments"] = "Comments",
         ["TmDocumentEditor_FindScopeAll"] = "All",
         ["TmDocumentEditor_FindPanelLabel"] = "Find and replace",
+        ["TmDocumentEditor_UnitPoints"] = "pt",
+        ["TmDocumentEditor_PageDimensions"] = "{0} ({1} × {2} mm)",
+        ["TmDocumentEditor_PageSizeCustom"] = "Custom size",
+        ["TmDocumentEditor_CompareReadyTitle"] = "Ready to compare",
+        ["TmDocumentEditor_CompareReadyHint"] = "Click Compare to show the differences.",
+        ["TmDocumentEditor_FieldPopoverMeta"] = "Field properties",
+        ["TmDocumentEditor_ReflowNotesFootnotes"] = "Footnotes",
+        ["TmDocumentEditor_ReflowNotesEndnotes"] = "Endnotes",
+        ["TmDocumentEditor_NoteReferenceFootnote"] = "Footnote {0}",
+        ["TmDocumentEditor_NoteReferenceEndnote"] = "Endnote {0}",
+        ["TmDocumentEditor_NoteEmpty"] = "This note has no text.",
+        ["TmDocumentEditor_NoteReferenceHint"] = "Press Ctrl+Enter, Shift+F10 or the context-menu key to read the note",
+        ["TmDocumentEditor_ReflowHeadersHint"] = "Headers and footers are shown in Fit page",
+        ["TmDocumentEditor_ImageInsertAction"] = "Insert image",
+        ["TmDocumentEditor_CommandCategory_File"] = "File",
+        ["TmDocumentEditor_CommandCategory_Edit"] = "Edit",
+        ["TmDocumentEditor_CommandCategory_Formatting"] = "Formatting",
+        ["TmDocumentEditor_CommandCategory_Paragraph"] = "Paragraph",
+        ["TmDocumentEditor_CommandCategory_Insert"] = "Insert",
+        ["TmDocumentEditor_CommandCategory_Image"] = "Image",
+        ["TmDocumentEditor_CommandCategory_Table"] = "Table",
+        ["TmDocumentEditor_CommandCategory_HeaderFooter"] = "Header and footer",
+        ["TmDocumentEditor_CommandCategory_References"] = "References",
+        ["TmDocumentEditor_CommandCategory_Review"] = "Review",
+        ["TmDocumentEditor_CommandCategory_Signing"] = "Signing",
+        ["TmDocumentEditor_CommandCategory_View"] = "View",
+        ["TmDocumentEditor_CommandCategory_Debug"] = "Debug",
 
         ["TmAIPrompt_Placeholder"] = "Ask me anything...",
         ["TmAIPrompt_Submit"] = "Send",
@@ -6825,6 +7218,11 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmMultiSelect_ConfirmButton"] = "Hotovo",
         ["TmMultiSelect_CreateOption"] = "Vytvořit „{0}“",
         ["TmSegmentedControl_DefaultLabel"] = "Možnosti",
+        ["TmTextArea_Expand"] = "Rozbalit",
+        ["TmTextArea_Done"] = "Hotovo",
+        ["TmTextArea_ExpandedTitleFallback"] = "Rozbalené textové pole",
+        ["TmTextArea_ExpandShortcutHint"] = "Rozbalit (Ctrl+Shift+F)",
+        ["TmTextArea_CharacterCount"] = "{0} / {1}",
         ["TmMultiSelect_SelectedCount"] = "{0} vybráno",
         ["TmOverlayPanel_SheetFallback"] = "Nabídka",
         ["TmMobileActionBar_AriaLabel"] = "Panel akcí",
@@ -6835,6 +7233,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmNavigationGuard_Stay"] = "Zůstat",
         ["TmNavigationGuard_SaveAndLeave"] = "Uložit a odejít",
         ["TmToolbar_AriaLabel"] = "Nástroje",
+        ["TmToolbarReasonProxy_Unavailable"] = "Není dostupné",
         ["TmEditorShell_Panels"] = "Panely",
         ["TmEditorShell_LeftPanel"] = "Levý panel",
         ["TmEditorShell_RightPanel"] = "Pravý panel",
@@ -7213,6 +7612,13 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmNotionPageSettingsMenu_AISummarize"] = "Shrnout pomocí AI",
         ["TmNotionPageSettingsMenu_AIAskPage"] = "Zeptat se AI na stránku",
         ["TmNotionPageSettingsMenu_Favorite"] = "Oblíbená",
+        ["TmNotionPageSettingsMenu_MoveTo"] = "Přesunout do",
+        ["TmNotionPageSettingsMenu_MoveToLabel"] = "Přesunout stránku do",
+        ["TmNotionPageSettingsMenu_MoveToNoResults"] = "Žádné stránky nenalezeny",
+        ["TmNotionPageSettingsMenu_MoveToResultCount"] = "Výsledků: {0}",
+        ["TmNotionPageSettingsMenu_MoveToResults"] = "Stránky",
+        ["TmNotionPageSettingsMenu_MoveToSearchPlaceholder"] = "Hledat stránky…",
+        ["TmNotionPageSettingsMenu_MoveToSearching"] = "Hledání…",
         ["TmNotionSlashMenu_CategoryAdvanced"] = "Pokročilé bloky",
         ["TmNotionSlashMenu_ItemDesc_AI"] = "Navrhnout, vylepšit, shrnout nebo se zeptat na stránku",
         ["TmNotionSlashMenu_ItemName_InfoPanel"] = "Informační panel",
@@ -7933,6 +8339,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmNotionPageTree_BulkDeleteMessage_Other"] = "{0} vybraných stránek bude přesunuto do koše.",
         ["TmNotionPageTree_BulkMoveDescendantError"] = "Vybrané stránky nelze přesunout do jejich vlastních potomků.",
         ["TmNotionPageTree_BulkOperationError"] = "Hromadnou operaci se stránkami se nepodařilo dokončit.",
+        ["TmNotionPageHistory_PickVersion"] = "Porovnat verzi z {0}",
         ["TmNotionPageHistory_DiffModeInline"] = "V řádku",
         ["TmNotionPageHistory_DiffModeSideBySide"] = "Vedle sebe",
         ["TmNotionPageHistory_ContentLabel"] = "Obsah verze",
@@ -8000,6 +8407,7 @@ public abstract class LocalizationTestBase : BunitContext
         // TmRichEditor - Tokens
         ["TmRichEditor_Token"] = "Vložit proměnnou",
         ["TmRichEditor_TokenEmpty"] = "Žádné proměnné nenalezeny",
+        ["TmRichEditor_TokenListAria"] = "Dostupné proměnné",
         ["TmRichEditor_TokenCreateNew"] = "Vytvořit novou proměnnou...",
         ["TmRichEditor_TokenSearch"] = "Hledat proměnné...",
         ["TmRichEditor_MentionEmpty"]   = "Uživatelé nenalezeni",
@@ -8094,7 +8502,15 @@ public abstract class LocalizationTestBase : BunitContext
 
         // TmWireframe
         ["TmDiagramEditor_AddPage"] = "Přidat stránku",
-        ["TmDiagramEditor_ClosePage"] = "Zavřít stránku \"{0}\"",
+        ["TmDiagramEditor_PageTabsLabel"] = "Stránky",
+        ["TmDiagramEditor_PageHasChanges"] = "Obsahuje změny, které lze vrátit zpět",
+        ["TmDiagramEditor_PageMoved"] = "„{0}“ přesunuta na pozici {1} z {2}",
+        ["TmWireframe_PageMoved"] = "„{0}“ přesunuta na pozici {1} z {2}",
+        ["TmDiagramEditor_RenamePage"] = "Přejmenovat stránku",
+        ["TmDiagramEditor_PageActionsGroup"] = "Akce pro {0}",
+        ["TmDiagramEditor_DeletePageNamed"] = "Smazat stránku „{0}“",
+        ["TmDiagramEditor_DeletePageTitle"] = "Smazat stránku",
+        ["TmDiagramEditor_DeletePageConfirm"] = "Smazat stránku „{0}“ a vše na ní? Tuto akci nelze vrátit zpět.",
         ["TmDiagramEditor_PageName"] = "Stránka",
         ["TmDiagramEditor_Search"] = "Hledat",
         ["TmDiagramEditor_CopyStyle"] = "Kopírovat styl (Ctrl+Shift+C)",
@@ -8578,7 +8994,6 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmWireframe_AlignRight"] = "Zarovnat vpravo",
         ["TmWireframe_AlignTop"] = "Zarovnat nahoru",
         ["TmWireframe_BringToFront"] = "Přenést dopředu",
-        ["TmWireframe_ClosePage"] = "Zavřít stránku",
         ["TmWireframe_ConnectorTool"] = "Nástroj spojnice",
         ["TmWireframe_CopyStyle"] = "Kopírovat styl (Ctrl+Shift+C)",
         ["TmWireframe_CtxAlign"] = "Zarovnat",
@@ -8602,7 +9017,6 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmWireframe_DistributeHorizontal"] = "Rozmístit vodorovně",
         ["TmWireframe_DistributeVertical"] = "Rozmístit svisle",
         ["TmWireframe_DuplicatePage"] = "Duplikovat stránku",
-        ["TmWireframe_DuplicatePageShort"] = "Kop",
         ["TmWireframe_Group"] = "Seskupit",
         ["TmWireframe_Lock"] = "Zamknout",
         ["TmWireframe_PasteSize"] = "Vložit velikost (Ctrl+Shift+S)",
@@ -8725,6 +9139,12 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmWireframeProps_Types"] = "Typy",
         ["TmWireframe_Page"] = "Stránka",
         ["TmWireframe_Copy"] = "kopie",
+        ["TmWireframe_DeletePageNamed"] = "Smazat stránku „{0}“",
+        ["TmWireframe_DeletePageTitle"] = "Smazat stránku",
+        ["TmWireframe_DeletePageConfirm"] = "Smazat stránku „{0}“ a vše na ní? Tuto akci nelze vrátit zpět.",
+        ["TmWireframe_PageActionsGroup"] = "Akce pro {0}",
+        ["TmSpreadsheet_DoubleUnderline"] = "Dvojité podtržení",
+        ["TmSpreadsheet_FontStyle"] = "Řez",
         ["TmWireframe_AddPage"] = "Přidat stránku",
         ["TmWireframeProps_SectionCanvas"] = "Plátno",
         ["TmWireframeProps_SectionPage"] = "Stránka",
@@ -9595,10 +10015,13 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmSigningFieldEditorPanel_Options"] = "Možnosti",
         ["TmSigningFieldEditorPanel_AddOption"] = "Přidat možnost",
         ["TmSigningFieldEditorPanel_NewOption"] = "Možnost {0}",
-        ["TmSigningFieldEditorPanel_MoveOptionUp"] = "Posunout možnost nahoru",
-        ["TmSigningFieldEditorPanel_MoveOptionDown"] = "Posunout možnost dolů",
+        ["TmSigningFieldEditorPanel_MoveOptionUp"] = "Posunout možnost {0} nahoru",
+        ["TmSigningFieldEditorPanel_MoveOptionDown"] = "Posunout možnost {0} dolů",
         ["TmSigningFieldEditorPanel_MapOption"] = "Mapovat oblast",
-        ["TmSigningFieldEditorPanel_RemoveOption"] = "Odebrat možnost",
+        ["TmSigningFieldEditorPanel_RemoveOption"] = "Odebrat možnost {0}",
+        ["TmSigningFieldEditorPanel_OptionValue"] = "Hodnota možnosti {0}",
+        ["TmSigningFieldEditorPanel_LockNote"] = "Panel je zamčený. Hodnoty zůstávají čitelné, ale nelze je měnit.",
+        ["TmSigningFieldEditorPanel_ReadOnlyHelp"] = "Podepisující pole vidí, ale nemůže měnit jeho hodnotu.",
         ["TmSigningFieldEditorPanel_DefaultValue"] = "Výchozí hodnota",
         ["TmSigningFieldEditorPanel_NoDefault"] = "Bez výchozí hodnoty",
         ["TmSigningFieldEditorPanel_Validation"] = "Validace",
@@ -9706,7 +10129,10 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentComments_NewPlaceholder"] = "Přidejte komentář k dokumentu...",
         ["TmDocumentComments_NewLabel"] = "Nový komentář",
         ["TmDocumentComments_AddComment"] = "Přidat komentář",
-        ["TmDocumentComments_MentionCount"] = "{0} zmínek",
+        ["TmDocumentComments_MentionCount_One"] = "{0} zmínka",
+        ["TmDocumentComments_MentionCount_Few"] = "{0} zmínky",
+        ["TmDocumentComments_MentionCount_Many"] = "{0} zmínky",
+        ["TmDocumentComments_MentionCount_Other"] = "{0} zmínek",
         ["TmDocumentComments_Cancel"] = "Zrušit",
         ["TmDocumentComments_LayerLabel"] = "Značky komentářů dokumentu",
         ["TmDocumentComments_MarkerAriaLabel"] = "Komentář {0} na stránce {1}, {2}",
@@ -10258,6 +10684,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_ViewDocumentJson"] = "Zobrazit JSON",
         ["TmDocumentEditor_ViewClipboardHtml"] = "Zobrazit HTML schránky",
         ["TmDocumentEditor_DebugDocumentJsonTitle"] = "JSON dokumentu",
+        ["TmDocumentEditor_DebugNoData"] = "Žádná data",
         ["TmDocumentEditor_DebugCanonicalDocument"] = "Kanonický dokument",
         ["TmDocumentEditor_DebugRuntimeState"] = "Stav runtime",
         ["TmDocumentEditor_DebugDocxDrawingMetadata"] = "DOCX DrawingML metadata",
@@ -10277,6 +10704,12 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_CommandDisabledReadOnly"] = "Dokument je jen pro čtení",
         ["TmDocumentEditor_CommandDisabledUnavailable"] = "Příkaz není dostupný",
         ["TmDocumentEditor_CommandDisabledBusy"] = "Příkaz už běží",
+        ["TmDocumentEditor_CommandDisabledBodyOnly"] = "Jen v těle dokumentu",
+        ["TmDocumentEditor_CommandDisabledHeaderFooterOnly"] = "Jen v záhlaví nebo zápatí",
+        ["TmDocumentEditor_CommandDisabledNeedsCanvasEngine"] = "Vyžaduje plátnový editační engine",
+        ["TmDocumentEditor_CommandDisabledNothingToRedo"] = "Není co znovu provést",
+        ["TmDocumentEditor_CommandDisabledNothingToUndo"] = "Není co vrátit zpět",
+        ["TmDocumentEditor_CommandDisabledProtected"] = "Nedostupné v chráněném textu",
         ["TmDocumentEditor_Save"] = "Uložit",
         ["TmDocumentEditor_Undo"] = "Zpět",
         ["TmDocumentEditor_Redo"] = "Znovu",
@@ -10317,6 +10750,33 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_CancelColor"] = "Storno",
         ["TmDocumentEditor_Cancel"] = "Zrušit",
         ["TmDocumentEditor_Close"] = "Zavřít",
+        ["TmDocumentEditor_CommentCountVisible_One"] = "{1} z {0} komentáře",
+        ["TmDocumentEditor_CommentCountVisible_Few"] = "{1} z {0} komentářů",
+        ["TmDocumentEditor_CommentCountVisible_Many"] = "{1} z {0} komentářů",
+        ["TmDocumentEditor_CommentCountVisible_Other"] = "{1} z {0} komentářů",
+        ["TmDocumentEditor_RevisionsShowMore"] = "Zobrazit dalších {0}",
+        ["TmDocumentEditor_InspectorBack"] = "Zpět na záložky",
+        ["TmDocumentEditor_TableInspector"] = "Tabulka",
+        ["TmDocumentEditor_FindPanelTitle"] = "Najít a nahradit",
+        ["TmDocumentEditor_ImageAnchorCurrent"] = "Aktuální odstavec",
+        ["TmDocumentEditor_UnitPx"] = "px",
+        ["TmDocumentEditor_UnitDegrees"] = "°",
+        ["TmDocumentEditor_BorderCustom"] = "Vlastní",
+        ["TmDocumentEditor_NoColor"] = "Bez barvy",
+        ["TmDocumentEditor_FindLabel"] = "Najít",
+        ["TmDocumentEditor_ReplaceLabel"] = "Nahradit za",
+        ["TmDocumentEditor_FindClear"] = "Vymazat hledaný text",
+        ["TmDocumentEditor_ReplaceClear"] = "Vymazat nahrazující text",
+        ["TmDocumentEditor_FindReplaceToggle"] = "Nahradit",
+        ["TmDocumentEditor_FindResultsHeading"] = "Výsledky ({0})",
+        ["TmDocumentEditor_FindResultPage"] = "Strana {0}",
+        ["TmDocumentEditor_FindOptionsLabel"] = "Možnosti hledání",
+        ["TmDocumentEditor_RevisionFormatOn"] = "{0}: zapnuto",
+        ["TmDocumentEditor_RevisionFormatOff"] = "{0}: vypnuto",
+        ["TmDocumentEditor_RevisionFormatGeneric"] = "Formátování textu",
+        ["TmDocumentEditor_VersionCurrentPreview"] = "Aktuální náhled",
+        ["TmDocumentEditor_ViewingVersion"] = "Prohlížíte verzi {0}",
+        ["TmDocumentEditor_VersionPreviewStripLabel"] = "Náhled verze",
         ["TmDocumentEditor_ClearFormatting"] = "Vymazat formátování",
         ["TmDocumentEditor_SpellIgnoreOnce"] = "Ignorovat jednou",
         ["TmDocumentEditor_SpellIgnoreAll"] = "Ignorovat všude",
@@ -10419,6 +10879,8 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_CanvasSurfaceLabel"] = "Canvas plocha dokumentu",
         ["TmDocumentEditor_CanvasInputLabel"] = "Vstup pro editaci canvas dokumentu",
         ["TmDocumentEditor_CanvasLiveRegionLabel"] = "Stav canvas dokumentu",
+        ["TmDocumentEditor_RulerTabType"] = "Typ tabulátoru",
+        ["TmDocumentEditor_RulerTabLeader"] = "Výplň tabulátoru",
         ["TmDocumentEditor_CanvasCaretAnnouncement"] = "Kurzor v bloku {0}, pozice {1}",
         ["TmDocumentEditor_CanvasSearchResultAnnouncement"] = "Shoda {0} z {1}",
         ["TmDocumentEditor_CanvasSearchNoResultsAnnouncement"] = "Žádné canvas shody pro {0}",
@@ -10453,8 +10915,6 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_UntitledDocument"] = "Nepojmenovaný dokument",
         ["TmDocumentEditor_StatusLoaded"] = "Načteno",
         ["TmDocumentEditor_EmptyDocument"] = "Tento dokument je prázdný",
-        ["TmDocumentEditor_BlockPreviewLabel"] = "Náhled bloků dokumentu",
-        ["TmDocumentEditor_BlockPreview"] = "Načtené bloky dokumentu: {0}",
         ["TmDocumentEditor_SidePanelLabel"] = "Pravý panel dokumentu",
         ["TmDocumentEditor_SidePanelTabsLabel"] = "Záložky pravého panelu",
         ["TmDocumentEditor_CloseSidePanel"] = "Zavřít pravý panel",
@@ -10473,7 +10933,6 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_CommentCount_Few"] = "{0} komentáře",
         ["TmDocumentEditor_CommentCount_Many"] = "{0} komentáře",
         ["TmDocumentEditor_CommentCount_Other"] = "{0} komentářů",
-        ["TmDocumentEditor_CommentCountVisible"] = "Komentáře: {0} z {1}",
         ["TmDocumentEditor_NewComment"] = "Nový komentář",
         ["TmDocumentEditor_LoadingComments"] = "Načítám komentáře...",
         ["TmDocumentEditor_NoComments"] = "Zatím žádné komentáře",
@@ -10536,6 +10995,10 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_VersionKindRestore"] = "Bod obnovení",
         ["TmDocumentEditor_VersionLabel"] = "Popisek",
         ["TmDocumentEditor_VersionDescription"] = "Popis",
+        ["TmDocumentEditor_VersionDialogIntro"] = "Verze je uložený snímek dokumentu. Můžete ji později porovnat s jinou verzí, zobrazit si ji a obnovit.",
+        ["TmDocumentEditor_VersionKindHint"] = "Hlavní verze označuje milník, vedlejší verze je běžný kontrolní bod.",
+        ["TmDocumentEditor_VersionLabelHint"] = "Krátký název, například „Odesláno klientovi“.",
+        ["TmDocumentEditor_VersionDescriptionHint"] = "Co se od předchozí verze změnilo. U hlavní verze je povinný, pokud to vyžaduje hostitel.",
         ["TmDocumentEditor_MajorVersionDescriptionRequired"] = "Hlavní verze vyžaduje popis.",
         ["TmDocumentEditor_VersionCreated"] = "Verze vytvořena",
         ["TmDocumentEditor_VersionCreateFailed"] = "Verzi se nepodařilo vytvořit.",
@@ -10548,11 +11011,78 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_DiffOld"] = "Starší verze",
         ["TmDocumentEditor_DiffNew"] = "Novější verze",
         ["TmDocumentEditor_DiffSummary"] = "{0} přidáno, {1} odebráno",
+        ["TmDocumentEditor_CompareRunHint"] = "Vyberte oba zdroje, která se mají porovnat.",
+        ["TmDocumentEditor_DiffSegmentAdded"] = "Přidáno:",
+        ["TmDocumentEditor_DiffSegmentRemoved"] = "Odebráno:",
+        ["TmDocumentEditor_PrintPreviewCloseShort"] = "Zavřít",
+        ["TmDocumentEditor_CompareSourceKind"] = "Zdroj",
+        ["TmDocumentEditor_StatusPageOf"] = "Strana {0} z {1}",
+        ["TmDocumentEditor_ZoomGroupLabel"] = "Přiblížení",
+        ["TmDocumentEditor_WordCount_One"] = "{0} slovo",
+        ["TmDocumentEditor_WordCount_Few"] = "{0} slova",
+        ["TmDocumentEditor_WordCount_Many"] = "{0} slova",
+        ["TmDocumentEditor_WordCount_Other"] = "{0} slov",
+        ["TmDocumentEditor_PageCount_One"] = "{0} stránka",
+        ["TmDocumentEditor_PageCount_Few"] = "{0} stránky",
+        ["TmDocumentEditor_PageCount_Many"] = "{0} stránky",
+        ["TmDocumentEditor_PageCount_Other"] = "{0} stránek",
+        ["TmDocumentEditor_DiffBack"] = "Zpět k dokumentu",
+        ["TmDocumentEditor_DiffDegraded"] = "Dokumenty jsou příliš velké na porovnání po slovech; rozdíly jsou zobrazeny po řádcích.",
+        ["TmDocumentEditor_DiffViewMode"] = "Zobrazit",
+        ["TmDocumentEditor_DiffViewSideBySide"] = "Vedle sebe",
+        ["TmDocumentEditor_DiffViewUnified"] = "Sjednocené",
+        ["TmDocumentEditor_DiffNavigationLabel"] = "Procházení změn",
+        ["TmDocumentEditor_DiffPrevious"] = "Předchozí změna",
+        ["TmDocumentEditor_DiffNext"] = "Další změna",
+        ["TmDocumentEditor_DiffLegendLabel"] = "Legenda",
+        ["TmDocumentEditor_DiffLegendAdded"] = "Přidáno",
+        ["TmDocumentEditor_DiffLegendRemoved"] = "Odebráno",
+        ["TmDocumentEditor_DiffLegendChanged"] = "Upraveno",
+        ["TmDocumentEditor_DiffPosition"] = "Změna {0} z {1}",
+        ["TmDocumentEditor_DiffPositionNone"] = "– / {0}",
+        ["TmDocumentEditor_DiffFoundChanges_One"] = "Nalezena {0} změna (přidáno {1}, odebráno {2}, změněno {3})",
+        ["TmDocumentEditor_DiffFoundChanges_Few"] = "Nalezeny {0} změny (přidáno {1}, odebráno {2}, změněno {3})",
+        ["TmDocumentEditor_DiffFoundChanges_Many"] = "Nalezeny {0} změny (přidáno {1}, odebráno {2}, změněno {3})",
+        ["TmDocumentEditor_DiffFoundChanges_Other"] = "Nalezeno {0} změn (přidáno {1}, odebráno {2}, změněno {3})",
+        ["TmDocumentEditor_CompareBaseSource"] = "Původní dokument",
+        ["TmDocumentEditor_CompareTargetSource"] = "Nový dokument",
+        ["TmDocumentEditor_CompareChangeSource"] = "Změnit…",
+        ["TmDocumentEditor_CompareChangeSourceAria"] = "Změnit zdroj: {0}",
+        ["TmDocumentEditor_CompareSourceVersion"] = "Verze z historie",
+        ["TmDocumentEditor_CompareSourceCurrentHint"] = "Dokument otevřený v editoru",
+        ["TmDocumentEditor_CompareVersionNone"] = "Zatím nevybrána žádná verze",
+        ["TmDocumentEditor_CompareVersionPlaceholder"] = "Vyberte verzi",
+        ["TmDocumentEditor_CompareBaseVersionAria"] = "Verze původního dokumentu",
+        ["TmDocumentEditor_CompareTargetVersionAria"] = "Verze nového dokumentu",
+        ["TmDocumentEditor_CompareDocumentIdNone"] = "Dokument není vybrán",
+        ["TmDocumentEditor_CompareUploadNone"] = "Zatím nevybrán žádný soubor",
+        ["TmDocumentEditor_CompareResultTitle"] = "Výsledek",
+        ["TmDocumentEditor_CompareOpenComparison"] = "Otevřít porovnání",
+        ["TmDocumentEditor_CompareNoDifferencesTitle"] = "Nenalezeny žádné rozdíly",
+        ["TmDocumentEditor_CompareNoDifferencesHint"] = "Oba dokumenty mají stejný text.",
+        ["TmDocumentEditor_CompareChangesList"] = "Změny ({0})",
+        ["TmDocumentEditor_CompareShowChangeAria"] = "Otevřít porovnání u této změny ({0}): {1}",
+        ["TmDocumentEditor_PrintPreviewPagesLabel"] = "Miniatury stránek",
+        ["TmDocumentEditor_PrintPreviewToolbarLabel"] = "Stránkování a přiblížení náhledu tisku",
+        ["TmDocumentEditor_PrintPreviewPreviousPage"] = "Předchozí stránka",
+        ["TmDocumentEditor_PrintPreviewNextPage"] = "Další stránka",
+        ["TmDocumentEditor_PrintPreviewPageInput"] = "Číslo stránky",
+        ["TmDocumentEditor_PrintPreviewPrintHint"] = "Vytisknout dokument",
+        ["TmDocumentEditor_PrintPreviewPdfHint"] = "Exportovat náhled tisku do PDF",
+        ["TmDocumentEditor_PrintPreviewCloseHint"] = "Vrátit se k úpravám",
+        ["TmDocumentEditor_PrintPreviewInfoTitle"] = "Informace o dokumentu",
+        ["TmDocumentEditor_PrintPreviewInfoName"] = "Název",
+        ["TmDocumentEditor_PrintPreviewInfoPages"] = "Počet stránek",
+        ["TmDocumentEditor_PrintPreviewInfoPaper"] = "Velikost papíru",
+        ["TmDocumentEditor_PrintPreviewInfoOrientation"] = "Orientace",
+        ["TmDocumentEditor_PrintPreviewInfoScale"] = "Měřítko",
+        ["TmDocumentEditor_PrintPreviewPaperNamed"] = "{0} ({1} × {2} mm)",
+        ["TmDocumentEditor_PrintPreviewPaperCustom"] = "{0} × {1} mm",
+        ["TmDocumentEditor_VersionShowDiff"] = "Zobrazit rozdíly",
+        ["TmDocumentEditor_VersionShowDiffHint"] = "Nejdřív vyberte verzi Základ a verzi Porovnat.",
         ["TmDocumentEditor_DiffNoChanges"] = "Beze změn",
         ["TmDocumentEditor_CompareDocuments"] = "Porovnat",
         ["TmDocumentEditor_CompareDialogTitle"] = "Porovnání dokumentů",
-        ["TmDocumentEditor_CompareBaseSource"] = "Základní zdroj",
-        ["TmDocumentEditor_CompareTargetSource"] = "Porovnávaný zdroj",
         ["TmDocumentEditor_CompareBaseSourceAria"] = "Základní zdroj porovnání",
         ["TmDocumentEditor_CompareTargetSourceAria"] = "Cílový zdroj porovnání",
         ["TmDocumentEditor_CompareSourceCurrent"] = "Aktuální dokument",
@@ -10594,6 +11124,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_ExportPdfFailed"] = "Export PDF selhal",
         ["TmDocumentEditor_ExportPdfAria"] = "Exportovat dokument jako PDF",
         ["TmDocumentEditor_PrintPreview"] = "Náhled tisku",
+        ["TmDocumentEditor_PrintPreviewTile"] = "Náhled",
         ["TmDocumentEditor_PrintPreviewActions"] = "Akce náhledu tisku",
         ["TmDocumentEditor_PrintDocument"] = "Tisk",
         ["TmDocumentEditor_PrintDocumentAria"] = "Vytisknout dokument",
@@ -10612,6 +11143,20 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_AutoSaveComplete"] = "Automaticky uloženo",
         ["TmDocumentEditor_AutosaveWaiting"] = "Čeká se na automatické uložení...",
         ["TmDocumentEditor_LastSavedAt"] = "Naposledy uloženo {0}",
+        ["TmDocumentEditor_ZoomPillTitle"] = "Přiblížení",
+        ["TmDocumentEditor_ZoomPillLabel"] = "Přiblížení: {0}",
+        ["TmDocumentEditor_ZoomFitPage"] = "Přizpůsobit stránce",
+        ["TmDocumentEditor_ZoomFitTextColumn"] = "Přizpůsobit sloupci textu",
+        ["TmDocumentEditor_ZoomReflow"] = "Přizpůsobit text obrazovce",
+        ["TmDocumentEditor_ZoomReflowPercent"] = "Text {0}",
+        ["TmDocumentEditor_ZoomReflowPillLabel"] = "Velikost textu {0}, přizpůsobeno obrazovce",
+        ["TmDocumentEditor_ZoomReflowPillLabelPage"] = "Velikost textu {0}, přizpůsobeno obrazovce, strana {1} z {2}",
+        ["TmDocumentEditor_TableRowsColumns"] = "Řádky a sloupce",
+        ["TmDocumentEditor_LastSavedRelative"] = "Naposledy uloženo {0}",
+        ["TmDocumentEditor_LastSavedJustNow"] = "Naposledy uloženo právě teď",
+        ["TmDocumentEditor_UnavailableWhileComparing"] = "Nedostupné při porovnávání verzí",
+        ["TmDocumentEditor_SpacingBeforeCommand"] = "Mezera před",
+        ["TmDocumentEditor_SpacingAfterCommand"] = "Mezera za",
         ["TmDocumentEditor_SaveConflict"] = "Dokument se změnil na serveru.",
         ["TmDocumentEditor_SaveFailed"] = "Uložení selhalo.",
         ["TmDocumentEditor_CollaborationUnavailable"] = "Spolupráce není dostupná.",
@@ -10662,7 +11207,10 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_ExportingDocx"] = "Export DOCX...",
         ["TmDocumentEditor_UploadingImage"] = "Nahrávání obrázku...",
         ["TmDocumentEditor_CollaborationSyncing"] = "Synchronizace...",
-        ["TmDocumentEditor_PendingActions"] = "Probíhající operace: {0}",
+        ["TmDocumentEditor_PendingActions_One"] = "{0} operace probíhá",
+        ["TmDocumentEditor_PendingActions_Few"] = "{0} operace probíhají",
+        ["TmDocumentEditor_PendingActions_Many"] = "{0} operace probíhají",
+        ["TmDocumentEditor_PendingActions_Other"] = "{0} operací probíhá",
         ["TmDocumentEditor_RuntimeRecovered"] = "Editor se po chybě obnovil. Vaše práce byla zachována.",
         ["TmDocumentEditor_RuntimeRecoveredCommand"] = "Editor se obnovil po chybě příkazu. Vaše práce byla zachována.",
         ["TmDocumentEditor_RuntimeRecoveredRemoteOperation"] = "Editor se obnovil po chybě vzdálené operace. Vaše práce byla zachována.",
@@ -10670,16 +11218,22 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_RuntimeRecoveredSerialization"] = "Editor se obnovil po chybě serializace. Vaše práce byla zachována.",
         ["TmDocumentEditor_RuntimeRecoveredSnapshotFallback"] = "Byl použit poslední stabilní snapshot.",
         ["TmDocumentEditor_RuntimeRecoveryFailed"] = "Obnova editoru selhala. Prosím, znovu načtěte stránku.",
-        ["TmDocumentEditor_WordCount"] = "Slova: {0}",
-        ["TmDocumentEditor_PageCount"] = "Stránky: {0}",
         ["TmDocumentEditor_Pages"] = "Stránky",
         ["TmDocumentEditor_PageLabelFormat"] = "Stránka {0}",
+        ["TmDocumentEditor_PageNavigatorItemLabel"] = "Stránka {0} z {1}",
+        ["TmDocumentEditor_PageNavigatorItemLabelWithName"] = "{0}, {1}",
         ["TmDocumentEditor_PageNavigatorEmpty"] = "Žádné stránky nejsou dostupné",
         ["TmDocumentEditor_PageOverflow"] = "Přetéká",
         ["TmDocumentEditor_NonPrintingCharacters"] = "Netisknutelné znaky",
         ["TmDocumentEditor_DeletePageBreak"] = "Smazat konec stránky",
         ["TmDocumentEditor_ActiveRegion"] = "Editace: {0}",
         ["TmDocumentEditor_ZoomStatus"] = "Přiblížení {0}",
+        ["TmDocumentEditor_ZoomAutoFitPercent"] = "Přizpůsobeno {0}",
+        ["TmDocumentEditor_ZoomPageWidthPercent"] = "Šířka stránky · {0}",
+        ["TmDocumentEditor_ZoomStatusFitted"] = "Přiblížení {0} procent, přizpůsobeno šířce",
+        ["TmDocumentEditor_ZoomAutomatic"] = "Automatické přiblížení",
+        ["TmDocumentEditor_ZoomMenuAutomatic"] = "Automaticky",
+        ["TmDocumentEditor_ZoomWholePage"] = "Celá stránka",
         ["TmDocumentEditor_RegionBody"] = "obsah",
         ["TmDocumentEditor_RegionHeader"] = "hlavička",
         ["TmDocumentEditor_RegionFooter"] = "patička",
@@ -10690,7 +11244,6 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_TrackChanges"] = "Sledovat změny",
         ["TmDocumentEditor_ProtectDocument"] = "Zamknout dokument",
         ["TmDocumentEditor_MarkEditableRegion"] = "Označit upravitelnou oblast",
-        ["TmDocumentEditor_More"] = "Více",
         ["TmDocumentEditor_MoreCommands"] = "Více příkazů",
         ["TmDocumentEditor_ShowMarkup"] = "Zobrazit značky",
         ["TmDocumentEditor_ReviewModeAllMarkup"] = "Všechny značky",
@@ -10794,6 +11347,38 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_ImageWidth"] = "Šířka",
         ["TmDocumentEditor_ImageTools"] = "Nástroje obrázku",
         ["TmDocumentEditor_GroupParagraph"] = "Odstavec",
+        ["TmDocumentEditor_GroupMoreFormatting"] = "Další formátování",
+        ["TmDocumentEditor_GroupStyle"] = "Styl",
+        ["TmDocumentEditor_GroupCharacter"] = "Znak",
+        ["TmDocumentEditor_GroupAlignment"] = "Zarovnání",
+        ["TmDocumentEditor_CommandTitleFormat"] = "{0}: {1}",
+        ["TmDocumentEditor_ColorTriggerLabel"] = "{0}: {1}",
+        ["TmDocumentEditor_ColorNotSet"] = "nenastaveno",
+        ["TmDocumentEditor_NoHighlight"] = "Bez zvýraznění",
+        ["TmDocumentEditor_Color_111827"] = "Téměř černá",
+        ["TmDocumentEditor_Color_374151"] = "Tmavě šedá",
+        ["TmDocumentEditor_Color_6b7280"] = "Šedá",
+        ["TmDocumentEditor_Color_000000"] = "Černá",
+        ["TmDocumentEditor_Color_ffffff"] = "Bílá",
+        ["TmDocumentEditor_Color_dc2626"] = "Červená",
+        ["TmDocumentEditor_Color_ea580c"] = "Oranžová",
+        ["TmDocumentEditor_Color_d97706"] = "Jantarová",
+        ["TmDocumentEditor_Color_059669"] = "Zelená",
+        ["TmDocumentEditor_Color_2563eb"] = "Modrá",
+        ["TmDocumentEditor_Color_4f46e5"] = "Indigová",
+        ["TmDocumentEditor_Color_7c3aed"] = "Fialová",
+        ["TmDocumentEditor_Color_fef3c7"] = "Světle žlutá",
+        ["TmDocumentEditor_Color_fde68a"] = "Žlutá",
+        ["TmDocumentEditor_Color_fee2e2"] = "Světle červená",
+        ["TmDocumentEditor_Color_ffedd5"] = "Světle oranžová",
+        ["TmDocumentEditor_Color_dcfce7"] = "Světle zelená",
+        ["TmDocumentEditor_Color_dbeafe"] = "Světle modrá",
+        ["TmDocumentEditor_Color_e0e7ff"] = "Světle indigová",
+        ["TmDocumentEditor_Color_f3e8ff"] = "Světle fialová",
+        ["TmDocumentEditor_Color_f3f4f6"] = "Světle šedá",
+        ["TmDocumentEditor_Color_d1d5db"] = "Stříbrná",
+        ["TmDocumentEditor_Color_9ca3af"] = "Středně šedá",
+        ["TmDocumentEditor_RibbonCommandsLabel"] = "Příkazy pásu karet",
         ["TmDocumentEditor_AlignLeft"] = "Vlevo",
         ["TmDocumentEditor_AlignCenter"] = "Na střed",
         ["TmDocumentEditor_AlignRight"] = "Vpravo",
@@ -10804,6 +11389,24 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_FloatingImage"] = "Plovoucí",
         ["TmDocumentEditor_DeleteImage"] = "Smazat obrázek",
         ["TmDocumentEditor_Header"] = "Záhlaví",
+        ["TmDocumentEditor_HeaderActionsLabel"] = "Akce dokumentu",
+        ["TmDocumentEditor_HeaderLabel"] = "Záhlaví dokumentu",
+        ["TmDocumentEditor_HeaderSearch"] = "Hledat v dokumentu",
+        ["TmDocumentEditor_ReviewBadge_One"] = "{0} položka ke kontrole",
+        ["TmDocumentEditor_ReviewBadge_Few"] = "{0} položky ke kontrole",
+        ["TmDocumentEditor_ReviewBadge_Many"] = "{0} položky ke kontrole",
+        ["TmDocumentEditor_ReviewBadge_Other"] = "{0} položek ke kontrole",
+        ["TmDocumentEditor_HeaderMore"] = "Další akce dokumentu",
+        ["TmDocumentEditor_ActionBarLabel"] = "Rychlé akce",
+        ["TmDocumentEditor_DiffSegmentsLabel"] = "Co zobrazit",
+        ["TmDocumentEditor_DiffSegmentOlder"] = "Starší",
+        ["TmDocumentEditor_DiffSegmentNewer"] = "Novější",
+        ["TmDocumentEditor_DiffSegmentDiff"] = "Rozdíly",
+        ["TmDocumentEditor_NavigationCollapse"] = "Skrýt navigaci",
+        ["TmDocumentEditor_NavigationExpand"] = "Zobrazit navigaci",
+        ["TmDocumentEditor_NavigationLabel"] = "Navigace v dokumentu",
+        ["TmDocumentEditor_NavigationSearch"] = "Hledat v dokumentu…",
+        ["TmDocumentEditor_NavigationTitle"] = "Struktura dokumentu",
         ["TmDocumentEditor_Footer"] = "Zápatí",
         ["TmDocumentEditor_Notes"] = "Poznámky",
         ["TmDocumentEditor_InsertFootnote"] = "Poznámka pod čarou",
@@ -10823,8 +11426,14 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_RevisionsEmpty"] = "Žádné čekající revize",
         ["TmDocumentEditor_RevisionAccepted"] = "Revize přijata",
         ["TmDocumentEditor_RevisionRejected"] = "Revize odmítnuta",
-        ["TmDocumentEditor_AllRevisionsAccepted"] = "Přijaté revize: {0}",
-        ["TmDocumentEditor_AllRevisionsRejected"] = "Odmítnuté revize: {0}",
+        ["TmDocumentEditor_AllRevisionsAccepted_One"] = "{0} revize přijata",
+        ["TmDocumentEditor_AllRevisionsAccepted_Few"] = "{0} revize přijaty",
+        ["TmDocumentEditor_AllRevisionsAccepted_Many"] = "{0} revize přijaty",
+        ["TmDocumentEditor_AllRevisionsAccepted_Other"] = "{0} revizí přijato",
+        ["TmDocumentEditor_AllRevisionsRejected_One"] = "{0} revize odmítnuta",
+        ["TmDocumentEditor_AllRevisionsRejected_Few"] = "{0} revize odmítnuty",
+        ["TmDocumentEditor_AllRevisionsRejected_Many"] = "{0} revize odmítnuty",
+        ["TmDocumentEditor_AllRevisionsRejected_Other"] = "{0} revizí odmítnuto",
         ["TmDocumentEditor_AcceptRevision"] = "Přijmout",
         ["TmDocumentEditor_RejectRevision"] = "Odmítnout",
         ["TmDocumentEditor_AcceptAllRevisions"] = "Přijmout vše",
@@ -10835,14 +11444,15 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_RevisionFilterAllTypes"] = "Všechny typy",
         ["TmDocumentEditor_AcceptRevisionAria"] = "Přijmout revizi od {0}",
         ["TmDocumentEditor_RejectRevisionAria"] = "Odmítnout revizi od {0}",
-        ["TmDocumentEditor_RevisionTypeInsertion"] = "Vložení",
-        ["TmDocumentEditor_RevisionTypeDeletion"] = "Smazání",
-        ["TmDocumentEditor_RevisionTypeFormatting"] = "Formátování",
-        ["TmDocumentEditor_RevisionTypeMove"] = "Přesun",
-        ["TmDocumentEditor_RevisionTypeStructure"] = "Struktura",
-        ["TmDocumentEditor_RevisionTypeImage"] = "Obrázek",
-        ["TmDocumentEditor_RevisionTypeTable"] = "Tabulka",
+        ["TmDocumentEditor_RevisionTypeInsertion"] = "Vložený text",
+        ["TmDocumentEditor_RevisionTypeDeletion"] = "Odstraněný text",
+        ["TmDocumentEditor_RevisionTypeFormatting"] = "Změna formátování",
+        ["TmDocumentEditor_RevisionTypeMove"] = "Přesunutý obsah",
+        ["TmDocumentEditor_RevisionTypeStructure"] = "Změna struktury",
+        ["TmDocumentEditor_RevisionTypeImage"] = "Změna obrázku",
+        ["TmDocumentEditor_RevisionTypeTable"] = "Změna tabulky",
         ["TmDocumentEditor_RevisionPreviewUnavailable"] = "Náhled není k dispozici",
+        ["TmDocumentEditor_RevisionPreviewStructured"] = "Podrobnosti jsou k dispozici v dokumentu",
         ["TmDocumentEditor_TrackChangesOn"] = "Sledování změn zapnuto",
         ["TmDocumentEditor_TrackChangesOff"] = "Sledování změn vypnuto",
         ["TmDocumentEditor_InsertParagraph"] = "Odstavec",
@@ -10919,6 +11529,9 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_ImageUploading"] = "Nahrávání obrázku...",
         ["TmDocumentEditor_ImageInsertMenu"] = "Možnosti vložení obrázku",
         ["TmDocumentEditor_ImageInsertUrl"] = "Z URL",
+        ["TmDocumentEditor_ImageTabUrl"] = "URL",
+        ["TmDocumentEditor_ImageTabUpload"] = "Nahrát",
+        ["TmDocumentEditor_ImageTabAssets"] = "Knihovna",
         ["TmDocumentEditor_ImageInsertAsset"] = "Z knihovny",
         ["TmDocumentEditor_ImageInspectorLabel"] = "Inspektor obrázku",
         ["TmDocumentEditor_ImageAltMissing"] = "Doplňte alternativní text kvůli přístupnosti.",
@@ -10927,13 +11540,17 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_ImageLink"] = "Odkaz obrázku",
         ["TmDocumentEditor_ImageHeight"] = "Výška",
         ["TmDocumentEditor_ImageAlignment"] = "Zarovnání obrázku",
+        ["TmDocumentEditor_ImageAlignInlineHint"] = "Zarovná odstavec, ve kterém obrázek leží",
         ["TmDocumentEditor_ImageAlignStart"] = "Začátek",
         ["TmDocumentEditor_ImageAlignCenter"] = "Střed",
         ["TmDocumentEditor_ImageAlignEnd"] = "Konec",
         ["TmDocumentEditor_ImageToggleCaption"] = "Přepnout popisek",
         ["TmDocumentEditor_ReplaceImage"] = "Nahradit obrázek",
         ["TmDocumentEditor_ImageSize"] = "Velikost obrázku",
-        ["TmDocumentEditor_PasteReportSummary"] = "Položky upravené při vložení: {0}.",
+        ["TmDocumentEditor_PasteReportSummary_One"] = "Při vložení byla upravena {0} položka.",
+        ["TmDocumentEditor_PasteReportSummary_Few"] = "Při vložení byly upraveny {0} položky.",
+        ["TmDocumentEditor_PasteReportSummary_Many"] = "Při vložení byly upraveny {0} položky.",
+        ["TmDocumentEditor_PasteReportSummary_Other"] = "Při vložení bylo upraveno {0} položek.",
         ["TmDocumentEditor_PasteReportShowDetails"] = "Detaily",
         ["TmDocumentEditor_PasteReportHideDetails"] = "Skrýt",
         ["TmDocumentEditor_PasteReportClose"] = "Zavřít report vložení",
@@ -11009,6 +11626,33 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmDocumentEditor_FindScopeComments"] = "Komentáře",
         ["TmDocumentEditor_FindScopeAll"] = "Vše",
         ["TmDocumentEditor_FindPanelLabel"] = "Najít a nahradit",
+        ["TmDocumentEditor_UnitPoints"] = "pt",
+        ["TmDocumentEditor_PageDimensions"] = "{0} ({1} × {2} mm)",
+        ["TmDocumentEditor_PageSizeCustom"] = "Vlastní velikost",
+        ["TmDocumentEditor_CompareReadyTitle"] = "Připraveno k porovnání",
+        ["TmDocumentEditor_CompareReadyHint"] = "Kliknutím na Porovnat zobrazíte rozdíly.",
+        ["TmDocumentEditor_FieldPopoverMeta"] = "Vlastnosti pole",
+        ["TmDocumentEditor_ReflowNotesFootnotes"] = "Poznámky pod čarou",
+        ["TmDocumentEditor_ReflowNotesEndnotes"] = "Vysvětlivky",
+        ["TmDocumentEditor_NoteReferenceFootnote"] = "Poznámka pod čarou {0}",
+        ["TmDocumentEditor_NoteReferenceEndnote"] = "Vysvětlivka {0}",
+        ["TmDocumentEditor_NoteEmpty"] = "Tato poznámka nemá žádný text.",
+        ["TmDocumentEditor_NoteReferenceHint"] = "Poznámku otevřete klávesou Ctrl+Enter, Shift+F10 nebo klávesou nabídky",
+        ["TmDocumentEditor_ReflowHeadersHint"] = "Záhlaví a zápatí se zobrazují v režimu Přizpůsobit stránku",
+        ["TmDocumentEditor_ImageInsertAction"] = "Vložit obrázek",
+        ["TmDocumentEditor_CommandCategory_File"] = "Soubor",
+        ["TmDocumentEditor_CommandCategory_Edit"] = "Úpravy",
+        ["TmDocumentEditor_CommandCategory_Formatting"] = "Formátování",
+        ["TmDocumentEditor_CommandCategory_Paragraph"] = "Odstavec",
+        ["TmDocumentEditor_CommandCategory_Insert"] = "Vložení",
+        ["TmDocumentEditor_CommandCategory_Image"] = "Obrázek",
+        ["TmDocumentEditor_CommandCategory_Table"] = "Tabulka",
+        ["TmDocumentEditor_CommandCategory_HeaderFooter"] = "Záhlaví a zápatí",
+        ["TmDocumentEditor_CommandCategory_References"] = "Odkazy",
+        ["TmDocumentEditor_CommandCategory_Review"] = "Revize",
+        ["TmDocumentEditor_CommandCategory_Signing"] = "Podepisování",
+        ["TmDocumentEditor_CommandCategory_View"] = "Zobrazení",
+        ["TmDocumentEditor_CommandCategory_Debug"] = "Ladění",
 
         ["TmAIPrompt_Placeholder"] = "Zeptejte se mě na cokoliv...",
         ["TmAIPrompt_Submit"] = "Odeslat",

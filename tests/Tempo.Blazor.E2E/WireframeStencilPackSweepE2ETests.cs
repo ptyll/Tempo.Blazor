@@ -96,13 +96,13 @@ public sealed class WireframeStencilPackSweepE2ETests : WasmTestBase
 
     /// <summary>Light-theme sweep — fit and 45% zoom for every stencil.</summary>
     [TestMethod]
-    [Timeout(1_800_000)] // 30 min backstop — 200+ stencils × two captures each.
+    [Timeout(900_000)] // 15 min backstop (target < 5 min; a slow CI host still finishes) — 200+ stencils × two captures each.
     public async Task FullPack_Light_FitAnd45Percent()
         => await RunSweepAsync(dark: false);
 
     /// <summary>Dark-theme sweep — fit and 45% zoom for every stencil.</summary>
     [TestMethod]
-    [Timeout(1_800_000)] // 30 min backstop — 200+ stencils × two captures each.
+    [Timeout(900_000)] // 15 min backstop (target < 5 min; a slow CI host still finishes) — 200+ stencils × two captures each.
     public async Task FullPack_Dark_FitAnd45Percent()
         => await RunSweepAsync(dark: true);
 
@@ -148,13 +148,29 @@ public sealed class WireframeStencilPackSweepE2ETests : WasmTestBase
 
         var metrics = new List<JsonObject>();
         var anomalies = new List<string>();
+        var timing = new SweepTiming();
+        var sweepClock = System.Diagnostics.Stopwatch.StartNew();
+
+        // The metrics + timing file is rewritten every 25 stencils, so a sweep that hits the backstop (or a
+        // crashed host) still leaves the evidence of how far it got and where the time went.
+        async Task WriteMetricsAsync(bool partial)
+            => await File.WriteAllTextAsync(
+                Path.Combine(OutputDir, $"sweep-metrics-{theme}.json"),
+                JsonSerializer.Serialize(
+                    new
+                    {
+                        label = SweepLabel, theme, stencilCount = types.Count, partial,
+                        completed = metrics.Count, totalSeconds = Math.Round(sweepClock.Elapsed.TotalSeconds, 1),
+                        timing = timing.Seconds, anomalies, metrics
+                    },
+                    new JsonSerializerOptions { WriteIndented = true }));
 
         foreach (var (type, index) in types.Select((t, i) => (t, i)))
         {
             string? elementId = null;
             try
             {
-                elementId = await WireframeStencilHarness.InsertAsync(page, type, 340, 240);
+                elementId = await timing.MeasureAsync("insert", () => WireframeStencilHarness.InsertAsync(page, type, 340, 240, fastSettle: true));
 
                 if (SampleProps.TryGetValue(type, out var props))
                 {
@@ -165,7 +181,8 @@ public sealed class WireframeStencilPackSweepE2ETests : WasmTestBase
                     }
                 }
 
-                await WireframeStencilHarness.FrameAsync(page, elementId);
+                var expectedViewBox = (await timing.MeasureAsync("frame",
+                    () => WireframeStencilHarness.FrameAsync(page, elementId, fastSettle: true)))!;
 
                 // Some stencils paint only a small icon at their default props (empty repeat
                 // lists) — getElementBounds then frames a 24×24 patch. Zoom out so the capture
@@ -174,21 +191,21 @@ public sealed class WireframeStencilPackSweepE2ETests : WasmTestBase
                     .Locator($"g[data-el-id='{elementId}']").First.BoundingBoxAsync();
                 if (framed is { Width: < 80 } or { Height: < 80 })
                 {
-                    await ZoomOutAsync(page, 0.33);
+                    expectedViewBox = await timing.MeasureAsync("zoom", () => ZoomOutAsync(page, 0.33));
                 }
 
-                await WireframeStencilHarness.ShootAsync(
+                await timing.MeasureAsync("shoot", () => WireframeStencilHarness.ShootAsync(
                     page, WireframeStencilHarness.FirstEditor(page).Locator($"g[data-el-id='{elementId}']"),
-                    shotDir, $"{type}__fit", pad: 24, clipToCanvas: true, alreadyPrepared: index > 0);
+                    shotDir, $"{type}__fit", pad: 24, clipToCanvas: true, alreadyPrepared: index > 0, fastSettle: true, expectedViewBox: expectedViewBox));
 
                 // 45% zoom: same viewBox center, view widened by 1/0.45, scale kept — the element
                 // paints at 45% of the fit size, the way a designer sees it zoomed out.
-                await ZoomOutAsync(page, 0.45);
-                await WireframeStencilHarness.ShootAsync(
+                expectedViewBox = await timing.MeasureAsync("zoom", () => ZoomOutAsync(page, 0.45));
+                await timing.MeasureAsync("shoot", () => WireframeStencilHarness.ShootAsync(
                     page, WireframeStencilHarness.FirstEditor(page).Locator($"g[data-el-id='{elementId}']"),
-                    shotDir, $"{type}__z045", pad: 24, clipToCanvas: true, alreadyPrepared: true);
+                    shotDir, $"{type}__z045", pad: 24, clipToCanvas: true, alreadyPrepared: true, fastSettle: true, expectedViewBox: expectedViewBox));
 
-                var metric = await CollectMetricsAsync(page, elementId);
+                var metric = await timing.MeasureAsync("metrics", () => CollectMetricsAsync(page, elementId));
                 metric["type"] = type;
                 metrics.Add(metric);
 
@@ -208,20 +225,20 @@ public sealed class WireframeStencilPackSweepE2ETests : WasmTestBase
                 {
                     try
                     {
-                        await DeleteElementAsync(page, elementId);
+                        await timing.MeasureAsync("delete", () => DeleteElementAsync(page, elementId));
                     }
                     catch (Exception ex)
                     {
                         anomalies.Add($"{type}: cleanup failed: {ex.GetType().Name}: {ex.Message.Split('\n')[0]}");
                     }
                 }
+
+                if ((index + 1) % 25 == 0)
+                    await WriteMetricsAsync(partial: true);
             }
         }
 
-        await File.WriteAllTextAsync(
-            Path.Combine(OutputDir, $"sweep-metrics-{theme}.json"),
-            JsonSerializer.Serialize(new { label = SweepLabel, theme, stencilCount = types.Count, anomalies, metrics },
-                new JsonSerializerOptions { WriteIndented = true }));
+        await WriteMetricsAsync(partial: false);
 
         if (Strict)
         {
@@ -231,6 +248,29 @@ public sealed class WireframeStencilPackSweepE2ETests : WasmTestBase
         else if (anomalies.Count > 0)
         {
             TestContext.WriteLine($"[{SweepLabel}/{theme}] recorded {anomalies.Count} anomalies (capture-only):{Environment.NewLine}{string.Join(Environment.NewLine, anomalies)}");
+        }
+    }
+
+    /// <summary>Per-step stopwatch of the sweep (plan 146c7e1b phase 52): where the minutes go.</summary>
+    private sealed class SweepTiming
+    {
+        private readonly Dictionary<string, double> _seconds = new(StringComparer.Ordinal);
+
+        public IReadOnlyDictionary<string, double> Seconds
+            => _seconds.ToDictionary(pair => pair.Key, pair => Math.Round(pair.Value, 1), StringComparer.Ordinal);
+
+        public async Task MeasureAsync(string step, Func<Task> action)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try { await action(); }
+            finally { _seconds[step] = _seconds.GetValueOrDefault(step) + clock.Elapsed.TotalSeconds; }
+        }
+
+        public async Task<T> MeasureAsync<T>(string step, Func<Task<T>> action)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try { return await action(); }
+            finally { _seconds[step] = _seconds.GetValueOrDefault(step) + clock.Elapsed.TotalSeconds; }
         }
     }
 
@@ -245,24 +285,28 @@ public sealed class WireframeStencilPackSweepE2ETests : WasmTestBase
         return types!.ToList();
     }
 
-    private static async Task ZoomOutAsync(IPage page, double zoom)
+    private static async Task<double[]> ZoomOutAsync(IPage page, double zoom)
     {
         var canvasId = await WireframeStencilHarness.FirstEditor(page).Locator(".tm-wd-canvas__svg")
             .EvaluateAsync<string>("el => el.id");
-        await page.EvaluateAsync(
+        var viewBox = await page.EvaluateAsync<double[]>(
             """
             ([canvasId, zoom]) => {
                 const designer = window.tmWireframeDesigner;
                 const inst = designer.instances.get(canvasId);
-                if (!inst) return;
+                if (!inst) return null;
                 const vb = inst.svg.viewBox.baseVal;
                 const cx = vb.x + vb.width / 2, cy = vb.y + vb.height / 2;
                 const w = vb.width / zoom, h = vb.height / zoom;
                 designer._setViewBox(inst, cx - w / 2, cy - h / 2, w, h);
+                inst.userViewChanged = true;
+                return [cx - w / 2, cy - h / 2, w, h];
             }
             """,
             new object[] { canvasId, zoom });
-        await page.WaitForTimeoutAsync(250);
+        Assert.IsNotNull(viewBox, "the canvas instance exists for the zoom");
+        await WireframeStencilHarness.SettleAsync(page);
+        return viewBox!;
     }
 
     private static async Task<JsonObject> CollectMetricsAsync(IPage page, string elementId)
@@ -309,7 +353,7 @@ public sealed class WireframeStencilPackSweepE2ETests : WasmTestBase
         await page.WaitForFunctionAsync(
             "n => document.querySelectorAll('.tm-wd-editor')[0].querySelectorAll('g[data-el-id]').length === n",
             before - 1, new PageWaitForFunctionOptions { Timeout = 15_000 });
-        await page.WaitForTimeoutAsync(150);
+        await WireframeStencilHarness.SettleAsync(page);
     }
 
     // ── Toolbox previews ─────────────────────────────────────────────────────────

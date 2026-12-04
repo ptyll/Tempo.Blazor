@@ -35,7 +35,7 @@ public sealed class TmNotionPageHistoryLayoutTests : LocalizationTestBase
         host.WaitForAssertion(() => host.FindAll(".tm-nph__version-item").Should().HaveCount(2));
         host.Find(".tm-nph").GetAttribute("data-mobile-preview").Should().Be("false");
 
-        await host.FindAll(".tm-nph__version-item")[1].ClickAsync(new MouseEventArgs());
+        await host.FindAll(".tm-nph__version-btn")[1].ClickAsync(new MouseEventArgs());
 
         host.WaitForAssertion(() =>
         {
@@ -72,10 +72,10 @@ public sealed class TmNotionPageHistoryLayoutTests : LocalizationTestBase
         var host = RenderHistory();
         host.WaitForAssertion(() => host.FindAll(".tm-nph__version-item").Should().HaveCount(2));
 
-        await host.FindAll(".tm-nph__version-item")[0].ClickAsync(new MouseEventArgs());
+        await host.FindAll(".tm-nph__version-btn")[0].ClickAsync(new MouseEventArgs());
         host.Find("[data-testid='notion-history-restore']").HasAttribute("disabled").Should().BeTrue();
 
-        await host.FindAll(".tm-nph__version-item")[1].ClickAsync(new MouseEventArgs());
+        await host.FindAll(".tm-nph__version-btn")[1].ClickAsync(new MouseEventArgs());
         host.Find("[data-testid='notion-history-restore']").HasAttribute("disabled").Should().BeFalse();
     }
 
@@ -92,7 +92,7 @@ public sealed class TmNotionPageHistoryLayoutTests : LocalizationTestBase
         var host = RenderHistory();
         host.WaitForAssertion(() => host.FindAll(".tm-nph__version-item").Should().HaveCount(2));
 
-        await host.FindAll(".tm-nph__version-item")[1].ClickAsync(new MouseEventArgs());
+        await host.FindAll(".tm-nph__version-btn")[1].ClickAsync(new MouseEventArgs());
 
         host.WaitForAssertion(() =>
         {
@@ -140,6 +140,91 @@ public sealed class TmNotionPageHistoryLayoutTests : LocalizationTestBase
 
         host.WaitForAssertion(() => host.Find("[data-testid='notion-diff-viewer']").Should().NotBeNull());
         host.FindAll("[data-testid='notion-diff-mode-side-by-side']").Should().BeEmpty();
+    }
+
+    // ── Plan 146c7e1b phase 37 — NOTION-HISTORY-COMPARE-PICK-STRUCTURE ─────────────────────
+
+    /// <summary>
+    /// The "compare" checkbox used to live INSIDE <c>role=option</c> (axe <c>nested-interactive</c>,
+    /// serious). A row is now a list item with a version BUTTON (preview) and a SEPARATE checkbox
+    /// (compare pick) — siblings, neither inside an option, a button or a listbox.
+    /// </summary>
+    [Fact]
+    public void VersionRow_HasNoNestedInteractiveControl_AndNoListboxRole()
+    {
+        var host = RenderHistory();
+        host.WaitForAssertion(() => host.FindAll(".tm-nph__version-item").Should().HaveCount(2));
+
+        host.FindAll(".tm-nph__sidebar [role='option']").Should().BeEmpty(
+            "the version list is a plain list of rows now, not a listbox with options");
+        host.FindAll(".tm-nph__sidebar [role='listbox']").Should().BeEmpty();
+        host.FindAll(".tm-nph__version-item input").Should().HaveCount(2);
+        host.FindAll(".tm-nph__version-btn input, .tm-nph__version-btn button, .tm-nph__version-btn a")
+            .Should().BeEmpty("nothing interactive may sit inside the version button");
+        host.FindAll(".tm-nph__version-item").Should().OnlyContain(row => row.TagName == "LI");
+        host.Find(".tm-nph__version-list ul, ul.tm-nph__version-list").Should().NotBeNull();
+
+        foreach (var row in host.FindAll(".tm-nph__version-item"))
+        {
+            row.QuerySelector("button.tm-nph__version-btn").Should().NotBeNull("one button previews the version");
+            var pick = row.QuerySelector("input.tm-nph__pick")!;
+            pick.GetAttribute("type").Should().Be("checkbox");
+            pick.Closest("button").Should().BeNull();
+
+            // Plan 146c7e1b phase 37 fix round: the checkbox comes FIRST in the DOM (reading, tab and visual
+            // order agree — no CSS order), inside a label that is the touch hit area, and it is named after
+            // the version it picks (the old key did not exist, so the name was the raw key text).
+            row.FirstElementChild!.TagName.Should().Be("LABEL");
+            row.FirstElementChild.ClassList.Should().Contain("tm-nph__pick-hit");
+            row.FirstElementChild.QuerySelector("input.tm-nph__pick").Should().NotBeNull();
+            row.LastElementChild!.ClassList.Should().Contain("tm-nph__version-btn");
+            var time = row.QuerySelector(".tm-nph__version-time")!.TextContent.Trim();
+            pick.GetAttribute("aria-label").Should().Be($"Compare version from {time}");
+        }
+    }
+
+    [Fact]
+    public async Task VersionButton_MarksThePreviewedVersion_WithAriaCurrent_AndPickKeepsItsOwnState()
+    {
+        var host = RenderHistory();
+        host.WaitForAssertion(() => host.FindAll(".tm-nph__version-item").Should().HaveCount(2));
+
+        await host.FindAll(".tm-nph__version-btn")[1].ClickAsync(new MouseEventArgs());
+
+        host.FindAll(".tm-nph__version-btn")[1].GetAttribute("aria-current").Should().Be("true");
+        host.FindAll(".tm-nph__version-btn")[0].HasAttribute("aria-current").Should().BeFalse();
+        host.FindAll("[data-testid='notion-history-pick']").Should().OnlyContain(pick => !pick.HasAttribute("checked"),
+            "previewing a row never changes the comparison selection");
+
+        await host.FindAll("[data-testid='notion-history-pick']")[0].ChangeAsync(new ChangeEventArgs { Value = true });
+        host.FindAll("[data-testid='notion-history-pick']")[0].HasAttribute("checked").Should().BeTrue();
+    }
+
+    [Fact]
+    public void VersionRows_RoveOneTabStop_OverTheVersionButtons()
+    {
+        var host = RenderHistory();
+        host.WaitForAssertion(() => host.FindAll(".tm-nph__version-item").Should().HaveCount(2));
+
+        host.FindAll(".tm-nph__version-btn")[0].GetAttribute("tabindex").Should().Be("0");
+        host.FindAll(".tm-nph__version-btn")[1].GetAttribute("tabindex").Should().Be("-1");
+
+        host.FindAll(".tm-nph__version-btn")[0].KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+
+        host.FindAll(".tm-nph__version-btn")[1].GetAttribute("tabindex").Should().Be("0");
+        host.FindAll(".tm-nph__version-btn")[0].GetAttribute("tabindex").Should().Be("-1");
+        JSInterop.Invocations.Should().Contain(call => call.Identifier == "Blazor._internal.domWrapper.focus",
+            "the arrow moves the real focus, not only the tab stop");
+    }
+
+    [Fact]
+    public void VersionList_GuardsItsNavigationKeys_AndReGuardsAfterAReload()
+    {
+        var host = RenderHistory();
+        host.WaitForAssertion(() => host.FindAll(".tm-nph__version-item").Should().HaveCount(2));
+
+        JSInterop.Invocations.Should().Contain(call => call.Identifier == "tmNotionEditor.guardListboxKeys",
+            "ArrowUp/Down/Home/End on a version must not also scroll the page");
     }
 
     private IRenderedComponent<CascadingValue<NotionEditorContext>> RenderHistory(

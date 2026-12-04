@@ -44,6 +44,24 @@
       "description": "When true, the button is disabled."
     },
     {
+      "name": "DisabledReason",
+      "type": "string?",
+      "isRequired": false,
+      "description": "Why the button is Disabled (\"Not available while comparing versions\"). Additive: null or blank (default) keeps the native disabled button exactly as before. With a reason, a disabled button renders aria-disabled=\"true\" INSTEAD of disabled (it stays in the Tab order and in the roving \"More\" order; a click and Enter / Space do nothing), no native title, an aria-describedby that points at the reason, and the reason as a tooltip that opens on keyboard focus, on hover and on a tap, and that Escape dismisses. Its \"More\" entry carries the same reason (TmActionItem.DisabledReason). Ignored while Disabled is false."
+    },
+    {
+      "name": "OnReasonRevealed",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised when a tap (or Enter / Space) reveals the reason of a disabled button (DisabledReason). A host that keeps ONE reason card open at a time across several surfaces closes the previous one from here (CloseReason); inside one TmToolbar the toolbar already does."
+    },
+    {
+      "name": "OnReasonDismissed",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised when Escape dismisses the reason tooltip while it shows. No key is ever swallowed by the button: a host that must not run its OWN Escape handling for that one keydown (a panel that closes on Escape) marks it from here."
+    },
+    {
       "name": "Variant",
       "type": "ButtonVariant",
       "isRequired": false,
@@ -108,7 +126,8 @@
     "tm-toolbar-btn-text",
     "tm-toolbar-btn--label-below",
     "tm-toolbar-btn--icon-only",
-    "tm-toolbar-btn--labels-auto"
+    "tm-toolbar-btn--labels-auto",
+    "tm-toolbar-btn-reason"
   ],
   "examples": [
     {

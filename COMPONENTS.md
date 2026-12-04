@@ -1444,8 +1444,8 @@ Akordeon pro sbalitelné sekce.
 |----------|-----|---------|-------|
 | `Multiple` | `bool` | `false` | Povolit více otevřených sekcí |
 | `ExpandedKeys` | `IReadOnlyCollection<string>?` | `null` | Skupinové řízení stavu podle klíčů položek (`@bind-ExpandedKeys`); non-null hodnota vlastní stav všech položek s `Key` |
-| `ExpandedKeysChanged` | `EventCallback<IReadOnlyCollection<string>>` | — | Jednou za klik emituje nový immutable snapshot klíčů (pořadí = pořadí registrace; u statického seznamu položek = pořadí v DOM, později podmíněně vložená položka se připojí na konec) |
-| `OnItemToggled` | `EventCallback<AccordionItemToggleEventArgs>` | — | Notifikace každé uživatelské změny (`Key`, `Expanded`, `Index`), včetně implicitního zavření sourozence v single režimu |
+| `ExpandedKeysChanged` | `EventCallback<IReadOnlyCollection<string>>` | — | Jednou za klik emituje nový immutable snapshot klíčů (pořadí = pořadí v DOM, i pro později podmíněně vloženou položku; čistá změna pořadí zachovaných `@key` položek se projeví při dalším renderu akordeonu) |
+| `OnItemToggled` | `EventCallback<AccordionItemToggleEventArgs>` | — | Notifikace každé uživatelské změny (`Key`, `Expanded`, `Index` = index v DOM, počítaný PŘED voláním host callbacku — odebrání položky v callbacku nedává `-1`), včetně implicitního zavření sourozence v single režimu |
 | `ChildContent` | `RenderFragment?` | `null` | TmAccordionItem děti |
 | `Class` | `string?` | `null` | Další CSS třídy |
 | `AdditionalAttributes` | `Dictionary<string, object>?` | `null` | Další HTML atributy |
@@ -1461,6 +1461,7 @@ Akordeon pro sbalitelné sekce.
 | `IsExpandedChanged` | `EventCallback<bool>` | — | Callback uživatelského přepnutí (`@bind-IsExpanded`) |
 | `Key` | `string?` | `null` | Stabilní identita položky pro skupinové řízení / URL sync (ordinální porovnání, case-sensitive; duplicitní klíče sdílí jeden stav) |
 | `Disabled` | `bool` | `false` | Zakázaná položka (callbacky nevolá) |
+| `AssociateIds` | `bool` | `false` | Opt-in APG vazby: stabilní `id` hlavičky a těla, `aria-controls` na tlačítku (jen dokud je tělo v DOM) a `aria-labelledby` na `role="region"`; bez parametru je DOM beze změny |
 | `ChildContent` | `RenderFragment?` | `null` | Obsah |
 | `Class` | `string?` | `null` | Další CSS třídy |
 | `AdditionalAttributes` | `Dictionary<string, object>?` | `null` | Další HTML atributy |
@@ -1469,7 +1470,7 @@ Akordeon pro sbalitelné sekce.
 
 - **Uncontrolled** (bez `IsExpandedChanged` a bez skupinového řízení): `IsExpanded` seeduje interní stav při prvním renderu a znovu jen když se hodnota parametru skutečně změní — re-render rodiče uživatelem otevřenou položku nezavře. Deklarativní přepnutí hodnoty hostem funguje dál.
 - **Controlled** (`@bind-IsExpanded`): klik jen vyvolá `IsExpandedChanged(!aktuální)`; host, který hodnotu neaktualizuje, tím přepnutí odmítne.
-- **Skupinové řízení** (`ExpandedKeys` non-null na `TmAccordion`): vlastní stav všech položek s `Key` — jejich `IsExpanded`/`IsExpandedChanged` se ignoruje; položky bez `Key` zůstávají ve vlastním režimu. Klíče se porovnávají ordinálně (case-sensitive) a duplicitní `Key` sdílí jeden stav. V single režimu nese snapshot max. 1 klíč VYRENDEROVANÉ položky; seed s více klíči ponechá první položku v pořadí registrace. Klíč, který nemá odpovídající položku, snapshot přežije (na konci) — limit „max 1 klíč" se vztahuje jen na klíče vyrendrovaných položek.
+- **Skupinové řízení** (`ExpandedKeys` non-null na `TmAccordion`): vlastní stav všech položek s `Key` — jejich `IsExpanded`/`IsExpandedChanged` se ignoruje; položky bez `Key` zůstávají ve vlastním režimu. Klíče se porovnávají ordinálně (case-sensitive) a duplicitní `Key` sdílí jeden stav. V single režimu nese snapshot max. 1 klíč VYRENDEROVANÉ položky; seed s více klíči ponechá první položku v pořadí DOM. Klíč, který nemá odpovídající položku, snapshot přežije (na konci) — limit „max 1 klíč" se vztahuje jen na klíče vyrendrovaných položek.
 - Hledáte `InitiallyExpanded`? Není potřeba — uncontrolled `IsExpanded` je seed.
 
 #### Příklady
@@ -7323,6 +7324,19 @@ Signing modely jsou v `Tempo.Blazor.Abstractions`, aby je mohlo referencovat API
 ```html
 <link href="_content/Tempo.Blazor/css/tempo-blazor.css" rel="stylesheet" />
 ```
+
+### TmDocumentEditor — rozložení, hlavička, panely a režimy plochy
+
+Chrome editoru (ribbon, plovoucí panely, dialogy, inspektor, stavový řádek) je přestavěno nad jádrovými primitivy; plátno (canvas engine) se nemění. Závazný popis je v [docs/document-editor-developer-guide.md](docs/document-editor-developer-guide.md), tablet / telefon v [docs/document-editor-tablet-mobile.md](docs/document-editor-tablet-mobile.md).
+
+| Téma | Kontrakt |
+|------|----------|
+| `LayoutMode` (`TmLayoutMode`, výchozí `Auto`) | Editor se rozloží podle SVÉHO kontejneru (640 / 1024 px), ne viewportu; `Desktop` / `Tablet` / `Mobile` rozložení připnou. Výsledek je `data-layout` na `.tm-document-editor` a regiony `[data-region="nav|doc|inspector"]`. |
+| Hlavička a sloty | `ShowHeader`, `Title`, `Subtitle`; editor nemá „Zpět“ ani „Sdílet“ — `HeaderStart` / `HeaderActions` jsou sloty hostitele (na telefonu za kebabem). |
+| Ribbon | Jeden řádek ikon na jádrovém `TmToolbar` s prioritním overflow; `data-command`, `data-testid` a `data-priority` (`primary` / `secondary` / `overflowonly`) jsou stabilní kontrakt, hostitelé nikdy nesahají do DOM skupin. |
+| Inspektor | Desktop: ukotvený, textové záložky; objekt (obrázek / tabulka) a Najít a nahradit jsou jeho kontext. Tablet: jeden boční sheet nad dokumentem. Telefon: spodní sheety. `TmDocumentRevisionPanel.PreviewResolver` dodává text revize z dokumentu. |
+| Režimy plochy | Náhled tisku (`openPrintPreview`) a porovnání (`TmDocumentDiffViewer`, `DiffViewMode.SideBySide` / `Unified`, `Compact` pro telefon) nahrazují plochu dokumentu; canvas zůstává jeden. |
+| Telefon (rozhodnutí G2) | Čtení a lehké úpravy: bez Math / Layout / References, bez porovnání se zdroji a správy stylů; akční lišta jádra `TmMobileActionBar` (Komentáře, Náhled tisku, Uložit, Více). |
 
 ### Most TmDocumentEditor → Signing
 

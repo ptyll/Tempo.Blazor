@@ -577,10 +577,14 @@ public partial class TmMemoryPanel : TmComponentBase, IAsyncDisposable
                 await OnForget.InvokeAsync(item);
             }
             catch (Exception exception) when (exception is Microsoft.JSInterop.JSDisconnectedException
+                or OperationCanceledException
                 or ObjectDisposedException
                 or InvalidOperationException)
             {
                 // The circuit is gone: the host can no longer be told, and a disposal must never surface an exception.
+                // A host callback that was still in flight when the circuit closed is cancelled with an OperationCanceledException
+                // (TaskCanceledException): that report is dropped on purpose - the host is gone with the circuit, and a disposal that
+                // throws would be logged as "Unhandled exception in circuit" (decision DISPOSE-JS-CANCELLATION).
             }
         }
 

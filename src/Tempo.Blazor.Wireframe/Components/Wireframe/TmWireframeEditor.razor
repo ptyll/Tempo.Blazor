@@ -64,6 +64,16 @@
                          OnExport="OnExportDialogExport"
                          DefaultFileName="@SanitizeFileName(_document?.Title ?? Loc["TmWireframe_ExportFilename"])" />
 
+@* Delete page confirmation (only a page that holds elements or connectors asks; an empty page is deleted at once). *@
+<TmDialog Show="@(_deletingPageId is not null)"
+          Title="@Loc["TmWireframe_DeletePageTitle"]"
+          Type="DialogType.Confirm"
+          IsDangerous="true"
+          Message="@Loc["TmWireframe_DeletePageConfirm", DeletingPageName]"
+          OkButtonText="@Loc["Tm_Delete"]"
+          CancelButtonText="@Loc["Tm_Cancel"]"
+          OnResult="OnDeletePageConfirmed" />
+
 @* Hidden download anchor for export *@
 <a @ref="_downloadAnchor" style="display:none"></a>
 
@@ -369,56 +379,88 @@
         @* ── Page tabs (PageNavigation=Tabs) ───────────────────────────────── *@
         @if (RendersPageTabs)
         {
-            <div class="tm-wd-editor__page-tabs" role="tablist" aria-label="@Loc["TmWireframePages_ListLabel"]">
-                @foreach (var pg in _document!.Pages)
+            @* WAI-ARIA tabs (decision WIREFRAME-PAGE-TAB-ACTIONS-OUTSIDE-TABLIST): the tablist owns ONLY the tab buttons (a roving tabindex,
+               Arrow / Home / End, F2 renames, Delete deletes, Alt+Arrow reorders); nothing interactive sits inside a tab - the per-tab X is a
+               decorative aria-hidden span (a pointer shortcut of the same Delete), the keyboard and screen-reader path is the action group AFTER
+               the tablist. The rename input is rendered beside the tablist, never inside it. *@
+            <div class="tm-wd-editor__page-bar">
+                <div class="tm-wd-editor__page-tabs" role="tablist" aria-label="@Loc["TmWireframePages_ListLabel"]">
+                    @foreach (var pg in _document!.Pages)
+                    {
+                        var isActive = _activePage?.Id == pg.Id;
+                        var pageId = pg.Id;
+                        <button @key="pageId"
+                                type="button"
+                                class="tm-wd-editor__page-tab @(isActive ? "tm-wd-editor__page-tab--active" : "") @(_renamingPageId == pageId ? "tm-wd-editor__page-tab--renaming" : "")"
+                                role="tab"
+                                id="@PageTabDomId(pageId)"
+                                aria-selected="@(isActive ? "true" : "false")"
+                                aria-controls="@PageTabPanelDomId"
+                                aria-keyshortcuts="@PageTabShortcuts"
+                                tabindex="@(isActive ? "0" : "-1")"
+                                data-testid="@TestId($"wd-page-tab-{pageId}")"
+                                draggable="@(IsReadOnly ? "false" : "true")"
+                                @ref="_pageTabRefs[pageId]"
+                                @ondragstart="() => OnPageDragStart(pageId)"
+                                @ondrop="() => OnPageDrop(pageId)"
+                                @ondragover:preventDefault
+                                @ondblclick="() => StartRenamePage(pageId)"
+                                @onkeydown="e => OnPageTabKeyDown(e, pageId)"
+                                @onclick="() => SwitchPage(pageId)">
+                            <span class="tm-wd-editor__page-tab-label">@pg.Name</span>
+                            @if (!IsReadOnly && _document.Pages.Count > 1)
+                            {
+                                <span class="tm-wd-editor__page-tab-close"
+                                      aria-hidden="true"
+                                      title="@Loc["TmWireframe_DeletePageNamed", pg.Name]"
+                                      @onclick:stopPropagation
+                                      @ondblclick:stopPropagation
+                                      @onclick="() => RequestDeletePage(pageId)"><TmIcon Name="@IconNames.X" Size="IconSize.Xs" /></span>
+                            }
+                        </button>
+                    }
+                </div>
+                @if (_renamingPageId is { } renamingId && _document.Pages.Any(p => p.Id == renamingId))
                 {
-                    var isActive = _activePage?.Id == pg.Id;
-                    <div class="tm-wd-editor__page-tab @(isActive ? "tm-wd-editor__page-tab--active" : "")"
-                         role="tab"
-                         aria-selected="@(isActive ? "true" : "false")"
-                         data-testid="@TestId($"wd-page-tab-{pg.Id}")"
-                         draggable="true"
-                         @ondragstart="() => OnPageDragStart(pg.Id)"
-                         @ondrop="() => OnPageDrop(pg.Id)"
-                         @ondragover:preventDefault
-                         @onclick="() => SwitchPage(pg.Id)">
-                        @if (_renamingPageId == pg.Id)
+                    <input class="tm-wd-editor__page-tab-input"
+                           type="text"
+                           @ref="_renameInput"
+                           value="@_renameDraft"
+                           aria-label="@Loc["TmWireframePages_Rename"]"
+                           @oninput="e => _renameDraft = e.Value?.ToString() ?? string.Empty"
+                           @onblur="() => CommitRenamePage(renamingId)"
+                           @onkeydown="e => OnRenameInputKeyDown(e, renamingId)" />
+                }
+                @if (!IsReadOnly)
+                {
+                    <div class="tm-wd-editor__page-actions"
+                         role="group"
+                         aria-label="@Loc["TmWireframe_PageActionsGroup", _activePage?.Name ?? string.Empty]">
+                        <button type="button"
+                                class="tm-wd-editor__page-tab-add"
+                                aria-label="@Loc["TmWireframe_AddPage"]"
+                                title="@Loc["TmWireframe_AddPage"]"
+                                @onclick="AddPage"><TmIcon Name="@IconNames.Plus" Size="IconSize.Sm" /></button>
+                        @if (_activePage is not null)
                         {
-                            <input class="tm-wd-editor__page-tab-input"
-                                   type="text"
-                                   value="@pg.Name"
-                                   @onchange="e => OnPageRenamed(pg.Id, e)"
-                                   @onblur="() => _renamingPageId = null"
-                                   @onkeydown="OnRenameInputKeyDown"
-                                   autofocus />
-                        }
-                        else
-                        {
-                            <span class="tm-wd-editor__page-tab-label"
-                                  @ondblclick:stopPropagation
-                                  @ondblclick="() => StartRenamePage(pg.Id)">@pg.Name</span>
-                        }
-                        @if (_document.Pages.Count > 1)
-                        {
-                            <button class="tm-wd-editor__page-tab-close"
-                                    aria-label="@Loc["TmWireframe_ClosePage"]"
-                                    title="@Loc["TmWireframe_ClosePage"]"
-                                    @onclick:stopPropagation
-                                    @onclick="() => DeletePage(pg.Id)"><TmIcon Name="@IconNames.X" Size="IconSize.Xs" /></button>
+                            <button type="button"
+                                    class="tm-wd-editor__page-tab-dup"
+                                    aria-label="@Loc["TmWireframe_DuplicatePage"]"
+                                    title="@Loc["TmWireframe_DuplicatePage"]"
+                                    @onclick="DuplicatePage"><TmIcon Name="@IconNames.Copy" Size="IconSize.Sm" /></button>
+                            @if (_document.Pages.Count > 1)
+                            {
+                                <button type="button"
+                                        class="tm-wd-editor__page-close"
+                                        aria-label="@Loc["TmWireframe_DeletePageNamed", _activePage.Name]"
+                                        title="@Loc["TmWireframe_DeletePageNamed", _activePage.Name]"
+                                        @onclick="() => RequestDeletePage(_activePage.Id)"><TmIcon Name="@IconNames.Trash" Size="IconSize.Sm" /></button>
+                            }
                         }
                     </div>
                 }
-                <button class="tm-wd-editor__page-tab-add"
-                        aria-label="@Loc["TmWireframe_AddPage"]"
-                        title="@Loc["TmWireframe_AddPage"]"
-                        @onclick="AddPage"><TmIcon Name="@IconNames.Plus" Size="IconSize.Sm" /></button>
-                @if (_activePage is not null)
-                {
-                    <button class="tm-wd-editor__page-tab-dup"
-                            aria-label="@Loc["TmWireframe_DuplicatePage"]"
-                            title="@Loc["TmWireframe_DuplicatePage"]"
-                            @onclick="DuplicatePage">@Loc["TmWireframe_DuplicatePageShort"]</button>
-                }
+                @* Alt+Arrow moves a tab without a visible result for a screen reader: the new position is announced (polite, outside the tablist). *@
+                <div class="tm-sr-only" role="status" aria-live="polite" aria-atomic="true">@_pageAnnouncement</div>
             </div>
         }
 
@@ -432,7 +474,10 @@
         }
 
         @* ── Rulers + canvas ───────────────────────────────────────────────── *@
-        <div class="tm-wd-editor__canvas-area">
+        <div class="tm-wd-editor__canvas-area"
+             role="@(RendersPageTabs ? "tabpanel" : null)"
+             id="@(RendersPageTabs ? PageTabPanelDomId : null)"
+             aria-labelledby="@(RendersPageTabs && _activePage is not null ? PageTabDomId(_activePage.Id) : null)">
             @if (_showRulers && !IsMobile)
             {
                 <TmWireframeRuler Orientation="Horizontal"

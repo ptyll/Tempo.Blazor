@@ -105,10 +105,20 @@ public class TmDataTableSortButtonE2ETests : WasmTestBase
     private static async Task<FirefoxSession> NewFirefoxAsync()
     {
         var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
-        var browser = await playwright.Firefox.LaunchAsync(new BrowserTypeLaunchOptions
+        IBrowser browser;
+        try
         {
-            Headless = true,
-        });
+            browser = await FirefoxAvailability.LaunchOrSkipAsync(playwright, new BrowserTypeLaunchOptions
+            {
+                Headless = true,
+            });
+        }
+        catch
+        {
+            playwright.Dispose();
+            throw;
+        }
+
         var context = await browser.NewContextAsync(new BrowserNewContextOptions
         {
             ViewportSize = new ViewportSize { Width = 1440, Height = 1100 },

@@ -2,16 +2,22 @@
 @inherits Tempo.Blazor.Components.TmComponentBase
 @using System.Globalization
 @using Tempo.Blazor.DocumentEditor.Models
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
 
-<aside class="tm-document-page-navigator"
+<aside @ref="_root"
+       class="tm-document-page-navigator"
        data-testid="@TestId("document-page-navigator")"
        aria-label="@Loc["TmDocumentEditor_Pages"]">
-    <header class="tm-document-page-navigator__header">
-        <span>@Loc["TmDocumentEditor_Pages"]</span>
-        <span data-testid="@TestId("document-page-navigator-count")">
-            @string.Format(CultureInfo.InvariantCulture, Loc["TmDocumentEditor_PageCount"], PageCount)
-        </span>
-    </header>
+    @if (ShowHeader)
+    {
+        <header class="tm-document-page-navigator__header">
+            <span>@Loc["TmDocumentEditor_Pages"]</span>
+            <span data-testid="@TestId("document-page-navigator-count")">
+                @Loc.Plural("TmDocumentEditor_PageCount", PageCount)
+            </span>
+        </header>
+    }
 
     @if (VisiblePages.Count == 0)
     {
@@ -25,24 +31,27 @@
         <ol class="tm-document-page-navigator__list">
             @foreach (var pageMetric in VisiblePages)
             {
-                <li>
+                <li @key="pageMetric.PageIndex">
                     <button type="button"
                             class="@GetPageClass(pageMetric)"
                             data-testid="@TestId("document-page-navigator-item")"
                             data-page-index="@pageMetric.PageIndex"
                             aria-current="@GetAriaCurrent(pageMetric)"
+                            aria-label="@GetPageName(pageMetric)"
+                            aria-describedby="@(pageMetric.HasOverflow ? GetOverflowId(pageMetric) : null)"
+                            tabindex="@GetTabIndex(pageMetric)"
                             @onclick="() => OnNavigateToPage.InvokeAsync(pageMetric.PageIndex)">
+                        @* Fáze 16: the thumbnail is an EMPTY span - the page-thumbnails module owns its children (one canvas), so Blazor must never
+                           render into it. A virtual page is marked by an attribute (the CSS draws the hatch), not by a child element. *@
                         <span class="tm-document-page-navigator__thumbnail"
-                              aria-hidden="true">
-                            @if (pageMetric.IsVirtual)
-                            {
-                                <span class="tm-document-page-navigator__virtual"></span>
-                            }
-                        </span>
+                              data-page-index="@pageMetric.PageIndex"
+                              data-virtual="@(pageMetric.IsVirtual ? "true" : null)"
+                              aria-hidden="true"></span>
                         <span class="tm-document-page-navigator__label">@GetPageLabel(pageMetric)</span>
                         @if (pageMetric.HasOverflow)
                         {
                             <span class="tm-document-page-navigator__overflow"
+                                  id="@GetOverflowId(pageMetric)"
                                   data-testid="@TestId("document-page-navigator-overflow")">
                                 @Loc["TmDocumentEditor_PageOverflow"]
                             </span>
@@ -61,8 +70,146 @@
     /// <summary>Zero-based active page index.</summary>
     [Parameter] public int ActivePageIndex { get; set; }
 
+    /// <summary>
+    /// Whether the "Pages / N pages" header renders. Defaults to <c>true</c>; the print preview passes <c>false</c> because its own header
+    /// ("Print preview", the page total) already names the list.
+    /// </summary>
+    [Parameter] public bool ShowHeader { get; set; } = true;
+
     /// <summary>Raised when a page thumbnail is selected.</summary>
     [Parameter] public EventCallback<int> OnNavigateToPage { get; set; }
+
+    /// <summary>
+    /// Paints the thumbnails of this navigator and moves the focus between the pages with the arrow keys (the editor passes its canvas host, which also
+    /// decides - from its <c>PageThumbnailMode</c> - whether the pictures are painted or the placeholder stays). Without a source the navigator is a plain
+    /// list of page buttons, each one its own tab stop.
+    /// </summary>
+    [Parameter] public IDocumentPageThumbnailSource? ThumbnailSource { get; set; }
+
+    private ElementReference _root;
+    private readonly string _instanceId = Guid.NewGuid().ToString("N")[..8];
+    private IDocumentPageThumbnailSource? _attemptedSource;
+    private IDocumentPageThumbnailSource? _attachedSource;
+    private bool _thumbnailsActive;
+    private bool _disposed;
+    // Bumped by every change of the wanted source and by the dispose: an attach that lands after one of them is stale and detaches itself.
+    private int _syncGeneration;
+
+    /// <inheritdoc />
+    protected override Task OnAfterRenderAsync(bool firstRender) => SyncThumbnailsAsync();
+
+    // Attach once per source, detach when the source goes away. A failed attach is not retried on every render.
+    private async Task SyncThumbnailsAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var wanted = ThumbnailSource;
+        if (ReferenceEquals(wanted, _attemptedSource))
+        {
+            return;
+        }
+
+        var generation = ++_syncGeneration;
+        var previous = _attemptedSource;
+        var wasActive = _thumbnailsActive;
+        _attemptedSource = wanted;
+        _attachedSource = null;
+        _thumbnailsActive = false;
+        if (previous is not null)
+        {
+            // The ATTEMPTED source, not only an attached one: an attach still in flight is cancelled too.
+            await DetachQuietlyAsync(previous);
+        }
+
+        var attached = false;
+        if (wanted is not null)
+        {
+            try
+            {
+                attached = await wanted.AttachPageThumbnailsAsync(_root);
+            }
+            catch (JSException) { }
+            catch (InvalidOperationException) { }
+        }
+
+        if (_disposed || generation != _syncGeneration)
+        {
+            // The navigator went away (or the wanted source changed) while the attach was in flight: whatever it did must not stay.
+            if (attached && wanted is not null)
+            {
+                await DetachQuietlyAsync(wanted);
+            }
+
+            return;
+        }
+
+        if (attached)
+        {
+            _attachedSource = wanted;
+            _thumbnailsActive = true;
+        }
+
+        if (wasActive != _thumbnailsActive)
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task DetachQuietlyAsync(IDocumentPageThumbnailSource source)
+    {
+        try
+        {
+            await source.DetachPageThumbnailsAsync(_root);
+        }
+        catch (Exception circuitClosing) when (circuitClosing is JSDisconnectedException or OperationCanceledException) { }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _syncGeneration++;
+        var source = _attemptedSource;
+        _attemptedSource = null;
+        _attachedSource = null;
+        _thumbnailsActive = false;
+        if (source is not null)
+        {
+            // Also a source whose attach has not finished: it detaches now and again when the late attach lands (see SyncThumbnailsAsync).
+            await DetachQuietlyAsync(source);
+        }
+    }
+
+    // The accessible name: "Page N of M" (with a host label in front when there is one). The visible text stays inside the name.
+    private string GetPageName(WysiwygPageMetric page)
+    {
+        var number = page.PageNumber <= 0 ? page.PageIndex + 1 : page.PageNumber;
+        var name = string.Format(CultureInfo.InvariantCulture, Loc["TmDocumentEditor_PageNavigatorItemLabel"], number, Math.Max(PageCount, VisiblePages.Count));
+        // A label that is just the default "Page N" adds nothing to the name; a host label ("Cover") goes in front.
+        return string.IsNullOrWhiteSpace(page.Label) || IsDefaultLabel(page)
+            ? name
+            : string.Format(CultureInfo.InvariantCulture, Loc["TmDocumentEditor_PageNavigatorItemLabelWithName"], page.Label, name);
+    }
+
+    private string GetOverflowId(WysiwygPageMetric page) => $"tm-document-page-overflow-{_instanceId}-{page.PageIndex}";
+
+    // Roving tab stop (only while the module that moves the focus with the arrows is attached): ONE tab stop - the active page, or the first page when the
+    // active one is not in the list (a stale index, a list that is still filling).
+    private string? GetTabIndex(WysiwygPageMetric page)
+        => !_thumbnailsActive ? null : page.PageIndex == TabStopPageIndex ? "0" : "-1";
+
+    private int TabStopPageIndex
+        => VisiblePages.Any(page => page.PageIndex == ActivePageIndex) ? ActivePageIndex : VisiblePages.FirstOrDefault()?.PageIndex ?? 0;
 
     private IReadOnlyList<WysiwygPageMetric> VisiblePages =>
         Metrics?.Pages.Count > 0
@@ -98,6 +245,12 @@
 
     private string? GetAriaCurrent(WysiwygPageMetric page)
         => page.PageIndex == ActivePageIndex ? "page" : null;
+
+    private bool IsDefaultLabel(WysiwygPageMetric page)
+        => string.Equals(
+            page.Label,
+            string.Format(CultureInfo.InvariantCulture, Loc["TmDocumentEditor_PageLabelFormat"], page.PageNumber <= 0 ? page.PageIndex + 1 : page.PageNumber),
+            StringComparison.Ordinal);
 
     private string GetPageLabel(WysiwygPageMetric page)
         => !string.IsNullOrWhiteSpace(page.Label)

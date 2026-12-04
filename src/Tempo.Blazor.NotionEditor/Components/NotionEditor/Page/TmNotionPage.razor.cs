@@ -1735,6 +1735,10 @@ public partial class TmNotionPage : ComponentBase, IAsyncDisposable
 
     // ── Inline toolbar event handlers ─────────────────────────────────────────
 
+    /// <summary>The type of the block the inline toolbar sits on — the switcher marks it as current.</summary>
+    private BlockType ToolbarBlockType
+        => _blocks.FirstOrDefault(b => b.Id.ToString() == _toolbarBlockId)?.Type ?? BlockType.Paragraph;
+
     private async Task HandleToolbarTurnIntoAsync(BlockType newType)
     {
         if (!string.IsNullOrEmpty(_toolbarBlockId))

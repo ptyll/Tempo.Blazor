@@ -181,7 +181,17 @@ keyboard covers part of the visual viewport the module writes the measured gap a
 (**2.13.0** — a host bottom bar and the on-screen keyboard compete; both fallbacks are today's `0px`).
 `scroll-margin-block-end` uses the same clearance so a scroll-into-view of the composer clears the bar.
 `--tm-ai-composer-bottom-clearance` defaults to `0px` on `:root` (`tokens.css`) and is **not** redeclared on `.tm-ai-composer`, so a host override on `:root` or a wrapper keeps cascading; the runtime keyboard inset is written on the composer itself. Both reads keep a `var()` fallback of today's `0px`. The
-tracker ignores browser-chrome-sized shrinks, a zoomed page (`scale ≠ 1`) and a degenerate 1×1 viewport.
+tracker ignores browser-chrome-sized shrinks (under 120 px for the composer), a zoomed page (`scale ≠ 1`) and a degenerate 1×1 viewport.
+
+**One tracker (plan 146c7e1b phase 27, decision `VISUAL-VIEWPORT-ONE-TRACKER`).** The composer has no `visualViewport` listener of its own:
+`attachViewportTracker` delegates to the core `_content/Tempo.Blazor/js/tm-visual-viewport.js` (the module `TmModal` and the DocumentEditor use) with
+`{ property: '--tm-ai-composer-keyboard-inset', minInset: 120, openAttribute: 'data-tm-keyboard-open', relativeTo: 'viewport' }`. The public CSS contract (the knob and the
+marker) and the measured value are unchanged - the composer passes `relativeTo: 'viewport'` (the raw keyboard height), because it is the sticky element its own knob moves and an element-relative gap would feed back into itself (K → 0 → K …, and with a host clearance it would settle under the keyboard). The module is
+imported by rewriting the `/_content/Tempo.Blazor.AI/` folder of `ai-composer.js`'s own URL to `/_content/Tempo.Blazor/` (the NotionEditor pattern; a host base path that contains `/Tempo.Blazor.AI/` is untouched), so **a host must serve
+`_content/Tempo.Blazor/js/` next to the AI package and a per-file CSP hash must list `tm-visual-viewport.js`** for a composer with
+`TrackVirtualKeyboard`. Without it the composer logs ONE console warning per page, tracks nothing and keeps its `var()` fallbacks (`0px`) — the
+composer itself stays usable. `attachViewportTracker` is now async (the C# side already awaits it); a detach that arrives before the module has
+loaded cancels the pending attach.
 An ancestor whose overflow is not `visible` becomes the sticky containing block: a conversation host
 that clips with `overflow: hidden` pins the composer to that card (below the fold) instead of the
 viewport, so a 56 px `--tm-ai-composer-bottom-clearance` never shows as a gap against `innerHeight`.
@@ -215,7 +225,7 @@ viewport, so a 56 px `--tm-ai-composer-bottom-clearance` never shows as a gap ag
 `_content/Tempo.Blazor.AI/js/ai-composer.js`, a plain ES module imported through `IJSObjectReference` (no
 `<script>` tag, no eval, no inline handler — CSP-safe). Exports: `attach(textarea, dotNetRef, options)`,
 `detach(textarea)`, `resize(textarea, maxRows)`, `placeSuggestions(textarea, list)`, `speechSupported()`,
-`startSpeech(textarea, dotNetRef, options)`, `stopSpeech(textarea)`, `attachViewportTracker(root, options)`,
+`startSpeech(textarea, dotNetRef, options)`, `stopSpeech(textarea)`, `attachViewportTracker(root, options)` (async, delegates to the core `tm-visual-viewport.js`),
 `detachViewportTracker(root)`, `isFocusWithin(root)`, `focusFirst(root, selector)` plus the pure helpers
 `shouldSubmit`, `nextTextareaHeight` and `computeCaretPlacement`. Every entry point is null-safe: a circuit that dropped mid-render gets a quiet
 no-op, never a throw. Node tests: `npm run test:ai`

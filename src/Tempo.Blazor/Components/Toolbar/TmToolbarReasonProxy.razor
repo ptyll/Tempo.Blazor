@@ -1,0 +1,198 @@
+@namespace Tempo.Blazor.Components.Toolbar
+@inherits Tempo.Blazor.Components.TmComponentBase
+@implements IToolbarReasonCard
+@implements IDisposable
+
+@* Decision TOOLBAR-DISABLED-REASON-CORE (redesign plan 146c7e1b, phase 39): the keyboard / touch / screen-reader handle of a DISABLED toolbar control that is not a button - a select, a
+   colour picker, a dropdown. A natively disabled control is out of the Tab order, so the reason it is unavailable could not be reached. While the control is disabled this proxy covers it
+   with ONE focusable stop that MIRRORS the hidden control's role - a combobox (aria-expanded=false) for a select, a button with the real trigger's aria-haspopup for a picker / dropdown -
+   with the control's name, aria-disabled and the reason as its description and as a tooltip that opens on focus, hover and a tap and that Escape dismisses (the reason tooltip of
+   TmToolbarButton.DisabledReason, .tm-toolbar-btn-reason). The control underneath stays natively disabled (nothing can change it) and the host markup hides it (aria-hidden), so a reader
+   meets one element, not two. data-tm-toolbar-control makes it the roving control of its toolbar item (the toolbar keeps a data-tm-reason stop in its roving order). Renders nothing
+   while the control is enabled; opt-in, so a toolbar that never uses it has an unchanged DOM. *@
+@if (Disabled)
+{
+    <span class="tm-toolbar-reason-proxy @Class"
+          tabindex="0"
+          role="@(Kind == ToolbarReasonProxyKind.Select ? "combobox" : "button")"
+          aria-label="@Label"
+          aria-disabled="true"
+          aria-expanded="@(Kind == ToolbarReasonProxyKind.Select ? "false" : null)"
+          aria-haspopup="@HasPopup"
+          aria-describedby="@_reasonId"
+          data-tm-reason="@EffectiveReason"
+          data-tm-reason-open="@(_reason.Open && !_reason.Dismissed ? "true" : null)"
+          data-tm-reason-dismissed="@(_reason.Dismissed ? "true" : null)"
+          data-tm-toolbar-control
+          data-testid="@RootTestId()"
+          @attributes="StateAttributes"
+          @onclick="Reveal">
+        <span id="@_reasonId" class="tm-toolbar-btn-reason" role="tooltip">
+            <span aria-hidden="true">@Label: </span>@EffectiveReason
+        </span>
+    </span>
+}
+
+@code {
+    private readonly string _reasonId = $"tm-tb-reason-{Guid.NewGuid():N}";
+
+    // aria-haspopup tokens a picker / dropdown can mirror ("false" is not one: a trigger that opens nothing is not a picker).
+    private static readonly HashSet<string> PopupTokens = new(StringComparer.Ordinal) { "true", "menu", "listbox", "tree", "grid", "dialog" };
+
+    // The attributes the stop owns: the host's splat can add others (data-command, ...) but never replace these, and the events are the proxy's own.
+    private static readonly string[] ReservedAttributePrefixes = ["aria-", "data-tm-"];
+    private static readonly HashSet<string> ReservedAttributes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "class", "role", "tabindex", "id", "data-testid", "onclick", "onkeydown", "onfocus", "onblur", "onmouseenter", "onmouseleave",
+    };
+
+    private ToolbarReasonTooltipState _reason = default!;
+    private bool _wasDisabled;
+    private bool _disposed;
+    private EventCallback<KeyboardEventArgs>? _keyDown;
+    private EventCallback? _focus;
+    private EventCallback? _blur;
+    private EventCallback? _enter;
+    private EventCallback? _leave;
+
+    /// <summary>The toolbar this proxy sits in; null when used on its own.</summary>
+    [CascadingParameter] private TmToolbar? Toolbar { get; set; }
+
+    /// <summary>Whether the control underneath is disabled. The proxy renders only then.</summary>
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>The control's accessible name (the proxy is the one stop a reader meets, so it carries it) and the visible prefix of the reason tooltip.</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+
+    /// <summary>The words behind the disabled control. Blank falls back to the localized "Not available".</summary>
+    [Parameter] public string? Reason { get; set; }
+
+    /// <summary>What the hidden control is: a select (a combobox) or a picker / dropdown (a button that opens a popup). The proxy mirrors its role. Default <see cref="ToolbarReasonProxyKind.Select"/>.</summary>
+    [Parameter] public ToolbarReasonProxyKind Kind { get; set; } = ToolbarReasonProxyKind.Select;
+
+    /// <summary>
+    /// The <c>aria-haspopup</c> of the real trigger a <see cref="ToolbarReasonProxyKind.Picker"/> proxy mirrors: one of <c>true</c>, <c>menu</c>, <c>listbox</c>, <c>tree</c>, <c>grid</c> or <c>dialog</c>
+    /// (<c>dialog</c> for a colour picker, <c>true</c> for a dropdown). Case and surrounding spaces are ignored; anything else, <c>false</c> included, renders <c>true</c>. Ignored for a select.
+    /// </summary>
+    [Parameter] public string? PopupKind { get; set; }
+
+    /// <summary>
+    /// Additional CSS class for the proxy. This is the way to add a class: a <c>class</c> attribute is not taken from <see cref="AdditionalAttributes"/>.
+    /// </summary>
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>Raised when a tap (or Enter / Space) reveals the reason. A host that keeps ONE reason card open across several surfaces closes the previous one from here; inside one <see cref="TmToolbar"/> the toolbar already does.</summary>
+    [Parameter] public EventCallback OnReasonRevealed { get; set; }
+
+    /// <summary>Raised when Escape dismisses the reason tooltip while it shows. No key is ever swallowed by the proxy: a host that must not run its OWN Escape handling for that one keydown marks it from here.</summary>
+    [Parameter] public EventCallback OnReasonDismissed { get; set; }
+
+    /// <summary>
+    /// Additional attributes for the stop (<c>data-command</c>, ...). The attributes the proxy owns - <c>class</c>, <c>role</c>, <c>tabindex</c>, <c>id</c>, <c>data-testid</c>, every <c>aria-*</c> and
+    /// <c>data-tm-*</c> and its own events - are never replaced from here (use <see cref="Class"/>, <see cref="Label"/>, <see cref="DataTestId"/>).
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string? HasPopup => Kind == ToolbarReasonProxyKind.Picker
+        ? PopupKind?.Trim().ToLowerInvariant() is { } token && PopupTokens.Contains(token) ? token : "true"
+        : null;
+
+    private string EffectiveReason => !string.IsNullOrWhiteSpace(Reason) ? Reason : Loc["TmToolbarReasonProxy_Unavailable"];
+
+    protected override void OnInitialized() => _reason = new ToolbarReasonTooltipState(() => _ = InvokeAsync(StateHasChanged));
+
+    protected override void OnParametersSet()
+    {
+        // The control was enabled again: nothing of the period it was disabled in (a tapped or dismissed card, a focus / hover that never saw its blur / leave, the timer) may come
+        // back with the next one, and the toolbar must not keep this proxy as its tapped card.
+        if (_wasDisabled && !Disabled)
+        {
+            _reason.Clear();
+            Toolbar?.ReleaseReason(this);
+        }
+
+        _wasDisabled = Disabled;
+    }
+
+    // The focus / hover handlers exist only while the proxy renders (an enabled control renders none). No key is ever swallowed: the Escape that dismisses the card only REPORTS it.
+    // The proxy's own attributes win over the host's splat. The callbacks are created once.
+    private Dictionary<string, object> StateAttributes
+    {
+        get
+        {
+            _keyDown ??= EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleKeyDown);
+            _focus ??= EventCallback.Factory.Create(this, _reason.OnFocus);
+            _blur ??= EventCallback.Factory.Create(this, _reason.OnBlur);
+            _enter ??= EventCallback.Factory.Create(this, _reason.OnEnter);
+            _leave ??= EventCallback.Factory.Create(this, _reason.OnLeave);
+            var attributes = new Dictionary<string, object>();
+            if (AdditionalAttributes is not null)
+            {
+                foreach (var pair in AdditionalAttributes)
+                {
+                    if (!IsReserved(pair.Key))
+                    {
+                        attributes[pair.Key] = pair.Value;
+                    }
+                }
+            }
+
+            attributes["onkeydown"] = _keyDown.Value;
+            attributes["onfocus"] = _focus.Value;
+            attributes["onblur"] = _blur.Value;
+            attributes["onmouseenter"] = _enter.Value;
+            attributes["onmouseleave"] = _leave.Value;
+            return attributes;
+        }
+    }
+
+    private static bool IsReserved(string name)
+        => ReservedAttributes.Contains(name) || ReservedAttributePrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+
+    private void Reveal()
+    {
+        // One tapped card at a time: the toolbar closes the previous one.
+        Toolbar?.ActivateReason(this);
+        _ = OnReasonRevealed.InvokeAsync();
+        _reason.Reveal();
+    }
+
+    private void HandleKeyDown(KeyboardEventArgs args)
+    {
+        // The stop is a span, not a button: Enter / Space have no native click to stand in for, so they reveal the reason like a tap (keyboard-activation convention; tm-toolbar.js
+        // keeps Space from scrolling the page). Escape dismisses the card without moving the focus (WCAG 1.4.13); it comes back on the next focus / hover.
+        if (ToolbarReasonTooltipState.IsActivationKey(args))
+        {
+            Reveal();
+        }
+        else if (_reason.OnKeyDown(args))
+        {
+            _ = OnReasonDismissed.InvokeAsync();
+        }
+    }
+
+    /// <summary>
+    /// Closes the reason card a tap opened (its ~4 s timer is cancelled). A card that shows because of the pointer or the keyboard focus is the browser's: it stays until the
+    /// pointer or the focus leaves.
+    /// </summary>
+    public void CloseReason()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_reason.Close())
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _disposed = true;
+        Toolbar?.ReleaseReason(this);
+        _reason.Dispose();
+    }
+}

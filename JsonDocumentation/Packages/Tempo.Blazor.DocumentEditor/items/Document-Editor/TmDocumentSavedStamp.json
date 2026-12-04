@@ -1,0 +1,27 @@
+{
+  "itemName": "TmDocumentSavedStamp",
+  "kind": "Component",
+  "category": "Document Editor",
+  "description": "The relative \"last saved\" stamp of the document editor (\"Last saved 2 min ago\", the absolute moment in the title), re-read once a minute from the TimeProvider while a save time is set. The header shows it and, when the header is hidden, the status bar does. It is never in a live region, so the minute tick is not announced.",
+  "packageId": "Tempo.Blazor.DocumentEditor",
+  "namespace": "Tempo.Blazor.Components.DocumentEditor",
+  "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentSavedStamp.razor",
+  "documentationStatus": "generated",
+  "requiredImports": [
+    "@using Tempo.Blazor.Components.DocumentEditor"
+  ],
+  "parameters": [
+    {
+      "name": "LastSavedAt",
+      "type": "DateTimeOffset?",
+      "isRequired": false,
+      "description": "The moment of the last successful save; nothing is rendered (and no timer runs) while it is null."
+    },
+    {
+      "name": "Class",
+      "type": "string?",
+      "isRequired": false,
+      "description": "CSS class of the rendered span."
+    }
+  ]
+}

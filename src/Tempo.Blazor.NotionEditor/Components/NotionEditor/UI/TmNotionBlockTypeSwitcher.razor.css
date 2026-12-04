@@ -25,15 +25,21 @@
     to   { opacity: 1; transform: scale(1) translateY(0); }
 }
 
+/* ── Group (APG role=group inside the listbox) ───────────────────────────── */
+
+.tm-notion-type-switcher__group {
+    display: block;
+}
+
 /* ── Group label ─────────────────────────────────────────────────────────── */
 
 .tm-notion-type-switcher__group-label {
-    font-size: 10px;
+    font-size: var(--tm-text-xs);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: .07em;
     color: var(--tm-text-secondary);
-    padding: 6px 12px 3px;
+    padding: var(--tm-space-1-5) var(--tm-space-3) var(--tm-space-0-5);
     user-select: none;
 }
 
@@ -42,9 +48,9 @@
 .tm-notion-type-switcher__item {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--tm-space-2);
     width: 100%;
-    padding: 5px 10px;
+    padding: var(--tm-space-1) var(--tm-space-2);
     border: none;
     border-radius: 5px;
     background: transparent;
@@ -61,6 +67,12 @@
 
 .tm-notion-type-switcher__item--current {
     color: var(--tm-color-primary);
+}
+
+/* The real focus follows the arrows (roving tab stop) — the ring is the keyboard cue. */
+.tm-notion-type-switcher__item:focus-visible {
+    outline: 2px solid var(--tm-color-primary);
+    outline-offset: -2px;
 }
 
 /* ── Icon ────────────────────────────────────────────────────────────────── */
@@ -107,4 +119,11 @@
     height: 1px;
     background: var(--tm-border-color);
     margin: 5px 8px;
+}
+
+/* A coarse pointer needs a finger-sized row. */
+@media (pointer: coarse) {
+    .tm-notion-type-switcher__item {
+        min-height: var(--tm-touch-target);
+    }
 }

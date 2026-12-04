@@ -110,6 +110,9 @@ public class DemoDocumentEditorProvider : InMemoryDocumentEditorProvider
     /// <summary>Stable document id used by the canvas performance and large document E2E gate.</summary>
     public const string CanvasPerformanceDocumentId = "phase-22-canvas-performance";
 
+    /// <summary>The number of body paragraphs of the canvas performance document (a long document of 60+ pages).</summary>
+    public const int CanvasPerformanceParagraphCount = 640;
+
     private const string DemoImageUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAC0CAYAAADl5PURAAACsUlEQVR42u3ZzQ2CQBCAUYuwFLuxDjuwBDqgAK9UZfwB9ECC04JGdJd5hzeZ80C+y252+9MMkNHGEQABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEBAAB0CEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAgAIDOD6nGSAjAQQEEEAAAQQQQAABBBBAAAEEEKDiAA4xADISQEAAAQQQQAABBBBAAAEEEEAAAQQQQAB/pWk74MsEUABBAAVQAEEABVAAQQAFUABBAAUQYBUBfMQCkJAAAgIIIIAAAggggAACCCCAAAIIUHEA+xgAGQkgIIAAAliJ8zgDhRNAAQQBFEABBAEUQAEEARRAAQQBFEABBAEUQAEEARRAAQQBFEABBAEUQAEEARRAAQQBFEBAAAUQEEABBARQAAEBFEBAAAUQEEABBARQAAEBFEBAAAUQEEABBHIE8D5Oc438XFC+0jsigIAACiAggAIICKAAAgIogIAACiAggAIICKAAAgIogIAACiAggAIIAiiAAggCKIACCAIogAIIAiiAAggCKIACCAIogAIIAiiAAggCKIACCAIogAIIAiiAAggCKICAAAogIIACCAjgGwG8xViT7fGwiLXdCag4gEIHpAig2AECKHSAAIodkDiAPh6Q9hEEQAABPg7gEAtAQgIICCCAAAIIIIAAAggggAACCCCAAAIIIIAAAgjgMpq2g2KIiQAKIAKIAAogAogACiACiAAKIAJIgQG8xgDISAABAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQIC/BrCPBSAhAQQEEEAAAQQQQAABBBBAAAEEEKDiAF5iAGQkgIAAAgggQBIvAt6vRwtbqO0AAAAASUVORK5CYII=";
     private const string ContractAssetId = DemoDocumentImageUrlResolver.ContractAssetId;
     private static readonly DateTimeOffset CanonicalDemoTimestamp = new(2026, 5, 22, 6, 0, 0, TimeSpan.Zero);
@@ -1350,9 +1353,9 @@ public class DemoDocumentEditorProvider : InMemoryDocumentEditorProvider
             ]
         });
 
-        document.Revisions.Add(CreateCanvasPhase17Revision("canvas-phase17-revision-insert", DocumentRevisionType.Insertion, "canvas-phase17-review", 17, 31, "Inserted text pending review"));
-        document.Revisions.Add(CreateCanvasPhase17Revision("canvas-phase17-revision-delete", DocumentRevisionType.Deletion, "canvas-phase17-review", 31, 44, "Deleted text pending review"));
-        document.Revisions.Add(CreateCanvasPhase17Revision("canvas-phase17-revision-format", DocumentRevisionType.Formatting, "canvas-phase17-review", 44, 59, """{"markType":"Bold","newActive":true}"""));
+        document.Revisions.Add(CreateCanvasPhase17Revision("canvas-phase17-revision-insert", DocumentRevisionType.Insertion, "canvas-phase17-review", 17, 31, "Inserted text pending review", Phase17Reviewers[0]));
+        document.Revisions.Add(CreateCanvasPhase17Revision("canvas-phase17-revision-delete", DocumentRevisionType.Deletion, "canvas-phase17-review", 31, 44, "Deleted text pending review", Phase17Reviewers[1]));
+        document.Revisions.Add(CreateCanvasPhase17Revision("canvas-phase17-revision-format", DocumentRevisionType.Formatting, "canvas-phase17-review", 44, 59, """{"markType":"Bold","newActive":true}""", Phase17Reviewers[2]));
         document.IsProtected = true;
         document.RestrictedMarkers.Add(new DocumentRestrictedMarker
         {
@@ -1368,7 +1371,16 @@ public class DemoDocumentEditorProvider : InMemoryDocumentEditorProvider
         return document;
     }
 
-    private static DocumentRevision CreateCanvasPhase17Revision(string id, DocumentRevisionType type, string blockId, int startOffset, int endOffset, string payload)
+    // Three reviewers (the insertion, the deletion and the formatting change each have their own), so the review cards and the revision list show three
+    // author colours (TmAvatar ColorKey) instead of one. The ids are the ColorKey: stable, distinct, never a real person.
+    private static readonly DocumentRevisionAuthor[] Phase17Reviewers =
+    [
+        new() { Id = "demo-reviewer", DisplayName = "Demo Reviewer", Email = "reviewer@example.local" },
+        new() { Id = "demo-reviewer-alex", DisplayName = "Alex Novak", Email = "alex.novak@example.local" },
+        new() { Id = "demo-reviewer-jana", DisplayName = "Jana Dvorakova", Email = "jana.dvorakova@example.local" }
+    ];
+
+    private static DocumentRevision CreateCanvasPhase17Revision(string id, DocumentRevisionType type, string blockId, int startOffset, int endOffset, string payload, DocumentRevisionAuthor author)
         => new()
         {
             Id = id,
@@ -1381,12 +1393,7 @@ public class DemoDocumentEditorProvider : InMemoryDocumentEditorProvider
                 StartOffset = startOffset,
                 EndOffset = endOffset
             },
-            Author = new DocumentRevisionAuthor
-            {
-                Id = "demo-reviewer",
-                DisplayName = "Demo Reviewer",
-                Email = "reviewer@example.local"
-            },
+            Author = new DocumentRevisionAuthor { Id = author.Id, DisplayName = author.DisplayName, Email = author.Email },
             CreatedAt = CanonicalDemoTimestamp.AddMinutes(18),
             Action = DocumentRevisionAction.Pending,
             PayloadJson = payload
@@ -3551,7 +3558,9 @@ public class DemoDocumentEditorProvider : InMemoryDocumentEditorProvider
             }
         });
 
-        for (var index = 0; index < 180; index++)
+        // 640 paragraphs: with the page-flow fix of phase 18 (a split paragraph hands the flow to the page it ended on) a paragraph takes 0.14 of a page, so the
+        // document keeps the 60+ pages the pagination, thumbnail and bounded-frame specs need (180 paragraphs were 79 pages only because of that bug).
+        for (var index = 0; index < CanvasPerformanceParagraphCount; index++)
         {
             var chapter = (index / 12) + 1;
             var paragraphText = string.Create(CultureInfo.InvariantCulture, $"Performance paragraph {index + 1:D3}. Chapter {chapter:D2} keeps enough deterministic words for wrapping, pagination, measurement cache reuse, incremental dirty block tracking, and smooth visible-page virtualization without relying on generated placeholder content. The sentence intentionally repeats stable vocabulary so text measurement cache hits are observable while each block keeps a unique identifier for repaint diagnostics.");

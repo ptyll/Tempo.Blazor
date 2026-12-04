@@ -56,8 +56,10 @@
         await JS.InvokeVoidAsync("localStorage.setItem", "tm-demo-culture", culture);
         // Server-side hosts cannot read localStorage — mirror the choice into a cookie so the next
         // full-page request carries it and the Server demo localizes too.
-        await JS.InvokeVoidAsync("eval",
-            $"document.cookie = 'tm-demo-culture={culture};path=/;max-age=31536000;samesite=lax'");
+        var module = await JS.InvokeAsync<IJSObjectReference>(
+            "import", "./_content/Tempo.Blazor.Demo.SharedUI/js/demo-interop.js");
+        await module.InvokeVoidAsync("setCultureCookie", culture);
+        await module.DisposeAsync();
         Nav.NavigateTo(Nav.Uri, forceLoad: true);
     }
 }

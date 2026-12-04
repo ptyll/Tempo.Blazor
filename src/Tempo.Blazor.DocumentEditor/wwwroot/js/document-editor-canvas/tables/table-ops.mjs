@@ -151,9 +151,9 @@ export function applyTableCommand(model, selection, commandId, payload = null) {
     } else if (command === 'setCellFormat') {
         result = setCellFormat(selectedCell, payload, working, selection);
     } else if (command === 'setTableProperties') {
-        result = setTableProperties(selectedCell, payload);
+        result = setTableProperties(selectedCell, payload, selection);
     } else if (command === 'setCellProperties') {
-        result = setCellProperties(selectedCell, payload);
+        result = setCellProperties(selectedCell, payload, selection);
     } else if (command === 'navigateCell') {
         result = navigateCell(selectedCell, payload);
     } else if (command === 'sortTable') {
@@ -391,7 +391,7 @@ function resizeColumn(selectedCell, payload) {
 // entry makes the apply one atomic undo step (composing the granular commands would create one
 // undo entry per property).
 
-function setTableProperties(selectedCell, payload) {
+function setTableProperties(selectedCell, payload, selection) {
     const tableContent = selectedCell.tableBlock.content.table;
     tableContent.layout = tableContent.layout && typeof tableContent.layout === 'object' ? tableContent.layout : {};
     const layout = tableContent.layout;
@@ -436,10 +436,10 @@ function setTableProperties(selectedCell, payload) {
         }
     }
 
-    return { changed, selection: collapsedSelection(firstEditablePositionInCell(selectedCell.cell)) };
+    return { changed, selection: selectionAfterPanelCommand(selectedCell, selection) };
 }
 
-function setCellProperties(selectedCell, payload) {
+function setCellProperties(selectedCell, payload, selection) {
     const target = selectedCell.cell;
     let changed = false;
 
@@ -490,7 +490,7 @@ function setCellProperties(selectedCell, payload) {
         }
     }
 
-    return { changed, selection: collapsedSelection(firstEditablePositionInCell(target)) };
+    return { changed, selection: selectionAfterPanelCommand(selectedCell, selection) };
 }
 
 function setCellFormat(selectedCell, payload, model, selection) {
@@ -605,7 +605,7 @@ function setCellMargins(selectedCell, payload, model, selection) {
         }
     }
 
-    return { changed, selection: collapsedSelection(firstEditablePositionInCell(selectedCell.cell)) };
+    return { changed, selection: selectionAfterPanelCommand(selectedCell, selection) };
 }
 
 function setCellBorders(selectedCell, payload, model, selection) {
@@ -623,7 +623,7 @@ function setCellBorders(selectedCell, payload, model, selection) {
         }
     }
 
-    return { changed, selection: collapsedSelection(firstEditablePositionInCell(selectedCell.cell)) };
+    return { changed, selection: selectionAfterPanelCommand(selectedCell, selection) };
 }
 
 function convertTableToText(model, selectedCell, payload) {
@@ -1097,6 +1097,40 @@ function tableEntries(model) {
             table: entry.tableBlock.content.table,
             rows: entry.tableBlock.content.table.rows,
         }));
+}
+
+// The properties side panel edits a table / cell the caret may not be in (after the panel took the focus the engine reports an empty or
+// first-block selection). The command hands the host a selection INSIDE the edited table: the incoming one when both its ends already lie
+// in that table (so the caret stays exactly where the reader was - typing right after the change continues there), else a caret at the start
+// of the edited cell. Never offset 0 of the first block of the document.
+function selectionAfterPanelCommand(selectedCell, selection) {
+    const tableBlockIds = new Set();
+    collectBlockIds(selectedCell.tableBlock, tableBlockIds, true);
+    const anchor = selection?.anchor;
+    const focus = selection?.focus;
+    if (anchor && focus && tableBlockIds.has(String(anchor.blockId || '')) && tableBlockIds.has(String(focus.blockId || ''))) {
+        return { anchor: { ...anchor }, focus: { ...focus } };
+    }
+
+    return collapsedSelection(firstEditablePositionInCell(selectedCell.cell));
+}
+
+function collectBlockIds(block, ids, isRoot = false) {
+    if (!block || typeof block !== 'object') {
+        return;
+    }
+
+    if (!isRoot && block.id) {
+        ids.add(String(block.id));
+    }
+
+    for (const row of block?.content?.table?.rows || []) {
+        for (const cell of row?.cells || []) {
+            for (const child of cell?.blocks || []) {
+                collectBlockIds(child, ids);
+            }
+        }
+    }
 }
 
 function collapsedSelection(position) {

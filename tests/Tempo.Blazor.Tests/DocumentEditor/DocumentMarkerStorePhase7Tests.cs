@@ -44,14 +44,19 @@ public sealed class DocumentMarkerStorePhase7Tests
     }
 
     [Fact]
-    public void Phase7_DocumentMarkerPresentation_MapsKnownTypesToStableClasses()
+    public void DocumentMarkerPresentation_CarriesNoCssClassMembers_TheLegacyWysiwygSurfaceIsGone()
     {
-        DocumentMarkerPresentation.For(DocumentMarkerType.Search).CssClass.Should().Be("tm-wysiwyg-marker--search");
-        DocumentMarkerPresentation.For(DocumentMarkerType.SearchActive).ActiveCssClass.Should().BeNull();
-        DocumentMarkerPresentation.For(DocumentMarkerType.Comment).TestId.Should().Be("document-comment-marker");
-        DocumentMarkerPresentation.For(DocumentMarkerType.RevisionDeletion).CssClass.Should().Be("tm-wysiwyg-marker--revision-delete");
-        DocumentMarkerPresentation.For(DocumentMarkerType.RemoteSelection).CssClass.Should().Be("tm-wysiwyg-marker--remote-selection");
-        DocumentMarkerPresentation.For(DocumentMarkerType.RestrictedRegion).CssClass.Should().Be("tm-wysiwyg-marker--restricted-region");
+        var presentation = typeof(DocumentMarkerPresentation);
+
+        presentation.GetProperty("CssClass").Should().BeNull();
+        presentation.GetProperty("ActiveCssClass").Should().BeNull();
+        presentation.GetMethod("For").Should().BeNull();
+        presentation.GetProperty(nameof(DocumentMarkerPresentation.TestId)).Should().NotBeNull();
+        presentation.GetProperty(nameof(DocumentMarkerPresentation.IsInteractive)).Should().NotBeNull();
+
+        var presentationValue = new DocumentMarkerPresentation { TestId = "document-comment-marker", IsInteractive = true };
+        presentationValue.TestId.Should().Be("document-comment-marker");
+        presentationValue.IsInteractive.Should().BeTrue();
     }
 
     [Fact]

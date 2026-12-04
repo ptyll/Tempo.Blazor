@@ -5,9 +5,21 @@
 @using Tempo.Blazor.Components.Inputs
 
 @* No aria-readonly on the root: ARIA 1.2 does not support it on the aside's implicit
-   complementary role. The lock is announced on the disabled inner editors; hosts key the
-   locked panel off the stable tm-signing-field-editor-panel--readonly root class. *@
-<aside @attributes="AdditionalAttributes"
+   complementary role; hosts key the locked panel off the stable
+   tm-signing-field-editor-panel--readonly root class.
+   Phase 35 (SIGNING-LOCKED-FIELDS-READONLY): the root is named by the panel title
+   (aria-labelledby, left out when the host names the root itself) and, while locked, described by
+   the visible lock note (aria-describedby); both come BEFORE the splat so a host can override them.
+   The lock is announced on the controls: text inputs, text areas and number inputs are `readonly`
+   (full-contrast value, kept in the Tab order, no ValueChanged), selects are `aria-readonly` (the
+   core TmSelect.ReadOnly mode), and only what has no read-only mode (checkboxes, the radio group,
+   the colour input, the action buttons) is `disabled`. Editing-only actions (Add / move / remove /
+   map option, Condition, Formula, Copy to all pages) are not rendered while locked, and the
+   section toggles and the localization culture select stay enabled: they change what is shown,
+   not the field. *@
+<aside aria-labelledby="@RootLabelledBy"
+       aria-describedby="@RootDescribedBy"
+       @attributes="AdditionalAttributes"
        class="@RootClass">
     @if (_field is null)
     {
@@ -21,13 +33,21 @@
         <header class="tm-signing-field-editor-panel__header">
             <div>
                 <p class="tm-signing-field-editor-panel__eyebrow">@Loc["TmSigning_FieldSettings"]</p>
-                <h2 class="tm-signing-field-editor-panel__title">@GetPanelTitle()</h2>
+                <h2 id="@TitleId" class="tm-signing-field-editor-panel__title">@GetPanelTitle()</h2>
             </div>
             <TmBadge Class="tm-signing-field-editor-panel__type-badge"
                      Variant="BadgeVariant.Primary"
                      BadgeStyle="BadgeStyle.Subtle"
                      Pill="true">@GetFieldTypeLabel(_field.Type)</TmBadge>
         </header>
+
+        @if (ReadOnly)
+        {
+            <p id="@LockNoteId" class="tm-signing-field-editor-panel__lock-note">
+                <span class="tm-signing-field-editor-panel__lock-note-icon"><TmIcon Name="lock" Size="IconSize.Sm" /></span>
+                <span>@Loc["TmSigningFieldEditorPanel_LockNote"]</span>
+            </p>
+        }
 
         <section class="tm-signing-field-editor-panel__section">
             <h3 class="tm-signing-field-editor-panel__section-title">@Loc["TmSigningFieldEditorPanel_Common"]</h3>
@@ -37,7 +57,7 @@
                       Label="@Loc["TmSigningFieldEditorPanel_Type"]"
                       Value="@_field.Type.ToString()"
                       ValueChanged="HandleTypeValueChangedAsync"
-                      Disabled="@ReadOnly"
+                      ReadOnly="@ReadOnly"
                       SelectAttributes="@TypeSelectAttributes">
                 @foreach (var type in Enum.GetValues<SigningFieldType>())
                 {
@@ -49,18 +69,18 @@
                          Label="@Loc["TmSigningFieldEditorPanel_Name"]"
                          Value="@(_field.Name ?? string.Empty)"
                          ValueChanged="HandleNameValueChangedAsync"
-                         Disabled="@ReadOnly" />
+                         ReadOnly="@ReadOnly" />
 
             <TmTextInput Class="tm-signing-field-editor-panel__field-title-input"
                          Label="@Loc["TmSigningFieldEditorPanel_TitleInput"]"
                          Value="@(_field.Title ?? string.Empty)"
                          ValueChanged="value => HandleTextValueChangedAsync(value, (field, text) => field.Title = text)"
-                         Disabled="@ReadOnly" />
+                         ReadOnly="@ReadOnly" />
 
             <TmTextArea Label="@Loc["TmSigningFieldEditorPanel_Description"]"
                         Value="@(_field.Description ?? string.Empty)"
                         ValueChanged="value => HandleTextValueChangedAsync(value, (field, text) => field.Description = text)"
-                        Disabled="@ReadOnly"
+                        ReadOnly="@ReadOnly"
                         AdditionalAttributes="@DescriptionAttributes" />
 
             <div class="tm-signing-field-editor-panel__role">
@@ -72,7 +92,7 @@
                           Label="@Loc["TmSigningFieldEditorPanel_SubmitterRole"]"
                           Value="@(_field.SubmitterUuid ?? string.Empty)"
                           ValueChanged="HandleSubmitterValueChangedAsync"
-                          Disabled="@ReadOnly"
+                          ReadOnly="@ReadOnly"
                           SelectAttributes="@SubmitterSelectAttributes">
                     <option value="">@Loc["TmSigningFieldEditorPanel_NoRole"]</option>
                     @foreach (var role in SubmitterRoles)
@@ -91,6 +111,8 @@
                             InputAttributes="@RequiredInputAttributes" />
                 <TmCheckbox Class="tm-signing-field-editor-panel__check"
                             Label="@Loc["TmSigningFieldEditorPanel_ReadOnly"]"
+                            HelpText="@Loc["TmSigningFieldEditorPanel_ReadOnlyHelp"]"
+                            Disabled="@ReadOnly"
                             Value="@_field.ReadOnly"
                             ValueChanged="HandleReadOnlyToggleAsync"
                             InputAttributes="@ReadOnlyInputAttributes" />
@@ -112,7 +134,6 @@
                             data-section="localization"
                             aria-expanded="@BoolText(IsSectionExpanded("localization"))"
                             aria-controls="tm-signing-field-editor-section-localization"
-                            disabled="@ReadOnly"
                             @onclick="@(() => ToggleSection("localization"))">
                         <TmIcon Name="@(IsSectionExpanded("localization") ? "chevron-down" : "chevron-right")" Size="IconSize.Xs" />
                         @Loc["TmSigningFieldEditorPanel_Localization"]
@@ -122,7 +143,6 @@
                               Label="@Loc["TmSigningFieldEditorPanel_LocalizationCulture"]"
                               Value="@ActiveLocalizationCulture"
                               ValueChanged="HandleLocalizationCultureValueChangedAsync"
-                              Disabled="@ReadOnly"
                               SelectAttributes="@LocalizationCultureAttributes">
                         @foreach (var culture in LocalizationCultures)
                         {
@@ -155,27 +175,27 @@
                                      Label="@Loc["TmSigningFieldEditorPanel_LocalizedLabel"]"
                                      Value="@GetLocalizedText(_field.Labels)"
                                      ValueChanged="value => HandleLocalizedTextValueChangedAsync(value, field => field.Labels)"
-                                     Disabled="@ReadOnly" />
+                                     ReadOnly="@ReadOnly" />
                         <TmTextInput Class="tm-signing-field-editor-panel__localized-title"
                                      Label="@Loc["TmSigningFieldEditorPanel_LocalizedTitle"]"
                                      Value="@GetLocalizedText(_field.Titles)"
                                      ValueChanged="value => HandleLocalizedTextValueChangedAsync(value, field => field.Titles)"
-                                     Disabled="@ReadOnly" />
+                                     ReadOnly="@ReadOnly" />
                         <TmTextArea Label="@Loc["TmSigningFieldEditorPanel_LocalizedDescription"]"
                                     Value="@GetLocalizedText(_field.Descriptions)"
                                     ValueChanged="value => HandleLocalizedTextValueChangedAsync(value, field => field.Descriptions)"
-                                    Disabled="@ReadOnly"
+                                    ReadOnly="@ReadOnly"
                                     AdditionalAttributes="@LocalizedDescriptionAttributes" />
                         <TmTextInput Class="tm-signing-field-editor-panel__localized-placeholder"
                                      Label="@Loc["TmSigningFieldEditorPanel_LocalizedPlaceholder"]"
                                      Value="@GetLocalizedText(_field.Placeholders)"
                                      ValueChanged="value => HandleLocalizedTextValueChangedAsync(value, field => field.Placeholders)"
-                                     Disabled="@ReadOnly" />
+                                     ReadOnly="@ReadOnly" />
                         <TmTextInput Class="tm-signing-field-editor-panel__localized-validation-message"
                                      Label="@Loc["TmSigningFieldEditorPanel_LocalizedValidationMessage"]"
                                      Value="@GetLocalizedText(_field.Validation?.Messages)"
                                      ValueChanged="HandleLocalizedValidationMessageValueChangedAsync"
-                                     Disabled="@ReadOnly" />
+                                     ReadOnly="@ReadOnly" />
 
                         @if (IsChoiceField)
                         {
@@ -189,7 +209,7 @@
                                                      Label="@option.Value"
                                                      Value="@GetLocalizedText(option.Labels)"
                                                      ValueChanged="value => HandleLocalizedOptionLabelValueChangedAsync(optionUuid, value)"
-                                                     Disabled="@ReadOnly" />
+                                                     ReadOnly="@ReadOnly" />
                                     </div>
                                 }
                             </div>
@@ -204,54 +224,61 @@
             <section class="tm-signing-field-editor-panel__section tm-signing-field-editor-panel__options">
                 <div class="tm-signing-field-editor-panel__section-header">
                     <h3 class="tm-signing-field-editor-panel__section-title">@Loc["TmSigningFieldEditorPanel_Options"]</h3>
-                    <TmButton Class="tm-signing-field-editor-panel__add-option"
-                              Variant="ButtonVariant.Ghost"
-                              Disabled="@ReadOnly"
-                              OnClick="AddOptionAsync">
-                        <TmIcon Name="plus" Size="IconSize.Xs" />
-                        @Loc["TmSigningFieldEditorPanel_AddOption"]
-                    </TmButton>
+                    @if (!ReadOnly)
+                    {
+                        <TmButton Class="tm-signing-field-editor-panel__add-option"
+                                  Variant="ButtonVariant.Ghost"
+                                  OnClick="AddOptionAsync">
+                            <TmIcon Name="plus" Size="IconSize.Xs" />
+                            @Loc["TmSigningFieldEditorPanel_AddOption"]
+                        </TmButton>
+                    }
                 </div>
 
-                @foreach (var option in _field.Options)
+                @for (var optionIndex = 0; optionIndex < _field.Options.Count; optionIndex++)
                 {
+                    var option = _field.Options[optionIndex];
                     var optionUuid = option.Uuid;
+                    var optionNumber = optionIndex + 1;
                     <div class="tm-signing-field-editor-panel__option-row" data-option-uuid="@option.Uuid">
                         <TmTextInput Class="tm-signing-field-editor-panel__option-value"
                                      Value="@(option.Value ?? string.Empty)"
                                      ValueChanged="value => UpdateOptionValueFromTextAsync(optionUuid, value)"
-                                     Disabled="@ReadOnly" />
-                        <TmButton Class="tm-signing-field-editor-panel__move-option-up"
-                                  Variant="ButtonVariant.Ghost"
-                                  Disabled="@ReadOnly"
-                                  AriaLabel="@Loc["TmSigningFieldEditorPanel_MoveOptionUp"]"
-                                  OnClick="() => MoveOptionAsync(optionUuid, -1)">
-                            <TmIcon Name="chevron-up" Size="IconSize.Xs" />
-                        </TmButton>
-                        <TmButton Class="tm-signing-field-editor-panel__move-option-down"
-                                  Variant="ButtonVariant.Ghost"
-                                  Disabled="@ReadOnly"
-                                  AriaLabel="@Loc["TmSigningFieldEditorPanel_MoveOptionDown"]"
-                                  OnClick="() => MoveOptionAsync(optionUuid, 1)">
-                            <TmIcon Name="chevron-down" Size="IconSize.Xs" />
-                        </TmButton>
-                        @if (_field.Type is SigningFieldType.Radio or SigningFieldType.Multiple)
+                                     ReadOnly="@ReadOnly"
+                                     AdditionalAttributes="@OptionValueAttributes(optionNumber)" />
+                        @if (!ReadOnly)
                         {
-                            <TmButton Class="tm-signing-field-editor-panel__map-option"
+                            @* Editing actions are not rendered while the panel is locked (a locked panel offers
+                               nothing to reorder, remove or map). The map button follows the three icon buttons so
+                               a narrow row keeps ONE strip of icon buttons under the value. *@
+                            <TmButton Class="tm-signing-field-editor-panel__move-option-up"
                                       Variant="ButtonVariant.Ghost"
-                                      Disabled="@ReadOnly"
-                                      OnClick="() => RequestOptionAreaMappingAsync(option)">
-                                <TmIcon Name="map-pin" Size="IconSize.Xs" />
-                                @Loc["TmSigningFieldEditorPanel_MapOption"]
+                                      AriaLabel="@Loc["TmSigningFieldEditorPanel_MoveOptionUp", optionNumber]"
+                                      OnClick="() => MoveOptionAsync(optionUuid, -1)">
+                                <TmIcon Name="chevron-up" Size="IconSize.Xs" />
                             </TmButton>
+                            <TmButton Class="tm-signing-field-editor-panel__move-option-down"
+                                      Variant="ButtonVariant.Ghost"
+                                      AriaLabel="@Loc["TmSigningFieldEditorPanel_MoveOptionDown", optionNumber]"
+                                      OnClick="() => MoveOptionAsync(optionUuid, 1)">
+                                <TmIcon Name="chevron-down" Size="IconSize.Xs" />
+                            </TmButton>
+                            <TmButton Class="tm-signing-field-editor-panel__remove-option"
+                                      Variant="ButtonVariant.Ghost"
+                                      AriaLabel="@Loc["TmSigningFieldEditorPanel_RemoveOption", optionNumber]"
+                                      OnClick="() => RemoveOptionAsync(optionUuid)">
+                                <TmIcon Name="trash-2" Size="IconSize.Xs" />
+                            </TmButton>
+                            @if (_field.Type is SigningFieldType.Radio or SigningFieldType.Multiple)
+                            {
+                                <TmButton Class="tm-signing-field-editor-panel__map-option"
+                                          Variant="ButtonVariant.Ghost"
+                                          OnClick="() => RequestOptionAreaMappingAsync(option)">
+                                    <TmIcon Name="map-pin" Size="IconSize.Xs" />
+                                    @Loc["TmSigningFieldEditorPanel_MapOption"]
+                                </TmButton>
+                            }
                         }
-                        <TmButton Class="tm-signing-field-editor-panel__remove-option"
-                                  Variant="ButtonVariant.Ghost"
-                                  Disabled="@ReadOnly"
-                                  AriaLabel="@Loc["TmSigningFieldEditorPanel_RemoveOption"]"
-                                  OnClick="() => RemoveOptionAsync(optionUuid)">
-                            <TmIcon Name="trash-2" Size="IconSize.Xs" />
-                        </TmButton>
                     </div>
                 }
 
@@ -260,7 +287,7 @@
                           Label="@Loc["TmSigningFieldEditorPanel_DefaultValue"]"
                           Value="@(_field.DefaultValue?.ToString() ?? string.Empty)"
                           ValueChanged="HandleDefaultValueFromTextAsync"
-                          Disabled="@ReadOnly"
+                          ReadOnly="@ReadOnly"
                           SelectAttributes="@DefaultOptionAttributes">
                     <option value="">@Loc["TmSigningFieldEditorPanel_NoDefault"]</option>
                     @foreach (var option in _field.Options)
@@ -277,7 +304,6 @@
                     data-section="validation"
                     aria-expanded="@BoolText(IsSectionExpanded("validation"))"
                     aria-controls="tm-signing-field-editor-section-validation"
-                    disabled="@ReadOnly"
                     @onclick="@(() => ToggleSection("validation"))">
                 <TmIcon Name="@(IsSectionExpanded("validation") ? "chevron-down" : "chevron-right")" Size="IconSize.Xs" />
                 @Loc["TmSigningFieldEditorPanel_Validation"]
@@ -293,7 +319,7 @@
                                   Label="@Loc["TmSigningFieldEditorPanel_ValidationMode"]"
                                   Value="@GetValidationMode()"
                                   ValueChanged="HandleValidationModeValueChangedAsync"
-                                  Disabled="@ReadOnly"
+                                  ReadOnly="@ReadOnly"
                                   SelectAttributes="@ValidationModeAttributes">
                             <option value="None">@Loc["TmSigningFieldEditorPanel_None"]</option>
                             <option value="Regex">@Loc["TmSigningFieldEditorPanel_Regex"]</option>
@@ -302,7 +328,7 @@
                                      Label="@Loc["TmSigningFieldEditorPanel_Pattern"]"
                                      Value="@(_field.Validation?.Pattern ?? string.Empty)"
                                      ValueChanged="value => HandleValidationTextChangedAsync(value, (validation, text) => validation.Pattern = text)"
-                                     Disabled="@ReadOnly" />
+                                     ReadOnly="@ReadOnly" />
                     }
 
                     @if (IsTextLikeField || IsNumberField || IsDateField)
@@ -312,12 +338,12 @@
                                          Label="@Loc["TmSigningFieldEditorPanel_Min"]"
                                          Value="@(_field.Validation?.Min ?? string.Empty)"
                                          ValueChanged="value => HandleValidationTextChangedAsync(value, (validation, text) => validation.Min = text)"
-                                         Disabled="@ReadOnly" />
+                                         ReadOnly="@ReadOnly" />
                             <TmTextInput Class="tm-signing-field-editor-panel__validation-max"
                                          Label="@Loc["TmSigningFieldEditorPanel_Max"]"
                                          Value="@(_field.Validation?.Max ?? string.Empty)"
                                          ValueChanged="value => HandleValidationTextChangedAsync(value, (validation, text) => validation.Max = text)"
-                                         Disabled="@ReadOnly" />
+                                         ReadOnly="@ReadOnly" />
                         </div>
                     }
 
@@ -327,7 +353,7 @@
                                      Label="@Loc["TmSigningFieldEditorPanel_Step"]"
                                      Value="@(_field.Validation?.Step ?? string.Empty)"
                                      ValueChanged="value => HandleValidationTextChangedAsync(value, (validation, text) => validation.Step = text)"
-                                     Disabled="@ReadOnly" />
+                                     ReadOnly="@ReadOnly" />
                     }
 
                     @if (IsDateField)
@@ -336,14 +362,14 @@
                                      Label="@Loc["TmSigningFieldEditorPanel_DateFormat"]"
                                      Value="@(_field.Preferences.Format ?? string.Empty)"
                                      ValueChanged="value => HandlePreferenceTextValueChangedAsync(value, (preferences, text) => preferences.Format = text)"
-                                     Disabled="@ReadOnly" />
+                                     ReadOnly="@ReadOnly" />
                     }
 
                     <TmTextInput Class="tm-signing-field-editor-panel__validation-message"
                                  Label="@Loc["TmSigningFieldEditorPanel_ValidationMessage"]"
                                  Value="@(_field.Validation?.Message ?? string.Empty)"
                                  ValueChanged="value => HandleValidationTextChangedAsync(value, (validation, text) => validation.Message = text)"
-                                 Disabled="@ReadOnly" />
+                                 ReadOnly="@ReadOnly" />
                 </div>
             }
         </section>
@@ -354,7 +380,6 @@
                     data-section="preferences"
                     aria-expanded="@BoolText(IsSectionExpanded("preferences"))"
                     aria-controls="tm-signing-field-editor-section-preferences"
-                    disabled="@ReadOnly"
                     @onclick="@(() => ToggleSection("preferences"))">
                 <TmIcon Name="@(IsSectionExpanded("preferences") ? "chevron-down" : "chevron-right")" Size="IconSize.Xs" />
                 @Loc["TmSigningFieldEditorPanel_Preferences"]
@@ -397,7 +422,7 @@
                                   Label="@Loc["TmSigningFieldEditorPanel_FontFamily"]"
                                   Value="@(_field.Preferences.FontFamily ?? string.Empty)"
                                   ValueChanged="value => HandlePreferenceTextValueChangedAsync(value, (preferences, text) => preferences.FontFamily = text)"
-                                  Disabled="@ReadOnly"
+                                  ReadOnly="@ReadOnly"
                                   SelectAttributes="@FontFamilyAttributes">
                             <option value="">@Loc["TmSigningFieldEditorPanel_Default"]</option>
                             <option value="sans">@Loc["TmSigningFieldEditorPanel_FontSans"]</option>
@@ -408,7 +433,7 @@
                                        Label="@Loc["TmSigningFieldEditorPanel_FontSize"]"
                                        Value="@FontSizeValue"
                                        ValueChanged="HandleFontSizeValueChangedAsync"
-                                       Disabled="@ReadOnly"
+                                       ReadOnly="@ReadOnly"
                                        ShowButtons="false"
                                        AdditionalAttributes="@FontSizeAttributes" />
                     </div>
@@ -419,7 +444,7 @@
                                   Label="@Loc["TmSigningFieldEditorPanel_Align"]"
                                   Value="@(_field.Preferences.Align ?? string.Empty)"
                                   ValueChanged="value => HandlePreferenceTextValueChangedAsync(value, (preferences, text) => preferences.Align = text)"
-                                  Disabled="@ReadOnly"
+                                  ReadOnly="@ReadOnly"
                                   SelectAttributes="@AlignAttributes">
                             <option value="">@Loc["TmSigningFieldEditorPanel_Default"]</option>
                             <option value="left">@Loc["TmSigningFieldEditorPanel_Left"]</option>
@@ -436,79 +461,83 @@
                         </label>
                     </div>
 
-                    <TmButton Class="tm-signing-field-editor-panel__copy-to-pages"
-                              Variant="ButtonVariant.Secondary"
-                              Disabled="@ReadOnly"
-                              OnClick="CopyToAllPagesAsync">
-                        <TmIcon Name="copy" Size="IconSize.Xs" />
-                        @Loc["TmSigningFieldEditorPanel_CopyToAllPages"]
-                    </TmButton>
+                    @if (!ReadOnly)
+                    {
+                        <TmButton Class="tm-signing-field-editor-panel__copy-to-pages"
+                                  Variant="ButtonVariant.Secondary"
+                                  OnClick="CopyToAllPagesAsync">
+                            <TmIcon Name="copy" Size="IconSize.Xs" />
+                            @Loc["TmSigningFieldEditorPanel_CopyToAllPages"]
+                        </TmButton>
+                    }
                 </div>
             }
         </section>
 
-        <section class="tm-signing-field-editor-panel__section">
-            <button type="button"
-                    class="tm-signing-field-editor-panel__section-toggle"
-                    data-section="rules"
-                    aria-expanded="@BoolText(IsSectionExpanded("rules"))"
-                    aria-controls="tm-signing-field-editor-section-rules"
-                    disabled="@ReadOnly"
-                    @onclick="@(() => ToggleSection("rules"))">
-                <TmIcon Name="@(IsSectionExpanded("rules") ? "chevron-down" : "chevron-right")" Size="IconSize.Xs" />
-                @Loc["TmSigningFieldEditorPanel_Rules"]
-            </button>
+        @if (ShowRulesSection)
+        {
+            <section class="tm-signing-field-editor-panel__section">
+                <button type="button"
+                        class="tm-signing-field-editor-panel__section-toggle"
+                        data-section="rules"
+                        aria-expanded="@BoolText(IsSectionExpanded("rules"))"
+                        aria-controls="tm-signing-field-editor-section-rules"
+                        @onclick="@(() => ToggleSection("rules"))">
+                    <TmIcon Name="@(IsSectionExpanded("rules") ? "chevron-down" : "chevron-right")" Size="IconSize.Xs" />
+                    @Loc["TmSigningFieldEditorPanel_Rules"]
+                </button>
 
-            @if (IsSectionExpanded("rules"))
-            {
-                <div id="tm-signing-field-editor-section-rules">
-                    <div class="tm-signing-field-editor-panel__rule-actions">
-                        <TmButton Class="tm-signing-field-editor-panel__open-conditions"
-                                  Variant="ButtonVariant.Ghost"
-                                  Disabled="@ReadOnly"
-                                  OnClick="ToggleConditions">
-                            <TmIcon Name="filter" Size="IconSize.Xs" />
-                            @Loc["TmSigning_Condition"]
-                        </TmButton>
-                        @if (CanEditFormula)
+                @if (IsSectionExpanded("rules"))
+                {
+                    <div id="tm-signing-field-editor-section-rules">
+                        @if (!ReadOnly)
                         {
-                            <TmButton Class="tm-signing-field-editor-panel__open-formula"
-                                      Variant="ButtonVariant.Ghost"
-                                      Disabled="@ReadOnly"
-                                      OnClick="ToggleFormula">
-                                <TmIcon Name="calculator" Size="IconSize.Xs" />
-                                @Loc["TmSigning_Formula"]
-                            </TmButton>
+                            <div class="tm-signing-field-editor-panel__rule-actions">
+                                <TmButton Class="tm-signing-field-editor-panel__open-conditions"
+                                          Variant="ButtonVariant.Ghost"
+                                          OnClick="ToggleConditions">
+                                    <TmIcon Name="filter" Size="IconSize.Xs" />
+                                    @Loc["TmSigning_Condition"]
+                                </TmButton>
+                                @if (CanEditFormula)
+                                {
+                                    <TmButton Class="tm-signing-field-editor-panel__open-formula"
+                                              Variant="ButtonVariant.Ghost"
+                                              OnClick="ToggleFormula">
+                                        <TmIcon Name="calculator" Size="IconSize.Xs" />
+                                        @Loc["TmSigning_Formula"]
+                                    </TmButton>
+                                }
+                            </div>
+                        }
+
+                        @if (_showConditions || (ReadOnly && _field.Conditions.Count > 0))
+                        {
+                            <div class="tm-signing-field-editor-panel__condition-builder">
+                                <TmConditionBuilder Fields="Fields"
+                                                    CurrentFieldUuid="@_field.Uuid"
+                                                    Conditions="_field.Conditions"
+                                                    ConditionsChanged="HandleConditionsChangedAsync"
+                                                    Culture="@Culture"
+                                                    FallbackCulture="@FallbackCulture"
+                                                    Disabled="@ReadOnly" />
+                            </div>
+                        }
+
+                        @if (_showFormula && CanEditFormula && !ReadOnly)
+                        {
+                            <div class="tm-signing-field-editor-panel__formula-builder">
+                                <TmFormulaBuilder Field="_field"
+                                                  Fields="Fields"
+                                                  Culture="@Culture"
+                                                  FallbackCulture="@FallbackCulture"
+                                                  Saved="HandleFormulaSavedAsync" />
+                            </div>
                         }
                     </div>
-
-                    @if (_showConditions)
-                    {
-                        <div class="tm-signing-field-editor-panel__condition-builder">
-                            <TmConditionBuilder Fields="Fields"
-                                                CurrentFieldUuid="@_field.Uuid"
-                                                Conditions="_field.Conditions"
-                                                ConditionsChanged="HandleConditionsChangedAsync"
-                                                Culture="@Culture"
-                                                FallbackCulture="@FallbackCulture"
-                                                Disabled="@ReadOnly" />
-                        </div>
-                    }
-
-                    @if (_showFormula && CanEditFormula)
-                    {
-                        <div class="tm-signing-field-editor-panel__formula-builder">
-                            <TmFormulaBuilder Field="_field"
-                                              Fields="Fields"
-                                              Culture="@Culture"
-                                              FallbackCulture="@FallbackCulture"
-                                              Saved="HandleFormulaSavedAsync"
-                                              Disabled="@ReadOnly" />
-                        </div>
-                    }
-                </div>
-            }
-        </section>
+                }
+            </section>
+        }
 
         <TmSigningFieldEditorActions ReadOnly="ReadOnly"
                                     PasteEnabled="PasteEnabled"

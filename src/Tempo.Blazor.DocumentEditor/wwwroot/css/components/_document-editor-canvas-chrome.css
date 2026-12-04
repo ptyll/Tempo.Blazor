@@ -1,0 +1,560 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   DocumentEditor — canvas chrome (ruler, block visualisation, presence), redesign plan 146c7e1b, phase 14.
+
+   The engine (document-editor-canvas/render/ruler.mjs, collaboration/presence-overlay.mjs) creates this DOM itself, so the rules are GLOBAL: a scoped
+   TmDocumentCanvasEngineHost.razor.css rule written as ::deep(.selector) compiles to the invalid selector ".host[b-x] (.selector)" and never applies
+   (44 such rules had been dead since the canvas engine landed). Every class below is styled HERE and only here: one base rule per class (plus its
+   state / variant rules and the forced-colors overrides at the end) - a class that is also styled in another file is a collision the CSS tests refuse.
+   The caret, the selection rectangles, the object frame and its handles are positioned and sized inline by the engine (their geometry is data), but their COLOURS are
+   the tokens of section G below: the engine writes `var(--tm-document-canvas-*, fallback)` and nothing else, so dark mode, a host's own --tm-color-primary and
+   forced colors reach them through the cascade (phase 15) - the sheet needs no rule that out-shouts an inline colour.
+
+   THE RULER LIVES OUTSIDE THE HOST. The canvas host is a horizontal scroller (overflow-x: auto is a scroll container on both axes), and a sticky element sticks
+   to its nearest scroll container - inside the host the ruler would stick to something that never scrolls vertically. The host component therefore renders a
+   slot in front of the host (.tm-document-canvas-ruler-slot) and the engine mounts the ruler there. The slot is `position: sticky`, so it sticks to whatever
+   really scrolls the document: the doc region of the bounded frame (--tm-document-ribbon-block-size is 0 there, the ribbon is outside the scroller) or the
+   window of the flowing editor (the ribbon is sticky at the top of the viewport and publishes its height in --tm-document-ribbon-block-size). It is never
+   positioned from window coordinates. Because the slot sits outside the host, nothing but the engine ties the ruler to the page: it measures the page and writes
+   the card's margin-inline-start (re-measured when the column resizes and when the host scrolls sideways), the unit and margins of the scale, and how far
+   page one starts below the engine root; this sheet only reads those numbers.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── A: ruler ───────────────────────────────────────────────────────────── */
+
+/* The ruler and the host paint the same workspace colour (the host's own rule reads it): declared once where both inherit it. */
+.tm-document-canvas-ruler-slot,
+.tm-document-canvas-engine-host {
+    --tm-document-canvas-workspace-background: var(--tm-bg-workspace);
+}
+
+/* The side margin of the phone's reading reflow (phase 40, decision DE-PHONE-READING-REFLOW): the text column of the galley keeps this many CSS px from the screen
+   edge at any text scale. The engine reads the resolved value through a probe (entry.mjs, measureReflowVerticalMetrics) and lays the column out with it - the galley
+   is edge to edge, so this margin is the whole inset of the text. The phone layout (a container under the 640 px phone step) takes the narrower step - the margin the
+   mockup's mobile reading view gives the text - while a larger container keeps 16 px; a host overrides the token on the editor or any ancestor. */
+.tm-document-canvas-engine-host {
+    --tm-document-reflow-gutter: var(--tm-space-4);
+}
+
+@container tm-doc-editor (width < 640px) {
+    .tm-document-canvas-engine-host {
+        --tm-document-reflow-gutter: var(--tm-space-3);
+    }
+}
+
+/* The gutter of the slot mirrors the padding of the stage (.tm-document-canvas-engine-host__mount) so the ruler is centred on the SAME axis as the page.
+   flow-root: the negative bottom margin of the shell (it pulls the page up under the ruler) counts in the height of the slot instead of collapsing through it. */
+.tm-document-canvas-ruler-slot {
+    position: sticky;
+    inset-block-start: var(--tm-document-ribbon-block-size, 0px);
+    z-index: 1;
+    display: flow-root;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    padding-inline: max(var(--tm-space-4), env(safe-area-inset-left)) max(var(--tm-space-4), env(safe-area-inset-right));
+}
+
+@container tm-doc-editor (width < 768px) {
+    .tm-document-canvas-ruler-slot {
+        padding-inline: max(var(--tm-space-2), env(safe-area-inset-left)) max(var(--tm-space-2), env(safe-area-inset-right));
+    }
+}
+
+@container tm-doc-editor (width >= 768px) {
+    .tm-document-editor[data-page-fit="true"] .tm-document-canvas-ruler-slot {
+        padding-inline: max(var(--tm-space-3), env(safe-area-inset-left)) max(var(--tm-space-3), env(safe-area-inset-right));
+    }
+}
+
+/* A flowing editor: the canvas host scrolls sideways when the page is wider than the column, the ruler (outside it) follows the page by the engine's
+   measurement and must not widen the page itself. clip is not a scroll container, so the slot still sticks to the real scroller. The bounded frame needs no clip: its
+   doc region scrolls the page AND the ruler together. */
+.tm-document-editor:not([data-frame="bounded"]) .tm-document-canvas-ruler-slot {
+    overflow-x: clip;
+}
+
+/* The band paints the workspace colour: the page scrolls UNDER the stuck ruler and must not show around the card. The card is placed over the page by the
+   engine (margin-inline-start, measured); the bottom margin pulls the page up so that the ruler ends a short step above it instead of above the stage padding
+   and the gap the engine adds above page one (--tm-document-canvas-page-inset-block, measured: the padding + gap of the engine root). */
+.tm-document-canvas-ruler-shell {
+    /* How far page one starts below the engine root: written inline by the engine once it has measured it; 0 until then (no pull-up). */
+    --tm-document-canvas-page-inset-block: 0px;
+    position: relative;
+    display: grid;
+    justify-content: start;
+    box-sizing: border-box;
+    inline-size: 100%;
+    padding-block: var(--tm-space-2);
+    margin-block-end: min(0px, calc(var(--tm-space-2) - var(--tm-document-canvas-page-inset-block)));
+    background: var(--tm-document-canvas-workspace-background);
+}
+
+.tm-document-canvas-ruler-shell[hidden] {
+    display: none;
+}
+
+/* The stage above page one gives its top padding up while the ruler is there: the ruler's own margin took its place. */
+.tm-document-editor:not(.tm-document-editor--canvas-reading):not(.tm-document-editor--canvas-print-preview):not([data-layout="mobile"]) .tm-document-canvas-ruler-slot:has(.tm-document-canvas-ruler-shell:not([hidden])) + .tm-document-canvas-engine-host .tm-document-canvas-engine-host__mount {
+    padding-block-start: 0;
+}
+
+/* The print preview and the reading mode are not editing surfaces, and a phone views and lightly edits (decision G2): no ruler there. */
+.tm-document-editor--canvas-print-preview .tm-document-canvas-ruler-shell,
+.tm-document-editor--canvas-reading .tm-document-canvas-ruler-shell,
+.tm-document-editor[data-layout="mobile"] .tm-document-canvas-ruler-shell {
+    display: none;
+}
+
+/* The card is exactly as wide as the (scaled) page track and sits on the page edges; clip keeps its rounded corners over the ticks. */
+.tm-document-canvas-ruler {
+    position: relative;
+    display: block;
+    overflow: clip;
+    min-block-size: 2rem;
+    border-block: var(--tm-border-width) solid var(--tm-color-border);
+    border-radius: var(--tm-radius-md);
+    background: var(--tm-color-surface);
+    box-shadow: var(--tm-shadow-sm);
+}
+
+/* The tab-type pickers ride on the card above the left margin of the track (the margin carries no marker), not in a column of their own that would push the
+   track off the page axis. */
+.tm-document-canvas-ruler__controls {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: var(--tm-space-1);
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--tm-space-1);
+}
+
+.tm-document-canvas-ruler__picker {
+    display: inline-grid;
+    place-items: center;
+    inline-size: var(--tm-space-5);
+    block-size: var(--tm-space-5);
+    padding: 0;
+    border: var(--tm-border-width) solid var(--tm-color-border);
+    border-radius: var(--tm-radius-sm);
+    background: var(--tm-color-surface);
+    color: var(--tm-color-text);
+    cursor: pointer;
+    font: var(--tm-font-weight-semibold) var(--tm-font-size-xs) / 1 var(--tm-font-sans);
+    box-shadow: var(--tm-shadow-sm);
+}
+
+.tm-document-canvas-ruler__picker:hover {
+    background: var(--tm-color-surface-hover);
+}
+
+.tm-document-canvas-ruler__picker:focus-visible {
+    outline: 2px solid var(--tm-border-color-focus);
+    outline-offset: 1px;
+}
+
+/* The track is as wide as the scaled page (the engine writes the width) and is a real scale: a tick every unit (a centimetre, an inch), a short one every half,
+   both anchored at the LEFT MARGIN and growing from the bottom edge, and the two margins shaded. The engine writes the unit and the margins in the pixels of
+   the scaled page (--tm-ruler-unit, --tm-ruler-margin-start, --tm-ruler-margin-end). */
+.tm-document-canvas-ruler__track {
+    --tm-document-ruler-tick: var(--tm-border-color-strong);
+    --tm-document-ruler-shade: color-mix(in srgb, var(--tm-color-text) 8%, transparent);
+    position: relative;
+    block-size: var(--tm-space-5);
+    margin-block: var(--tm-space-1);
+    max-inline-size: none;
+    background-image:
+        linear-gradient(
+            to right,
+            var(--tm-document-ruler-shade) var(--tm-ruler-margin-start, 0px),
+            transparent var(--tm-ruler-margin-start, 0px) calc(100% - var(--tm-ruler-margin-end, 0px)),
+            var(--tm-document-ruler-shade) calc(100% - var(--tm-ruler-margin-end, 0px))
+        ),
+        linear-gradient(to right, var(--tm-document-ruler-tick) var(--tm-border-width), transparent var(--tm-border-width)),
+        linear-gradient(to right, var(--tm-document-ruler-tick) var(--tm-border-width), transparent var(--tm-border-width));
+    background-repeat: no-repeat, repeat-x, repeat-x;
+    background-size: 100% 100%, var(--tm-ruler-unit, 1rem) 55%, calc(var(--tm-ruler-unit, 1rem) / 2) 30%;
+    background-position: 0 0, var(--tm-ruler-margin-start, 0px) 100%, var(--tm-ruler-margin-start, 0px) 100%;
+}
+
+/* Markers. The margins are a full-height boundary handle (a 2 px line, a wider hit area); the indents are the Word-style triangles in the primary colour -
+   the first-line indent points down from the top, the left indent points up from the bottom over a small block, the right indent points up from the bottom -
+   each with a surface ring so it reads on the ticks in both themes. */
+.tm-document-canvas-ruler__marker,
+.tm-document-canvas-ruler__tab-stop {
+    position: absolute;
+    padding: 0;
+    cursor: ew-resize;
+}
+
+.tm-document-canvas-ruler__marker {
+    inset-block-start: 0;
+    inline-size: var(--tm-space-3);
+    block-size: 100%;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    translate: -50% 0;
+}
+
+.tm-document-canvas-ruler__marker--margin-left,
+.tm-document-canvas-ruler__marker--margin-right {
+    inline-size: var(--tm-space-2);
+    background: linear-gradient(
+        to right,
+        transparent calc(50% - 1px),
+        var(--tm-border-color-strong) calc(50% - 1px) calc(50% + 1px),
+        transparent calc(50% + 1px)
+    );
+    cursor: col-resize;
+}
+
+.tm-document-canvas-ruler__marker--first-line,
+.tm-document-canvas-ruler__marker--left-indent,
+.tm-document-canvas-ruler__marker--right-indent {
+    inline-size: 0;
+    block-size: 0;
+    background: transparent;
+    border-inline: var(--tm-space-2) solid transparent;
+    filter: drop-shadow(0 0 0.5px var(--tm-color-surface)) drop-shadow(0 0 0.5px var(--tm-color-surface));
+}
+
+.tm-document-canvas-ruler__marker--first-line {
+    inset-block-start: 0;
+    border-block-start: var(--tm-space-2) solid var(--tm-color-primary);
+    border-block-end: 0;
+}
+
+.tm-document-canvas-ruler__marker--left-indent,
+.tm-document-canvas-ruler__marker--right-indent {
+    inset-block-start: auto;
+    border-block-start: 0;
+    border-block-end: var(--tm-space-2) solid var(--tm-color-primary);
+}
+
+.tm-document-canvas-ruler__marker--left-indent {
+    inset-block-end: var(--tm-space-1);
+}
+
+.tm-document-canvas-ruler__marker--left-indent::after {
+    content: "";
+    position: absolute;
+    inset-block-start: var(--tm-space-2);
+    inset-inline-start: calc(var(--tm-space-2) * -1);
+    inline-size: var(--tm-space-4);
+    block-size: var(--tm-space-1);
+    background: var(--tm-color-primary);
+}
+
+.tm-document-canvas-ruler__marker--right-indent {
+    inset-block-end: 0;
+}
+
+/* A tab stop keeps its rotated corner (the engine writes its size); the alignment is the colour. */
+.tm-document-canvas-ruler__tab-stop {
+    inset-block-start: 50%;
+    border: var(--tm-border-width) solid var(--tm-color-primary);
+    border-radius: 50% 50% 50% 0;
+    background: var(--tm-color-surface);
+    box-shadow: var(--tm-shadow-sm);
+    rotate: -45deg;
+    translate: -50% -50%;
+}
+
+.tm-document-canvas-ruler__tab-stop--center {
+    border-color: var(--tm-color-info);
+}
+
+.tm-document-canvas-ruler__tab-stop--right {
+    border-color: var(--tm-color-success);
+}
+
+.tm-document-canvas-ruler__tab-stop--decimal {
+    border-color: var(--tm-color-danger);
+}
+
+.tm-document-canvas-ruler__tab-stop--bar {
+    border-color: var(--tm-color-text-muted);
+    border-radius: var(--tm-radius-sm);
+    rotate: 0deg;
+}
+
+.tm-document-canvas-ruler__marker:focus-visible,
+.tm-document-canvas-ruler__tab-stop:focus-visible {
+    outline: 2px solid var(--tm-border-color-focus);
+    outline-offset: 2px;
+}
+
+/* The tab stops dialog opens under the ruler (the shell is its positioning context). */
+.tm-document-canvas-ruler__dialog {
+    position: absolute;
+    z-index: 8;
+    inset-block-start: calc(100% + var(--tm-space-1));
+    inset-inline-start: var(--tm-space-3);
+    display: grid;
+    grid-template-columns: 4.5rem 6rem 6.5rem repeat(3, 2rem);
+    gap: var(--tm-space-1);
+    align-items: center;
+    max-inline-size: calc(100% - var(--tm-space-6));
+    padding: var(--tm-space-2);
+    border: var(--tm-border-width) solid var(--tm-color-border);
+    border-radius: var(--tm-radius-md);
+    background: var(--tm-color-surface);
+    box-shadow: var(--tm-shadow-md);
+}
+
+.tm-document-canvas-ruler__dialog input,
+.tm-document-canvas-ruler__dialog select,
+.tm-document-canvas-ruler__dialog button {
+    min-inline-size: 0;
+    block-size: 2rem;
+    border: var(--tm-border-width) solid var(--tm-color-border);
+    border-radius: var(--tm-radius-sm);
+    background: var(--tm-color-surface);
+    color: var(--tm-color-text);
+    font: var(--tm-font-size-sm) / 1 var(--tm-font-sans);
+}
+
+/* The sticky ruler covers the top of the scroller of the bounded frame: whatever is revealed there (a page, a match, a caret, a focused control) lands below it. */
+.tm-document-editor[data-frame="bounded"] [data-region="doc"][data-scroll-viewport="true"] {
+    scroll-padding-block-start: var(--tm-document-ruler-block-size, 0px);
+}
+
+/* ── B: block visualisation and non-printing marks (View > Show blocks / Non-printing characters) ──────────── */
+
+.tm-document-canvas-block-visualization-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.tm-document-canvas-block-boundary {
+    position: absolute;
+    border: var(--tm-border-width) dashed color-mix(in srgb, var(--tm-color-primary) 68%, transparent);
+    border-radius: var(--tm-radius-sm);
+    background: color-mix(in srgb, var(--tm-color-primary) 6%, transparent);
+}
+
+.tm-document-canvas-nonprinting-mark {
+    position: absolute;
+    color: var(--tm-color-primary);
+    font: var(--tm-font-weight-semibold) var(--tm-font-size-sm) / 1 var(--tm-font-sans);
+    opacity: 0.72;
+}
+
+/* ── E: presence of a remote collaborator (the colour of the user is runtime: --tm-document-canvas-presence-color is set inline) ── */
+
+.tm-document-canvas-presence {
+    position: absolute;
+    inset: 0;
+    z-index: 12;
+    pointer-events: none;
+}
+
+.tm-document-canvas-presence__cursor {
+    position: absolute;
+    inline-size: 2px;
+    min-block-size: var(--tm-space-4);
+    border-radius: var(--tm-radius-sm);
+    background: var(--tm-document-canvas-presence-color, var(--tm-color-primary));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--tm-document-canvas-presence-color, var(--tm-color-primary)) 32%, transparent);
+}
+
+.tm-document-canvas-presence__label {
+    position: absolute;
+    inset-block-end: 100%;
+    inset-inline-start: 0;
+    max-inline-size: 14rem;
+    overflow: hidden;
+    padding: 1px var(--tm-space-2);
+    border-radius: var(--tm-radius-sm);
+    background: var(--tm-document-canvas-presence-color, var(--tm-color-primary));
+    /* The engine picks the ink by contrast from the user's colour (--tm-document-canvas-presence-ink); the contrast token of the primary colour is the default. */
+    color: var(--tm-document-canvas-presence-ink, var(--tm-color-primary-contrast));
+    font: var(--tm-font-weight-semibold) var(--tm-font-size-xs) / 1.2 var(--tm-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    box-shadow: var(--tm-shadow-sm);
+}
+
+/* ── G: the palette of the canvas chrome (phase 15) ────────────────────────────────────────────────────────
+   Every colour the engine paints as chrome - the text selection, the table range, the object frame and its handles, the caret, the IME underline, the table
+   resize preview, the spelling squiggle and the header / footer edit frame - is a token declared HERE from core tokens. The engine's DOM overlay writes
+   var(--tm-document-canvas-*, <the colour it always had>) inline; the squiggle (a <canvas> cannot read a var()) resolves the same tokens through
+   render/canvas-palette.mjs and repaints when the theme flips. render/canvas-palette.mjs names every token of this section (a test pins the two lists together).
+
+   THE OVERRIDE STORY. A host recolours the chrome on .tm-document-editor (a rule or its style attribute): --tm-document-canvas-accent is the one knob (every stroke,
+   caret and wash derives from it), or any single token. The tokens are declared on the editor root and on a STANDALONE engine host only - never on the host
+   inside an editor, whose own declaration would be nearer to the engine DOM than the editor root and shadow the override.
+
+   THE PAPER. The chrome is drawn ON THE PAPER, and the paper of the page stays white in a dark theme too (the engine paints it). The dark theme's primary is a
+   LIGHT blue (faint on white) and its danger a light red (2.8:1), so the accent and the squiggle clamp the lightness of the brand colour with a relative colour:
+   the brand hue at a lightness that reads on white in BOTH themes - one formula, no theme block of its own (the strict audit forbids one).
+
+   THE FALLBACK. A browser without relative colors (oklch(from ...)) drops the three declarations that use it and the chrome would lose its accent. The
+   `@supports not` block after the rules is a CAPABILITY fallback for exactly those three tokens, never a theme switch: it names core tokens that read on white
+   (primary-700, danger, a gray) and the rest of the palette still derives from the accent. */
+
+.tm-document-editor,
+.tm-document-canvas-engine-host:not(.tm-document-editor .tm-document-canvas-engine-host) {
+    --tm-document-canvas-accent: oklch(from var(--tm-color-primary) min(l, 0.5) c h);
+    --tm-document-canvas-selection-fill: color-mix(in srgb, var(--tm-document-canvas-accent) 28%, transparent);
+    --tm-document-canvas-table-range-fill: color-mix(in srgb, var(--tm-document-canvas-accent) 24%, transparent);
+    --tm-document-canvas-table-range-stroke: var(--tm-document-canvas-accent);
+    --tm-document-canvas-table-resize-stroke: color-mix(in srgb, var(--tm-document-canvas-accent) 90%, transparent);
+    --tm-document-canvas-object-handle-stroke: var(--tm-document-canvas-accent);
+    /* What sits on the paper is white in a dark theme too: a static token, not the theme surface. */
+    --tm-document-canvas-object-handle-fill: var(--tm-color-white);
+    --tm-document-canvas-object-selection-stroke: color-mix(in srgb, var(--tm-document-canvas-accent) 95%, transparent);
+    --tm-document-canvas-caret: var(--tm-document-canvas-accent);
+    --tm-document-canvas-composition-underline: color-mix(in srgb, var(--tm-document-canvas-accent) 92%, transparent);
+    --tm-document-canvas-squiggle-spelling: oklch(from var(--tm-color-danger) min(l, 0.5) c h);
+    --tm-document-canvas-header-footer-dim: color-mix(in srgb, oklch(from var(--tm-color-text-muted) min(l, 0.55) c h) 16%, transparent);
+    --tm-document-canvas-header-footer-frame: color-mix(in srgb, var(--tm-document-canvas-accent) 85%, transparent);
+    --tm-document-canvas-header-footer-label-ink: var(--tm-document-canvas-accent);
+    --tm-document-canvas-header-footer-label-fill: color-mix(in srgb, var(--tm-color-white) 92%, transparent);
+    /* The ink of the note markers and back links of the reading reflow (phase 41): the accent, which already reads on the paper; the layout re-checks the contrast. */
+    --tm-document-canvas-note-ink: var(--tm-document-canvas-accent);
+}
+
+@supports not (color: oklch(from red l c h)) {
+    .tm-document-editor,
+    .tm-document-canvas-engine-host:not(.tm-document-editor .tm-document-canvas-engine-host) {
+        --tm-document-canvas-accent: var(--tm-color-primary-700);
+        --tm-document-canvas-squiggle-spelling: var(--tm-color-danger);
+        --tm-document-canvas-header-footer-dim: color-mix(in srgb, var(--tm-color-gray-500) 16%, transparent);
+    }
+}
+
+/* ── F: motion and forced colors ────────────────────────────────────────────────────────────────────── */
+
+/* The caret blinks - unless the reader asked for less motion, which gets a steady caret. */
+@keyframes tm-document-canvas-caret-blink {
+    0%,
+    49% {
+        opacity: 1;
+    }
+
+    50%,
+    100% {
+        opacity: 0;
+    }
+}
+
+.tm-document-canvas-caret {
+    animation: tm-document-canvas-caret-blink 1.06s step-end infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tm-document-canvas-caret {
+        animation: none;
+    }
+}
+
+/* The canvas host sets forced-color-adjust: none (the page must keep its own colours), which every descendant inherits - so the engine overlays are given
+   system colors by REDECLARING THEIR TOKENS (section G): the engine writes var(--tm-document-canvas-*) inline, so no rule has to out-shout an inline colour.
+   The selection and the table range are translucent Highlight washes (an opaque Highlight would hide the text the canvas paints under them). The ruler sits
+   outside the host: the UA maps its colours, but the ticks, the markers and the shading are gradients / borders it does not recolour, so they are redeclared. */
+@media (forced-colors: active) {
+    .tm-document-canvas-ruler-slot,
+    .tm-document-canvas-engine-host {
+        --tm-document-canvas-workspace-background: Canvas;
+    }
+
+    /* Strokes and washes are the Highlight system colour (the selection a translucent wash: an opaque Highlight would hide the text under it). What is drawn ON
+       THE PAPER - which is white under a dark forced-colors theme too, where CanvasText is white - stays dark: a static dark step for the caret and the IME
+       underline (gray-900 would not do, it is white in the dark theme), white handles, a dark tint for the header / footer dim. The squiggle is a canvas drawing
+       (forced colors do not recolour a canvas) and keeps its dark red from section G. */
+    .tm-document-editor,
+    .tm-document-canvas-engine-host:not(.tm-document-editor .tm-document-canvas-engine-host) {
+        --tm-document-canvas-accent: Highlight;
+        --tm-document-canvas-selection-fill: color-mix(in srgb, Highlight 40%, transparent);
+        --tm-document-canvas-table-range-fill: color-mix(in srgb, Highlight 40%, transparent);
+        --tm-document-canvas-table-range-stroke: Highlight;
+        --tm-document-canvas-table-resize-stroke: Highlight;
+        --tm-document-canvas-object-handle-stroke: Highlight;
+        --tm-document-canvas-object-handle-fill: var(--tm-color-white);
+        --tm-document-canvas-object-selection-stroke: Highlight;
+        --tm-document-canvas-caret: var(--tm-color-primary-900);
+        --tm-document-canvas-composition-underline: var(--tm-color-primary-900);
+        --tm-document-canvas-header-footer-dim: color-mix(in srgb, var(--tm-color-primary-900) 12%, transparent);
+        --tm-document-canvas-header-footer-frame: Highlight;
+        --tm-document-canvas-header-footer-label-ink: CanvasText;
+        --tm-document-canvas-header-footer-label-fill: Canvas;
+        --tm-document-canvas-note-ink: var(--tm-color-primary-900);
+    }
+
+    .tm-document-canvas-ruler {
+        border-color: CanvasText;
+        background: Canvas;
+        box-shadow: none;
+    }
+
+    .tm-document-canvas-ruler__track {
+        forced-color-adjust: none;
+        --tm-document-ruler-tick: CanvasText;
+        --tm-document-ruler-shade: color-mix(in srgb, CanvasText 20%, transparent);
+    }
+
+    .tm-document-canvas-ruler__picker,
+    .tm-document-canvas-ruler__tab-stop {
+        forced-color-adjust: none;
+        border-color: CanvasText;
+        background: Canvas;
+        color: CanvasText;
+        box-shadow: none;
+    }
+
+    .tm-document-canvas-ruler__marker--margin-left,
+    .tm-document-canvas-ruler__marker--margin-right {
+        forced-color-adjust: none;
+        background: linear-gradient(to right, transparent calc(50% - 1px), CanvasText calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+    }
+
+    .tm-document-canvas-ruler__marker--first-line,
+    .tm-document-canvas-ruler__marker--left-indent,
+    .tm-document-canvas-ruler__marker--right-indent {
+        forced-color-adjust: none;
+        filter: none;
+    }
+
+    .tm-document-canvas-ruler__marker--first-line {
+        border-block-start-color: CanvasText;
+    }
+
+    .tm-document-canvas-ruler__marker--left-indent,
+    .tm-document-canvas-ruler__marker--right-indent {
+        border-block-end-color: CanvasText;
+    }
+
+    .tm-document-canvas-ruler__marker--left-indent::after {
+        background: CanvasText;
+    }
+
+    .tm-document-canvas-ruler__picker:focus-visible,
+    .tm-document-canvas-ruler__marker:focus-visible,
+    .tm-document-canvas-ruler__tab-stop:focus-visible {
+        outline-color: Highlight;
+    }
+
+    .tm-document-canvas-engine-host .tm-document-canvas-block-boundary {
+        border-color: CanvasText;
+        background: transparent;
+    }
+
+    .tm-document-canvas-engine-host .tm-document-canvas-nonprinting-mark {
+        color: CanvasText;
+        opacity: 1;
+    }
+
+    .tm-document-canvas-engine-host .tm-document-canvas-presence__cursor {
+        background: CanvasText;
+        box-shadow: none;
+    }
+
+    .tm-document-canvas-engine-host .tm-document-canvas-presence__label {
+        border: var(--tm-border-width) solid CanvasText;
+        background: Canvas;
+        color: CanvasText;
+        box-shadow: none;
+    }
+}

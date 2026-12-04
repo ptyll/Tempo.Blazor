@@ -89,13 +89,12 @@ public sealed class DocumentEditorCanvasToolbarIconsE2ETests : WasmTestBase
         await OpenDocumentAsync(page);
 
         var output = CreateOutputDirectory("phase14-header-footer-tab");
-        await page.EvaluateAsync(
+        await CanvasInteropBridge.EvaluateAsync(page,
             """
             () => {
                 const host = document.querySelector('[data-testid="document-canvas-engine-host"]');
                 const handle = host?.getAttribute('data-canvas-engine-handle') || '';
-                return import('/_content/Tempo.Blazor.DocumentEditor/js/document-editor-canvas/interop.mjs')
-                    .then(module => module.editHeaderFooter(handle, 'Header'));
+                return window.__tmCanvasInterop.editHeaderFooter(handle, 'Header');
             }
             """);
         await page.GetByTestId("document-ribbon-tab-header-footer").WaitForAsync(new LocatorWaitForOptions { Timeout = 10_000 });
@@ -111,7 +110,7 @@ public sealed class DocumentEditorCanvasToolbarIconsE2ETests : WasmTestBase
 
     private async Task OpenDocumentAsync(IPage page)
     {
-        await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?documentId={ContractDocumentId}", WaitUntilState.DOMContentLoaded);
+        await GotoAppReadyAsync(page, $"{BaseUrl}/document-editor?bounded=false&documentId={ContractDocumentId}", WaitUntilState.DOMContentLoaded);
         await page.WaitForSelectorAsync(
             "[data-testid='document-canvas-engine-host'][data-canvas-engine-ready='true']",
             new PageWaitForSelectorOptions { State = WaitForSelectorState.Attached, Timeout = 120_000 });

@@ -23,13 +23,21 @@ public class PinOnTopE2ETests : WasmTestBase
     private static readonly string ShotDir = Path.Combine(
         TestContextHelper.RepositoryRoot, "tests", "Tempo.Blazor.E2E", "__screenshots__", "pin-on-top");
 
+    /// <summary>
+    /// Takes the screenshot and asserts it is a real capture. The PNG under <c>__screenshots__/pin-on-top/</c> is written ONLY when
+    /// <c>TM_WRITE_BASELINES</c> is set (the tracked files stay put on an ordinary run, which used to dirty the working tree every time).
+    /// </summary>
     private async Task ShotAsync(IPage page, string name)
     {
+        var bytes = await page.ScreenshotAsync(new PageScreenshotOptions { Type = ScreenshotType.Png, Timeout = 60_000 });
+        Assert.IsTrue(bytes.Length > 2 * 1024, $"screenshot {name}.png must be a real capture, got {bytes.Length} bytes");
+        if (!BaselineGeneratorTestBase.WritesAllowed)
+        {
+            return;
+        }
+
         Directory.CreateDirectory(ShotDir);
-        var path = Path.Combine(ShotDir, name + ".png");
-        await page.ScreenshotAsync(new PageScreenshotOptions { Path = path, Type = ScreenshotType.Png, Timeout = 60_000 });
-        var info = new FileInfo(path);
-        Assert.IsTrue(info.Length > 2 * 1024, $"screenshot {name}.png must be a real capture, got {info.Length} bytes");
+        await File.WriteAllBytesAsync(Path.Combine(ShotDir, name + ".png"), bytes);
     }
 
     private async Task<IPage> OpenPageAsync(int width = 1440, int height = 900, bool dark = false)

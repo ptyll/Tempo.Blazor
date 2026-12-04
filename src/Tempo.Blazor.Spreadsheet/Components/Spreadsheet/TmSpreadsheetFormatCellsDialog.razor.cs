@@ -20,6 +20,9 @@ public partial class TmSpreadsheetFormatCellsDialog
 
     private string CategoryLabelDomId => $"spreadsheet-fcd-category-label-{_idSuffix}";
 
+    /// <summary>The DOM id of a form control, so its visible <c>&lt;label for&gt;</c> names it (the axe <c>label</c> rule); unique per dialog instance.</summary>
+    private string FieldId(string name) => $"spreadsheet-fcd-{name}-{_idSuffix}";
+
     [Parameter, EditorRequired] public SpreadsheetCellStyle Style { get; set; } = new();
     [Parameter, EditorRequired] public EventCallback<SpreadsheetCellStyle> OnApply { get; set; }
     [Parameter, EditorRequired] public EventCallback OnClose { get; set; }

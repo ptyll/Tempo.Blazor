@@ -326,16 +326,9 @@ export function createLineBreakerModule(options) {
                             stop.rect.x += shift;
                         }
                     });
-                    // R.5.16 fix — materializeLineDraft applies the alignment shift only to its
-                    // THROWAWAY (sortObject-cloned) ranges, so the offset never reached the real
-                    // rendered segments. `current.segments` holds this line's live segment refs (the
-                    // same objects pushed to the global `segments` array), tagged with rangeIndex.
-                    current.segments.forEach(function (segment) {
-                        if (Number(segment.rangeIndex || 0) === Number(key)) {
-                            if (segment.rect) segment.rect.x += shift;
-                            if (segment.objectRect) segment.objectRect.x += shift;
-                        }
-                    });
+                    // The alignment shift of the SEGMENTS is applied by materializeLineDraft: its ranges hold the live segment refs (sortObject is a pass-through since
+                    // the cold-layout optimization), so shifting them here again moved every centre / right aligned segment by the shift TWICE (the text was painted
+                    // away from its caret stops, in a table cell right off the cell). Only the caret stops, created before the line is materialized, still need it.
                 });
                 y = line.rect.y + line.rect.height + normalizedOptions.lineGap;
                 current = createLineDraft(lines.length,
@@ -377,6 +370,19 @@ export function createLineBreakerModule(options) {
                 return true;
             }
 
+            // Only a paragraph that carries a glue mark pays for the look-ahead.
+            const hasGlue = tokens.some(isGlueToken);
+
+            function glueClusterWidth(list, startIndex, firstWidth) {
+                let total = firstWidth;
+                let glued = isGlueToken(list[startIndex]);
+                for (let next = startIndex + 1; next < list.length && isAdjacentWordToken(list, next - 1, next); next++) {
+                    glued = glued || isGlueToken(list[next]);
+                    total += measureToken(list[next], list[next].text, list[next].style || {}).width;
+                }
+                return glued ? total : firstWidth;
+            }
+
             for (let tokenIndex = 0; tokenIndex < tokens.length; tokenIndex++) {
                 const token = tokens[tokenIndex];
                 if (token.type === 'newline') {
@@ -402,6 +408,18 @@ export function createLineBreakerModule(options) {
                 const tokenStyle = token.style || {};
                 const measurement = measureToken(token, tokenText, tokenStyle);
                 const width = measurement.width;
+                // Glue clusters (reading reflow, note references): a word, the marker run glued to it and the characters after the marker are ONE unit - when the unit does not fit
+                // what is left of the line but fits a fresh one, it moves as a whole instead of being split at a run boundary ("qq" | "1des").
+                if (hasGlue && isWordLikeToken(token) && !isAdjacentWordToken(tokens, tokenIndex - 1, tokenIndex)) {
+                    const clusterWidth = glueClusterWidth(tokens, tokenIndex, width);
+                    const clusterRange = activeRange();
+                    if (clusterWidth > width && clusterRange.segments.length > 0 && clusterRange.usedWidth + clusterWidth > clusterRange.width && clusterWidth <= clusterRange.width) {
+                        moveToNextRangeOrLine();
+                        if (current.invalid) {
+                            return buildLineBreakerFallback(paragraph, service, normalizedOptions, 'invalid-available-interval');
+                        }
+                    }
+                }
                 const isBreakSpace = token.type === 'space';
                 const isNonBreakingToken = token.type === 'nbsp' || token.type === 'nbspSequence';
                 let range = activeRange();
@@ -531,4 +549,16 @@ export function mergeSoftHyphenTokens(tokens) {
 
 function isWordLikeToken(token) {
     return token?.type === 'word' || token?.type === 'longToken';
+}
+
+// Two word tokens that touch (no space between them) belong to the same written word, even when they come from different runs.
+function isAdjacentWordToken(tokens, leftIndex, rightIndex) {
+    const left = tokens[leftIndex];
+    const right = tokens[rightIndex];
+    return !!left && !!right && isWordLikeToken(left) && isWordLikeToken(right) && Number(left.end) === Number(right.start);
+}
+
+// A token of a run marked `noBreakGlue` (the note reference markers of the galley): it never leaves the word it touches.
+function isGlueToken(token) {
+    return Array.isArray(token?.marks) && token.marks.some(mark => String(mark?.type || '').toLowerCase() === 'nobreakglue');
 }

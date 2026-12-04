@@ -37,13 +37,13 @@ public sealed class DocumentEditorCanvasStylesE2ETests : WasmTestBase
             Type = ScreenshotType.Png
         });
 
-        await page.GetByTestId("document-block-style").SelectOptionAsync("Heading1");
-        await page.GetByTestId("document-style-gallery-toggle").ClickAsync();
+        await DocumentEditorRedesignE2EHelpers.SelectRibbonOptionAsync(page, "document-block-style", "Heading1", "Style", "Heading 1");
+        await DocumentEditorRedesignE2EHelpers.ClickRibbonAsync(page, "document-style-gallery-toggle");
         await Assertions.Expect(page.GetByTestId("document-style-gallery")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions { Timeout = 5_000 });
         await page.GetByTestId("document-style-name").FillAsync("Executive Accent");
         await page.GetByTestId("document-style-create").ClickAsync();
         await WaitForMinimumStyleCountAsync(page, initialProbe.StyleCount + 1);
-        await page.GetByTestId("document-block-style").SelectOptionAsync("Heading1");
+        await DocumentEditorRedesignE2EHelpers.SelectRibbonOptionAsync(page, "document-block-style", "Heading1", "Style", "Heading 1");
         await page.GetByTestId("document-style-font-size").FillAsync("26");
         await page.GetByTestId("document-style-modify").ClickAsync();
         await WaitForHeading1FontSizeAsync(page, 26);

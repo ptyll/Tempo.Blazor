@@ -9,6 +9,73 @@ namespace Tempo.Blazor.Tests.Components.DocumentEditor;
 public sealed class TmDocumentImageInspectorTests : LocalizationTestBase
 {
     [Fact]
+    public void ControlsWithoutDelegate_AreNotRendered()
+    {
+        // Phase 1 / DE-2.0: an inspector control whose callback is not bound would do nothing; it is not drawn.
+        var bare = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage(drawing =>
+            {
+                drawing.Source = DocumentImageSource.Url;
+                drawing.Url = "https://example.test/evidence.png";
+            })));
+
+        bare.FindAll("[data-testid='document-image-inspector-link']").Should().BeEmpty();
+        bare.FindAll("[data-testid='document-image-inspector-decorative']").Should().BeEmpty();
+        bare.FindAll("[data-testid='document-image-inspector-lock-anchor']").Should().BeEmpty();
+        bare.FindAll("[data-testid='document-image-inspector-bring-forward']").Should().BeEmpty();
+        bare.FindAll("[data-testid='document-image-inspector-send-backward']").Should().BeEmpty();
+        bare.FindAll("[data-testid='document-image-inspector-section-order']").Should().BeEmpty();
+        foreach (var testId in new[]
+        {
+            "document-image-inspector-alt", "document-image-inspector-caption", "document-image-inspector-caption-toggle",
+            "document-image-inspector-width", "document-image-inspector-height", "document-image-inspector-lock-aspect",
+            "document-image-inspector-reset-size", "document-image-inspector-wrap-square", "document-image-inspector-align-start",
+            "document-image-inspector-position-x", "document-image-inspector-position-y",
+            "document-image-inspector-section-size", "document-image-inspector-section-wrap", "document-image-inspector-section-position"
+        })
+        {
+            bare.FindAll($"[data-testid='{testId}']").Should().BeEmpty($"{testId} has no bound callback");
+        }
+        // The read-only source line replaces the editable URL field.
+        bare.Find("[data-testid='document-image-inspector-asset-info']").Should().NotBeNull();
+
+        var wired = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage(drawing =>
+            {
+                drawing.Source = DocumentImageSource.Url;
+                drawing.Url = "https://example.test/evidence.png";
+                // a floating picture: an inline one has no offset, anchor paragraph or anchor lock (see InlinePicture_*)
+                drawing.Layout = new DocumentObjectLayout { Kind = DocumentObjectLayoutKind.Anchored, Wrap = new DocumentObjectWrap { Mode = DocumentWrapMode.Square } };
+            }))
+            .Add(p => p.UrlChanged, _ => { })
+            .Add(p => p.AltTextChanged, _ => { })
+            .Add(p => p.CaptionChanged, _ => { })
+            .Add(p => p.SizeChanged, _ => { })
+            .Add(p => p.WrapModeChanged, _ => { })
+            .Add(p => p.AlignmentChanged, _ => { })
+            .Add(p => p.PositionChanged, _ => { })
+            .Add(p => p.DecorativeChanged, _ => { })
+            .Add(p => p.LockAnchorChanged, _ => { })
+            .Add(p => p.BringForward, () => { })
+            .Add(p => p.SendBackward, () => { }));
+
+        wired.Find("[data-testid='document-image-inspector-link']").Should().NotBeNull();
+        wired.Find("[data-testid='document-image-inspector-decorative']").Should().NotBeNull();
+        wired.Find("[data-testid='document-image-inspector-lock-anchor']").Should().NotBeNull();
+        wired.Find("[data-testid='document-image-inspector-bring-forward']").Should().NotBeNull();
+        wired.Find("[data-testid='document-image-inspector-send-backward']").Should().NotBeNull();
+        foreach (var testId in new[]
+        {
+            "document-image-inspector-alt", "document-image-inspector-caption", "document-image-inspector-caption-toggle",
+            "document-image-inspector-width", "document-image-inspector-lock-aspect", "document-image-inspector-reset-size",
+            "document-image-inspector-wrap-square", "document-image-inspector-align-start", "document-image-inspector-position-x"
+        })
+        {
+            wired.Find($"[data-testid='{testId}']").Should().NotBeNull($"{testId} renders once its callback is bound");
+        }
+    }
+
+    [Fact]
     public void Inspector_RendersAltWarning_ForActiveDrawingObject_WhenAltTextIsEmpty()
     {
         var cut = Render<TmDocumentImageInspector>(parameters => parameters
@@ -38,6 +105,7 @@ public sealed class TmDocumentImageInspectorTests : LocalizationTestBase
         bool? received = null;
         var cut = Render<TmDocumentImageInspector>(parameters => parameters
             .Add(p => p.Image, ActiveDrawingImage(drawing => drawing.IsDecorative = true))
+            .Add(p => p.AltTextChanged, _ => { })
             .Add(p => p.DecorativeChanged, value => received = value));
 
         cut.Find("[data-testid='document-image-inspector-decorative']")
@@ -65,22 +133,189 @@ public sealed class TmDocumentImageInspectorTests : LocalizationTestBase
     }
 
     [Fact]
-    public void Inspector_WrapButtons_AreIconSegmentsWithAccessibleLabels_ForActiveDrawingObject()
+    public void Inspector_WrapButtons_AreIconTilesWithAVisibleLabel_ForActiveDrawingObject()
     {
+        // Phase 6 / DE-2.2: the wrap tiles carry their name as visible text under the icon, not as screen-reader-only text.
         var cut = Render<TmDocumentImageInspector>(parameters => parameters
-            .Add(p => p.Image, ActiveDrawingImage()));
+            .Add(p => p.Image, ActiveDrawingImage())
+            .Add(p => p.WrapModeChanged, _ => { }));
 
         var square = cut.Find("[data-testid='document-image-inspector-wrap-square']");
         square.QuerySelector(".tm-icon").Should().NotBeNull();
-        square.QuerySelector(".tm-document-editor__sr-only")!.TextContent.Should().NotBeNullOrWhiteSpace();
-        square.GetAttribute("title").Should().NotBeNullOrWhiteSpace();
+        square.QuerySelector(".tm-document-editor__sr-only").Should().BeNull("the label is visible text");
+        var label = square.QuerySelector(".tm-document-image-inspector__tile-label")!;
+        label.TextContent.Should().Be("Square");
+        square.GetAttribute("role").Should().Be("radio");
+        square.GetAttribute("aria-checked").Should().Be("false");
+        square.HasAttribute("aria-pressed").Should().BeFalse("a single choice is a radio of a group, not a toggle button");
+        cut.FindAll("[data-wrap-mode]").Should().HaveCount(7, "seven wrap modes, one tile each");
+        cut.Find("[data-testid='document-image-inspector-wrap-inline']").GetAttribute("aria-checked").Should().Be("true");
+    }
+
+    [Fact]
+    public void Inspector_Alignment_IsASegmentedControlWithText()
+    {
+        var cut = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage())
+            .Add(p => p.AlignmentChanged, _ => { }));
+
+        var group = cut.Find("[data-testid='document-image-inspector-align-center']").ParentElement!;
+        group.ClassList.Should().Contain("tm-document-inspector-form__segmented");
+        group.GetAttribute("role").Should().Be("radiogroup");
+        group.Children.Select(child => child.TextContent.Trim()).Should().Equal("Start", "Center", "End");
+        group.QuerySelectorAll(".tm-document-editor__sr-only").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Inspector_Anchor_ShowsTheResolvedParagraphText_NotTheBlockId()
+    {
+        var cut = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage(drawing =>
+            {
+                drawing.Layout = new DocumentObjectLayout
+                {
+                    Kind = DocumentObjectLayoutKind.Anchored,
+                    Wrap = new DocumentObjectWrap { Mode = DocumentWrapMode.Square },
+                    Anchor = new DocumentObjectAnchor { BlockId = "block-7f3a9c" }
+                };
+            }))
+            .Add(p => p.LockAnchorChanged, _ => { })
+            .Add(p => p.AnchorText, "Project Aurora si klade za cil vybudovat…"));
+
+        var anchor = cut.Find("[data-testid='document-image-inspector-anchor-paragraph']");
+        anchor.TextContent.Should().Contain("Project Aurora si klade za cil vybudovat…");
+        anchor.TextContent.Should().NotContain("block-7f3a9c");
+    }
+
+    [Fact]
+    public void Inspector_Anchor_WithABlockButNoResolvedText_ShowsAGenericLabel_NeverTheBlockId()
+    {
+        var cut = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage(drawing =>
+            {
+                drawing.Layout = new DocumentObjectLayout
+                {
+                    Kind = DocumentObjectLayoutKind.Anchored,
+                    Wrap = new DocumentObjectWrap { Mode = DocumentWrapMode.Square },
+                    Anchor = new DocumentObjectAnchor { BlockId = "block-7f3a9c" }
+                };
+            }))
+            .Add(p => p.LockAnchorChanged, _ => { }));
+
+        var anchor = cut.Find("[data-testid='document-image-inspector-anchor-paragraph']");
+        anchor.TextContent.Should().Contain("Current paragraph").And.NotContain("block-7f3a9c");
+    }
+
+    [Fact]
+    public void Inspector_NumericFields_CarryTheirUnitAsASuffix()
+    {
+        var cut = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage(FloatingLayout))
+            .Add(p => p.SizeChanged, _ => { })
+            .Add(p => p.PositionChanged, _ => { }));
+
+        string Suffix(string testId) => cut.Find($"[data-testid='{testId}']").ParentElement!
+            .QuerySelector(".tm-document-inspector-form__suffix")!.TextContent;
+
+        Suffix("document-image-inspector-width").Should().Be("px");
+        Suffix("document-image-inspector-height").Should().Be("px");
+        Suffix("document-image-inspector-position-x").Should().Be("px");
+        Suffix("document-image-inspector-position-y").Should().Be("px");
+        Suffix("document-image-inspector-rotation").Should().Be("°");
+        cut.Find("[data-testid='document-image-inspector-rotation']").HasAttribute("readonly").Should().BeTrue("rotation editing is backlog");
+    }
+
+    [Fact]
+    public void Inspector_UnitSuffixes_AreTiedToTheirInputs_NotHiddenFromTheAccessibilityTree()
+    {
+        var cut = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage(FloatingLayout))
+            .Add(p => p.SizeChanged, _ => { })
+            .Add(p => p.PositionChanged, _ => { }));
+
+        foreach (var testId in new[]
+        {
+            "document-image-inspector-width", "document-image-inspector-height", "document-image-inspector-rotation",
+            "document-image-inspector-position-x", "document-image-inspector-position-y"
+        })
+        {
+            var input = cut.Find($"[data-testid='{testId}']");
+            var suffix = input.ParentElement!.QuerySelector(".tm-document-inspector-form__suffix")!;
+            suffix.HasAttribute("aria-hidden").Should().BeFalse($"{testId}: a unit is part of the value's meaning");
+            suffix.Id.Should().NotBeNullOrEmpty();
+            input.GetAttribute("aria-describedby").Should().Be(suffix.Id);
+            input.ParentElement!.ClassList.Should().Contain("tm-document-inspector-form__adorned", "the unit sits inside the field");
+        }
+
+        cut.FindAll(".tm-document-inspector-form__suffix").Select(suffix => suffix.Id).Should().OnlyHaveUniqueItems();
+    }
+
+    [Fact]
+    public void Inspector_WrapTiles_UseSevenDistinctIcons()
+    {
+        var cut = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage())
+            .Add(p => p.WrapModeChanged, _ => { }));
+
+        var icons = cut.FindAll("[data-wrap-mode]")
+            .Select(tile => tile.QuerySelector(".tm-icon")!.InnerHtml)
+            .ToList();
+
+        icons.Should().HaveCount(7);
+        icons.Distinct().Should().HaveCount(7, "Tight and Through must not share a picture");
+    }
+
+    [Fact]
+    public void Inspector_WidthHeightRotation_ShareOneThreeColumnRow()
+    {
+        var cut = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage())
+            .Add(p => p.SizeChanged, _ => { }));
+
+        var row = cut.Find("[data-testid='document-image-inspector-width']").Closest(".tm-document-image-inspector__triple")!;
+        row.QuerySelector("[data-testid='document-image-inspector-height']").Should().NotBeNull();
+        row.QuerySelector("[data-testid='document-image-inspector-rotation']").Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Inspector_Sections_AreChevronDisclosures_WithoutFrames()
+    {
+        var cut = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage())
+            .Add(p => p.SizeChanged, _ => { })
+            .Add(p => p.WrapModeChanged, _ => { }));
+
+        cut.FindAll("details").Should().BeEmpty("the sections are the shared disclosure pattern, not <details>");
+        var toggle = cut.Find("[data-testid='document-image-inspector-section-size-toggle']");
+        toggle.GetAttribute("aria-expanded").Should().Be("true");
+        toggle.QuerySelector(".tm-document-inspector-form__chevron").Should().NotBeNull();
+
+        var body = cut.Find("#" + toggle.GetAttribute("aria-controls"));
+        body.HasAttribute("hidden").Should().BeFalse();
+        toggle.Click();
+        cut.Find("[data-testid='document-image-inspector-section-size-toggle']").GetAttribute("aria-expanded").Should().Be("false");
+        cut.Find("#" + toggle.GetAttribute("aria-controls")).HasAttribute("hidden").Should().BeTrue("a folded body stays in the DOM, hidden");
+        cut.Find("[data-testid='document-image-inspector-width']").Should().NotBeNull("its state survives a fold");
+    }
+
+    [Fact]
+    public void Inspector_Header_UsesTheSharedInspectorHeader_AndCanBeHiddenByTheContextHost()
+    {
+        var withHeader = Render<TmDocumentImageInspector>(parameters => parameters.Add(p => p.Image, ActiveDrawingImage()));
+        withHeader.Find("[data-testid='document-inspector-header'] .tm-document-inspector-header__title").TextContent.Should().Be("Image tools");
+
+        var without = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage())
+            .Add(p => p.ShowHeader, false));
+        without.FindAll("[data-testid='document-inspector-header']").Should().BeEmpty("the contextual inspector header already names the panel");
     }
 
     [Fact]
     public void Inspector_CaptionCheckboxReflectsCaption_ForActiveDrawingObject()
     {
         var cut = Render<TmDocumentImageInspector>(parameters => parameters
-            .Add(p => p.Image, ActiveDrawingImage(drawing => drawing.Caption = "Evidence caption")));
+            .Add(p => p.Image, ActiveDrawingImage(drawing => drawing.Caption = "Evidence caption"))
+            .Add(p => p.CaptionChanged, _ => { }));
 
         cut.Find("[data-testid='document-image-inspector-caption-toggle']")
             .HasAttribute("checked").Should().BeTrue();
@@ -145,10 +380,12 @@ public sealed class TmDocumentImageInspectorTests : LocalizationTestBase
                     Wrap = new DocumentObjectWrap { Mode = DocumentWrapMode.Square },
                     Position = new DocumentObjectPosition { HorizontalAlignment = horizontalPosition }
                 };
-            })));
+            }))
+            .Add(p => p.AlignmentChanged, _ => { }));
 
-        cut.Find($"[data-testid='{activeTestId}']").ClassList
-            .Should().Contain("tm-document-image-inspector__swatch--active");
+        cut.Find($"[data-testid='{activeTestId}']").GetAttribute("aria-checked")
+            .Should().Be("true");
+        cut.FindAll("[data-testid^='document-image-inspector-align-'][aria-checked='true']").Should().ContainSingle();
     }
 
     [Fact]
@@ -240,6 +477,64 @@ public sealed class TmDocumentImageInspectorTests : LocalizationTestBase
             await Task.Delay(20);
         }
     }
+
+    // Phase 39 fix round: an inline picture sits in its paragraph - no offset, no anchor paragraph, no anchor lock - and its alignment is the paragraph's.
+    [Fact]
+    public void InlinePicture_OffersNoOffsetAnchorOrLock_ButKeepsTheAlignment_AndExplainsIt()
+    {
+        var cut = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage())
+            .Add(p => p.AlignmentChanged, _ => { })
+            .Add(p => p.PositionChanged, _ => { })
+            .Add(p => p.LockAnchorChanged, _ => { }));
+
+        foreach (var testId in new[] { "document-image-inspector-position-x", "document-image-inspector-position-y", "document-image-inspector-anchor-paragraph", "document-image-inspector-lock-anchor" })
+        {
+            cut.FindAll($"[data-testid='{testId}']").Should().BeEmpty($"{testId}: not offered for an inline picture (hidden, not disabled)");
+        }
+
+        cut.Find("[data-testid='document-image-inspector-align-end']").Should().NotBeNull("the alignment stays");
+        var group = cut.Find("[role='radiogroup'][aria-labelledby]:has([data-testid='document-image-inspector-align-start'])");
+        var hint = cut.Find("[data-testid='document-image-inspector-align-hint']");
+        hint.TextContent.Should().Be("Aligns the paragraph the picture sits in");
+        group.GetAttribute("aria-describedby").Should().Be(hint.Id, "the radiogroup is described by the hint");
+    }
+
+    [Fact]
+    public void FloatingPicture_OffersTheOffsetAnchorAndLock_AndNoInlineHint()
+    {
+        var cut = Render<TmDocumentImageInspector>(parameters => parameters
+            .Add(p => p.Image, ActiveDrawingImage(FloatingLayout))
+            .Add(p => p.AlignmentChanged, _ => { })
+            .Add(p => p.PositionChanged, _ => { })
+            .Add(p => p.LockAnchorChanged, _ => { }));
+
+        foreach (var testId in new[] { "document-image-inspector-position-x", "document-image-inspector-position-y", "document-image-inspector-anchor-paragraph", "document-image-inspector-lock-anchor" })
+        {
+            cut.Find($"[data-testid='{testId}']").Should().NotBeNull(testId);
+        }
+
+        cut.FindAll("[data-testid='document-image-inspector-align-hint']").Should().BeEmpty();
+        cut.Find("[role='radiogroup'][aria-labelledby]:has([data-testid='document-image-inspector-align-start'])").HasAttribute("aria-describedby").Should().BeFalse();
+    }
+
+    [Fact]
+    public void TheRoot_HasNoExplicitRole_AndIsNamedOnlyWhenItStandsAlone()
+    {
+        var standalone = Render<TmDocumentImageInspector>(parameters => parameters.Add(p => p.Image, ActiveDrawingImage()));
+        var root = standalone.Find("[data-testid='document-image-inspector']");
+        root.TagName.Should().Be("SECTION");
+        root.HasAttribute("role").Should().BeFalse("a named <section> is the region landmark; no explicit role");
+        root.GetAttribute("aria-label").Should().NotBeNullOrWhiteSpace("standing alone it is a named region");
+
+        var hosted = Render<TmDocumentImageInspector>(parameters => parameters.Add(p => p.Image, ActiveDrawingImage()).Add(p => p.ShowHeader, false));
+        var hostedRoot = hosted.Find("[data-testid='document-image-inspector']");
+        hostedRoot.HasAttribute("role").Should().BeFalse();
+        hostedRoot.HasAttribute("aria-label").Should().BeFalse("hosted in the side panel (the landmark) it is an unnamed box: no region inside a region");
+    }
+
+    private static void FloatingLayout(DocumentDrawingRun drawing)
+        => drawing.Layout = new DocumentObjectLayout { Kind = DocumentObjectLayoutKind.Anchored, Wrap = new DocumentObjectWrap { Mode = DocumentWrapMode.Square } };
 
     private static ImageBlockContent ActiveDrawingImage(Action<DocumentDrawingRun>? configure = null)
     {

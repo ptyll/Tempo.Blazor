@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Tempo.Blazor.Components.NotionEditor.Services;
 using Tempo.Blazor.NotionEditor.Enums;
 using Tempo.Blazor.NotionEditor.Interfaces;
 using Tempo.Blazor.NotionEditor.Models;
@@ -84,13 +85,13 @@ public partial class TmNotionDbFieldEditor : ComponentBase
         switch (Field.Config)
         {
             case ISelectFieldConfig sel:
-                _options = sel.Options.Select(o => new OptionRowModel(o.Id, o.Name, o.Color)).ToList();
+                _options = sel.Options.Select(o => new OptionRowModel(o.Id, o.Name, PaletteColor(o.Color))).ToList();
                 break;
 
             case IStatusFieldConfig st:
                 _statusGroups = st.Groups
-                    .Select(g => new StatusGroupModel(g.Name, g.Color,
-                        g.Options.Select(o => new OptionRowModel(o.Id, o.Name, o.Color)).ToList()))
+                    .Select(g => new StatusGroupModel(g.Name, PaletteColor(g.Color),
+                        g.Options.Select(o => new OptionRowModel(o.Id, o.Name, PaletteColor(o.Color))).ToList()))
                     .ToList();
                 break;
 
@@ -402,6 +403,13 @@ public partial class TmNotionDbFieldEditor : ComponentBase
     // ARIA state attributes carry the strings "true"/"false" — a bool renders as an empty
     // attribute value (invalid ARIA) or is omitted entirely (plan b75365fb, fáze 4k).
     private static string BoolText(bool value) => value ? "true" : "false";
+
+    /// <summary>
+    /// The colour the editor shows for a stored option colour: a palette name stays, a legacy hex
+    /// maps to the nearest palette colour (so the dot is checked on the first open), anything
+    /// that is not a colour is kept as stored.
+    /// </summary>
+    private static string PaletteColor(string stored) => NotionColorTokens.NearestName(stored) ?? stored;
 
     internal static readonly string[] SelectColors =
         ["gray", "red", "orange", "yellow", "green", "blue", "purple", "pink", "brown"];

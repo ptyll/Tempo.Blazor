@@ -645,6 +645,21 @@
   --tm-paper-ink-muted:        #4b5563;  /* gray-600, 7.6:1 on white (today's diagram ink) */
   --tm-paper-border:           #d1d5db;  /* gray-300, page edge */
   --tm-paper-backdrop:         #f3f4f6;  /* gray-100, area outside the page */
+  /* Marker hues ON the paper (phase 33, decision DE-MARKER-WASH-PARITY): the document editor's comment and
+     revision markers are translucent washes painted on the white page, so their hue is paper-bound too. The
+     themed info/success/danger tokens brighten in dark mode (a lighter hue at the same alpha fades on white), so
+     the markers read weaker there; these literals keep the light-theme intensity in every theme. Declared only
+     here, never in tokens-dark.css, like the rest of the paper tokens. The wash hue carries the 12-18 % fill;
+     the -stroke step carries the underline / strike line at full strength and clears 3:1 on the paper
+     (SC 1.4.11), which the wash hue alone does not. A host re-points the editor's --tm-document-marker-* knobs,
+     not these. */
+  --tm-paper-marker-info:           #06b6d4;  /* comment marker wash (cyan-500) */
+  --tm-paper-marker-info-stroke:    #0e7490;  /* comment underline (cyan-700, 5.4:1 on white) */
+  --tm-paper-marker-success:        #22c55e;  /* insertion revision wash (green-500) */
+  --tm-paper-marker-success-stroke: #15803d;  /* insertion underline (green-700, 5.0:1) */
+  --tm-paper-marker-danger:         #dc2626;  /* deletion revision wash (red-600) */
+  --tm-paper-marker-danger-stroke:  #b91c1c;  /* deletion strike (red-700, 6.5:1) */
+  --tm-paper-marker-change:         #7c3aed;  /* formatting / any other revision: wash and line (violet-600, 5.7:1) */
   /* ── Diagram canvas paints (TG-004) ─────────────────────────
      The DiagramEditor page and everything painted ON it (stencil bodies, BPMN shapes, edge
      labels, table cells). The canvas aliases these as --tm-diagram-paper /
@@ -743,6 +758,12 @@
   --tm-shadow-popover:         var(--tm-shadow-lg);
   /* WCAG 2.5.5 target size. A minimum, not a height: a control may be taller. */
   --tm-touch-target:           2.75rem;
+  /* The "kept" stop of a mask-image gradient. A mask reads only the ALPHA of its color, so this is not painted anywhere and is NOT themed - it must stay opaque in light and dark
+     (a themed text color would not, in a theme with an alpha text token). Used by fades such as the DocumentEditor panel scroll cue. */
+  --tm-mask-opaque:            #000;
+  /* The gap an on-screen keyboard covers at the bottom of the layout viewport: 0 until tm-visual-viewport.js (TmModal.TrackVirtualKeyboard, the
+     DocumentEditor's bounded phone frame) writes the measured length INLINE on the tracked element, which beats this inherited default. */
+  --tm-visual-viewport-inset-block-end: 0px;
   /* TmEditorShell TabletPanelPresentation.Overlay: the width of the overlay drawer / side sheet (capped at 60 % of the editor in the component). A host overrides it on an ancestor. */
   --tm-editor-shell-overlay-width: 20rem;
   /* TmAppShell: the width of the navigation overlay drawer the tablet rail expands into. Declared here (not on the shell root) because the drawer renders BESIDE the frame, outside the root's inheritance tree — a host overrides it on an ancestor. */

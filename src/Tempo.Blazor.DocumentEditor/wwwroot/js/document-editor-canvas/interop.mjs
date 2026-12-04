@@ -1,12 +1,17 @@
 import { createCanvasDocumentEngine } from './entry.mjs';
 import { isDeliberateSelectionNotification } from './selection-cadence.mjs';
 import { buildFormattingState } from './format-state.mjs';
+import { createViewChangeNotifier } from './view/view-change-notifier.mjs';
+import { selectionToRestoreAfterModelRefresh } from './selection/selection-restore.mjs';
 import { extractAnnotations, countModelWords } from './annotations-state.mjs';
 import { clampExportScale, renderDisplayListPageToCanvas } from './render/page-image-export.mjs';
 import { collectRedactedRunIds, translateDisplayListToLayoutSnapshot } from './render/layout-snapshot-export.mjs';
 import { findSigningFieldAtSelection } from './controls/signing-field-selection.mjs';
 import { findContentControlAtSelection } from './controls/content-control-selection.mjs';
 import { extractSigningFields } from './controls/signing-field-areas.mjs';
+import { createPageThumbnails } from './view/page-thumbnails.mjs';
+import { resolvePagesForRequests } from './search/page-for-offset.mjs';
+import { createLayoutProgressWatcher } from './search/layout-progress.mjs';
 
 const instances = new Map();
 let nextInstanceId = 1;
@@ -39,7 +44,18 @@ export function createInteropBridge(engine) {
     };
 }
 
-export function mount(hostElement, mountElement, modelJson, optionsJson, dotNetRef) {
+// The slot the Blazor host renders in front of the host: passed as an element reference by the component; a bare caller that passes none gets the sibling
+// in front of the host when it is marked as the slot.
+function findRulerSlot(host, passed) {
+    if (passed && typeof passed === 'object' && typeof passed.appendChild === 'function') {
+        return passed;
+    }
+
+    const slot = host?.previousElementSibling;
+    return slot?.getAttribute?.('data-canvas-ruler-slot') === 'true' ? slot : null;
+}
+
+export function mount(hostElement, mountElement, modelJson, optionsJson, dotNetRef, rulerSlotElement = null) {
     const host = resolveElement(hostElement, 'Canvas engine host element is required.');
     const mountHost = resolveElement(mountElement, 'Canvas engine mount element is required.');
     const model = parseJson(modelJson, {});
@@ -47,15 +63,21 @@ export function mount(hostElement, mountElement, modelJson, optionsJson, dotNetR
     const handle = `canvas-document-engine-${nextInstanceId++}`;
 
     mountHost.replaceChildren();
+    // Phase 14: the ruler is mounted in the slot in FRONT of the host (outside its scroller, so it can stick - see _document-editor-canvas-chrome.css).
+    const rulerHost = findRulerSlot(host, rulerSlotElement);
+    rulerHost?.replaceChildren();
 
     let state = null;
     const engine = createCanvasDocumentEngine({
         host: mountHost,
+        rulerHost,
         document: mountHost.ownerDocument,
         model,
         pageSettings: options.pageSettings,
         ariaLabel: options.ariaLabel,
+        rulerLabels: options.rulerLabels,
         inputAriaLabel: options.inputAriaLabel,
+        inputId: options.inputId,
         accessibility: options.accessibility,
         contentControlRenderMode: options.contentControlRenderMode,
         signingRoles: options.signingRoles,
@@ -66,6 +88,11 @@ export function mount(hostElement, mountElement, modelJson, optionsJson, dotNetR
         canEdit: options.canEdit,
         trackChanges: options.trackChanges,
         reviewDisplayMode: options.trackChanges?.reviewDisplayMode || options.reviewDisplayMode,
+        autoFit: options.autoFit,
+        // Phase 11: the engine re-fits the page on a resize of the document column on its own; the host learns the new zoom here.
+        // The report is debounced (trailing, ~150 ms) and sent only when the percent / preset / autoFit really changed: a drag of the splitter
+        // re-fits the page every frame, the host needs the zoom it settled on.
+        onViewChanged: () => state?.viewNotifier?.request(),
         onContextMenu: payload => notifyDotNet(dotNetRef, 'OnCanvasContextMenuRequested', payload),
         onSelectionChange: payload => {
             if (!state) {
@@ -78,13 +105,18 @@ export function mount(hostElement, mountElement, modelJson, optionsJson, dotNetR
             // heavy flows. Collapsed selections fall through to the debounced toolbar-sync as before.
             if (payload && typeof payload === 'object' && isDeliberateSelectionNotification(payload)) {
                 payload.uiState = buildUiState(state);
+                state.viewNotifier?.markNotified({ ...engine.commandRuntime.getViewState().zoom, reflow: engine.isReflowActive() });
             }
             notifySelectionChanged(state, payload);
         },
         onCommandPaletteRequested: () => notifyDotNet(dotNetRef, 'OnCanvasCommandPaletteRequested', {}),
         onRibbonFocusRequested: () => notifyDotNet(dotNetRef, 'OnCanvasRibbonFocusRequested', {}),
         onVersionsPanelRequested: () => notifyDotNet(dotNetRef, 'OnCanvasVersionsPanelRequested', {}),
+        onFindStepRequested: direction => notifyDotNet(dotNetRef, 'OnCanvasFindStepRequested', { direction }),
         onAnnotationSelected: payload => notifyDotNet(dotNetRef, 'OnCanvasAnnotationSelected', payload),
+        // Phase 41 (DE-REFLOW-NOTES-BLOCK): a tap / Ctrl+Enter on a note reference of the reading reflow; the host shows the note in a popover / sheet.
+        onNoteActivated: payload => notifyDotNet(dotNetRef, 'OnCanvasNoteActivated', payload),
+        reflowNotes: options.reflowNotes,
         onModelChanged: () => {
             if (!state) {
                 return;
@@ -95,6 +127,8 @@ export function mount(hostElement, mountElement, modelJson, optionsJson, dotNetR
         },
     });
     const result = engine.render();
+    // Fit the page to the column before the host learns the engine is ready (the second paint only happens when the page does not fit).
+    engine.setAutoFitMode(engine.autoFitMode);
     state = {
         engine,
         host,
@@ -104,6 +138,15 @@ export function mount(hostElement, mountElement, modelJson, optionsJson, dotNetR
         dirty: false,
         savedVersion: engine.getSnapshot().modelVersion,
         options,
+        viewNotifier: createViewChangeNotifier({
+            // Phase 31: the reading reflow is part of what the host shows (the zoom pill's checked entry), so it joins the zoom in the change key.
+            read: () => ({ ...engine.commandRuntime.getViewState().zoom, reflow: engine.isReflowActive() }),
+            notify: () => notifyDotNet(dotNetRef, 'OnCanvasViewChanged', { uiState: buildUiState(state) }),
+            // The ready snapshot below already carries the zoom the engine chose at mount.
+            initial: { ...engine.commandRuntime.getViewState().zoom, reflow: engine.isReflowActive() },
+            setTimeout: (callback, delay) => (mountHost.ownerDocument?.defaultView || globalThis).setTimeout(callback, delay),
+            clearTimeout: timer => (mountHost.ownerDocument?.defaultView || globalThis).clearTimeout(timer),
+        }),
     };
     instances.set(handle, state);
     setReadyAttributes(state, true);
@@ -135,6 +178,9 @@ export function dispose(handle) {
         if (state.selectionNotifyTimer) { clear(state.selectionNotifyTimer); state.selectionNotifyTimer = 0; }
     }
 
+    state.viewNotifier?.destroy();
+    unsubscribeLayoutProgress(handle);
+    detachPageThumbnails(handle);
     state.engine.destroy();
     setReadyAttributes(state, false);
     instances.delete(handle);
@@ -167,10 +213,23 @@ export function setModel(handle, modelJson) {
     notifyChanged(state);
 }
 
-export function replaceModel(handle, modelJson) {
+// `options.preserveSelection` is sent by the host ONLY for the mirror refresh that follows a panel edit; every other replacement (accept /
+// reject, template, import, version preview / restore, a document switch) starts from the engine's own selection.
+export function replaceModel(handle, modelJson, options = {}) {
     const state = getInstance(handle);
     const model = parseJson(modelJson, {});
+    const previousModel = state.engine.getModel?.() ?? null;
+    const previousSelection = state.engine.selectionController?.getSelection?.() ?? null;
     state.engine.setModel(model).render();
+    // The host pushes the same document back after a panel edit (the C# mirror refresh): the caret must not jump to the start of it.
+    const restore = selectionToRestoreAfterModelRefresh(previousModel, previousSelection, state.engine.getModel?.() ?? model, state.engine.selectionController?.getSelection?.() ?? null, options ?? {});
+    if (restore) {
+        // A just-reset progressive layout would resolve (and re-resolve, on its idle continuation) the restored caret against a partial
+        // layout: finish the layout first, then put the caret back.
+        state.engine.ensurePointerHitLayout?.();
+        state.engine.selectionController.setSelection(restore);
+    }
+
     state.savedVersion = state.engine.getSnapshot().modelVersion;
     state.dirty = false;
 }
@@ -218,7 +277,7 @@ export function getAnnotationsJson(handle) {
     // B6: also carry the live word + page count so the status bar stays current without the C# document mirror
     // (no per-edit full marshal). pageCount comes from the already-computed layout; wordCount from the model.
     result.wordCount = countModelWords(model);
-    result.pageCount = Array.isArray(state.engine.lastLayout?.pages) ? state.engine.lastLayout.pages.length : 0;
+    result.pageCount = paginatedPageCount(state);
     // Perf plan N11.5: consumers asserting final page/word counts must wait for layoutComplete —
     // during the progressive first layout the counts only cover the laid-out prefix.
     result.layoutComplete = state.engine.progressiveLayout?.complete !== false;
@@ -251,6 +310,11 @@ export function markSaved(handle) {
     const state = getInstance(handle);
     state.savedVersion = state.engine.getSnapshot().modelVersion;
     state.dirty = false;
+}
+
+/** The host moved the editor under another theme root (or changed a colour token the engine cannot observe): resolve the canvas palette again. */
+export function refreshTheme(handle) {
+    return getInstance(handle).engine.refreshTheme();
 }
 
 export function focus(handle) {
@@ -383,11 +447,29 @@ function readUndoState(state) {
     };
 }
 
+// The PAGINATED page count: the render's pageCount (= displayList.pages = data-canvas-page-count, what getPageMetricsJson
+// reports), never the pre-pagination lastLayout.pages. The status bar keeps the number of the last pull, so a change
+// notification (a find command, any model change) must not pull a different count than the page metrics.
+function paginatedPageCount(state) {
+    // Phase 31: while the screen is the reading reflow's galley its pages are chunks, not pages - the original page count comes from the cached paged plan (never built here).
+    if (state.engine.isReflowActive?.() === true) {
+        return state.engine.knownPagedPageCount();
+    }
+
+    const render = state.engine.lastRender;
+    const rendered = Number(render?.pageCount ?? render?.displayList?.pages?.length);
+    if (Number.isFinite(rendered) && rendered > 0) {
+        return rendered;
+    }
+
+    return Array.isArray(state.engine.lastLayout?.pages) ? state.engine.lastLayout.pages.length : 0;
+}
+
 // Small, primitives-only UI snapshot pushed to .NET alongside the change + deliberate-selection events so the
 // toolbar pressed-state / dirty / undo availability / page count update WITHOUT a round-trip of interop pulls
 // (B2). Everything here is O(selection) or O(1): formatting reads the current selection only, undo reads stack
-// depths, pageCount reads the already-computed layout. Word count stays C#-side for now (it is O(document) and
-// not latency-critical; it rides the debounced reconcile — revisit when the mirror is removed in B6).
+// depths, pageCount reads the already-computed render. The word count is NOT part of it: it is O(document) and comes from the
+// annotation pull (getAnnotationsJson -> countModelWords, the twin of the C# CountWords).
 function buildUiState(state) {
     const undo = readUndoState(state);
     return {
@@ -395,7 +477,7 @@ function buildUiState(state) {
         isDirty: isDirtyForState(state),
         canUndo: undo.canUndo,
         canRedo: undo.canRedo,
-        pageCount: Array.isArray(state.engine.lastLayout?.pages) ? state.engine.lastLayout.pages.length : 0,
+        pageCount: paginatedPageCount(state),
         modelVersion: engineModelVersion(state),
     };
 }
@@ -428,6 +510,34 @@ export function getUndoStateJson(handle) {
     return JSON.stringify(readUndoState(state));
 }
 
+/**
+ * The caret (or the selection's bounding rect) in viewport coordinates: the page-local rect the selection controller reports
+ * plus the page element's client rect. Null when the page is not mounted or the selection has no rect.
+ */
+export function selectionViewportRect(engine, selection) {
+    const rect = selection?.boundingRect || selection?.caretRect;
+    const pageIndex = selection?.boundingRect ? selection.boundingRect.pageIndex : selection?.pageIndex;
+    if (!rect) {
+        return null;
+    }
+
+    const page = engine?.canvasStack?.pages?.get?.(String(pageIndex ?? 0));
+    const bounds = page?.pageElement?.getBoundingClientRect?.();
+    if (!bounds) {
+        return null;
+    }
+
+    // The page-local rect is in unscaled page units; the page is painted at data-canvas-page-zoom-scale, so the viewport rect scales it
+    // (the same model the mini toolbar and the presence overlay use) - without it the popover drifts away from the field when zoomed.
+    const scale = Math.max(0.01, Number(page?.pageElement?.getAttribute?.('data-canvas-page-zoom-scale') || 1) || 1);
+    return {
+        left: bounds.left + (Number(rect.x || 0) || 0) * scale,
+        top: bounds.top + (Number(rect.y || 0) || 0) * scale,
+        width: Math.max(1, (Number(rect.width || 0) || 0) * scale),
+        height: Math.max(1, (Number(rect.height || 0) || 0) * scale),
+    };
+}
+
 export function getSelectionStateJson(handle) {
     const state = getInstance(handle);
     // Phase N2: the selection pull runs after every settled edit (debounced toolbar sync), so it must
@@ -448,6 +558,9 @@ export function getSelectionStateJson(handle) {
         signingField: signingField || null,
         contentControlSelected: contentControl != null,
         contentControl: contentControl || null,
+        // Phase 5 (DE-1.6): where the field is in the VIEWPORT, so the Blazor field popover anchors to it (the same
+        // coordinate model the mini toolbar uses). Only computed for a field - the pull stays O(selection).
+        fieldAnchor: (signingField != null || contentControl != null) ? selectionViewportRect(state.engine, selection) : null,
         pageIndex: Number(selection.pageIndex || 0) || 0,
         anchorBlockId: selection.anchor?.blockId || '',
         anchorOffset: Number(selection.anchor?.offset || 0) || 0,
@@ -541,14 +654,22 @@ export function getNavigationStateJson(handle) {
 export function getPageMetricsJson(handle) {
     const state = getInstance(handle);
     const snapshot = state.engine.getSnapshot();
+    // Phase 31: while the screen is the reading reflow's galley the pages are the ORIGINAL ones - the paged layout (built on demand, cached per model) answers,
+    // and the page the reader is on is the page of the block at the top of the view. Outside the reflow this is the live render itself.
+    const reflowed = state.engine.isReflowActive();
+    const pagedRender = reflowed ? state.engine.getPagedRender() : snapshot.render;
     // The TOTAL page count is the render's allRenderPages (= displayList.pages = data-canvas-page-count), NOT
     // the pre-pagination layout.pages.
-    const renderPages = Array.isArray(snapshot.render?.displayList?.pages) ? snapshot.render.displayList.pages : [];
-    const total = Number(snapshot.render?.pageCount ?? renderPages.length) || renderPages.length;
-    const visible = Array.isArray(snapshot.render?.virtualization?.visiblePageIndexes)
+    const renderPages = Array.isArray(pagedRender?.displayList?.pages) ? pagedRender.displayList.pages : [];
+    const total = Number(pagedRender?.pageCount ?? renderPages.length) || renderPages.length;
+    const visible = !reflowed && Array.isArray(snapshot.render?.virtualization?.visiblePageIndexes)
         ? snapshot.render.virtualization.visiblePageIndexes.map(Number)
         : [];
-    const activePageIndex = visible.length ? Math.max(0, Math.min(Math.max(0, total - 1), visible[0])) : 0;
+    // The page the reader is on comes from the virtualizer (the first page that reaches below the top quarter of the view); the first mounted page is only
+    // the fallback, because the window of mounted pages starts with an overscan page above the view.
+    const planned = reflowed ? state.engine.getReflowActivePageIndex() : Number(snapshot.render?.virtualization?.activePageIndex);
+    const first = Number.isFinite(planned) ? planned : (visible.length ? visible[0] : 0);
+    const activePageIndex = Math.max(0, Math.min(Math.max(0, total - 1), first));
     const indexOf = (page, ordinal) => Number(page?.index ?? ordinal);
     const pages = total > 0
         ? Array.from({ length: total }, (_, ordinal) => {
@@ -572,12 +693,73 @@ export function getPageMetricsJson(handle) {
     });
 }
 
+// Phase 17 (DE-2.3): the page every find result sits on, for the "Page N" of the results list. `requestsJson` is `[{ blockId, offset, length }]` (the block
+// id, the block-text offset and the length of each result); the answer is `{ pages, layoutComplete }`: `pages` has one entry per request, the 1-based page
+// number or `null` for a block the layout has not reached (a page of the progressive layout that is not laid out yet) or does not know, and
+// `layoutComplete` tells a null that will not change from one that is only "not yet". ONE call per result set: the engine's current display list is
+// indexed once.
+export function getBlockPageMapJson(handle, requestsJson) {
+    const state = getInstance(handle);
+    const requests = parseJson(requestsJson, []);
+    // The live render, not getSnapshot(): the full snapshot runs the O(document) command-state walk this read does not need. In the reading reflow
+    // (phase 31) the page of a result is its ORIGINAL page: the paged layout answers, built to completion.
+    const reflowed = state.engine.isReflowActive();
+    const render = reflowed ? state.engine.getPagedRender() : state.engine.lastRender;
+    return JSON.stringify({
+        pages: resolvePagesForRequests(render, requests),
+        layoutComplete: reflowed ? render?.layoutComplete !== false : state.engine.progressiveLayout?.complete !== false,
+    });
+}
+
+// Phase 17: tells the host when the LAYOUT moved (the progressive layout reached more pages or finished, an edit re-paginated), so the find panel refreshes
+// the pages of its results instead of polling. Fed by the engine's render listener (O(1) per render); reported debounced (300 ms by default) and only when
+// the page count / laid pages / completion / model version really changed. `dotNetRef.OnCanvasLayoutProgress(json)` receives `{ pageCount, layoutComplete }`.
+// One subscription per instance (subscribing again replaces it); `unsubscribeLayoutProgress` and `dispose` end it.
+export function subscribeLayoutProgress(handle, dotNetRef, optionsJson) {
+    const state = getInstance(handle);
+    if (!dotNetRef || typeof dotNetRef.invokeMethodAsync !== 'function') {
+        return false;
+    }
+
+    unsubscribeLayoutProgress(handle);
+    const options = parseJson(optionsJson, {});
+    const engine = state.engine;
+    const watcher = createLayoutProgressWatcher({
+        read: () => ({
+            pageCount: Number(engine.lastRender?.pageCount ?? engine.lastRender?.displayList?.pages?.length ?? 0) || 0,
+            laidPages: Number(engine.progressiveLayout?.laidPages ?? 0) || 0,
+            complete: engine.progressiveLayout?.complete !== false,
+            version: Number(engine.modelStore?.getVersion?.() ?? 0) || 0,
+        }),
+        notify: payload => {
+            Promise.resolve(dotNetRef.invokeMethodAsync('OnCanvasLayoutProgress', JSON.stringify(payload))).catch(() => {});
+        },
+        debounceMs: Number(options.debounceMs) > 0 ? Number(options.debounceMs) : 300,
+    });
+    const unsubscribe = engine.addRenderListener(() => watcher.onRender());
+    state.layoutProgress = { watcher, unsubscribe };
+    return true;
+}
+
+export function unsubscribeLayoutProgress(handle) {
+    const state = instances.get(handle);
+    const subscription = state?.layoutProgress;
+    if (!subscription) {
+        return;
+    }
+
+    state.layoutProgress = null;
+    subscription.watcher.dispose();
+    subscription.unsubscribe();
+}
+
 // Signing bridge (plan S2): derive the signing fields (with their multi-page areas) from the engine's
 // current display list. Areas are computed from the layout, never stored — a body field has one area,
 // a header/footer field one per page it renders on (all sharing one field uuid).
 export function getSigningFieldsJson(handle) {
     const state = getInstance(handle);
-    const displayList = state.engine.getSnapshot().render?.displayList;
+    // Phase 31: signing areas are PAGE coordinates - the paged layout, also while the screen is the reflow galley.
+    const displayList = state.engine.getPagedRender()?.displayList;
     return JSON.stringify(extractSigningFields(displayList || {}));
 }
 
@@ -588,7 +770,8 @@ export function getSigningFieldsJson(handle) {
 export function exportPageImages(handle, optionsJson) {
     const state = getInstance(handle);
     const options = parseJson(optionsJson, {});
-    const displayList = state.engine.getSnapshot().render?.displayList;
+    // Phase 31: the page images are the PAGED pages whatever the screen shows.
+    const displayList = state.engine.getPagedRender()?.displayList;
     const pages = Array.isArray(displayList?.pages) ? displayList.pages : [];
     const images = pages.map((_, index) => exportPageDescriptor(state, displayList, index, options));
     return JSON.stringify(images);
@@ -600,7 +783,8 @@ export function exportPageImages(handle, optionsJson) {
 export function getLayoutSnapshotJson(handle) {
     const state = getInstance(handle);
     const snapshot = state.engine.getSnapshot();
-    const displayList = snapshot.render?.displayList;
+    // Phase 31: the print snapshot is the PAGED layout (A4 stays A4 - never the reading galley).
+    const displayList = state.engine.getPagedRender()?.displayList;
     return JSON.stringify(translateDisplayListToLayoutSnapshot(displayList || {}, {
         // Redline printing: tracked changes style the PDF exactly like the canvas markup view.
         revisions: snapshot.model?.revisions,
@@ -614,7 +798,7 @@ export function getLayoutSnapshotJson(handle) {
 export function exportPageImage(handle, pageIndex, optionsJson) {
     const state = getInstance(handle);
     const options = parseJson(optionsJson, {});
-    const displayList = state.engine.getSnapshot().render?.displayList;
+    const displayList = state.engine.getPagedRender()?.displayList;
     return JSON.stringify(exportPageDescriptor(state, displayList, Number(pageIndex) || 0, options));
 }
 
@@ -646,7 +830,78 @@ function clampJpegQuality(quality) {
     return Math.min(1, Math.max(0.1, value));
 }
 
+// Fáze 16: the real page thumbnails of TmDocumentPageNavigator. The navigator root is the Blazor-owned <aside>; the module paints a JS-owned canvas
+// into each of its empty thumbnail spans from the engine's CURRENT display list (no data URL crosses the interop). One session per navigator
+// root: attaching the same root again replaces its session (idempotent), `detachPageThumbnails(handle, root)` ends one, without a root all of them.
+// `optionsJson` `{ "paint": false }` is the KEYS-ONLY session of a host that keeps the placeholder (PageThumbnailMode.Placeholder): the navigator's arrow keys and
+// the active-page follow, no observers and no painting.
+export function attachPageThumbnails(handle, navigatorRoot, optionsJson) {
+    const state = getInstance(handle);
+    if (!navigatorRoot || typeof navigatorRoot.querySelectorAll !== 'function') {
+        return false;
+    }
+
+    const sessions = state.thumbnailSessions || (state.thumbnailSessions = new Map());
+    sessions.get(navigatorRoot)?.destroy();
+    const options = parseJson(optionsJson, {});
+    const engine = state.engine;
+    sessions.set(navigatorRoot, createPageThumbnails({
+        root: navigatorRoot,
+        document: navigatorRoot.ownerDocument || state.mountHost?.ownerDocument,
+        config: options.config || options,
+        // Phase 31: the navigator pictures the ORIGINAL pages (the paged render), also while the screen is the reflow galley.
+        getDisplayList: () => engine.getPagedRender()?.displayList || null,
+        subscribe: listener => engine.addRenderListener(listener),
+    }));
+    return true;
+}
+
+export function detachPageThumbnails(handle, navigatorRoot) {
+    const state = instances.get(handle);
+    const sessions = state?.thumbnailSessions;
+    if (!sessions) {
+        return;
+    }
+
+    if (navigatorRoot) {
+        sessions.get(navigatorRoot)?.destroy();
+        sessions.delete(navigatorRoot);
+        return;
+    }
+
+    for (const session of sessions.values()) {
+        session.destroy();
+    }
+
+    sessions.clear();
+}
+
+// TEST-ONLY (no component calls it): the engine behind a handle, for the node tests that assert on its render (the reading reflow tests).
+export function getEngineForTest(handle) {
+    return getInstance(handle).engine;
+}
+
+// TEST-ONLY (no component calls it): the numbers behind the thumbnail budget tests (paints, cache hits, releases, alive canvases) of one navigator root.
+export function getPageThumbnailStatsJson(handle, navigatorRoot) {
+    const session = instances.get(handle)?.thumbnailSessions?.get(navigatorRoot);
+    return JSON.stringify(session ? session.getStats() : {});
+}
+
+// Phase 12: the reader's place survives a change of the frame around the document (fullscreen, a new Height) - capture before, restore after the render.
+export function captureReadingPosition(handle) {
+    return getInstance(handle).engine.captureReadingPosition();
+}
+
+export function restoreReadingPosition(handle) {
+    return getInstance(handle).engine.restoreReadingPosition();
+}
+
 // B9: scroll a page into view from the navigator (works for virtualized/unmounted pages too).
+// The find panel arms (true) / disarms (false) F3 / Shift+F3 pressed in the document (see CanvasDocumentEngine.requestFindStep).
+export function setFindStepEnabled(handle, enabled) {
+    getInstance(handle).engine.setFindStepEnabled(enabled === true);
+}
+
 export function scrollToPage(handle, pageIndex) {
     const state = getInstance(handle);
     return JSON.stringify(state.engine.scrollToPage(pageIndex) || {});
@@ -779,7 +1034,7 @@ function buildStateSnapshot(state, result) {
         modelVersion: snapshot.modelVersion,
         architectureName: result?.architecture?.name || snapshot.architecture?.name || 'CanvasDocumentEngine',
         pageSurfaceStrategy: result?.architecture?.pageSurfaceStrategy || snapshot.architecture?.pageSurfaceStrategy || 'canvas-per-visible-page',
-        pageCount: snapshot.layout?.pages?.length || 0,
+        pageCount: paginatedPageCount(state) || snapshot.layout?.pages?.length || 0,
     };
 }
 

@@ -1,0 +1,163 @@
+@namespace Tempo.Blazor.Components.DocumentEditor
+@using System.ComponentModel
+@using Microsoft.AspNetCore.Components.Web
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@implements IDisposable
+@implements IDocumentReasonCard
+
+@* Redesign 146c7e1b, phase 29 (DE-RIBBON-DISABLED-REASON-ACCESSIBLE, widened to the header): a plain editor button (the header's Save / Undo / Redo) whose disabled state
+   states its reason. Disabled it is aria-disabled instead of the native disabled (it stays in the Tab order; a click, Enter and Space run nothing), has no native title, a plain
+   aria-label and the reason as its description (aria-describedby -> a visually hidden .tm-toolbar-btn-reason span that is a tooltip on focus, hover and a tap; Escape dismisses it and
+   is kept from the host's own Escape handler while the card shows). Enabled it is an ordinary button with its title hint. Infrastructure of the editor header: not public surface. *@
+<button type="button"
+        class="@Class"
+        title="@(Disabled ? null : EnabledTitle ?? Label)"
+        aria-label="@(Disabled ? Label : EnabledTitle ?? Label)"
+        aria-keyshortcuts="@KeyShortcuts"
+        aria-disabled="@(Disabled ? "true" : null)"
+        aria-describedby="@(Disabled ? _reasonId : null)"
+        data-tm-reason="@(Disabled ? Reason : null)"
+        data-tm-reason-open="@(Disabled && _state.Open && !_state.Dismissed ? "true" : null)"
+        data-tm-reason-dismissed="@(Disabled && _state.Dismissed ? "true" : null)"
+        data-tm-reason-align="@(Disabled ? TooltipAlign : null)"
+        data-command="@Command"
+        data-testid="@TestId"
+        @attributes="StateAttributes"
+        @onclick="ClickAsync">
+    @ChildContent
+    @if (Disabled)
+    {
+        <span id="@_reasonId" class="tm-toolbar-btn-reason" role="tooltip">
+            <span aria-hidden="true">@Label: </span>@Reason
+        </span>
+    }
+</button>
+
+@code {
+    private readonly string _reasonId = $"tm-document-header-reason-{Guid.NewGuid():N}";
+    private ToolbarReasonTooltipState _state = default!;
+
+    [CascadingParameter] private DocumentReasonTooltipCoordinator? Coordinator { get; set; }
+
+    /// <summary>CSS classes of the button.</summary>
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>The command name (<c>data-command</c>).</summary>
+    [Parameter] public string? Command { get; set; }
+
+    /// <summary>The <c>data-testid</c>.</summary>
+    [Parameter] public string? TestId { get; set; }
+
+    /// <summary>The plain label: the accessible name while the button is disabled, and the visible prefix of the reason tooltip.</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+
+    /// <summary>The title and accessible name while the button is enabled (the label, plus for Undo / Redo the step it would run). Defaults to <see cref="Label"/>.</summary>
+    [Parameter] public string? EnabledTitle { get; set; }
+
+    /// <summary>The <c>aria-keyshortcuts</c>.</summary>
+    [Parameter] public string? KeyShortcuts { get; set; }
+
+    /// <summary>Whether the command is unavailable. The button is then aria-disabled and states <see cref="Reason"/>.</summary>
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>The words behind a disabled command; never blank for a disabled button (a blank one falls back to "unavailable").</summary>
+    [Parameter] public string? Reason { get; set; }
+
+    /// <summary><c>end</c> grows the tooltip inward from the trailing edge (a button at the right end of the header); default start.</summary>
+    [Parameter] public string? TooltipAlign { get; set; }
+
+    /// <summary>Raised when the enabled button is activated. Never raised while it is disabled.</summary>
+    [Parameter] public EventCallback OnClick { get; set; }
+
+    /// <summary>The button's content (the icon and label).</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Additional attributes.</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    protected override void OnInitialized() => _state = new ToolbarReasonTooltipState(() => _ = InvokeAsync(StateHasChanged));
+
+    private bool _wasDisabled;
+
+    protected override void OnParametersSet()
+    {
+        // The command became available again: nothing of the period it was disabled in (a tapped or dismissed card, a focus / hover that never saw its blur / leave, the timer) may come
+        // back with the next one, and the editor must not keep this button as its tapped card.
+        if (_wasDisabled && !Disabled)
+        {
+            _state.Clear();
+            Coordinator?.Release(this);
+        }
+
+        _wasDisabled = Disabled;
+
+        if (Disabled && string.IsNullOrWhiteSpace(Reason))
+        {
+            Reason = Loc["TmDocumentEditor_CommandDisabledUnavailable"];
+        }
+    }
+
+    // The state events exist only while the button is disabled (an enabled button re-renders on none of them). No key is ever swallowed: the Escape that dismisses the card only
+    // MARKS the editor's coordinator, so the editor's own Escape handling skips that one keydown.
+    private Dictionary<string, object>? StateAttributes
+    {
+        get
+        {
+            if (!Disabled)
+            {
+                return AdditionalAttributes;
+            }
+
+            var attributes = new Dictionary<string, object>
+            {
+                ["onkeydown"] = EventCallback.Factory.Create<KeyboardEventArgs>(this, args =>
+                {
+                    if (_state.OnKeyDown(args))
+                    {
+                        Coordinator?.MarkEscapeConsumed();
+                    }
+                }),
+                ["onfocus"] = EventCallback.Factory.Create(this, _state.OnFocus),
+                ["onblur"] = EventCallback.Factory.Create(this, _state.OnBlur),
+                ["onmouseenter"] = EventCallback.Factory.Create(this, _state.OnEnter),
+                ["onmouseleave"] = EventCallback.Factory.Create(this, _state.OnLeave),
+            };
+            if (AdditionalAttributes is not null)
+            {
+                foreach (var pair in AdditionalAttributes)
+                {
+                    attributes[pair.Key] = pair.Value;
+                }
+            }
+
+            return attributes;
+        }
+    }
+
+    private Task ClickAsync()
+    {
+        if (Disabled)
+        {
+            // The one gate: Enter / Space on a native button become this click, and a disabled command runs nothing.
+            Coordinator?.Activate(this);
+            _state.Reveal();
+            return Task.CompletedTask;
+        }
+
+        return OnClick.InvokeAsync();
+    }
+
+    /// <inheritdoc />
+    void IDocumentReasonCard.CloseReason()
+    {
+        _state.Close();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Coordinator?.Release(this);
+        _state.Dispose();
+    }
+}

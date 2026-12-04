@@ -61,6 +61,7 @@ export function createCanvasRevisionOverlay(options = {}) {
             .map(marker => withPagePlacement(marker, canvasStack));
         reconcileRevisionElements(doc, root, markers);
         root.setAttribute('data-canvas-revision-marker-count', String(markers.length));
+        root.setAttribute('data-canvas-revision-count', String(revisionCountOf(markers)));
         root.setAttribute('data-canvas-review-display-mode', reviewMode);
         root.setAttribute('data-canvas-revision-selected-id', selectedRevisionId);
         return snapshot();
@@ -71,7 +72,7 @@ export function createCanvasRevisionOverlay(options = {}) {
         for (const child of Array.from(root.children || [])) {
             const active = child.getAttribute?.('data-revision-id') === selectedRevisionId;
             const type = child.getAttribute?.('data-canvas-revision-type') || 'insertion';
-            child.className = classNameForRevision(type, active);
+            child.className = classNameForRevision(type, active, child.getAttribute?.('data-canvas-revision-simple') === 'true');
             child.setAttribute?.('data-canvas-revision-selected', String(active));
         }
 
@@ -96,6 +97,8 @@ export function createCanvasRevisionOverlay(options = {}) {
     function snapshot() {
         return {
             markerCount: markers.length,
+            // A revision that wraps is ONE revision and several markers: the count of distinct ids is what a reader (and a test) means by "how many revisions".
+            revisionCount: revisionCountOf(markers),
             reviewMode,
             selectedRevisionId,
             markers: markers.map(marker => ({ ...marker })),
@@ -128,12 +131,24 @@ export function buildRevisionMarkers(model, render, options = {}) {
     const markers = [];
     const used = new Set();
 
+    // One revision is ONE OR MORE rectangles: a changed range that wraps onto the next line (or runs on to the next page) is a revisionAnchor
+    // per text run, and every line of it is underlined - never only the first one. Runs that touch on the same line are one rectangle, so the
+    // underline of "bold" + "er" is a single stroke that starts where the first run starts and ends where the last one ends.
+    const anchorsByRevision = new Map();
     for (const command of commands.filter(command => command.type === 'revisionAnchor')) {
         const revisionId = String(command.revisionId || '');
         if (!revisionId) {
             continue;
         }
 
+        if (!anchorsByRevision.has(revisionId)) {
+            anchorsByRevision.set(revisionId, []);
+        }
+
+        anchorsByRevision.get(revisionId).push(command);
+    }
+
+    for (const [revisionId, anchors] of anchorsByRevision) {
         const revision = revisions.find(item => item.id === revisionId) || null;
         // A marker must only ever represent a PENDING revision. A revisionAnchor command can still linger for a
         // revision that was just accepted/rejected (e.g. accept-all / reject-all) until the next relayout —
@@ -147,17 +162,25 @@ export function buildRevisionMarkers(model, render, options = {}) {
         }
 
         used.add(revisionId);
-        markers.push(createRevisionMarker({
-            id: `${revisionId}-${markers.length}`,
-            revisionId,
-            blockId: String(command.blockId || revision?.range?.blockId || ''),
-            pageIndex: Number(command.pageIndex || 0) || 0,
-            rect: rectFromCommand(command),
-            type: revision?.type || revisionTypeFromCommand(command),
-            selected: revisionId === selectedRevisionId,
-            simple: reviewMode === REVIEW_DISPLAY_MODES.simpleMarkup,
-            source: 'inline-mark',
-        }));
+        for (const segment of mergeLineSegments(anchors.map(anchor => ({
+            pageIndex: Number(anchor.pageIndex || 0) || 0,
+            blockId: String(anchor.blockId || revision?.range?.blockId || ''),
+            lineIndex: Number.isInteger(anchor.lineIndex) ? anchor.lineIndex : null,
+            rect: rectFromCommand(anchor),
+        })))) {
+            markers.push(createRevisionMarker({
+                id: `${revisionId}-${markers.length}`,
+                revisionId,
+                blockId: segment.blockId,
+                pageIndex: segment.pageIndex,
+                lineIndex: segment.lineIndex ?? null,
+                rect: segment.rect,
+                type: revision?.type || revisionTypeFromCommand(anchors[0]),
+                selected: revisionId === selectedRevisionId,
+                simple: reviewMode === REVIEW_DISPLAY_MODES.simpleMarkup,
+                source: 'inline-mark',
+            }));
+        }
     }
 
     for (const revision of revisions) {
@@ -169,22 +192,20 @@ export function buildRevisionMarkers(model, render, options = {}) {
             continue;
         }
 
-        const range = rectForRevisionRange(revision, commands);
-        if (!range) {
-            continue;
+        const segments = rectsForRevisionRange(revision, commands);
+        for (const range of segments) {
+            markers.push(createRevisionMarker({
+                id: `${revision.id}-${markers.length}`,
+                revisionId: revision.id,
+                blockId: revision.range.blockId,
+                pageIndex: range.pageIndex,
+                rect: range.rect,
+                type: revision.type,
+                selected: revision.id === selectedRevisionId,
+                simple: reviewMode === REVIEW_DISPLAY_MODES.simpleMarkup,
+                source: 'revision-range',
+            }));
         }
-
-        markers.push(createRevisionMarker({
-            id: `${revision.id}-${markers.length}`,
-            revisionId: revision.id,
-            blockId: revision.range.blockId,
-            pageIndex: range.pageIndex,
-            rect: range.rect,
-            type: revision.type,
-            selected: revision.id === selectedRevisionId,
-            simple: reviewMode === REVIEW_DISPLAY_MODES.simpleMarkup,
-            source: 'revision-range',
-        }));
     }
 
     const order = new Map(revisions.map((revision, index) => [revision.id, index]));
@@ -238,29 +259,38 @@ export function applyReviewDecisionAll(model, action, filter = {}) {
     return { changed, model: working, revisionIds: targetIds };
 }
 
+function revisionCountOf(markers) {
+    return new Set(markers.map(marker => marker.revisionId)).size;
+}
+
 function reconcileRevisionElements(doc, root, markers) {
+    // An element is keyed by its revision AND the ordinal of its segment, so a revision that wraps onto a second line keeps both elements
+    // (and their identity across relayouts) instead of collapsing to the first one.
     const existing = new Map();
     for (const child of Array.from(root.children || [])) {
         const id = child.getAttribute?.('data-revision-id');
-        if (id) existing.set(id, child);
+        if (id) existing.set(`${id}#${child.getAttribute?.('data-revision-segment') || '0'}`, child);
     }
 
     const next = [];
     const seen = new Set();
+    const ordinals = new Map();
     for (const marker of markers) {
-        if (seen.has(marker.revisionId)) continue;
-        seen.add(marker.revisionId);
-        let element = existing.get(marker.revisionId);
+        const ordinal = ordinals.get(marker.revisionId) || 0;
+        ordinals.set(marker.revisionId, ordinal + 1);
+        const key = `${marker.revisionId}#${ordinal}`;
+        seen.add(key);
+        let element = existing.get(key);
         if (!element) {
-            element = createRevisionElement(doc, marker);
+            element = createRevisionElement(doc, { ...marker, segment: ordinal });
         } else {
-            applyRevisionElement(element, marker);
+            applyRevisionElement(element, { ...marker, segment: ordinal });
         }
         next.push(element);
     }
 
-    for (const [id, element] of existing) {
-        if (!seen.has(id) && element.parentNode === root) {
+    for (const [key, element] of existing) {
+        if (!seen.has(key) && element.parentNode === root) {
             root.removeChild(element);
         }
     }
@@ -282,6 +312,8 @@ function reconcileRevisionElements(doc, root, markers) {
 function createRevisionElement(doc, marker) {
     const element = doc.createElement('button');
     element.type = 'button';
+    // The root is aria-hidden and the keyboard path to a revision is the panel / the review commands: a focusable button here would be a hidden tab stop.
+    element.setAttribute('tabindex', '-1');
     applyRevisionElement(element, marker);
     return element;
 }
@@ -290,10 +322,12 @@ function applyRevisionElement(element, marker) {
     element.className = classNameForRevision(marker.type, marker.selected, marker.simple);
     element.setAttribute('data-testid', 'document-canvas-revision-marker');
     element.setAttribute('data-revision-id', marker.revisionId);
+    element.setAttribute('data-revision-segment', String(marker.segment || 0));
     element.setAttribute('data-block-id', marker.blockId);
     element.setAttribute('data-page-index', String(marker.pageIndex));
     element.setAttribute('data-canvas-revision-type', marker.type);
     element.setAttribute('data-canvas-revision-selected', String(marker.selected));
+    element.setAttribute('data-canvas-revision-simple', String(marker.simple === true));
     Object.assign(element.style, {
         position: 'absolute',
         left: `${marker.rect.x * marker.scale + marker.pageOffsetX}px`,
@@ -387,10 +421,10 @@ function normalizeRevisionAction(value) {
     return 'pending';
 }
 
-function rectForRevisionRange(revision, commands) {
+function rectsForRevisionRange(revision, commands) {
     const blockId = String(revision.range.blockId || '');
     if (!blockId) {
-        return null;
+        return [];
     }
 
     const start = revision.range.startOffset;
@@ -402,10 +436,99 @@ function rectForRevisionRange(revision, commands) {
         && Number(command.start ?? 0) < end);
     if (textCommands.length === 0) {
         const paragraph = commands.find(command => command.type === 'paragraphBox' && String(command.blockId || '') === blockId);
-        return paragraph ? { pageIndex: Number(paragraph.pageIndex || 0) || 0, rect: rectFromCommand(paragraph) } : null;
+        return paragraph ? [{ pageIndex: Number(paragraph.pageIndex || 0) || 0, blockId, rect: rectFromCommand(paragraph) }] : [];
     }
 
-    return unionCommandRects(textCommands);
+    // The part of each run that lies inside [start, end): a run that straddles the range edge is cut at the edge (the changed characters, not the whole run).
+    return mergeLineSegments(textCommands.map(command => ({
+        pageIndex: Number(command.pageIndex || 0) || 0,
+        blockId,
+        lineIndex: Number.isInteger(command.lineIndex) ? command.lineIndex : null,
+        rect: clipRectToRange(command, start, end),
+    })));
+}
+
+function clipRectToRange(command, start, end) {
+    const rect = rectFromCommand(command);
+    const from = Number(command.start ?? 0);
+    const to = Number(command.end ?? from);
+    const length = to - from;
+    if (!(length > 0) || (start <= from && end >= to) || command.type !== 'textRun') {
+        return rect;
+    }
+
+    const first = Math.max(from, start);
+    const last = Math.min(to, end);
+    const x = rect.x + (rect.width * (first - from)) / length;
+    const right = rect.x + (rect.width * (last - from)) / length;
+    return { x, y: rect.y, width: Math.max(2, right - x), height: rect.height };
+}
+
+// Rectangles of one revision -> one per line. Two rectangles are on the same line when the display list says so (the same block and `lineIndex`: runs of
+// different font sizes on one baseline have different tops) or, without that, when they are on the same page with tops within a pixel. Those of one line whose horizontal
+// spans touch are one stroke. The input order does not matter: the rectangles are sorted by page, line and x first, so the merge is one pass.
+const LINE_TOLERANCE = 1;
+const TOUCH_TOLERANCE = 1.5;
+
+export function mergeLineSegments(segments) {
+    const lines = [];
+    const byKey = new Map();
+    const loose = [];
+    for (const segment of segments) {
+        if (Number.isInteger(segment.lineIndex)) {
+            const key = `${segment.pageIndex}|${segment.blockId}|${segment.lineIndex}`;
+            if (!byKey.has(key)) {
+                byKey.set(key, []);
+            }
+
+            byKey.get(key).push(segment);
+        } else {
+            loose.push(segment);
+        }
+    }
+
+    for (const group of byKey.values()) {
+        lines.push(...mergeRun(group));
+    }
+
+    // No line identity: cluster by page and top (sorted, so a cluster is a contiguous stretch), then merge each cluster.
+    loose.sort((left, right) => left.pageIndex - right.pageIndex || left.rect.y - right.rect.y || left.rect.x - right.rect.x);
+    let cluster = [];
+    for (const segment of loose) {
+        const first = cluster[0];
+        if (first && (first.pageIndex !== segment.pageIndex || segment.rect.y - first.rect.y > LINE_TOLERANCE)) {
+            lines.push(...mergeRun(cluster));
+            cluster = [];
+        }
+
+        cluster.push(segment);
+    }
+
+    if (cluster.length > 0) {
+        lines.push(...mergeRun(cluster));
+    }
+
+    return lines.sort((left, right) => left.pageIndex - right.pageIndex || left.rect.y - right.rect.y || left.rect.x - right.rect.x);
+}
+
+// One line's segments, left to right: a segment that touches the stroke so far extends it, any other starts a new stroke.
+function mergeRun(group) {
+    const ordered = [...group].sort((left, right) => left.rect.x - right.rect.x);
+    const strokes = [];
+    for (const segment of ordered) {
+        const last = strokes[strokes.length - 1];
+        if (last && segment.rect.x <= last.rect.x + last.rect.width + TOUCH_TOLERANCE) {
+            const top = Math.min(last.rect.y, segment.rect.y);
+            const bottom = Math.max(last.rect.y + last.rect.height, segment.rect.y + segment.rect.height);
+            const right = Math.max(last.rect.x + last.rect.width, segment.rect.x + segment.rect.width);
+            last.rect = { x: last.rect.x, y: top, width: right - last.rect.x, height: Math.max(last.rect.height, bottom - top) };
+            continue;
+        }
+
+        strokes.push({ ...segment, rect: { ...segment.rect } });
+    }
+
+    return strokes;
 }
 
 function commandsOf(render) {
@@ -414,20 +537,6 @@ function commandsOf(render) {
         : Array.isArray(render?.commands)
             ? render.commands
             : [];
-}
-
-function unionCommandRects(commands) {
-    const first = commands[0];
-    const pageIndex = Number(first?.pageIndex || 0) || 0;
-    const samePage = commands.filter(command => (Number(command.pageIndex || 0) || 0) === pageIndex);
-    const minX = Math.min(...samePage.map(command => Number(command.x || 0) || 0));
-    const minY = Math.min(...samePage.map(command => Number(command.y || 0) || 0));
-    const maxX = Math.max(...samePage.map(command => (Number(command.x || 0) || 0) + Math.max(1, Number(command.width || 0) || 1)));
-    const maxY = Math.max(...samePage.map(command => (Number(command.y || 0) || 0) + Math.max(1, Number(command.height || 0) || 1)));
-    return {
-        pageIndex,
-        rect: { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
-    };
 }
 
 function rectFromCommand(command) {
@@ -445,7 +554,8 @@ function createRevisionMarker(marker) {
         rect: {
             x: marker.rect.x,
             y: marker.rect.y,
-            width: marker.simple ? 4 : Math.max(8, marker.rect.width),
+            // The width is the changed range itself: a floor above the run would underline the neighbouring character.
+            width: marker.simple ? 4 : Math.max(2, marker.rect.width),
             height: Math.max(14, marker.rect.height),
         },
     };

@@ -2,7 +2,7 @@
   "itemName": "TmDocumentEditor",
   "kind": "Component",
   "category": "Document Editor",
-  "description": "Word-like document editor shell backed by the document editor JSON provider contracts.",
+  "description": "Word-like document editor shell backed by the document editor JSON provider contracts. Since the redesign (plan 146c7e1b, DE-1.1) it lays itself out from its OWN container: LayoutMode=Auto measures the editor through the shared TmLayoutObserver (first frame Desktop) and publishes the resolved mode as data-layout on the root. Desktop (container of 1024 px and more) renders three named regions - [data-region=nav] | [data-region=doc] | [data-region=inspector] - under a header (title, save state, actions; ShowHeader, Title, Subtitle, HeaderStart, HeaderActions) and the ribbon; Tablet (640-1023 px) renders document | inspector with Outline and Pages as inspector tabs; Mobile (below 640 px) renders one column. The size container is .tm-document-editor__main (the workspace and the status bar), NOT the root or the ribbon: a size container is the containing block of fixed descendants and the ribbon pickers, dialogs and the floating root position against the viewport. F6 / Shift+F6 cycle the landmarks header, ribbon, navigation, document, inspector (data-focus-region).",
   "packageId": "Tempo.Blazor.DocumentEditor",
   "namespace": "Tempo.Blazor.Components.DocumentEditor",
   "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentEditor.razor",
@@ -18,6 +18,33 @@
       "default": "\"\"",
       "description": "Stable document id to load from the provider.",
       "editorRequired": true
+    },
+    {
+      "name": "PageFitMode",
+      "type": "DocumentPageFitMode",
+      "isRequired": false,
+      "default": "DocumentPageFitMode.Auto",
+      "description": "How the canvas engine fits the page to the document column. Auto (default) fits the page only when the column is narrower than the page - a desktop container of 1024 - 1400 px next to the docked inspector, a tablet, a phone - and never enlarges it; Off leaves the zoom alone; FitWidth always follows the width. The reader's own zoom wins over the fit until \"Automatic\" (Ctrl+0) or \"Page width\" is chosen. Changing the parameter after mount applies the new mode at once and REPLACES the reader's zoom. A desktop container whose docked inspector would squeeze the fitted page below 75 percent presents the inspector as the overlay sheet instead (decision DE-AUTO-FIT-READABLE-FLOOR)."
+    },
+    {
+      "name": "PhoneReadingMode",
+      "type": "DocumentPhoneReadingMode",
+      "isRequired": false,
+      "default": "DocumentPhoneReadingMode.Reflow",
+      "description": "How the document is shown by default on a PHONE layout (decision DE-PHONE-READING-REFLOW). Reflow (default) lays the text out at the width of the column - the body text at least 16 CSS px (a scale of at most 1.25 over the document's own size when its body is smaller), no sideways scrolling - while the model, its page settings, the export and the print stay the paged A4 page; FitPage keeps the A4 page fitted to the column. Tablet and desktop layouts are not affected. The reader can switch with the zoom pill at any time; a change of this parameter applies at once on a phone. A host that used the fitted A4 page as its phone view (for example with PageFitMode.Off) sets FitPage. Canvas engine only."
+    },
+    {
+      "name": "PageThumbnailMode",
+      "type": "DocumentPageThumbnailMode",
+      "isRequired": false,
+      "default": "DocumentPageThumbnailMode.Auto",
+      "description": "How the page navigator (the Pages list of the left column, the tablet / phone Pages sheet and the print preview's page strip) pictures a page. Auto (default) paints a scaled-down picture of the real page from the engine's display list: lazily (only the pages near the navigator's viewport, a couple of pages per idle frame), at a capped device pixel ratio and backing size, reusing and releasing the canvases, repainting only the pages whose content changed (debounced while typing) and only when a page's layout is complete. Placeholder keeps the static paper placeholder and paints nothing - for hosts that open giant documents. A page the layout has not reached yet, or a failed paint, shows the placeholder in both modes. The page buttons, their \"Page N of M\" names, the active-page marker and the keyboard model (one roving tab stop, arrow keys, Home / End) are the same in both modes. Canvas engine only."
+    },
+    {
+      "name": "Height",
+      "type": "string?",
+      "isRequired": false,
+      "description": "A CSS length (600px, 100%, calc(100dvh - 5rem), clamp(20rem, 80dvh, 60rem), var(--host-height)) that bounds the height of the editor frame. null (default) keeps the editor in the flow of the page: it is as tall as its document and the page scrolls. With a value the frame is a flex column of that height - the header and the ribbon on top, the workspace in the middle, the status bar at the bottom - and the document region of the workspace is the one scroller (both axes), so the status bar is always visible, the horizontal scrollbar of a wide page is reachable without scrolling to the end of the document and the page itself does not scroll. The root gets data-frame=\"bounded\"; the height is the custom property --tm-document-editor-height on the observer wrapper (.tm-document-editor-host), and the root renders no style attribute of its own. Only a number with a unit (px, rem, %, vh/dvh/svh/lvh, cqh, ...) or a calc / min / max / clamp / var expression is accepted; anything else (auto, none, inherit, a value with a semicolon or a brace) is ignored and the editor flows. A percentage needs a parent with a definite height - without one it resolves to auto and the editor flows at its natural height instead of collapsing. Fullscreen is the same frame at 100dvh; the reader's place in the document survives entering and leaving it and a change of Height."
     },
     {
       "name": "PdfForensicWatermark",
@@ -364,6 +391,108 @@
       "isRequired": false,
       "default": "true",
       "description": "Whether local comparison should be used if the comparison provider fails."
+    },
+    {
+      "name": "LayoutMode",
+      "type": "TmLayoutMode",
+      "isRequired": false,
+      "description": "How the editor chooses its layout. Auto (default) measures the editor's own container - a narrow host on a wide screen is a phone layout; the first frame is Desktop. A forced Desktop / Tablet / Mobile pins the layout and never imports the observer. Desktop (container of 1024 px and more): navigation | document | inspector; Tablet (640-1023 px): document | inspector with Outline and Pages as inspector tabs; Mobile (below 640 px): one column."
+    },
+    {
+      "name": "ShowHeader",
+      "type": "bool",
+      "isRequired": false,
+      "description": "Whether the editor renders its header (title, save state, search, undo, redo, print preview, print to PDF when an export provider exists, save). Defaults to true. With false there is no header and Save / Undo / Redo stay in the ribbon quick-access group (the pre-redesign look, minus the in-surface page header)."
+    },
+    {
+      "name": "Title",
+      "type": "string?",
+      "isRequired": false,
+      "description": "Header title. Defaults to the title stored in the document metadata (a localized 'Untitled document' when empty)."
+    },
+    {
+      "name": "Subtitle",
+      "type": "string?",
+      "isRequired": false,
+      "description": "Optional second line of the header (a document type, a project name). Hidden when empty."
+    },
+    {
+      "name": "HeaderStart",
+      "type": "RenderFragment?",
+      "isRequired": false,
+      "description": "Host content rendered at the start of the header, before the title (a back link, a logo)."
+    },
+    {
+      "name": "HeaderActions",
+      "type": "RenderFragment?",
+      "isRequired": false,
+      "description": "Host actions rendered at the end of the header, after Save (Share and similar). The editor itself offers no Share."
+    }
+  ],
+  "cssVariables": [
+    {
+      "name": "--tm-document-canvas-accent",
+      "description": "The ONE-KNOB override of the canvas chrome: the brand primary with its lightness clamped to 0.5 (oklch), so it reads on the white paper in a light AND a dark theme. The caret, the strokes, the selection and table-range washes, the IME underline and the header / footer frame derive from it. Set it on .tm-document-editor (a rule or its style attribute); set --tm-color-primary on the data-theme element (or between it and the editor) to rebrand everything. Declared on the editor root only - never on the engine host inside it."
+    },
+    {
+      "name": "--tm-document-canvas-selection-fill",
+      "description": "Fill of the text selection rectangles (accent 28 %). Forced colors: a translucent Highlight wash."
+    },
+    {
+      "name": "--tm-document-canvas-table-range-fill",
+      "description": "Wash of the cells of a table cell range (accent 24 %). While a cell range is active the text rectangles inside it are not painted."
+    },
+    {
+      "name": "--tm-document-canvas-table-range-stroke",
+      "description": "Outline of a cell of a table cell range (the accent)."
+    },
+    {
+      "name": "--tm-document-canvas-table-resize-stroke",
+      "description": "The column-border line shown while a table column is dragged (accent 90 %)."
+    },
+    {
+      "name": "--tm-document-canvas-object-selection-stroke",
+      "description": "Frame of a selected image / shape / text box (accent 95 %). Forced colors: Highlight."
+    },
+    {
+      "name": "--tm-document-canvas-object-handle-stroke",
+      "description": "Border of the resize, rotate and connector handles (the accent)."
+    },
+    {
+      "name": "--tm-document-canvas-object-handle-fill",
+      "description": "Fill of the handles: white, because the paper is white in a dark theme too."
+    },
+    {
+      "name": "--tm-document-canvas-caret",
+      "description": "Colour of the blinking caret (the accent). Forced colors: a static dark step (the paper is white under a dark forced-colors theme)."
+    },
+    {
+      "name": "--tm-document-canvas-composition-underline",
+      "description": "IME composition underline (the accent, 92 %)."
+    },
+    {
+      "name": "--tm-document-canvas-squiggle-spelling",
+      "description": "The spelling squiggle, painted on a canvas: the danger colour with its lightness clamped to 0.5 so it reads on the white paper (the dark theme's danger is a light red). The engine re-resolves it when the theme flips; call the engine's refreshTheme() after re-parenting the editor under another theme root."
+    },
+    {
+      "name": "--tm-document-canvas-header-footer-dim",
+      "description": "Dim over the body while a header or footer is edited (a neutral that stays dark in a dark theme)."
+    },
+    {
+      "name": "--tm-document-canvas-header-footer-frame",
+      "description": "Dashed frame of the edited header / footer line."
+    },
+    {
+      "name": "--tm-document-canvas-header-footer-label-ink",
+      "description": "Ink of the Header / Footer badge."
+    },
+    {
+      "name": "--tm-document-canvas-header-footer-label-fill",
+      "description": "Fill of the Header / Footer badge (white at 92 %)."
+    },
+    {
+      "name": "--tm-document-canvas-page-shadow",
+      "description": "Elevation of a page of the standalone canvas host: a contact shadow plus the lift (core shadow tokens, redefined for the dark theme); none under forced colors."
     }
   ]
 }

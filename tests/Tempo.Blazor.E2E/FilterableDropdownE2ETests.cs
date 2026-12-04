@@ -47,7 +47,7 @@ public class FilterableDropdownE2ETests : WasmTestBase
     public async Task TmFilterableDropdown_Firefox_ScrollUpThenDown_ListRegainsHeight()
     {
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
-        await using var browser = await playwright.Firefox.LaunchAsync(new BrowserTypeLaunchOptions
+        await using var browser = await FirefoxAvailability.LaunchOrSkipAsync(playwright, new BrowserTypeLaunchOptions
         {
             Headless = !TestContext.Properties.Contains("Headless") || TestContext.Properties["Headless"]?.ToString() != "false",
         });

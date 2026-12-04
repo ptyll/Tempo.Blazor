@@ -3794,6 +3794,10 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor.Spreadsheet/wwwroot/js/spreadsheet-interop.js",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor.Spreadsheet/wwwroot/js/spreadsheet.js",
       "kind": "JavaScript"
     },
@@ -3815,6 +3819,10 @@
     },
     {
       "path": "src/Tempo.Blazor.Spreadsheet/wwwroot/js/__tests__/spreadsheet-canvas-touch.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor.Spreadsheet/wwwroot/js/__tests__/spreadsheet-interop.test.mjs",
       "kind": "JavaScript"
     }
   ],

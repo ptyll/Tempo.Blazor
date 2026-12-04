@@ -350,6 +350,9 @@ public partial class TmDiagramEditor
             await FocusMobileActionBarAsync();
         }
 
+        // Phase 42: the page tabs' focus hand-over (Arrow / Home / End, Add / Duplicate / Delete, a finished rename).
+        await FocusPendingPageTabAsync();
+
         if (!_revealSelectionPending) return;
         _revealSelectionPending = false;
         if (!IsMobileLayout || _document is null || _selectedIds.Length == 0) return;

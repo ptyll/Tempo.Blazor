@@ -317,6 +317,57 @@ public class DocumentEditorCommandRegistryTests
         registry.GetState("save")!.DisabledReasonKey.Should().Be("TmDocumentEditor_CommandDisabledBusy");
     }
 
+    // Phase 34 re-review: a command's contextual reason (where it works, what it needs) describes the COMPUTED state; it never leaks into the
+    // protected or the forced-disable states, where it would name a reason that is not why the command is off.
+    [Fact]
+    public async Task Registry_ProtectedDocument_AlwaysSaysProtected_NotTheCommandsContextualReason()
+    {
+        var registry = new DocumentEditorCommandRegistry();
+        registry.Register(new FuncDocumentEditorCommandEntry(
+            "insertPageBreak", affectsData: true, computeEnabled: _ => true, execute: (_, _) => Task.CompletedTask,
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledBodyOnly"));
+
+        await registry.RefreshAllAsync(ProtectedOutsideContext());
+
+        var state = registry.GetState("insertPageBreak")!;
+        state.IsEnabled.Should().BeFalse();
+        state.DisabledReasonKey.Should().Be("TmDocumentEditor_CommandDisabledProtected");
+    }
+
+    [Theory]
+    [InlineData("TmDocumentEditor_CommandDisabledNothingToUndo")]
+    [InlineData("TmDocumentEditor_CommandDisabledNothingToRedo")]
+    [InlineData("TmDocumentEditor_CommandDisabledBodyOnly")]
+    [InlineData("TmDocumentEditor_CommandDisabledHeaderFooterOnly")]
+    [InlineData("TmDocumentEditor_CommandDisabledNeedsCanvasEngine")]
+    public async Task Registry_ForcedDisable_FallsBackToUnavailable_ForAContextualReason(string contextualKey)
+    {
+        var registry = new DocumentEditorCommandRegistry();
+        registry.Register(new FuncDocumentEditorCommandEntry(
+            "undo", affectsData: true, computeEnabled: _ => true, execute: (_, _) => Task.CompletedTask, disabledReasonKey: contextualKey));
+        registry.AddForceDisableReason("undo", "dialog-open");
+
+        await registry.RefreshAllAsync(EditableContext());
+
+        var state = registry.GetState("undo")!;
+        state.IsEnabled.Should().BeFalse();
+        state.DisabledReasonKey.Should().Be("TmDocumentEditor_CommandDisabledUnavailable", "an enabled-by-state command that a host switched off is not 'nothing to undo'");
+    }
+
+    [Fact]
+    public async Task Registry_ForcedDisable_KeepsTheBusyReason()
+    {
+        var registry = new DocumentEditorCommandRegistry();
+        registry.Register(new FuncDocumentEditorCommandEntry(
+            "save", affectsData: true, computeEnabled: _ => true, execute: (_, _) => Task.CompletedTask,
+            disabledReasonKey: "TmDocumentEditor_CommandDisabledBusy"));
+        registry.AddForceDisableReason("save", "saving");
+
+        await registry.RefreshAllAsync(EditableContext());
+
+        registry.GetState("save")!.DisabledReasonKey.Should().Be("TmDocumentEditor_CommandDisabledBusy");
+    }
+
     [Fact]
     public async Task Registry_ExecuteAsync_DoesNotRunDisabledCommand()
     {

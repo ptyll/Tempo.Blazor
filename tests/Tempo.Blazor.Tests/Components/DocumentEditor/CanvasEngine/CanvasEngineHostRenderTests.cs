@@ -43,6 +43,45 @@ public sealed class CanvasEngineHostRenderTests : LocalizationTestBase
     }
 
     [Fact]
+    public void CanvasEngineHost_RendersTheRulerSlot_AsTheSiblingBeforeTheHost_NotInsideTheHostScroller()
+    {
+        // Phase 14: the ruler sticks to the document region (bounded frame) or to the window (flowing editor). The host is a horizontal scroller
+        // (overflow-x: auto => a scroll container), and a sticky element inside a scroll container sticks to THAT container, which never scrolls
+        // vertically - so the ruler must live in a slot OUTSIDE the host. The engine finds the slot as the previous sibling of the host.
+        SetupCanvasModule();
+        var cut = Render<TmDocumentCanvasEngineHost>(parameters => parameters
+            .Add(p => p.Document, DocumentEditorDocument.Empty("canvas-host-ruler-slot"))
+            .Add(p => p.AriaLabel, "Document editor")
+            .Add(p => p.InputAriaLabel, "Document editor"));
+
+        var host = cut.Find("[data-testid='document-canvas-engine-host']");
+        var slot = host.PreviousElementSibling;
+        slot.Should().NotBeNull();
+        slot!.ClassList.Should().Contain("tm-document-canvas-ruler-slot");
+        slot.GetAttribute("data-canvas-ruler-slot").Should().Be("true");
+        slot.GetAttribute("data-testid").Should().Be("document-canvas-ruler-slot");
+        host.QuerySelector("[data-canvas-ruler-slot]").Should().BeNull("the slot is not a descendant of the host scroller");
+    }
+
+    [Fact]
+    public void CanvasEngineHost_HandsTheRulerSlotAndTheLocalizedPickerLabelsToTheMount()
+    {
+        // Phase 14 fix round: the slot travels as an element reference (the sibling probe is only the fallback of a bare caller), and the two ruler pickers
+        // are named from the localizer - they are focusable buttons, an unnamed one is an accessibility defect.
+        var module = SetupCanvasModule();
+        Render<TmDocumentCanvasEngineHost>(parameters => parameters
+            .Add(p => p.Document, DocumentEditorDocument.Empty("canvas-host-ruler-labels"))
+            .Add(p => p.AriaLabel, "Document editor")
+            .Add(p => p.InputAriaLabel, "Document editor"));
+
+        var mount = module.Invocations.First(invocation => invocation.Identifier == "mount");
+        mount.Arguments.Should().HaveCount(6, "host, mount, model, options, dotnet ref and the ruler slot");
+        mount.Arguments[5].Should().NotBeNull("the slot is passed as an element reference");
+        var options = mount.Arguments[3]?.ToString() ?? string.Empty;
+        options.Should().Contain("\"rulerLabels\"").And.Contain("Tab stop type").And.Contain("Tab stop leader");
+    }
+
+    [Fact]
     public void TmDocumentEditor_CanvasEnginePreview_RendersCanvasHostOnly()
     {
         SetupCanvasModule();
@@ -223,6 +262,59 @@ public sealed class CanvasEngineHostRenderTests : LocalizationTestBase
             Interlocked.Increment(ref CallCount);
             return Task.FromResult(UrlToReturn);
         }
+    }
+
+    private static DocumentEditorDocument DocumentWithText(string text)
+    {
+        var document = DocumentEditorDocument.Empty("canvas-host-preserve");
+        document.Blocks.Add(new DocumentBlock
+        {
+            Id = "p1",
+            Type = DocumentBlockType.Paragraph,
+            Content = new ParagraphBlockContent { Inlines = [new TextRun { Text = text }] }
+        });
+        return document;
+    }
+
+    private static bool? PreserveSelectionOf(Bunit.JSRuntimeInvocation invocation)
+        => invocation.Arguments.Count > 2 && invocation.Arguments[2] is { } options
+            ? (bool?)options.GetType().GetProperty("preserveSelection")!.GetValue(options)
+            : null;
+
+    [Fact]
+    public async Task ModelPush_AsksTheEngineToKeepTheCaret_OnlyForTheMirrorRefreshAfterAPanelEdit()
+    {
+        var module = SetupCanvasModule();
+        module.SetupVoid("replaceModel", _ => true).SetVoidResult();
+        module.SetupVoid("setOptions", _ => true).SetVoidResult();
+        var cut = Render<TmDocumentCanvasEngineHost>(parameters => parameters
+            .Add(p => p.Document, DocumentWithText("one"))
+            .Add(p => p.AriaLabel, "Document editor")
+            .Add(p => p.InputAriaLabel, "Document editor"));
+        cut.WaitForAssertion(() => cut.Instance.IsReady.Should().BeTrue());
+        List<bool?> Pushes() => module.Invocations.Where(i => i.Identifier == "replaceModel").Select(PreserveSelectionOf).ToList();
+        var before = Pushes().Count;
+
+        // An ordinary document swap (accept / reject, a template, a version preview ...): the engine starts from its own selection.
+        cut.Render(parameters => parameters.Add(p => p.Document, DocumentWithText("two")));
+        cut.WaitForAssertion(() => Pushes().Count.Should().Be(before + 1));
+        Pushes().Last().Should().Be(false);
+
+        // The mirror refresh after a panel edit: one push keeps the caret ...
+        cut.Instance.PreserveSelectionOnNextModelPush();
+        cut.Render(parameters => parameters.Add(p => p.Document, DocumentWithText("three")));
+        cut.WaitForAssertion(() => Pushes().Count.Should().Be(before + 2));
+        Pushes().Last().Should().Be(true);
+
+        // ... and the request does not outlive that push.
+        cut.Render(parameters => parameters.Add(p => p.Document, DocumentWithText("four")));
+        cut.WaitForAssertion(() => Pushes().Count.Should().Be(before + 3));
+        Pushes().Last().Should().Be(false);
+
+        // An explicit replacement (import, provider load) never preserves, even with a request pending.
+        cut.Instance.PreserveSelectionOnNextModelPush();
+        await cut.InvokeAsync(() => cut.Instance.ReplaceDocumentAsync(DocumentWithText("five")));
+        Pushes().Last().Should().Be(false);
     }
 
     private BunitJSModuleInterop SetupCanvasModule()

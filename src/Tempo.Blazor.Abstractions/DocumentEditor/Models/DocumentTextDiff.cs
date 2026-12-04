@@ -21,6 +21,13 @@ public sealed class DocumentTextDiffSegment
 
     /// <summary>Segment text.</summary>
     public string Text { get; set; } = string.Empty;
+
+    /// <summary>
+    /// <c>true</c> when the original text had NO whitespace between the previous segment and this one (a changed word followed straight by
+    /// <c>.</c> or <c>,</c>, a word glued to a bracket), so a renderer that lays the segments out in a row must not put a space between them.
+    /// <c>false</c> (the default, also for data produced before the property existed) keeps the historical behavior of one space between segments.
+    /// </summary>
+    public bool AttachedToPrevious { get; set; }
 }
 
 /// <summary>Result of a word-level text diff.</summary>

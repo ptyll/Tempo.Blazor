@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace Tempo.Blazor.Components.DocumentEditor.Registry;
 
 /// <summary>Central registry for named editor commands. Owns the forced-disable stack and read-only gating.</summary>
@@ -13,6 +15,40 @@ public sealed class DocumentEditorCommandRegistry
         new(StringComparer.OrdinalIgnoreCase);
 
     private string? _lastContextSignature;
+
+    /// <summary>
+    /// The REGISTERED commands of decision G2 that are tablet-and-up: equations, the cell properties, comparing against sources, authoring a signing field, document
+    /// protection (<c>protectDocument</c>, <c>markEditableRegion</c>), merging / splitting table cells and - since the phone-surface audit of phase 19 - the
+    /// page-surface aids of the View tab (the ruler and the block outline: a phone renders no ruler even when the host switched it on). Names match case-insensitively.
+    /// On a phone layout (<see cref="DocumentEditorCommandContext.IsPhoneLayout"/>) they are HIDDEN (<see cref="DocumentEditorCommandState.IsVisible"/> is
+    /// <c>false</c>, so the command palette does not list them) and disabled whatever the rest of the context says, so neither the palette nor the keyboard can
+    /// reach what the phone chrome does not render. The set only bites on registered commands: the other G2 members (page layout, creating / renaming /
+    /// deleting a style) are not registry commands - they are toolbar buttons and dialogs the phone chrome simply does not render. <c>toggleRuler</c> is the
+    /// alias of <c>showRuler</c> some hosts register under their own name; it is listed so that alias is hidden too.
+    /// </summary>
+    public static IReadOnlySet<string> PhoneRestrictedCommands { get; } = new[]
+    {
+        "insertEquation", "cellProperties", "compareDocuments", "insertSigningField", "showRuler", "toggleRuler", "showBlocks",
+        "protectDocument", "markEditableRegion", "mergeTableCells", "splitTableCell"
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The commands that act on the PAGE SURFACE (the ruler, the block outline, the non-printing characters): while the comparison replaces the page
+    /// (<see cref="DocumentEditorCommandContext.IsComparing"/>) they have nothing to act on, so they are disabled with
+    /// <c>TmDocumentEditor_UnavailableWhileComparing</c> - on the ribbon and in the command palette - instead of looking available and doing nothing.
+    /// Zoom, fullscreen and print stay: they change the view of the comparison too.
+    /// </summary>
+    public static IReadOnlySet<string> ComparisonDisabledCommands { get; } = new[]
+    {
+        "showRuler", "toggleRuler", "showBlocks", "toggleNonPrintingCharacters"
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The localization key of the reason a command in <see cref="ComparisonDisabledCommands"/> is disabled while the comparison is shown
+    /// (<see cref="DocumentEditorCommandState.DisabledReasonKey"/>); its <see cref="DocumentEditorCommandState.DisabledReason"/> value is <c>"comparing"</c>.
+    /// The other <c>DisabledReason</c> values are <c>"read-only"</c>, <c>"protected"</c> and <c>"unavailable"</c> (and the forced-disable reasons joined by <c>"; "</c>).
+    /// </summary>
+    public const string ComparingReasonKey = "TmDocumentEditor_UnavailableWhileComparing";
 
     /// <summary>
     /// Monotonic counter incremented on every ACTUAL refresh (perf plan N7.3). Consumers can use it
@@ -132,13 +168,28 @@ public sealed class DocumentEditorCommandRegistry
         return true;
     }
 
+    // The contextual reasons name where a command works or what it needs (nothing to undo, body only ...): they describe the COMPUTED state, so a
+    // host that force-disables the command gets the generic reason instead of a sentence that is not why it is off. Busy still holds.
+    private static readonly HashSet<string> ContextualReasonKeys = new(StringComparer.Ordinal)
+    {
+        "TmDocumentEditor_CommandDisabledNothingToUndo",
+        "TmDocumentEditor_CommandDisabledNothingToRedo",
+        "TmDocumentEditor_CommandDisabledBodyOnly",
+        "TmDocumentEditor_CommandDisabledHeaderFooterOnly",
+        "TmDocumentEditor_CommandDisabledNeedsCanvasEngine",
+    };
+
+    private static string? ForcedReasonKey(string? commandKey)
+        => commandKey is not null && ContextualReasonKeys.Contains(commandKey) ? "TmDocumentEditor_CommandDisabledUnavailable" : commandKey;
+
     private static DocumentEditorCommandState BuildState(
         IDocumentEditorCommandEntry command,
         DocumentEditorCommandContext context,
         HashSet<string> forcedDisableReasons)
     {
         var value = command.ComputeValue(context);
-        var isVisible = command.ComputeVisible(context);
+        // A tablet-and-up command is not offered on a phone at all (decision G2): hidden, so the command palette never lists it.
+        var isVisible = command.ComputeVisible(context) && !(context.IsPhoneLayout && PhoneRestrictedCommands.Contains(command.Name));
 
         if (forcedDisableReasons.Count > 0)
         {
@@ -150,7 +201,7 @@ public sealed class DocumentEditorCommandRegistry
                 AffectsData = command.AffectsData,
                 Value = value,
                 DisabledReason = string.Join("; ", forcedDisableReasons),
-                DisabledReasonKey = command.DisabledReasonKey,
+                DisabledReasonKey = ForcedReasonKey(command.DisabledReasonKey),
                 DescriptionKey = command.DescriptionKey,
                 TooltipKey = command.TooltipKey,
                 Category = command.Category,
@@ -191,7 +242,7 @@ public sealed class DocumentEditorCommandRegistry
                 AffectsData = command.AffectsData,
                 Value = value,
                 DisabledReason = "protected",
-                DisabledReasonKey = command.DisabledReasonKey ?? "TmDocumentEditor_CommandDisabledUnavailable",
+                DisabledReasonKey = "TmDocumentEditor_CommandDisabledProtected",
                 DescriptionKey = command.DescriptionKey,
                 TooltipKey = command.TooltipKey,
                 Category = command.Category,
@@ -200,7 +251,10 @@ public sealed class DocumentEditorCommandRegistry
             };
         }
 
-        var isEnabled = command.ComputeEnabled(context);
+        var unavailableWhileComparing = context.IsComparing && ComparisonDisabledCommands.Contains(command.Name);
+        var isEnabled = command.ComputeEnabled(context)
+            && !(context.IsPhoneLayout && PhoneRestrictedCommands.Contains(command.Name))
+            && !unavailableWhileComparing;
         return new DocumentEditorCommandState
         {
             Name = command.Name,
@@ -208,10 +262,12 @@ public sealed class DocumentEditorCommandRegistry
             IsVisible = isVisible,
             AffectsData = command.AffectsData,
             Value = value,
-            DisabledReason = isVisible && isEnabled ? null : "unavailable",
+            DisabledReason = isVisible && isEnabled ? null : unavailableWhileComparing ? "comparing" : "unavailable",
             DisabledReasonKey = isVisible && isEnabled
                 ? null
-                : command.DisabledReasonKey ?? "TmDocumentEditor_CommandDisabledUnavailable",
+                : unavailableWhileComparing
+                    ? ComparingReasonKey
+                    : command.DisabledReasonKey ?? "TmDocumentEditor_CommandDisabledUnavailable",
             DescriptionKey = command.DescriptionKey,
             TooltipKey = command.TooltipKey,
             Category = command.Category,

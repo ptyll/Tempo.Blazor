@@ -405,14 +405,6 @@ public partial class TmDiagramEditor : TmComponentBase, IDisposable
 
     private List<(int Row, int Column)> _selectedTableCells = [];
 
-    // ── Page tabs state ──────────────────────────────────────────────────────
-
-    private string? _pageRenamingId;
-    private string _pageRenameInput = "";
-    private ElementReference _pageRenameInputRef;
-    private string? _pageDragId;
-    private string? _pageDragOverId;
-
     // ── Search panel ─────────────────────────────────────────────────────────
 
     private bool _showSearchPanel;
@@ -463,6 +455,7 @@ public partial class TmDiagramEditor : TmComponentBase, IDisposable
             }
 
             _selectedIds = [];
+            ResetPageTabState();
             EnsureCommandStackForActivePage();
         }
 
@@ -2568,6 +2561,7 @@ public partial class TmDiagramEditor : TmComponentBase, IDisposable
         _selectedIds = [];
         _selectedTableCells.Clear();
         _pageCommandStacks.Clear();
+        ResetPageTabState();
         ActiveCommandStack.Clear();
 
         await OnDocumentChanged(_document);
@@ -2603,6 +2597,7 @@ public partial class TmDiagramEditor : TmComponentBase, IDisposable
         _selectedIds = [];
         _selectedTableCells.Clear();
         _pageCommandStacks.Clear();
+        ResetPageTabState();
         ActiveCommandStack.Clear();
 
         await OnDocumentChanged(_document);
@@ -2656,6 +2651,7 @@ public partial class TmDiagramEditor : TmComponentBase, IDisposable
         _selectedIds = [];
         _selectedTableCells.Clear();
         _pageCommandStacks.Clear();
+        ResetPageTabState();
         ActiveCommandStack.Clear();
         EnsureCommandStackForActivePage();
 
@@ -2789,174 +2785,6 @@ public partial class TmDiagramEditor : TmComponentBase, IDisposable
         var sp = source.Ports.FirstOrDefault(p => p.Side == sourceSide) ?? source.Ports.FirstOrDefault();
         var tp = target.Ports.FirstOrDefault(p => p.Side == targetSide) ?? target.Ports.FirstOrDefault();
         return (sp, tp);
-    }
-
-    // ── Page tabs ────────────────────────────────────────────────────────────
-
-    private void AddPage()
-    {
-        if (_document is null || IsReadOnly) return;
-
-        var newPage = new DiagramPage
-        {
-            Name = $"{Loc["TmDiagramEditor_PageName"]} {_document.Pages.Count + 1}",
-            Width = _document.ActivePage.Width,
-            Height = _document.ActivePage.Height,
-        };
-        _document.Pages.Add(newPage);
-        _document.ActivePageIndex = _document.Pages.Count - 1;
-        EnsureCommandStackForActivePage();
-        _selectedIds = [];
-        _ = RerenderCanvas();
-    }
-
-    private void RemovePage(string pageId)
-    {
-        if (_document is null || IsReadOnly || _document.Pages.Count <= 1) return;
-
-        var index = _document.Pages.FindIndex(p => p.Id == pageId);
-        if (index < 0) return;
-
-        if (_pageCommandStacks.TryGetValue(pageId, out var stack))
-        {
-            stack.OnStackChanged -= OnStackChanged;
-            _pageCommandStacks.Remove(pageId);
-        }
-
-        _document.Pages.RemoveAt(index);
-        if (_document.ActivePageIndex >= _document.Pages.Count)
-            _document.ActivePageIndex = _document.Pages.Count - 1;
-        if (_document.ActivePageIndex < 0)
-            _document.ActivePageIndex = 0;
-
-        EnsureCommandStackForActivePage();
-        _selectedIds = [];
-        _ = RerenderCanvas();
-    }
-
-    private void DuplicatePage(string pageId)
-    {
-        if (_document is null || IsReadOnly) return;
-
-        var source = _document.Pages.FirstOrDefault(p => p.Id == pageId);
-        if (source is null) return;
-
-        var json = System.Text.Json.JsonSerializer.Serialize(source);
-        var copy = System.Text.Json.JsonSerializer.Deserialize<DiagramPage>(json);
-        if (copy is null) return;
-
-        copy.Id = Guid.NewGuid().ToString();
-        copy.Name = $"{source.Name} ({Loc["TmDiagramEditor_CopySuffix"] ?? "copy"})";
-
-        var index = _document.Pages.FindIndex(p => p.Id == pageId);
-        _document.Pages.Insert(index + 1, copy);
-        _document.ActivePageIndex = index + 1;
-        EnsureCommandStackForActivePage();
-        _selectedIds = [];
-        _ = RerenderCanvas();
-    }
-
-    private void SelectPage(string pageId)
-    {
-        if (_document is null) return;
-        var index = _document.Pages.FindIndex(p => p.Id == pageId);
-        if (index < 0 || index == _document.ActivePageIndex) return;
-
-        _document.ActivePageIndex = index;
-        EnsureCommandStackForActivePage();
-        _selectedIds = [];
-        _groupStack.Clear();
-        _ = RerenderCanvas();
-    }
-
-    private void StartRenamePage(string pageId)
-    {
-        if (IsReadOnly) return;
-        var page = _document?.Pages.FirstOrDefault(p => p.Id == pageId);
-        if (page is null) return;
-
-        _pageRenamingId = pageId;
-        _pageRenameInput = page.Name;
-        _ = FocusRenameInputAsync();
-    }
-
-    private async Task FocusRenameInputAsync()
-    {
-        await Task.Yield();
-        try
-        {
-            await _pageRenameInputRef.FocusAsync();
-        }
-        catch
-        {
-            // ignore if element not yet rendered
-        }
-    }
-
-    private void CommitRenamePage(string pageId)
-    {
-        if (_document is null || IsReadOnly) return;
-        var page = _document.Pages.FirstOrDefault(p => p.Id == pageId);
-        if (page is not null && !string.IsNullOrWhiteSpace(_pageRenameInput))
-        {
-            page.Name = _pageRenameInput.Trim();
-        }
-        _pageRenamingId = null;
-        _pageRenameInput = "";
-        _ = RerenderCanvas();
-    }
-
-    private void OnRenamePageKeyDown(KeyboardEventArgs e, string pageId)
-    {
-        if (e.Key == "Enter")
-        {
-            CommitRenamePage(pageId);
-        }
-        else if (e.Key == "Escape")
-        {
-            _pageRenamingId = null;
-            _pageRenameInput = "";
-            _ = RerenderCanvas();
-        }
-    }
-
-    private void OnPageTabDragStart(string pageId)
-    {
-        if (IsReadOnly) return;
-        _pageDragId = pageId;
-    }
-
-    private void OnPageTabDragEnter(string pageId)
-    {
-        if (IsReadOnly || _pageDragId is null || _pageDragId == pageId) return;
-        _pageDragOverId = pageId;
-        StateHasChanged();
-    }
-
-    private void OnPageTabDragLeave()
-    {
-        _pageDragOverId = null;
-        StateHasChanged();
-    }
-
-    private void OnPageTabDrop(string targetPageId)
-    {
-        if (IsReadOnly || _pageDragId is null || _pageDragId == targetPageId) return;
-
-        var sourceIndex = _document?.Pages.FindIndex(p => p.Id == _pageDragId) ?? -1;
-        var targetIndex = _document?.Pages.FindIndex(p => p.Id == targetPageId) ?? -1;
-
-        if (_document is not null && sourceIndex >= 0 && targetIndex >= 0)
-        {
-            var page = _document.Pages[sourceIndex];
-            _document.Pages.RemoveAt(sourceIndex);
-            _document.Pages.Insert(targetIndex, page);
-            _document.ActivePageIndex = targetIndex;
-        }
-
-        _pageDragId = null;
-        _pageDragOverId = null;
-        _ = RerenderCanvas();
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

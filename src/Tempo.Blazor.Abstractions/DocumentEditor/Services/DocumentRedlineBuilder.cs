@@ -92,6 +92,8 @@ public sealed class DocumentRedlineBuilder
         }
 
         var inlines = new List<InlineContent>();
+        var first = true;
+        var previousText = string.Empty;
         foreach (var segment in textDiff.Segments)
         {
             if (segment.Text.Length == 0)
@@ -99,7 +101,15 @@ public sealed class DocumentRedlineBuilder
                 continue;
             }
 
-            var run = new TextRun { Text = segment.Text };
+            // The diff helper folds the whitespace between two segments away and reports only whether the original had none (AttachedToPrevious). The
+            // separator is put back INSIDE the run it leads - an inserted run carries its own, a deleted run its own, an unchanged run an unmarked one - so the
+            // old view (unchanged + deleted) and the new view (unchanged + inserted) of the redline each read their text with the spaces it had.
+            // A segment that already carries its own boundary whitespace (a custom comparison service that keeps it) is not given a second one.
+            var needsSeparator = !first && !segment.AttachedToPrevious && !char.IsWhiteSpace(segment.Text[0]) && !(previousText.Length > 0 && char.IsWhiteSpace(previousText[^1]));
+            var text = needsSeparator ? " " + segment.Text : segment.Text;
+            previousText = segment.Text;
+            first = false;
+            var run = new TextRun { Text = text };
             if (segment.Kind != DocumentTextDiffSegmentKind.Unchanged)
             {
                 var revision = CreateRevision(

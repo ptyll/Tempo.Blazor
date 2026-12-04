@@ -101,6 +101,33 @@
     </div>
 </section>
 
+<!-- Text Area: expand to fullscreen (opt-in AllowExpand, plan 146c7e1b phase 57) -->
+<section class="demo-section" data-testid="forms-textarea-expand-section">
+    <h2 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">@Loc["TmFormsDemo_TextAreaExpandHeading"]</h2>
+    <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">@Loc["TmFormsDemo_TextAreaExpandHint"]</p>
+    <div class="demo-grid demo-grid-2">
+        <div class="showcase-card" data-testid="forms-textarea-expand-card">
+            <TmTextArea Label="@Loc["TmFormsDemo_TextAreaExpandBasic"]" ExpandedTitle="@Loc["TmFormsDemo_TextAreaExpandBasicTitle"]"
+                        Rows="4" MaxLength="500" AllowExpand="true" TestIdPrefix="forms" @bind-Value="_expandNotes" />
+        </div>
+        <div class="showcase-card" data-testid="forms-textarea-expand-readonly-card">
+            <TmTextArea Label="@Loc["TmFormsDemo_TextAreaExpandReadOnly"]" Rows="3" AllowExpand="true" ReadOnly="true"
+                        TestIdPrefix="forms-readonly" Value="@Loc["TmFormsDemo_TextAreaLockedDraft"]" />
+        </div>
+        <div class="showcase-card" data-testid="forms-textarea-expand-controlled-card">
+            <h3 class="text-sm font-medium text-slate-700 dark:text-slate-300 mb-4">@Loc["TmFormsDemo_TextAreaExpandControlled"]</h3>
+            <TmTextArea Label="@Loc["TmFormsDemo_TextAreaExpandBasic"]" Rows="3" AllowExpand="true" TestIdPrefix="forms-controlled"
+                        AriaDescribedBy="forms-expand-hint" @bind-Value="_expandControlled" @bind-Expanded="_expandControlledOpen" />
+            <div class="flex items-center gap-3 mt-3">
+                <TmButton Variant="ButtonVariant.Secondary" OnClick="@(() => _expandControlledOpen = true)"
+                          data-testid="forms-textarea-expand-open-outside">@Loc["TmFormsDemo_TextAreaExpandControlledOpen"]</TmButton>
+                <span class="text-xs text-slate-500 dark:text-slate-400" data-testid="forms-textarea-expand-state">@Loc["TmFormsDemo_TextAreaExpandState", _expandControlledOpen.ToString().ToLowerInvariant()]</span>
+            </div>
+            <p id="forms-expand-hint" class="text-xs text-slate-500 dark:text-slate-400 mt-3">@Loc["TmFormsDemo_TextAreaExpandControlledHint"]</p>
+        </div>
+    </div>
+</section>
+
 <!-- Select & Search -->
 <section class="demo-section">
     <h2 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">Select & Search</h2>
@@ -1225,6 +1252,9 @@
     // The state-comparison card (plan 98c80bc3, Fáze 3, review round B3): the editable twin of the
     // read-only and the disabled samples in the same card.
     private string _statesEditable = string.Empty;
+    private string _expandNotes = string.Empty;
+    private string _expandControlled = string.Empty;
+    private bool _expandControlledOpen;
     private bool _accepted;
     private bool _subscribed;
     private bool _notifications = true;
@@ -1423,7 +1453,9 @@
         if (_focusAmountAfterRender)
         {
             _focusAmountAfterRender = false;
-            await JS.InvokeVoidAsync("eval", "document.getElementById('announce-demo-amount')?.focus();");
+            await using var module = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./_content/Tempo.Blazor.Demo.SharedUI/js/demo-interop.js");
+            await module.InvokeVoidAsync("focusById", "announce-demo-amount");
         }
     }
 

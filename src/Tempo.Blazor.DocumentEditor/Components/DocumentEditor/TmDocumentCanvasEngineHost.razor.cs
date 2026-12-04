@@ -154,6 +154,12 @@ public partial class TmDocumentCanvasEngineHost
         /// <summary>Current canvas zoom preset.</summary>
         public string ZoomPreset { get; set; } = "custom";
 
+        /// <summary>Automatic fit state of the canvas zoom: <c>off</c> (the reader's zoom), <c>narrow</c> or <c>always</c>.</summary>
+        public string ZoomAutoFit { get; set; } = "off";
+
+        /// <summary>Whether the phone's reading reflow is on: the text is laid out at the column width (the zoom is then the reader's text size, starting at the reading scale: the body text at about 16 px, at most 125 %).</summary>
+        public bool ZoomReflow { get; set; }
+
         /// <summary>Whether the current canvas view hides the editor toolbar.</summary>
         public bool ToolbarHidden { get; set; }
 
@@ -234,6 +240,12 @@ public partial class TmDocumentCanvasEngineHost
 
         /// <summary>Canonical wrap mode name.</summary>
         public string WrapMode { get; set; } = "Inline";
+
+        /// <summary>
+        /// The horizontal alignment the picture has on the page (<c>Start</c>, <c>Center</c> or <c>End</c>): its paragraph's for an inline picture, its own for a floating one. Empty
+        /// when the engine reports none (an older engine state), which keeps the inspector's default.
+        /// </summary>
+        public string HorizontalAlignment { get; set; } = string.Empty;
 
         /// <summary>Stacking order value.</summary>
         public double ZIndex { get; set; }
@@ -386,6 +398,50 @@ public partial class TmDocumentCanvasEngineHost
 
         /// <summary>Selected annotation identifier.</summary>
         public string Id { get; set; } = string.Empty;
+    }
+
+    /// <summary>
+    /// A footnote or endnote reference the reader activated in the phone's reading reflow (a tap, or Ctrl+Enter with the caret next to it). Carries the note itself, so the host needs
+    /// no model read to show it. Decision <c>DE-REFLOW-NOTES-BLOCK</c>.
+    /// </summary>
+    public sealed class CanvasEngineNoteActivation
+    {
+        /// <summary>Identifier of the note.</summary>
+        public string NoteId { get; set; } = string.Empty;
+
+        /// <summary>Whether the note is a footnote or an endnote (the shared <see cref="DocumentNoteType"/>; the wire format is the camelCase name).</summary>
+        public DocumentNoteType NoteType { get; set; } = DocumentNoteType.Footnote;
+
+        /// <summary>The marker printed for the note (1, 2, i, ii ...).</summary>
+        public string Marker { get; set; } = string.Empty;
+
+        /// <summary>The plain text of the note; blocks are separated by a line break. Empty for a note without text.</summary>
+        public string Text { get; set; } = string.Empty;
+
+        /// <summary>
+        /// The same text as a structured inline model (emphasis, scripts, code, hyperlinks), one entry per block that holds text; null or empty when the engine sends none (an older engine, an
+        /// empty note), in which case <see cref="Text"/> is shown as plain text. Decision <c>DE-REFLOW-NOTES-RICH-INLINE</c>.
+        /// </summary>
+        public List<DocumentNoteInlineBlock>? Content { get; set; }
+
+        /// <summary>How the note was activated.</summary>
+        public CanvasEngineNoteActivationSource Source { get; set; } = CanvasEngineNoteActivationSource.Pointer;
+
+        /// <summary>The reference marker in viewport coordinates (the popover anchors to it); null when the page is not mounted.</summary>
+        public CanvasEngineViewportRect? Anchor { get; set; }
+
+        /// <summary>Whether the note is an endnote.</summary>
+        public bool IsEndnote => NoteType == DocumentNoteType.Endnote;
+    }
+
+    /// <summary>How a note reference of the reading reflow was activated (<see cref="CanvasEngineNoteActivation.Source"/>).</summary>
+    public enum CanvasEngineNoteActivationSource
+    {
+        /// <summary>A tap or a click on the marker.</summary>
+        Pointer,
+
+        /// <summary>Ctrl+Enter or the context-menu key with the caret next to the marker.</summary>
+        Keyboard
     }
 
     /// <summary>Canvas clipboard image upload request received from JavaScript.</summary>
@@ -570,6 +626,28 @@ public partial class TmDocumentCanvasEngineHost
 
         /// <summary>The content control at the caret, when one is selected (perf plan N2).</summary>
         public CanvasEngineContentControlState? ContentControl { get; set; }
+
+        /// <summary>
+        /// Viewport rectangle of the selected field (signing field or content control), so the field popover can anchor to it.
+        /// Null when no field is selected or its page is not mounted.
+        /// </summary>
+        public CanvasEngineViewportRect? FieldAnchor { get; set; }
+    }
+
+    /// <summary>A rectangle in viewport (client) coordinates, in CSS pixels.</summary>
+    public sealed class CanvasEngineViewportRect
+    {
+        /// <summary>Left edge.</summary>
+        public double Left { get; set; }
+
+        /// <summary>Top edge.</summary>
+        public double Top { get; set; }
+
+        /// <summary>Width (at least 1).</summary>
+        public double Width { get; set; }
+
+        /// <summary>Height (at least 1).</summary>
+        public double Height { get; set; }
     }
 
     /// <summary>
@@ -742,6 +820,16 @@ public partial class TmDocumentCanvasEngineHost
         public bool CanRedo { get; set; }
         public int PageCount { get; set; }
         public long ModelVersion { get; set; }
+    }
+
+    /// <summary>The answer of <c>getBlockPageMapJson</c>: one 1-based page number (or <c>null</c> = not laid out) per requested location.</summary>
+    internal sealed class CanvasEngineBlockPageMap
+    {
+        /// <summary>One entry per requested location, in order.</summary>
+        public int?[] Pages { get; set; } = [];
+
+        /// <summary>Whether the layout is complete: a <c>null</c> page is then final, otherwise the progressive layout may still reach it.</summary>
+        public bool LayoutComplete { get; set; }
     }
 
     /// <summary>Wrapper used to pluck just the pushed <see cref="CanvasEngineUiState"/> out of the selection payload.</summary>

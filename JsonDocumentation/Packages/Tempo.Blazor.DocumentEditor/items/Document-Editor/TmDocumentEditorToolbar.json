@@ -2,7 +2,7 @@
   "itemName": "TmDocumentEditorToolbar",
   "kind": "Component",
   "category": "Document Editor",
-  "description": "Full Word-style ribbon header for the document editor. Presents Home, Insert, Math, Layout, References, Review, and View tabs (plus an optional Header & Footer tab), a quick-access save/undo/redo group, and per-tab command groups such as the block-style gallery, font family and size, character formatting, alignment, spacing, and color pickers.",
+  "description": "The document editor ribbon: Home, Insert, Math, Layout, References, Review and View tabs (plus a contextual Header & Footer tab) and a quick-access save/undo/redo group when the header does not own them. Since DE-1.2 the ribbon is ONE icon row on the core TmToolbar (Overflow=Menu, Popover presentation): no group captions (a TmToolbarGroup is named for assistive technology and for its section in More), groups divided by vertical rules, icon buttons with a tooltip, and a visible label only on the primary calls to action (Link, Comment, Image, Table) in Ribbon mode. Which commands fit is measured by the core tm-toolbar.js; which ones leave is decided by priority (data-priority, declared in DocumentEditorBuiltInToolbar): Secondary before Primary, OverflowOnly commands (less frequent character formatting, paragraph spacing, the debug tools) only ever in the \"More\" menu, a role=menu with grouped sections, arrow keys and typeahead; a toggle is a menuitemcheckbox there. The text labels of Link, Comment, Image and Table give way first (Labels=ShrinkBeforeOverflow) before any command moves to More. The alignment is one item (the current alignment as its icon, a menu of four checked entries), the colour pickers, the image menu and the style gallery have a More form; only the table grid, the equation, symbol, page layout and header/footer popups stay pinned on the bar (they move onto TmOverlayPanel in a later phase).",
   "packageId": "Tempo.Blazor.DocumentEditor",
   "namespace": "Tempo.Blazor.Components.DocumentEditor",
   "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/TmDocumentEditorToolbar.razor",
@@ -11,12 +11,6 @@
     "@using Tempo.Blazor.Components.DocumentEditor"
   ],
   "parameters": [
-    {
-      "name": "CommandRegistry",
-      "type": "DocumentEditorCommandRegistry?",
-      "isRequired": false,
-      "description": "Whether toolbar commands should be disabled for read-only mode."
-    },
     {
       "name": "ActiveHeaderFooterScopeLabel",
       "type": "string?",
@@ -115,6 +109,12 @@
       "type": "bool",
       "isRequired": false,
       "description": "Whether provider-backed image uploads are available."
+    },
+    {
+      "name": "CommandRegistry",
+      "type": "DocumentEditorCommandRegistry?",
+      "isRequired": false,
+      "description": "Whether toolbar commands should be disabled for read-only mode."
     },
     {
       "name": "CurrentBlockStyle",
@@ -227,6 +227,12 @@
       "description": "Whether selected text has mixed highlight colors."
     },
     {
+      "name": "ImagePanelOpen",
+      "type": "bool",
+      "isRequired": false,
+      "description": "Whether the editor's image panel is open; drives the image button's aria-expanded. The editor owns the panel (one panel with the From URL / Upload / Library tabs in the floating root)."
+    },
+    {
       "name": "IsDirty",
       "type": "bool",
       "isRequired": false,
@@ -320,12 +326,6 @@
       "type": "bool",
       "isRequired": false,
       "description": "Whether the current paragraph is a numbered list item."
-    },
-    {
-      "name": "OnInsertImageUrl",
-      "type": "EventCallback",
-      "isRequired": false,
-      "description": "Raised when URL image insertion is requested from the split menu."
     },
     {
       "name": "OnAddComment",
@@ -526,6 +526,12 @@
       "description": "Raised when upload image insertion is requested from the split menu."
     },
     {
+      "name": "OnInsertImageUrl",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised when URL image insertion is requested from the split menu."
+    },
+    {
       "name": "OnInsertPageBreak",
       "type": "EventCallback",
       "isRequired": false,
@@ -668,6 +674,12 @@
       "type": "EventCallback",
       "isRequired": false,
       "description": "Raised when redo is requested."
+    },
+    {
+      "name": "OnRestoreFocus",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised when a ribbon panel closes through Escape or its X, so the editor gives the focus back to the canvas. An outside press never raises it."
     },
     {
       "name": "OnSave",
@@ -906,16 +918,16 @@
       "description": "Whether advanced canvas field and cross-reference controls are visible."
     },
     {
-      "name": "ShowBlocks",
-      "type": "bool",
-      "isRequired": false,
-      "description": "Whether block boundaries are shown in the WYSIWYG view."
-    },
-    {
       "name": "ShowBlockStyle",
       "type": "bool",
       "isRequired": false,
       "description": "R.4.8 — show the paragraph (block) style picker (core engine preview)."
+    },
+    {
+      "name": "ShowBlocks",
+      "type": "bool",
+      "isRequired": false,
+      "description": "Whether block boundaries are shown in the WYSIWYG view."
     },
     {
       "name": "ShowDebugTools",
@@ -940,6 +952,12 @@
       "type": "bool",
       "isRequired": false,
       "description": "Whether canvas print preview actions should be displayed in the View tab."
+    },
+    {
+      "name": "ShowQuickAccess",
+      "type": "bool",
+      "isRequired": false,
+      "description": "Whether the Save / Undo / Redo quick-access group is rendered in the ribbon. Defaults to true (a standalone toolbar and TmDocumentEditor with ShowHeader=false); the editor passes false while its header owns those three commands, so each of them renders exactly once."
     },
     {
       "name": "ShowRuler",
@@ -1057,6 +1075,38 @@
       "type": "EventCallback<int>",
       "isRequired": false,
       "description": "Raised when zoom percent changes."
+    },
+    {
+      "name": "PhoneLayout",
+      "type": "bool",
+      "isRequired": false,
+      "description": "The phone layout (decision G2: viewing plus light edits). The ribbon shows the Home, Insert, Review and View tabs; Math, Layout and References (equations, page layout, fields) are tablet-and-up, the \"More\" menu is a sheet and Save is the action bar's. The editor sets it from its own layout; defaults to false."
+    },
+    {
+      "name": "ZoomAutoFit",
+      "type": "string",
+      "isRequired": false,
+      "default": "\"off\"",
+      "description": "The engine's automatic-fit state: off (the reader's zoom), narrow (Automatic) or always (Page width)."
+    },
+    {
+      "name": "ShowAutomaticZoom",
+      "type": "bool",
+      "isRequired": false,
+      "description": "Whether the View tab offers \"Automatic zoom\" (the editor's page fit mode is Auto)."
+    },
+    {
+      "name": "OnZoomAutomatic",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised when \"Automatic zoom\" is requested: back to the configured automatic fit."
+    },
+    {
+      "name": "ShowFullscreenButton",
+      "type": "bool",
+      "isRequired": false,
+      "default": "true",
+      "description": "Whether the View tab renders its own Fullscreen toggle. The editor passes false: the status bar owns Fullscreen next to the zoom controls, the ribbon's View tab keeps the print entries. A standalone toolbar keeps the button."
     }
   ]
 }

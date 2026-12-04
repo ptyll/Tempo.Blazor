@@ -192,7 +192,8 @@ public sealed class DocumentEditorCanvasContentControlsE2ETests : WasmTestBase
         await page.GetByTestId("document-canvas-hidden-input").FocusAsync();
         await page.Keyboard.PressAsync("Tab");
         await WaitForFocusedContentControlAsync(page, "canvas-form-approved");
-        await page.GetByTestId("document-editor-demo").ScreenshotAsync(new LocatorScreenshotOptions
+        // A viewport capture (see the popover capture below): no viewport emulation, no resize/scroll event while a field popover may be on its way.
+        await page.ScreenshotAsync(new PageScreenshotOptions
         {
             Path = keyboardTabPath,
             Type = ScreenshotType.Png
@@ -207,7 +208,11 @@ public sealed class DocumentEditorCanvasContentControlsE2ETests : WasmTestBase
         await WaitForContentControlPopoverAsync(page, "canvas-form-plan", "DropDown");
         await page.Keyboard.PressAsync("Tab");
         await WaitForContentControlPopoverAsync(page, "canvas-form-renewal", "Date");
-        await page.GetByTestId("document-editor-demo").ScreenshotAsync(new LocatorScreenshotOptions
+        // A VIEWPORT capture: an element capture taller than the viewport makes Chromium emulate the viewport (a window "resize") and scrolls the
+        // element into view, and the form-field popover closes by design on every scroll / resize - its anchor is a viewport rectangle that no longer
+        // sits on the field (field-popover-guard.mjs). Whether the capture beat the guard's attach decided whether the date input was still there
+        // (root cause of the PhaseE9 flake, found with a window event trace under CPU load: resize at t, popover gone 70-90 ms later).
+        await page.ScreenshotAsync(new PageScreenshotOptions
         {
             Path = popoverPath,
             Type = ScreenshotType.Png

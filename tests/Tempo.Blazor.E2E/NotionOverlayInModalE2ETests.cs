@@ -101,7 +101,7 @@ public class NotionOverlayInModalE2ETests : WasmTestBase
     private async Task RunFirefoxLegAsync(string triggerTestId, string panelSelector)
     {
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
-        await using var browser = await playwright.Firefox.LaunchAsync(new BrowserTypeLaunchOptions
+        await using var browser = await FirefoxAvailability.LaunchOrSkipAsync(playwright, new BrowserTypeLaunchOptions
         {
             Headless = !TestContext.Properties.Contains("Headless") || TestContext.Properties["Headless"]?.ToString() != "false",
         });

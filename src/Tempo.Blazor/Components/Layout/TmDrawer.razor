@@ -133,6 +133,13 @@
     /// <summary>Close the drawer when pressing Escape.</summary>
     [Parameter] public bool CloseOnEscape { get; set; } = true;
 
+    /// <summary>
+    /// Raised when Escape is pressed and <see cref="CloseOnEscape"/> is true. Additive: when it is bound the consumer takes the key itself and decides when to close (set
+    /// <see cref="IsOpen"/> from <see cref="IsOpenChanged"/> as usual) - the drawer does NOT close on its own then. Unbound, Escape closes the drawer as before. The core
+    /// <c>TmOverlayPanel</c> sheet uses it to report <c>OnDismissed("escape")</c> before it closes.
+    /// </summary>
+    [Parameter] public EventCallback OnEscape { get; set; }
+
     /// <summary>Show the X close button in the header.</summary>
     [Parameter] public bool ShowCloseButton { get; set; } = true;
 
@@ -485,7 +492,15 @@
         await SnapIndexChanged.InvokeAsync(_snapIndex);
     }
 
-    private Task HandleEscape() => CloseOnEscape ? Close() : Task.CompletedTask;
+    private Task HandleEscape()
+    {
+        if (!CloseOnEscape)
+        {
+            return Task.CompletedTask;
+        }
+
+        return OnEscape.HasDelegate ? OnEscape.InvokeAsync() : Close();
+    }
 
     private async Task Close()
     {

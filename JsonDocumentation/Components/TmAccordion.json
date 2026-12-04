@@ -17,19 +17,25 @@
       "name": "ExpandedKeys",
       "type": "IReadOnlyCollection<string>?",
       "isRequired": false,
-      "description": "Group control of the expansion state by item key (@bind-ExpandedKeys). While non-null, every keyed item is owned by this parameter (its own IsExpanded is ignored); items without a key stay self-managed. Keys compare ordinally (case-sensitive) and duplicate Keys share one state. Single mode keeps at most one RENDERED item expanded — a seed with several keys keeps the first item in registration order — while keys without a matching item survive every snapshot untouched at its end."
+      "description": "Group control of the expansion state by item key (@bind-ExpandedKeys). While non-null, every keyed item is owned by this parameter (its own IsExpanded is ignored); items without a key stay self-managed. Keys compare ordinally (case-sensitive) and duplicate Keys share one state. Single mode keeps at most one RENDERED item expanded — a seed with several keys keeps the first item in DOM order — while keys without a matching item survive every snapshot untouched at its end."
     },
     {
       "name": "ExpandedKeysChanged",
       "type": "EventCallback<IReadOnlyCollection<string>>",
       "isRequired": false,
-      "description": "Raised once per user toggle with the new immutable key snapshot (registration order — DOM order for a static item list; an item inserted conditionally later is appended). A host that does not adopt the snapshot rejects the toggle."
+      "description": "Raised once per user toggle with the new immutable key snapshot (DOM order of the items — also for an item inserted conditionally and for a pure re-order of retained keyed items: a host that binds this callback makes the accordion read the real DOM order from the browser right after the render that may have moved the items, or at the toggle when it is still stale; on Blazor Server the single-mode first-expanded-key correction lags by one round trip; without JavaScript, or for an item mounted before the callback was bound, the render-pass order is used). A host that does not adopt the snapshot rejects the toggle."
     },
     {
       "name": "OnItemToggled",
       "type": "EventCallback<AccordionItemToggleEventArgs>",
       "isRequired": false,
-      "description": "Raised for every user-driven expansion change — the clicked item and, in single mode, each sibling closed implicitly (close notifications come first). Carries Key (null for keyless items), Expanded and the registration Index."
+      "description": "Raised for every user-driven expansion change — the clicked item and, in single mode, each sibling closed implicitly (close notifications come first). Carries Key (null for keyless items), Expanded and the DOM Index (captured before the host callback runs; read from the browser when the order is stale, so a re-ordered or conditionally inserted item reports its rendered position). Toggles run one at a time."
+    },
+    {
+      "name": "HeadingLevel",
+      "type": "int?",
+      "isRequired": false,
+      "description": "Default heading level (2-6) of every item: the header button is wrapped in an <hN> element (the WAI-ARIA accordion pattern). null (default) renders no heading and the DOM is unchanged. An item's own HeadingLevel wins; a value outside 2-6 is clamped. Items are refreshed when the value changes."
     },
     {
       "name": "ChildContent",
@@ -55,6 +61,10 @@
     {
       "title": "URL-synced group control (@bind-ExpandedKeys)",
       "code": "<TmAccordion ExpandedKeys=\"_expanded\" ExpandedKeysChanged=\"OnExpandedChanged\">\n    <TmAccordionItem Key=\"install\" Title=\"Install\">...</TmAccordionItem>\n    <TmAccordionItem Key=\"dark-mode\" Title=\"Dark mode\">...</TmAccordionItem>\n</TmAccordion>\n\n@code {\n    private IReadOnlyCollection<string> _expanded = Array.Empty<string>();\n\n    private void OnExpandedChanged(IReadOnlyCollection<string> keys)\n    {\n        _expanded = keys;\n        // e.g. sync the URL: Nav.NavigateTo(Nav.GetUriWithQueryParameter(\"expanded\",\n        //     keys.Count == 0 ? null : string.Join(',', keys)), replace: true);\n    }\n}"
+    },
+    {
+      "title": "Headings for assistive technology (HeadingLevel)",
+      "code": "<TmAccordion HeadingLevel=\"3\">\n    <TmAccordionItem Title=\"Shipping\" AssociateIds=\"true\">...</TmAccordionItem>\n    <TmAccordionItem Title=\"Returns\" AssociateIds=\"true\">...</TmAccordionItem>\n    <TmAccordionItem Title=\"Care\" HeadingLevel=\"4\">...</TmAccordionItem>\n</TmAccordion>"
     }
   ]
 }

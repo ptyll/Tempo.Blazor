@@ -304,6 +304,28 @@ public class TmOverlayPanelMobilePresentationTests : LocalizationTestBase
     }
 
     [Fact]
+    public void MobilePresentationSheet_ShowSheetDoneFalse_DropsTheHeaderDone_WhenTheContentOwnsTheConfirmation()
+    {
+        // DE-SHEET-SINGLE-CONFIRM (plan 146c7e1b, phase 40): a sheet whose body carries its own Apply / Cancel actions must not show a
+        // second confirmation in the header. The title stays; Escape, the backdrop and the swipe still close.
+        var without = Render<TmOverlayPanel>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.MobilePresentation, PanelPresentation.Sheet)
+            .Add(c => c.Title, "Link")
+            .Add(c => c.ShowSheetDone, false)
+            .AddChildContent("<div>Body</div>"));
+        without.FindAll(".tm-overlay-panel-sheet__done").Should().BeEmpty();
+        without.Find(".tm-overlay-panel-sheet__title").TextContent.Should().Be("Link");
+
+        var with = Render<TmOverlayPanel>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.MobilePresentation, PanelPresentation.Sheet)
+            .Add(c => c.Title, "Link")
+            .AddChildContent("<div>Body</div>"));
+        with.FindAll(".tm-overlay-panel-sheet__done").Should().ContainSingle("Done stays the default of every other sheet");
+    }
+
+    [Fact]
     public void MobilePresentationSheet_DoneCanBeDisabled_UntilTheConsumerIsReady()
     {
         // T8: the date-range sheet keeps Done disabled until both dates are picked — a half
@@ -517,5 +539,42 @@ public class TmOverlayPanelMobilePresentationTests : LocalizationTestBase
         await cut.InvokeAsync(() => cut.Instance.NotifyDismissedAsync("escape"));
 
         cut.FindAll(".tm-focus-scope").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task MobilePresentationSheet_Escape_RaisesOnDismissedBeforeItCloses_AndClosesOnce()
+    {
+        // Phase 40 fix round: the sheet used to report an Escape as a close WITHOUT a reason (the drawer closed itself, the overlay's own Escape handler was never called). The
+        // order is OnDismissed("escape") first, then the close - so a consumer can restore focus while the sheet still holds it - and the close is raised once.
+        var order = new List<string>();
+        var cut = Render<TmOverlayPanel>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.MobilePresentation, PanelPresentation.Sheet)
+            .Add(c => c.Title, "Sheet")
+            .Add(c => c.OnDismissed, EventCallback.Factory.Create<string>(this, reason => order.Add("dismissed:" + reason)))
+            .Add(c => c.IsOpenChanged, EventCallback.Factory.Create<bool>(this, open => order.Add("open:" + open)))
+            .AddChildContent("<div>Body</div>"));
+
+        await cut.InvokeAsync(() => cut.FindComponent<Tempo.Blazor.Components.Feedback.TmFocusScope>().Instance.HandleFocusTrapEscapeAsync());
+
+        order.Should().Equal("dismissed:escape", "open:False");
+    }
+
+    [Fact]
+    public async Task MobilePresentationSheet_Escape_DoesNothing_WhenCloseOnEscapeIsOff()
+    {
+        var order = new List<string>();
+        var cut = Render<TmOverlayPanel>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.MobilePresentation, PanelPresentation.Sheet)
+            .Add(c => c.Title, "Sheet")
+            .Add(c => c.CloseOnEscape, false)
+            .Add(c => c.OnDismissed, EventCallback.Factory.Create<string>(this, reason => order.Add("dismissed:" + reason)))
+            .Add(c => c.IsOpenChanged, EventCallback.Factory.Create<bool>(this, open => order.Add("open:" + open)))
+            .AddChildContent("<div>Body</div>"));
+
+        await cut.InvokeAsync(() => cut.FindComponent<Tempo.Blazor.Components.Feedback.TmFocusScope>().Instance.HandleFocusTrapEscapeAsync());
+
+        order.Should().BeEmpty();
     }
 }

@@ -5,6 +5,8 @@ const SHORTCUTS = [
     { key: 'z', ctrl: true, command: 'undo' },
     { key: 'y', ctrl: true, command: 'redo' },
     { key: 'k', ctrl: true, command: 'link', argument: 'https://example.com' },
+    // Reset zoom: back to the configured automatic fit (the browser's own Ctrl+0 would reset the page zoom of the whole host).
+    { key: '0', code: 'Digit0', ctrl: true, command: 'resetZoom' },
     { key: 'p', ctrl: true, shift: true, palette: true },
 ];
 
@@ -15,6 +17,8 @@ export function createCanvasShortcutManager(options = {}) {
     const openCommandPalette = typeof options.openCommandPalette === 'function' ? options.openCommandPalette : null;
     const focusRibbon = typeof options.focusRibbon === 'function' ? options.focusRibbon : null;
     const openVersionsPanel = typeof options.openVersionsPanel === 'function' ? options.openVersionsPanel : null;
+    // F3 / Shift+F3 with the focus in the document (phase 18): returns true when a search is active and the host stepped the result.
+    const stepFindResult = typeof options.stepFindResult === 'function' ? options.stepFindResult : null;
     let revision = 0;
 
     function mount() {
@@ -31,6 +35,17 @@ export function createCanvasShortcutManager(options = {}) {
     }
 
     function handleKeyDown(event) {
+        // Phase 41 (DE-REFLOW-NOTES-BLOCK): the context-menu key and Shift+F10 open the note whose reference marker the caret has just passed in the reading reflow. The engine answers
+        // "handled" only then; otherwise Shift+F10 is the ribbon key below and the context-menu key reaches the browser.
+        if (isNoteKey(event) && execCommand?.('openNoteAtCaret', { source: 'keyboard', suppressContextMenu: true })?.handled === true) {
+            event.preventDefault?.();
+            event.stopPropagation?.();
+            revision += 1;
+            root?.setAttribute?.('data-canvas-shortcut-last', 'open-note');
+            root?.setAttribute?.('data-canvas-shortcut-revision', String(revision));
+            return;
+        }
+
         if (isRibbonActivation(event)) {
             event.preventDefault?.();
             event.stopPropagation?.();
@@ -48,6 +63,17 @@ export function createCanvasShortcutManager(options = {}) {
             root?.setAttribute?.('data-canvas-shortcut-last', 'versions-panel');
             root?.setAttribute?.('data-canvas-shortcut-revision', String(revision));
             openVersionsPanel?.();
+            return;
+        }
+
+        const findDirection = findStepDirection(event);
+        if (findDirection !== 0 && stepFindResult?.(findDirection) === true) {
+            // The browser answers F3 with its own find bar: the key is cancelled once the host took the step.
+            event.preventDefault?.();
+            event.stopPropagation?.();
+            revision += 1;
+            root?.setAttribute?.('data-canvas-shortcut-last', 'find-step');
+            root?.setAttribute?.('data-canvas-shortcut-revision', String(revision));
             return;
         }
 
@@ -89,6 +115,25 @@ export function createCanvasShortcutManager(options = {}) {
     return api;
 }
 
+// 1 for F3, -1 for Shift+F3, 0 for everything else (a modified F3 belongs to the browser or the OS).
+function findStepDirection(event) {
+    if (String(event?.key || '') !== 'F3' || event?.ctrlKey === true || event?.altKey === true || event?.metaKey === true) {
+        return 0;
+    }
+
+    return event?.shiftKey === true ? -1 : 1;
+}
+
+// The context-menu key, or Shift+F10 (the keyboard way to the context menu everywhere else): no other modifier.
+function isNoteKey(event) {
+    if (event?.ctrlKey === true || event?.altKey === true || event?.metaKey === true) {
+        return false;
+    }
+
+    const key = String(event?.key || '');
+    return (key === 'ContextMenu' && event?.shiftKey !== true) || (key === 'F10' && event?.shiftKey === true);
+}
+
 function isRibbonActivation(event) {
     const key = String(event?.key || '').toLowerCase();
     const onlyAlt = key === 'alt'
@@ -119,7 +164,7 @@ function matchShortcut(event) {
     }
 
     return SHORTCUTS.find(shortcut =>
-        shortcut.key === key
+        (shortcut.key === key || (shortcut.code !== undefined && event?.code === shortcut.code))
         && shortcut.ctrl === ctrl
         && (shortcut.shift === true) === shift) || null;
 }

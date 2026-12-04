@@ -148,28 +148,27 @@ public sealed class NotionAriaBooleanStateE2ETests : NotionE2ETestBase
         await Assertions.Expect(menu.Locator("[role='menuitemcheckbox']").Nth(0))
             .ToHaveAttributeAsync("aria-checked", before, new LocatorAssertionsToHaveAttributeOptions { Timeout = 10000 });
 
-        // Export / Import / Move-to disclosures announce the string state and close each other.
-        var disclosures = menu.Locator(".tm-npsm__item[aria-haspopup='true']");
-        Assert.AreEqual(3, await disclosures.CountAsync(), "Export, Import and Move to");
-        for (var i = 0; i < 3; i++)
+        // Export / Import disclosures (inline - no aria-haspopup, plan 146c7e1b phase 37) announce the string state and close
+        // each other. Move to (phase 43) is not one: it opens its own dialog, so it promises the dialog and carries no state.
+        var disclosures = menu.Locator(".tm-npsm__item[aria-expanded]");
+        Assert.AreEqual(2, await disclosures.CountAsync(), "Export and Import");
+        for (var i = 0; i < 2; i++)
         {
             Assert.AreEqual("false", await disclosures.Nth(i).GetAttributeAsync("aria-expanded"),
                 $"submenu #{i} starts closed — the string \"false\"");
         }
 
         await disclosures.Nth(0).ClickAsync(); // Export
-        await Assertions.Expect(menu.Locator(".tm-npsm__item[aria-haspopup='true']").Nth(0))
+        await Assertions.Expect(menu.Locator(".tm-npsm__item[aria-expanded]").Nth(0))
             .ToHaveAttributeAsync("aria-expanded", "true");
-        await menu.Locator(".tm-npsm__item[aria-haspopup='true']").Nth(1).ClickAsync(); // Import
-        await Assertions.Expect(menu.Locator(".tm-npsm__item[aria-haspopup='true']").Nth(0))
+        await menu.Locator(".tm-npsm__item[aria-expanded]").Nth(1).ClickAsync(); // Import
+        await Assertions.Expect(menu.Locator(".tm-npsm__item[aria-expanded]").Nth(0))
             .ToHaveAttributeAsync("aria-expanded", "false");
-        await Assertions.Expect(menu.Locator(".tm-npsm__item[aria-haspopup='true']").Nth(1))
+        await Assertions.Expect(menu.Locator(".tm-npsm__item[aria-expanded]").Nth(1))
             .ToHaveAttributeAsync("aria-expanded", "true");
-        await menu.Locator(".tm-npsm__item[aria-haspopup='true']").Nth(2).ClickAsync(); // Move to
-        await Assertions.Expect(menu.Locator(".tm-npsm__item[aria-haspopup='true']").Nth(1))
-            .ToHaveAttributeAsync("aria-expanded", "false");
-        await Assertions.Expect(menu.Locator(".tm-npsm__item[aria-haspopup='true']").Nth(2))
-            .ToHaveAttributeAsync("aria-expanded", "true");
+        var moveTo = menu.Locator(".tm-npsm__item[aria-haspopup='dialog']");
+        Assert.AreEqual(1, await moveTo.CountAsync(), "Move to promises a dialog");
+        Assert.IsNull(await moveTo.GetAttributeAsync("aria-expanded"), "nothing expands inline under Move to");
 
         // Switch Small text ON for the screenshots — the checked state must be visible
         // (aria-checked="true" + the filled toggle), not just announced.
@@ -382,16 +381,14 @@ public sealed class NotionAriaBooleanStateE2ETests : NotionE2ETestBase
         await page.Locator(".tm-npt-item").First
             .WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
 
-        // Expand the sheet to the FULL snap before touching the sections: at the default half
-        // snap the mobile action bar covers the RECENT header (pre-existing overlap), so the
-        // Recent/Pages sections would be hidden in the screenshot and Recent unreachable.
-        var sheetHandle = page.Locator(".tm-sheet__handle").First;
-        await sheetHandle.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 10000 });
-        await sheetHandle.PressAsync("End");
+        // The sheet stays at its DEFAULT (half) snap: the sidebar ends above the mobile action bar's
+        // reserve (plan 146c7e1b, phase 37), so Recent is reachable without expanding to full.
+        await page.Locator(".tm-sheet__handle").First
+            .WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 10000 });
 
         await AssertDisclosureBothStatesAsync(page, ".tm-ns-section__header", startsExpanded: true, "pages section (phone)");
         await AssertDisclosureBothStatesAsync(page, ".tm-nsf-header", startsExpanded: true, "favorites section (phone)");
-        // Recent is reachable on the phone (with the sheet at full): the header clicks through.
+        // Recent is reachable on the phone at the default snap: the header clicks through.
         await AssertDisclosureBothStatesAsync(page, ".tm-nsr-header", startsExpanded: false, "recent section (phone)");
 
         var selected = page.Locator(".tm-npt-item[aria-selected='true']");

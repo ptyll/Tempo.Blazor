@@ -23,6 +23,7 @@ public sealed class AriaBooleanStateE2ETests : WasmTestBase
     private const string AxeCdn = "https://cdnjs.cloudflare.com/ajax/libs/axe-core/4.10.2/axe.min.js";
     private const string ActivityLog = ".tm-activity-log";
     private const string PageTabs = ".tm-wd-editor__page-tabs";
+    private const string PageBar = ".tm-wd-editor__page-bar";
     private const string TreePanel = ".tsm-tree-panel";
     private const string EmbeddingTabs = "[role='tablist'][aria-label='Report source mode']";
     private const string TableSelectionPanel = "[data-testid='document-table-selection-properties-panel']";
@@ -79,19 +80,17 @@ public sealed class AriaBooleanStateE2ETests : WasmTestBase
         // The main demo editor navigates pages through the Panel (no top tabs) and the read-only
         // preview renders tabs whose Add early-returns — the custom-provider editor below keeps
         // the default Tabs navigation and is editable. Scope to its section.
-        const string customTabs = "[data-testid='wf-demo-custom'] .tm-wd-editor__page-tabs";
+        const string customTabs = "[data-testid='wf-demo-custom'] .tm-wd-editor__page-bar";
         var editor = page.Locator("[data-testid='wf-demo-custom'] .tm-wd-editor");
         var tabs = editor.Locator(".tm-wd-editor__page-tab");
         await Assertions.Expect(tabs).ToHaveCountAsync(1);
         Assert.AreEqual("true", await tabs.Nth(0).GetAttributeAsync("aria-selected"),
             "the single page is active — the string \"true\"");
 
-        // The phase contract for these screens is aria-valid-attr-value: the tablist itself
-        // carries pre-existing structural debt (the Add/Duplicate buttons inside role=tablist
-        // trip axe aria-required-children, and a second page adds a close button inside role=tab
-        // — nested-interactive), reported as remaining work, so the full-tag scan is narrowed to
-        // the rule this phase owns here.
-        await AssertNoAxeViolationsAsync(page, customTabs, "wireframe page tabs", rules: ["aria-valid-attr-value"]);
+        // Plan 146c7e1b phase 36: the tablist owns only the tab buttons and the Add / Duplicate / Close page
+        // actions are a sibling group after it (decision WIREFRAME-PAGE-TAB-ACTIONS-OUTSIDE-TABLIST), so the
+        // FULL wcag2a/2aa scan of the whole page bar is clean (aria-required-children, nested-interactive).
+        await AssertNoAxeViolationsAsync(page, customTabs, "wireframe page tabs");
         await CaptureScreenAsync(page, customTabs, "fze-4h-wireframe-page-tabs-light-1440.png");
 
         // Add a second page (the demo document starts with one): the new page becomes active, so
@@ -110,15 +109,86 @@ public sealed class AriaBooleanStateE2ETests : WasmTestBase
         // Both states on screen at once: the active tab "true", the inactive "false".
         await CaptureScreenAsync(page, customTabs, "fze-4h-wireframe-page-tabs-two-pages-light-1440.png");
 
-        // Back to one page for the dark pass (the close button is the pre-existing debt above).
-        await tabs.Nth(1).Locator(".tm-wd-editor__page-tab-close").ClickAsync();
+        // Two pages: the full scan again (the structure with several tabs, no close button inside a tab).
+        await AssertNoAxeViolationsAsync(page, customTabs, "wireframe page tabs (two pages)");
+
+        // Keyboard: Arrow keys move the focus AND the selection (roving tabindex, automatic activation); the
+        // document-level canvas shortcuts never see them (WIREFRAME-PAGE-TAB-ACTIONS-OUTSIDE-TABLIST).
+        await tabs.Nth(0).FocusAsync();
+        Assert.AreEqual("0", await tabs.Nth(0).GetAttributeAsync("tabindex"), "the selected tab is the single tab stop");
+        Assert.AreEqual("-1", await tabs.Nth(1).GetAttributeAsync("tabindex"));
+        await page.Keyboard.PressAsync("ArrowRight");
+        await Assertions.Expect(tabs.Nth(1)).ToHaveAttributeAsync("aria-selected", "true");
+        await Assertions.Expect(tabs.Nth(1)).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("ArrowRight");
+        await Assertions.Expect(tabs.Nth(0)).ToBeFocusedAsync();
+        await Assertions.Expect(tabs.Nth(0)).ToHaveAttributeAsync("aria-selected", "true");
+        await page.Keyboard.PressAsync("End");
+        await Assertions.Expect(tabs.Nth(1)).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Home");
+        await Assertions.Expect(tabs.Nth(0)).ToBeFocusedAsync();
+
+        // The focus ring of a keyboard-focused tab fits inside the scrolling tablist (a scroll container clips what overflows its box).
+        await tabs.Nth(0).FocusAsync();
+        await page.Keyboard.PressAsync("ArrowRight");
+        await Assertions.Expect(tabs.Nth(1)).ToBeFocusedAsync();
+        var ringFits = await tabs.Nth(1).EvaluateAsync<string>(
+            """
+            tab => {
+                const list = tab.closest('.tm-wd-editor__page-tabs');
+                const shadow = getComputedStyle(tab).boxShadow;
+                if (!shadow || shadow === 'none') return 'no focus ring painted';
+                const ring = Math.max(...shadow.split(/,(?![^(]*\))/).map(part => {
+                    const px = part.match(/(-?\d+(?:\.\d+)?)px/g) || [];
+                    return px.length ? parseFloat(px[px.length - 1]) : 0;
+                }));
+                const t = tab.getBoundingClientRect(), l = list.getBoundingClientRect();
+                const slack = 0.5;
+                const clipped = [];
+                if (t.top - ring < l.top - slack) clipped.push('top');
+                if (t.bottom + ring > l.bottom + slack) clipped.push('bottom');
+                if (t.left - ring < l.left - slack && list.scrollLeft === 0 && !tab.previousElementSibling) clipped.push('left');
+                if (t.right + ring > l.right + slack && !tab.nextElementSibling) clipped.push('right');
+                return clipped.length ? 'ring ' + ring + 'px clipped at ' + clipped.join(',') : 'fits';
+            }
+            """);
+        Assert.AreEqual("fits", ringFits, "the focus ring of a page tab is not clipped by the scrolling tablist");
+
+        // Rename from the keyboard: F2 focuses the input with its text selected, the renaming state is axe-clean, Enter commits and
+        // hands the focus back to the tab.
+        await tabs.Nth(0).FocusAsync();
+        await page.Keyboard.PressAsync("F2");
+        var renameInput = editor.Locator(".tm-wd-editor__page-tab-input");
+        await Assertions.Expect(renameInput).ToBeFocusedAsync();
+        Assert.IsTrue(await renameInput.EvaluateAsync<bool>("i => i.selectionStart === 0 && i.selectionEnd === i.value.length && i.value.length > 0"),
+            "the rename field's text is selected, so typing replaces the name");
+        Assert.AreEqual(0, await editor.Locator(".tm-wd-editor__page-tabs input").CountAsync(), "the rename field is never inside the tablist");
+        await AssertNoAxeViolationsAsync(page, customTabs, "wireframe page tabs (renaming)");
+        await page.Keyboard.TypeAsync("Landing");
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(tabs.Nth(0)).ToContainTextAsync("Landing");
+        await Assertions.Expect(tabs.Nth(0)).ToBeFocusedAsync();
+        await Assertions.Expect(renameInput).ToHaveCountAsync(0);
+
+        // Escape discards a draft.
+        await page.Keyboard.PressAsync("F2");
+        await page.Keyboard.TypeAsync("Discarded");
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(tabs.Nth(0)).ToContainTextAsync("Landing");
+        await Assertions.Expect(tabs.Nth(0)).ToBeFocusedAsync();
+
+        // Back to one page for the dark pass: Delete on the second tab removes it (an empty page, so no confirmation) and the focus
+        // goes to the page that is active afterwards.
+        await tabs.Nth(1).ClickAsync();
+        await page.Keyboard.PressAsync("Delete");
         await Assertions.Expect(tabs).ToHaveCountAsync(1);
+        await Assertions.Expect(tabs.Nth(0)).ToBeFocusedAsync();
 
         // The wireframe page hides the shell sidebar (and with it the theme toggle) at ≥1400px —
         // EnsureDemoThemeAsync dispatches the toggle in-page instead of clicking it.
         await EnsureDemoThemeAsync(page, "dark");
         await WaitForLayoutToSettleAsync(page, customTabs);
-        await AssertNoAxeViolationsAsync(page, customTabs, "wireframe page tabs (dark)", rules: ["aria-valid-attr-value"]);
+        await AssertNoAxeViolationsAsync(page, customTabs, "wireframe page tabs (dark)");
         await CaptureScreenAsync(page, customTabs, "fze-4h-wireframe-page-tabs-dark-1440.png");
         AssertNoClientErrors();
     }
@@ -281,25 +351,25 @@ public sealed class AriaBooleanStateE2ETests : WasmTestBase
         await page.GetByTestId("document-table-table-properties").ClickAsync();
         await Assertions.Expect(page.GetByTestId("document-table-properties-panel")).ToBeVisibleAsync(new() { Timeout = 10_000 });
 
-        // The phase-12 seed table is center-aligned; the pressed segment carries "true", the rest
+        // The phase-12 seed table is center-aligned; the checked radio (phase 26: the segments are a radio group) carries "true", the rest
         // "false" — never the invalid empty value, never a missing attribute.
-        Assert.AreEqual("false", await page.GetByTestId("document-table-properties-align-left").GetAttributeAsync("aria-pressed"));
-        Assert.AreEqual("true", await page.GetByTestId("document-table-properties-align-center").GetAttributeAsync("aria-pressed"));
-        Assert.AreEqual("false", await page.GetByTestId("document-table-properties-align-right").GetAttributeAsync("aria-pressed"));
+        Assert.AreEqual("false", await page.GetByTestId("document-table-properties-align-left").GetAttributeAsync("aria-checked"));
+        Assert.AreEqual("true", await page.GetByTestId("document-table-properties-align-center").GetAttributeAsync("aria-checked"));
+        Assert.AreEqual("false", await page.GetByTestId("document-table-properties-align-right").GetAttributeAsync("aria-checked"));
 
         // The cell vertical alignment defaults to Top.
-        Assert.AreEqual("true", await page.GetByTestId("document-cell-properties-valign-top").GetAttributeAsync("aria-pressed"));
-        Assert.AreEqual("false", await page.GetByTestId("document-cell-properties-valign-middle").GetAttributeAsync("aria-pressed"));
-        Assert.AreEqual("false", await page.GetByTestId("document-cell-properties-valign-bottom").GetAttributeAsync("aria-pressed"));
+        Assert.AreEqual("true", await page.GetByTestId("document-cell-properties-valign-top").GetAttributeAsync("aria-checked"));
+        Assert.AreEqual("false", await page.GetByTestId("document-cell-properties-valign-middle").GetAttributeAsync("aria-checked"));
+        Assert.AreEqual("false", await page.GetByTestId("document-cell-properties-valign-bottom").GetAttributeAsync("aria-checked"));
 
         // Flip both groups and assert the states move with the click.
         await page.GetByTestId("document-table-properties-align-left").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("document-table-properties-align-left")).ToHaveAttributeAsync("aria-pressed", "true");
-        await Assertions.Expect(page.GetByTestId("document-table-properties-align-center")).ToHaveAttributeAsync("aria-pressed", "false");
+        await Assertions.Expect(page.GetByTestId("document-table-properties-align-left")).ToHaveAttributeAsync("aria-checked", "true");
+        await Assertions.Expect(page.GetByTestId("document-table-properties-align-center")).ToHaveAttributeAsync("aria-checked", "false");
 
         await page.GetByTestId("document-cell-properties-valign-middle").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("document-cell-properties-valign-middle")).ToHaveAttributeAsync("aria-pressed", "true");
-        await Assertions.Expect(page.GetByTestId("document-cell-properties-valign-top")).ToHaveAttributeAsync("aria-pressed", "false");
+        await Assertions.Expect(page.GetByTestId("document-cell-properties-valign-middle")).ToHaveAttributeAsync("aria-checked", "true");
+        await Assertions.Expect(page.GetByTestId("document-cell-properties-valign-top")).ToHaveAttributeAsync("aria-checked", "false");
 
         await AssertNoAxeViolationsAsync(page, TableSelectionPanel, "table and cell properties panels");
         await CaptureScreenAsync(page, TableSelectionPanel, "fze-4h-document-editor-properties-light-1440.png");

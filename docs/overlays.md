@@ -60,7 +60,11 @@ never copies sheet, gesture or focus logic. The sheet header shows `Title` (fall
 without selecting; a consumer mid-task can keep Done disabled through
 `TmOverlayPanel.SheetDoneEnabled` — the date-range picker disables it until BOTH dates are
 picked, while Escape, the backdrop click and the swipe keep closing with the partial selection
-(cancel semantics). Additive `OnSheetDone` (2.13.0) fires only from the header Done, so a picker
+(cancel semantics). A panel whose body carries its own Apply / Cancel footer passes `ShowSheetDone="false"` (additive, default `true`) so the sheet has ONE set of
+actions - the title stays and Escape, the backdrop and the swipe still close (DocumentEditor link and image insert sheets, decision `DE-SHEET-SINGLE-CONFIRM`). With Done off: give the
+sheet a title (it is the header's only content), pass `SheetInitialFocusSelector` (the initial focus falls to the first focusable element, which was Done), and know that
+`SheetDoneEnabled` and `OnSheetDone` are inert. A sheet's Escape now raises `OnDismissed("escape")` BEFORE the close (the same reason the popover reports), so a consumer can restore
+focus while the sheet still holds it; `TmDrawer.OnEscape` (additive) is the hook: bound, the consumer closes the drawer itself. Additive `OnSheetDone` (2.13.0) fires only from the header Done, so a picker
 in OnConfirm mode can commit a draft from Done and discard it from backdrop/swipe/Escape;
 unbound Done still closes and does not raise `OnDismissed`. The sheet renders **in place** — a sheet opened inside a `TmModal` stays in
 the modal's DOM, stacks above the modal content, and nests inside the modal's focus trap — and
@@ -76,6 +80,36 @@ focus on the first `menuitem`/`option`, not on Done.
 `TmDropdown` and `TmPopover` forward `MobilePresentation`, `LayoutMode`, `InitialMode` and
 `ResolvedLayoutChanged`; the dropdown titles its sheet with the trigger text. Anchoring options
 (`Placement`, `Align`, `Offset`, `MatchAnchorWidth`, …) apply to the popover only.
+
+### `IsSheetChanged`: one answer to "sheet or popover?"
+
+`TmOverlayPanel.IsSheet` is the core's answer (`MobilePresentation` + the forced `LayoutMode` or the viewport scope or the probe).
+`ResolvedLayoutChanged` reports the resolved LAYOUT and never the first resolution, so a wrapper that renders different chrome for a
+sheet (the document editor's floating frame drops its own header, because the sheet brings one) used to read the cascading viewport scope
+and the forced layout itself. `IsSheetChanged` (`EventCallback<bool>`, 2.14.0) closes that gap. The FIRST answer is reported from the panel's first
+parameter set: a forced `LayoutMode`, a viewport scope or `InitialMode` resolves at once; an `Auto` panel with no scope reports the `InitialMode`
+answer first and the viewport probe's measurement afterwards, as a change. It is reported again whenever the resolved presentation flips (a layout
+change, a `MobilePresentation` change), never twice for the same value. It is a notification, not a binding - never pair it with `MobilePresentation`
+or `LayoutMode` in a two-way bind. A wrapper renders from the reported value and derives nothing; it still passes an explicit `Anchor`, because
+without one the panel anchors to its previous element sibling, which is the viewport probe whenever the page has no viewport scope.
+
+### Virtual keyboard: `tm-visual-viewport.js` and `TmModal.TrackVirtualKeyboard`
+
+An on-screen keyboard shrinks `window.visualViewport` while the layout viewport stays put, so anything pinned to the layout viewport (a
+fullscreen dialog's footer, a bounded editor's status bar) ends up under the keyboard. The core module `js/tm-visual-viewport.js`
+(`attach(element, { id, property?, minInset?, openAttribute?, relativeTo? })` / `detach(id)` / `computeInset(...)`) measures how far the keyboard reaches into the TRACKED ELEMENT
+(its bottom edge below the visual viewport's bottom; an element that ends above the keyboard gets 0) and writes it, rAF-coalesced, as the custom
+property `--tm-visual-viewport-inset-block-end` (a length written inline on the element; `tokens.css` declares the `0px` default on `:root`) plus a
+`data-tm-keyboard-open` marker while a keyboard is assumed (a raw shrink under 80 px is browser chrome; a pinch zoom keeps the last reading). Trackers
+are keyed by the owner's string id, so `detach(id)` works after Blazor removed the node, a disconnected element self-detaches on its next tick, and
+attach is idempotent per id. `options.property` lets another consumer reuse it with its own knob, `options.minInset` overrides the 80 px chrome threshold and `options.openAttribute` renames the marker (`false` or `''` writes none), and `options.relativeTo` is `'element'` (default, the element-relative gap above) or `'viewport'` (the raw keyboard height, independent of where the element sits) - use `'viewport'` when the tracked element is itself the sticky element the property moves, because an element-relative gap would then feed back into its own measurement (the composer's knob lifts the composer, which would change the next reading); the defaults are the behaviour above. The AI composer (`TmAiComposer.TrackVirtualKeyboard`) is the third consumer: its `ai-composer.js` imports this module by rewriting the `/_content/Tempo.Blazor.AI/` folder of its own URL to `/_content/Tempo.Blazor/` with `--tm-ai-composer-keyboard-inset`, `minInset: 120`, `relativeTo: 'viewport'` and the same marker, so there is ONE tracker implementation (decision `VISUAL-VIEWPORT-ONE-TRACKER`); a host must serve `_content/Tempo.Blazor/js/` and a CSP hash must list `tm-visual-viewport.js` for it. From C# use the public (advanced)
+`VisualViewportInterop`: one instance per owner, `AttachAsync` returns `false` when the tracker could not be attached (latch instead of
+retrying every render), an attach that finishes after a detach or a dispose detaches itself.
+
+`TmModal.TrackVirtualKeyboard` (default `false`) attaches it to the open overlay of a fullscreen or centred-dialog presentation: the overlay pads
+itself by the gap (a tall centred dialog is capped by the padded box), so the footer stays visible. A bottom-sheet presentation IGNORES the
+parameter: it already lifts through `tm-sheet.js` (`--tm-sheet-keyboard`), and a second tracker would lift it twice; the tracker follows a layout
+flip (dialog <-> sheet). The document editor opts its version and compare dialogs in and attaches the same module to a bounded phone frame.
 
 ### The action-surface overflow menu (F5)
 
@@ -247,6 +281,46 @@ editor) keeps focus.
       That covers the modal popups which never reach TopLayerInterop: a date, date-time or
       date-range picker sets TrapFocus, so its calendar is a dialog promoted from here. A toast
       already on screen therefore stays above a popup opened after it, modal or not.
+    - **A promoted subtree can come out WITHOUT layout boxes (decision `CORE-OVERLAY-OPEN-FIRST-RENDER`, builds on `TOP-LAYER-PIN`).**
+      The content of a `popover="manual"` root is rendered in the same pass as the root, before
+      `showPopover()`. Under CPU load Chromium (observed on 134.0.6998.35, the Playwright build of the E2E
+      lane) keeps the stale "not rendered" state of parts of that subtree - computed `display: flex`,
+      `getClientRects()` empty, `offsetParent` null - until the style is invalidated again: the command
+      palette opened with a 0x0 search header and the editor's token panel (popover and bottom sheet)
+      with hidden items, for as long as the surface stayed open. `tm-top-layer.js` therefore exports
+      `flushStaleBoxes(root)`.
+      - **Trigger.** A breadth-first sample of the first 120 elements of the subtree plus at most 200
+        controls (`input, button, select, textarea, a[href], summary, [role=option], [role=menuitem],
+        [tabindex]`), deduplicated. An element is stale when `offsetParent` is null although nothing
+        explains it. At most 64 `getComputedStyle` reads are spent per flush, ancestor verdicts are
+        memoised for the flush, and a subtree the stylesheet hides is never entered - an exhausted
+        budget means "cannot judge" and nothing is flushed.
+      - **What explains a missing box** (so is NOT stale): `display:none`, `[hidden]`,
+        `content-visibility:hidden` on the element or an ancestor up to the root; a closed `<details>`
+        (everything but its `summary`); the fallback content of `canvas`, `video`, `audio`, `object`,
+        `iframe`, `embed`; the unslotted children of a shadow host; `position:fixed` and `display:contents`
+        elements (no `offsetParent` by definition); `option`, `optgroup`, `area`, `datalist`, `template`,
+        `slot`. The walk up follows the flat tree (`assignedSlot`, shadow host). Which ancestor is
+        "stale" is NOT judged by its own missing box - in the real failure the whole wrapper is stale, so
+        a parent without a box is an excuse only when the style hides it.
+      - **What is toggled.** The HIGHEST stale element of each stale branch (an inline `display:none`,
+        a synchronous layout read, the previous inline value restored - no frame is painted in
+        between), never the whole root: the root keeps its scroll offsets and its siblings their
+        animations. Focus that was inside the toggled element and was dropped is given back with
+        `focus({ preventScroll: true })`. `globalThis.__tmTopLayerFlushCount` counts the flushes (a
+        diagnostic for stress runs, never read by the product).
+      - **Scope - when it looks.** Once, at the moment a surface is promoted (`promote()`) and, for an
+        anchored `TmOverlayPanel`, once more when `overlay.js` `showPanel` has put the open class on
+        the panel (until then the stylesheet keeps the panel `display:none`, so every child has no box
+        for a legitimate reason and the look in `promote()` finds nothing). Content rendered LATER than
+        that is not covered, and the contract that follows: **a surface starts its open transitions and
+        animations after the promote / the open class, never before.**
+      - **Removal criterion.** Run `DocumentEditorOverlayBoxesE2ETests` with
+        `TM_OVERLAY_BOX_ROUNDS=50` under CPU load (20 busy loops on the cores the test is pinned
+        to) with `flushStaleBoxes` disabled; when it stays green on the Chromium of the day, the flush
+        and this paragraph go. The default 12 rounds is a smoke of the opens, not proof of the fix: the
+        original defect needed an open right after a selection sync and did not reproduce on the old
+        code with the bare loop.
 9. **Known non-promoted surfaces (recorded exceptions).** Dialogs living in the extension
    packages still paint in their z-index band and were NOT promoted in this pass: the
    Notion editor package surfaces, the document-editor

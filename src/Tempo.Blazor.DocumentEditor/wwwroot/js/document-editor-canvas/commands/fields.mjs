@@ -286,15 +286,37 @@ function insertPageBreak(model, selection, payload) {
     };
 
     bodyBlocks.splice(insertIndex, 0, block);
-    const dirtyBlockIds = syncSectionBlocks(model, new Set([block.id, previous?.id, next?.id].filter(Boolean).map(String)));
+    // A break with nothing after it would end the document on a page that holds no block: the layout opens that page, but no caret stop lives on it, so the
+    // reader could not click or type there (and a cached layout could lose the page). Like Word, the break is followed by an empty paragraph of the same
+    // section, and the caret lands in it.
+    let following = next;
+    const insertedBlockIds = [block.id];
+    if (!following) {
+        const paragraphId = createId('paragraph');
+        following = {
+            id: paragraphId,
+            sectionId,
+            type: 'paragraph',
+            order: Number(block.order || 0) + 10,
+            paragraphProperties: {},
+            content: {
+                type: 'paragraph',
+                runs: [{ id: `${paragraphId}-run`, type: 'text', text: '', marks: [] }],
+            },
+        };
+        bodyBlocks.splice(insertIndex + 1, 0, following);
+        insertedBlockIds.push(paragraphId);
+    }
+
+    const dirtyBlockIds = syncSectionBlocks(model, new Set([block.id, previous?.id, following?.id].filter(Boolean).map(String)));
     model.version = Number(model.version || 0) + 1;
     return {
         changed: true,
         model,
-        selection: next?.id ? collapsedSelection(next.id, 0) : (previous?.id ? collapsedSelection(previous.id, clampOffset(previous, Number.MAX_SAFE_INTEGER)) : selection),
+        selection: following?.id ? collapsedSelection(following.id, 0) : (previous?.id ? collapsedSelection(previous.id, clampOffset(previous, Number.MAX_SAFE_INTEGER)) : selection),
         operation: 'insertPageBreak',
         dirtyBlockIds,
-        insertedBlockIds: [block.id],
+        insertedBlockIds,
     };
 }
 

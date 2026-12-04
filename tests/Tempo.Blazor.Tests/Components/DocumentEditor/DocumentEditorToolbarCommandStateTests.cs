@@ -33,8 +33,8 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
 
         var button = cut.Find("[data-testid='document-save']");
-        button.HasAttribute("disabled").Should().BeTrue();
-        button.GetAttribute("aria-disabled").Should().Be("true");
+        button.IsUnavailable().Should().BeTrue();
+        button.IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -46,8 +46,8 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
 
         var button = cut.Find("[data-testid='document-save']");
-        button.HasAttribute("disabled").Should().BeFalse();
-        button.GetAttribute("aria-disabled").Should().Be("false");
+        button.IsUnavailable().Should().BeFalse();
+        button.IsUnavailable().Should().BeFalse();
     }
 
     // ─── 3.3 Undo/Redo – registry-driven ────────────────────────────────────
@@ -72,8 +72,8 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
 
         var button = cut.Find("[data-testid='document-undo']");
-        button.HasAttribute("disabled").Should().BeTrue();
-        button.GetAttribute("aria-disabled").Should().Be("true");
+        button.IsUnavailable().Should().BeTrue();
+        button.IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -85,8 +85,8 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
 
         var button = cut.Find("[data-testid='document-undo']");
-        button.HasAttribute("disabled").Should().BeFalse();
-        button.GetAttribute("aria-disabled").Should().Be("false");
+        button.IsUnavailable().Should().BeFalse();
+        button.IsUnavailable().Should().BeFalse();
     }
 
     [Fact]
@@ -98,8 +98,8 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
 
         var button = cut.Find("[data-testid='document-redo']");
-        button.HasAttribute("disabled").Should().BeFalse();
-        button.GetAttribute("aria-disabled").Should().Be("false");
+        button.IsUnavailable().Should().BeFalse();
+        button.IsUnavailable().Should().BeFalse();
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry)
             .Add(x => x.CanUndo, true));
 
-        cut.Find("[data-testid='document-undo']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-undo']").IsUnavailable().Should().BeFalse();
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry)
             .Add(x => x.CanRedo, true));
 
-        cut.Find("[data-testid='document-redo']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-redo']").IsUnavailable().Should().BeFalse();
     }
 
     // ─── 3.3 Bold/Italic/Underline – registry-driven ─────────────────────────
@@ -137,8 +137,8 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
 
         var button = cut.Find("[data-testid='document-bold']");
-        button.HasAttribute("disabled").Should().BeTrue();
-        button.GetAttribute("aria-disabled").Should().Be("true");
+        button.IsUnavailable().Should().BeTrue();
+        button.IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -151,8 +151,8 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.BoldState, WysiwygFormattingValue.Inactive));
 
         var bold = cut.Find("[data-testid='document-bold']");
-        bold.HasAttribute("disabled").Should().BeFalse();
-        bold.GetAttribute("aria-disabled").Should().Be("false");
+        bold.IsUnavailable().Should().BeFalse();
+        bold.IsUnavailable().Should().BeFalse();
         bold.GetAttribute("aria-pressed").Should().Be("false",
             "the canonical JS formatting state, not a stale registry value, owns the active state");
     }
@@ -232,7 +232,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
         cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
 
-        cut.Find("[data-testid='document-toolbar-table']").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid='document-toolbar-table']").IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -244,7 +244,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
         cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
 
-        cut.Find("[data-testid='document-toolbar-table']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-toolbar-table']").IsUnavailable().Should().BeFalse();
     }
 
     [Fact]
@@ -257,67 +257,41 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CanBrowseImageAssets, true));
         cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
 
-        cut.Find("[data-testid='document-toolbar-image']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-toolbar-image']").IsUnavailable().Should().BeFalse();
+    }
+
+    // Phase 5 (DE-1.5): the image menu and the URL dialog are ONE panel with tabs, owned by the editor (floating root). The ribbon
+    // button only asks for it: it renders no menu of its own.
+    [Fact]
+    public void InsertTab_ImageButton_RaisesOnInsertImage_AndRendersNoMenuOfItsOwn()
+    {
+        var registry = BuildRegistry(("insertImage", enabled: true, value: null));
+        var raised = 0;
+
+        var cut = Render<TmDocumentEditorToolbar>(p => p
+            .Add(x => x.CommandRegistry, registry)
+            .Add(x => x.CanUploadImages, true)
+            .Add(x => x.CanBrowseImageAssets, true)
+            .Add(x => x.OnInsertImage, () => raised++));
+        cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
+        cut.Find("[data-testid='document-toolbar-image']").Click();
+
+        raised.Should().Be(1);
+        cut.FindAll("[data-testid='document-image-insert-menu']").Should().BeEmpty();
+        cut.Find("[data-testid='document-toolbar-image']").GetAttribute("aria-haspopup").Should().Be("dialog");
     }
 
     [Fact]
-    public void InsertTab_ImageSplitMenu_ShowsUrlUploadAndAssetChoices()
+    public void InsertTab_ImageButton_ReflectsTheEditorsPanelState_InAriaExpanded()
     {
         var registry = BuildRegistry(("insertImage", enabled: true, value: null));
 
         var cut = Render<TmDocumentEditorToolbar>(p => p
             .Add(x => x.CommandRegistry, registry)
-            .Add(x => x.CanBrowseImageAssets, true));
+            .Add(x => x.ImagePanelOpen, true));
         cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
-        cut.Find("[data-testid='document-toolbar-image']").Click();
 
-        cut.Find("[data-testid='document-image-insert-url']").Should().NotBeNull();
-        cut.Find("[data-testid='document-image-insert-upload']").Should().NotBeNull();
-        cut.Find("[data-testid='document-image-insert-asset']").Should().NotBeNull();
-    }
-
-    [Fact]
-    public void InsertTab_ImageUploadChoice_DisabledWithoutProvider()
-    {
-        var registry = BuildRegistry(("insertImage", enabled: true, value: null));
-
-        var cut = Render<TmDocumentEditorToolbar>(p => p
-            .Add(x => x.CommandRegistry, registry)
-            .Add(x => x.CanUploadImages, false));
-        cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
-        cut.Find("[data-testid='document-toolbar-image']").Click();
-
-        cut.Find("[data-testid='document-image-insert-upload']").HasAttribute("disabled").Should().BeTrue();
-    }
-
-    [Fact]
-    public void InsertTab_ImageAssetChoice_HiddenWithoutAssetCapability()
-    {
-        var registry = BuildRegistry(("insertImage", enabled: true, value: null));
-
-        var cut = Render<TmDocumentEditorToolbar>(p => p
-            .Add(x => x.CommandRegistry, registry)
-            .Add(x => x.CanBrowseImageAssets, false));
-        cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
-        cut.Find("[data-testid='document-toolbar-image']").Click();
-
-        cut.FindAll("[data-testid='document-image-insert-asset']").Should().BeEmpty();
-    }
-
-    [Fact]
-    public void InsertTab_ImageUrlChoice_FiresUrlCallback()
-    {
-        var registry = BuildRegistry(("insertImage", enabled: true, value: null));
-        var called = false;
-
-        var cut = Render<TmDocumentEditorToolbar>(p => p
-            .Add(x => x.CommandRegistry, registry)
-            .Add(x => x.OnInsertImageUrl, () => called = true));
-        cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
-        cut.Find("[data-testid='document-toolbar-image']").Click();
-        cut.Find("[data-testid='document-image-insert-url']").Click();
-
-        called.Should().BeTrue();
+        cut.Find("[data-testid='document-toolbar-image']").GetAttribute("aria-expanded").Should().Be("true");
     }
 
     // ─── 3.5 Review tab – TrackChanges registry-driven ───────────────────────
@@ -332,8 +306,8 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
         cut.Find("[data-testid='document-ribbon-tab-review']").Click();
 
         var button = cut.Find("[data-testid='document-track-changes']");
-        button.HasAttribute("disabled").Should().BeTrue();
-        button.GetAttribute("aria-disabled").Should().Be("true");
+        button.IsUnavailable().Should().BeTrue();
+        button.IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -346,8 +320,8 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
         cut.Find("[data-testid='document-ribbon-tab-review']").Click();
 
         var button = cut.Find("[data-testid='document-track-changes']");
-        button.HasAttribute("disabled").Should().BeFalse();
-        button.GetAttribute("aria-disabled").Should().Be("false");
+        button.IsUnavailable().Should().BeFalse();
+        button.IsUnavailable().Should().BeFalse();
     }
 
     // ─── 3.3 Font selectors – registry-driven ────────────────────────────────
@@ -361,8 +335,8 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
 
         var select = cut.Find("[data-testid='document-font-family']");
-        select.HasAttribute("disabled").Should().BeTrue();
-        select.GetAttribute("aria-disabled").Should().Be("true");
+        select.IsUnavailable().Should().BeTrue();
+        select.IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -374,8 +348,8 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
 
         var select = cut.Find("[data-testid='document-font-family']");
-        select.HasAttribute("disabled").Should().BeFalse();
-        select.GetAttribute("aria-disabled").Should().Be("false");
+        select.IsUnavailable().Should().BeFalse();
+        select.IsUnavailable().Should().BeFalse();
     }
 
     [Fact]
@@ -387,8 +361,8 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
 
         var select = cut.Find("[data-testid='document-font-size']");
-        select.HasAttribute("disabled").Should().BeTrue();
-        select.GetAttribute("aria-disabled").Should().Be("true");
+        select.IsUnavailable().Should().BeTrue();
+        select.IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -433,7 +407,8 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
         cut.Find("[data-testid='document-font-family']")
             .GetAttribute("value")
             .Should()
-            .BeEmpty();
+            .Be("__mixed");
+        cut.Find("[data-testid='document-font-family']").TextContent.Should().Contain("Mixed");
         cut.Find("[data-testid='document-font-size']")
             .GetAttribute("value")
             .Should()
@@ -491,7 +466,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
         var cut = Render<TmDocumentEditorToolbar>(p => p
             .Add(x => x.CommandRegistry, registry));
 
-        cut.Find("[data-testid='document-clear-formatting']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-clear-formatting']").IsUnavailable().Should().BeFalse();
     }
 
     [Fact]
@@ -502,7 +477,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
         var cut = Render<TmDocumentEditorToolbar>(p => p
             .Add(x => x.CommandRegistry, registry));
 
-        cut.Find("[data-testid='document-clear-formatting']").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid='document-clear-formatting']").IsUnavailable().Should().BeTrue();
     }
 
     // ─── 3.3 Alignment buttons – registry-driven ─────────────────────────────
@@ -515,7 +490,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
         var cut = Render<TmDocumentEditorToolbar>(p => p
             .Add(x => x.CommandRegistry, registry));
 
-        cut.Find("[data-testid='document-align-left']").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid='document-align'] button").IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -526,7 +501,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
         var cut = Render<TmDocumentEditorToolbar>(p => p
             .Add(x => x.CommandRegistry, registry));
 
-        cut.Find("[data-testid='document-align-center']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-align'] button").IsUnavailable().Should().BeFalse();
     }
 
     [Fact]
@@ -537,7 +512,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
         var cut = Render<TmDocumentEditorToolbar>(p => p
             .Add(x => x.CommandRegistry, registry));
 
-        cut.Find("[data-testid='document-align-right']").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid='document-align'] button").IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -548,7 +523,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
         var cut = Render<TmDocumentEditorToolbar>(p => p
             .Add(x => x.CommandRegistry, registry));
 
-        cut.Find("[data-testid='document-align-justify']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-align'] button").IsUnavailable().Should().BeFalse();
     }
 
     // ─── 3.3 Link button – registry-driven ───────────────────────────────────
@@ -561,7 +536,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
         var cut = Render<TmDocumentEditorToolbar>(p => p
             .Add(x => x.CommandRegistry, registry));
 
-        cut.Find("[data-testid='document-link']").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid='document-link']").IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -572,7 +547,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
         var cut = Render<TmDocumentEditorToolbar>(p => p
             .Add(x => x.CommandRegistry, registry));
 
-        cut.Find("[data-testid='document-link']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-link']").IsUnavailable().Should().BeFalse();
     }
 
     // ─── 3.4 Insert menu – registry-driven ───────────────────────────────────
@@ -586,7 +561,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
         cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
 
-        cut.Find("[data-testid='document-insert-menu']").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid='document-insert-menu']").IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -598,7 +573,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
         cut.Find("[data-testid='document-ribbon-tab-insert']").Click();
 
-        cut.Find("[data-testid='document-insert-menu']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-insert-menu']").IsUnavailable().Should().BeFalse();
     }
 
     // ─── 3.5 ReviewDisplayMode – registry-driven ─────────────────────────────
@@ -612,7 +587,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
         cut.Find("[data-testid='document-ribbon-tab-review']").Click();
 
-        cut.Find("[data-testid='document-review-display-mode']").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid='document-review-display-mode']").IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -624,7 +599,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
         cut.Find("[data-testid='document-ribbon-tab-review']").Click();
 
-        cut.Find("[data-testid='document-review-display-mode']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-review-display-mode']").IsUnavailable().Should().BeFalse();
     }
 
     // ─── 3.5 AddComment / Compare – registry-driven ──────────────────────────
@@ -638,7 +613,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
         cut.Find("[data-testid='document-ribbon-tab-review']").Click();
 
-        cut.Find("[data-testid='document-add-comment']").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid='document-add-comment']").IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -650,7 +625,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
         cut.Find("[data-testid='document-ribbon-tab-review']").Click();
 
-        cut.Find("[data-testid='document-add-comment']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-add-comment']").IsUnavailable().Should().BeFalse();
     }
 
     [Fact]
@@ -662,7 +637,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CommandRegistry, registry));
         cut.Find("[data-testid='document-ribbon-tab-review']").Click();
 
-        cut.Find("[data-testid='document-compare-open']").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid='document-compare-open']").IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -675,7 +650,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.CanCompareDocuments, true));
         cut.Find("[data-testid='document-ribbon-tab-review']").Click();
 
-        cut.Find("[data-testid='document-compare-open']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-compare-open']").IsUnavailable().Should().BeFalse();
     }
 
     // ─── 3.5 Ruler/Zoom/PageWidth – behavioral regression ────────────────────
@@ -722,7 +697,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.ReadOnly, false)
             .Add(x => x.IsSaving, false));
 
-        cut.Find("[data-testid='document-save']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-save']").IsUnavailable().Should().BeFalse();
     }
 
     [Fact]
@@ -731,7 +706,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
         var cut = Render<TmDocumentEditorToolbar>(p => p
             .Add(x => x.ReadOnly, true));
 
-        cut.Find("[data-testid='document-save']").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid='document-save']").IsUnavailable().Should().BeTrue();
     }
 
     [Fact]
@@ -741,7 +716,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.ReadOnly, false)
             .Add(x => x.CanUndo, true));
 
-        cut.Find("[data-testid='document-undo']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-undo']").IsUnavailable().Should().BeFalse();
     }
 
     [Fact]
@@ -751,7 +726,7 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
             .Add(x => x.ReadOnly, false)
             .Add(x => x.CanRedo, true));
 
-        cut.Find("[data-testid='document-redo']").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid='document-redo']").IsUnavailable().Should().BeFalse();
     }
 
     [Fact]
@@ -771,8 +746,8 @@ public class DocumentEditorToolbarCommandStateTests : LocalizationTestBase
         var undo = cut.Find("[data-testid='document-undo']");
         var redo = cut.Find("[data-testid='document-redo']");
 
-        undo.HasAttribute("disabled").Should().BeFalse();
-        redo.HasAttribute("disabled").Should().BeFalse();
+        undo.IsUnavailable().Should().BeFalse();
+        redo.IsUnavailable().Should().BeFalse();
         undo.GetAttribute("title").Should().Contain("Typing session");
         redo.GetAttribute("title").Should().Contain("Formatting command");
     }

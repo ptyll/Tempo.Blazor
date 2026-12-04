@@ -31,6 +31,26 @@ test('display list is deterministic and separates page, content, objects, annota
     assert.ok(first.commands.some(command => command.type === 'revisionAnchor' && command.layer === 'annotations'));
 });
 
+// Phase 25: a revisionAnchor used to carry no `y` (nor start / end), so the revision overlay put every revision marker on the TOP EDGE of its page (y = 0) at
+// every zoom - the marker and its text were a whole page offset apart. Both annotation anchors are the run's box.
+test('comment and revision anchors carry the full box and the offsets of the text run they mark', () => {
+    const displayList = buildDisplayList(createRenderModel(), createLayout(), { fontMetrics: createDeterministicMetrics() });
+    const run = displayList.commands.find(command => command.id === 'decorated-run');
+    const comment = displayList.commands.find(command => command.type === 'commentAnchor');
+    const revision = displayList.commands.find(command => command.type === 'revisionAnchor');
+
+    for (const anchor of [comment, revision]) {
+        assert.equal(anchor.x, run.x);
+        assert.equal(anchor.y, run.y, `${anchor.type} sits on the line of its run, not at y = 0`);
+        assert.equal(anchor.width, run.width);
+        assert.equal(anchor.height, run.height);
+        assert.equal(anchor.start, run.start);
+        assert.equal(anchor.end, run.end);
+    }
+
+    assert.ok(Number.isFinite(revision.y) && revision.y > 0);
+});
+
 test('text run commands carry basic marks into canvas style', () => {
     const displayList = buildDisplayList(createRenderModel(), createLayout(), { fontMetrics: createDeterministicMetrics() });
     const bold = displayList.commands.find(command => command.id === 'bold-run');

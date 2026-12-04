@@ -1,4 +1,6 @@
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Tempo.Blazor.Configuration;
 using Tempo.Blazor.DocumentEditor.Models;
 using Tempo.Blazor.DocumentEditor.Services;
 
@@ -57,6 +59,43 @@ public sealed class DocumentComparisonServiceTests
         result.Summary.ChangedBlocks.Should().Be(1);
         result.Changes[0].TextDiff.Segments.Should().Contain(segment =>
             segment.Kind == DocumentTextDiffSegmentKind.Added && segment.Text == "1200");
+    }
+
+    [Fact]
+    public void AddTempoBlazorDocumentEditor_RegistersTheComparisonService_AsASingleton()
+    {
+        using var provider = new ServiceCollection()
+            .AddLogging()
+            .AddTempoBlazorDocumentEditor()
+            .BuildServiceProvider();
+
+        var first = provider.GetRequiredService<DocumentComparisonService>();
+
+        first.Should().BeSameAs(provider.GetRequiredService<DocumentComparisonService>());
+    }
+
+    [Fact]
+    public void AddTempoBlazorDocumentEditor_KeepsAHostRegistrationOfTheComparisonService()
+    {
+        var hostService = new RecordingComparisonService();
+        using var provider = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<DocumentComparisonService>(hostService)
+            .AddTempoBlazorDocumentEditor()
+            .BuildServiceProvider();
+
+        provider.GetRequiredService<DocumentComparisonService>().Should().BeSameAs(hostService);
+    }
+
+    internal sealed class RecordingComparisonService : DocumentComparisonService
+    {
+        public int Calls { get; private set; }
+
+        public override DocumentCompareResult Compare(DocumentEditorDocument baseDocument, DocumentEditorDocument compareDocument)
+        {
+            Calls++;
+            return base.Compare(baseDocument, compareDocument);
+        }
     }
 
     private static DocumentEditorDocument CreateDocument(string documentId, params (string Id, string Text)[] blocks)

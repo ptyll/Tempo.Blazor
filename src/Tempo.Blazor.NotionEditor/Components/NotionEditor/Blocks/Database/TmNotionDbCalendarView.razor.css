@@ -321,8 +321,8 @@
     padding: 0;
     list-style: none;
     overflow: auto;
-    /* The phone day sheet is content-sized. A short list collapses the sheet to a few dozen pixels,
-       so the sheet screenshot clips to nothing. The list keeps a readable height. */
+    /* The phone day sheet is content-sized. A day with one or two entries would collapse it to a
+       strip that is hard to hit and reads as a glitch, so the list keeps a readable minimum height. */
     min-height: 8rem;
 }
 

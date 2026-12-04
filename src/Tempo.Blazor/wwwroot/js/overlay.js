@@ -2,7 +2,7 @@
 // promote() re-raises every pinned toast container afterwards, so a toast already on screen stays
 // above a popup opened later. A modal date/date-time/date-range popup (TrapFocus) reaches the top
 // layer through this module, never through TopLayerInterop, so this is the only place that can.
-import { promote as promoteToTopLayer } from './tm-top-layer.js';
+import { promote as promoteToTopLayer, flushStaleBoxes } from './tm-top-layer.js';
 
 // Shared floating-layer engine for TmOverlayPanel.
 //
@@ -118,7 +118,12 @@ export function resolvePlacement(anchor, size, options) {
 
     let side = placement;
     if (flip) {
-        const needMain = (side === 'top' || side === 'bottom') ? size.height : size.width;
+        let needMain = (side === 'top' || side === 'bottom') ? size.height : size.width;
+        // flipMinRoom: a panel that is capped to the room it gets (constrainHeight) only needs a USEFUL amount of room, not its natural
+        // height - it keeps the preferred side as long as that side offers at least flipMinRoom pixels, and flips only below that.
+        if (options.flipMinRoom > 0) {
+            needMain = Math.min(needMain, options.flipMinRoom);
+        }
         const opposite = OPPOSITE[side];
         // Flip only when the preferred side lacks room AND the opposite side is strictly better:
         // an equally cramped opposite side must not flip the panel away from where the anchor is.
@@ -130,7 +135,12 @@ export function resolvePlacement(anchor, size, options) {
     let x;
     let y;
     if (side === 'bottom' || side === 'top') {
-        y = side === 'bottom' ? anchor.bottom + offset : anchor.top - offset - size.height;
+        // constrainHeight caps the panel to the room on its side AFTER placement (place()), so the position must be computed for the
+        // CAPPED height: with the natural height the main-axis safety clamp below would pull a tall panel back over its own anchor.
+        const height = options.constrainHeight === true
+            ? Math.min(size.height, Math.max(room[side], 0))
+            : size.height;
+        y = side === 'bottom' ? anchor.bottom + offset : anchor.top - offset - height;
         x = align === 'end' ? anchor.right - size.width
             : align === 'center' ? anchor.left + (anchor.width - size.width) / 2
                 : anchor.left;
@@ -138,7 +148,7 @@ export function resolvePlacement(anchor, size, options) {
             x = clamp(x, margin, viewW - margin - size.width);
             // Safety clamp on the main axis too: a panel taller than the viewport must not escape
             // at the top. When the panel fits, this is a no-op (the resolved y already lies inside).
-            y = clamp(y, margin, viewH - margin - size.height);
+            y = clamp(y, margin, viewH - margin - height);
         }
     } else {
         x = side === 'right' ? anchor.right + offset : anchor.left - offset - size.width;
@@ -223,13 +233,16 @@ export function positionFloating(panel, options = {}, win) {
     }
 
     const anchorRect = anchorEl.getBoundingClientRect();
+    const view = readViewport(win);
 
-    // N318: drop the previous pass's inline height cap BEFORE measuring. Left in place it would
-    // shrink offsetHeight (the flip decision would then reason about the capped size) — and it is
-    // also the value getComputedStyle would resolve again below, which is exactly why a shrunk
-    // cap used to never regrow. The stylesheet's own max-height still applies to the measurement.
-    panel.style.maxHeight = '';
-    panel.style.overflowY = '';
+    // A transient degenerate viewport — the 1×1 metrics emulation Chromium applies during a
+    // full-page screenshot capture, or a mid-animation mobile keyboard collapse — must not
+    // park or dismiss anything: the placement math is meaningless at that size, and the next
+    // real resize pass re-runs place() anyway. It is decided BEFORE any inline style is touched,
+    // so the skipped pass leaves the panel exactly as the previous real pass left it.
+    if (view.width < 2 || view.height < 2) {
+        return null;
+    }
 
     // matchAnchorWidth must write BEFORE measuring (N324): the panel's own min-width can exceed
     // the anchor width (TmMultiColumnComboBox's 320px panel under a 240px trigger) and only a
@@ -248,16 +261,24 @@ export function positionFloating(panel, options = {}, win) {
     // runs at t≈0 — the mis-measurement would then stick for the panel's whole open life.
     // offsetWidth/offsetHeight ignore transforms. translate-only openers (tm-fade-in) never
     // touched the measurement, but they don't mind the switch either.
-    const size = { width: panel.offsetWidth, height: panel.offsetHeight };
-    const view = readViewport(win);
-
-    // A transient degenerate viewport — the 1×1 metrics emulation Chromium applies during a
-    // full-page screenshot capture, or a mid-animation mobile keyboard collapse — must not
-    // park or dismiss anything: the placement math is meaningless at that size, and the next
-    // real resize pass re-runs place() anyway.
-    if (view.width < 2 || view.height < 2) {
-        return null;
+    //
+    // N318: the height must be the NATURAL one, not the one our own previous inline cap left (a
+    // shrunk cap would never regrow, and the flip decision would reason about the capped size).
+    // The cap is NOT cleared to measure it: clearing max-height makes a scrolled panel as tall as its
+    // content, the browser clamps its scrollTop to 0, and since the panel's own scroll event schedules
+    // the next pass a tall capped menu could never be scrolled (Import JSON, the last entry of the
+    // Wireframe "More" menu, stayed below the fold). A box capped by our inline max-height reports its content through
+    // scrollHeight, so the natural height is that plus the border/scrollbar chrome, limited by the
+    // STYLESHEET cap the entry captured at open() (cssMaxHeight) — the same ceiling the cap itself
+    // is clamped to.
+    let height = panel.offsetHeight;
+    if (panel.style.maxHeight !== '' && panel.scrollHeight > panel.clientHeight) {
+        const natural = panel.scrollHeight + (panel.offsetHeight - panel.clientHeight);
+        height = Number.isNaN(options.cssMaxHeight) || options.cssMaxHeight === undefined
+            ? natural
+            : Math.max(height, Math.min(natural, options.cssMaxHeight));
     }
+    const size = { width: panel.offsetWidth, height };
 
     // Anchor rects are LAYOUT-viewport coordinates (getBoundingClientRect); the visible
     // viewport can be panned away from the layout viewport (visualViewport.offsetLeft/Top,
@@ -280,6 +301,8 @@ export function positionFloating(panel, options = {}, win) {
         margin: options.margin,
         flip: options.flip,
         shift: options.shift,
+        constrainHeight: options.constrainHeight,
+        flipMinRoom: options.flipMinRoom,
         viewWidth: view.width,
         viewHeight: view.height,
     });
@@ -322,7 +345,10 @@ function place(entry) {
         margin: options.margin,
         flip: options.flip,
         shift: options.shift,
+        constrainHeight: options.constrainHeight,
+        flipMinRoom: options.flipMinRoom,
         matchAnchorWidth: options.matchAnchorWidth,
+        cssMaxHeight: entry.cssMaxHeight,
         originLeft: block ? block.left : 0,
         originTop: block ? block.top : 0,
     });
@@ -645,6 +671,7 @@ function normalizeOptions(options) {
         shift: options?.shift !== false,
         matchAnchorWidth: options?.matchAnchorWidth === true,
         constrainHeight: options?.constrainHeight === true,
+        flipMinRoom: Number(options?.flipMinRoom) > 0 ? Number(options.flipMinRoom) : 0,
         closeOnEscape: options?.closeOnEscape !== false,
         closeOnOutsidePointerDown: options?.closeOnOutsidePointerDown !== false,
         trapFocus: options?.trapFocus === true,
@@ -665,6 +692,11 @@ function showPanel(entry) {
         promoteOpenPanel(panel);
     }
     panel.classList.add(OPEN_CLASS);
+    // promote() has already looked for a stale subtree, but at that point the panel was still display:none (the stylesheet shows it only with the
+    // open class), so every child of it had no box for a legitimate reason and the look found nothing. Now the panel is displayed: look again.
+    if (entry.usesPopover) {
+        flushStaleBoxes(panel);
+    }
     // Marker for tests/diagnostics: fallback mode = position:fixed + containing-block math instead
     // of the browser top layer.
     if (entry.usesPopover) {
@@ -735,6 +767,9 @@ export function open(key, panel, anchor, dotNetRef, options) {
         tracked.delete(key);
         tracked.set(key, existing);
         showPanel(existing);
+        // A fresh open starts at the top: placement passes keep the scroll offset of a capped panel, so a reused element must not
+        // reappear scrolled to wherever the previous open left it.
+        panel.scrollTop = 0;
         place(existing);
         return;
     }
@@ -762,6 +797,7 @@ export function open(key, panel, anchor, dotNetRef, options) {
     ensureResizeObserver();
     resizeObserver?.observe(panel);
     showPanel(entry);
+    panel.scrollTop = 0;
     place(entry);
 }
 

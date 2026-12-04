@@ -67,8 +67,8 @@ public class TmDiagramEditorPageTabsTests : DiagramTestBase
         tabs.Count.Should().Be(3);
 
         // Close the middle tab (Page 2)
-        var closeButtons = tabs[1].QuerySelectorAll(".tm-diagram-editor__page-tab-close");
-        // The close action is the last button in the tab (the duplicate button comes first)
+        var closeButtons = tabs[1].QuerySelectorAll(".tm-diagram-editor__page-tab-close"); // spans, not buttons
+        // The per-tab X is a decorative span (a pointer shortcut of Delete); an empty page goes at once
         var closeBtn = closeButtons.LastOrDefault();
         closeBtn.Should().NotBeNull();
         closeBtn!.Click();
