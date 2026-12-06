@@ -12,6 +12,64 @@ component:
 A fourth case — inline disclosure (accordion, expanding section) — is not an overlay at all;
 do not reach for a floating primitive.
 
+## Where attributes land (`TmModal` / `TmDialog`)
+
+`role="dialog"` (or `alertdialog`) lives on the **`TmFocusScope` root**, not on the overlay.
+The overlay is the top-layer `popover="manual"` scrim. Two splat bags, because one root cannot
+own both:
+
+| Parameter | Lands on | Notes |
+|-----------|----------|-------|
+| `Class` | overlay (`.tm-modal-overlay`) | Additional CSS classes on the overlay. A class on the dialog root goes through `DialogAttributes["class"]`. |
+| `AdditionalAttributes` (unmatched) | overlay (`.tm-modal-overlay`) | Unchanged from 2.16. `data-testid`, host `id`, unmatched `aria-*` stay here. They are **not** routed onto `role=dialog`. |
+| `DialogAttributes` | `TmFocusScope` root | Additive (2.17.0). Reserved keys are dropped case-insensitively and a warning is logged so the scope keeps owning dialog semantics: `role`, `aria-modal`, `tabindex`, `aria-labelledby`, `aria-describedby`, `data-restore-target`, `data-restore-focus`, `data-initial-focus`, `data-initial-focus-selector`, `data-tm-focus-trap-active`. A host `class` is **appended**; `id` and `data-testid` **override**. |
+| `AriaLabelledBy` | scope `aria-labelledby` | Null/whitespace keeps the generated title id. On `TmModal` the scroll-region label still uses the generated `_titleId`. |
+| `AriaDescribedBy` | scope `aria-describedby` | On `TmDialog` forwarded **verbatim** (no auto-describe of `Message`). On `TmModal` joined with the subtitle id when both exist (host id first). Null/whitespace contributes nothing. |
+
+Unused, these parameters leave the 2.16 DOM byte-identical. `role` / `aria-modal` / `tabindex`
+still appear only after promote (`PromotedScopeGate` → `TmFocusScope.Active`); that is a focus
+gate, not an ARIA rewrite.
+
+## TmDialog / TmModal parity (`BF-2.17-UPSTREAM-API`)
+
+| Parameter | `TmDialog` | `TmModal` |
+|-----------|------------|-----------|
+| `AriaLabelledBy` | yes (2.17.0) | yes (2.17.0) |
+| `AriaDescribedBy` | yes, verbatim (2.17.0) | yes, joined with subtitle id |
+| `DialogAttributes` | yes (2.17.0) | yes (2.17.0) |
+| `AdditionalAttributes` target | overlay | overlay |
+| `InitialFocusTargetId` | not in 2.17 approved API | yes |
+| `InitialFocusSelector` | not in 2.17 approved API | yes |
+| `RestoreFocus` | not in 2.17 approved API | yes (`true`) |
+| `RestoreFocusTargetId` | yes | yes |
+| `OnFocusRestored` | yes (2.17.0) | yes (2.17.0) |
+| `DialogRole` | not in 2.17 approved API (`alertdialog` when `IsDangerous`) | yes (`dialog`) |
+| `CloseOnOverlayClick` default | `false` | `true` |
+
+`OnFocusRestored` fires **once per close**, after the trap has deactivated and restored
+focus (`TmFocusScope.OnDeactivated`, which now waits for JS `deactivate`). It is **not**
+raised when the trap never activated — for example the overlay closed before promote
+flipped `ScopeActive`. Escape is the trap's document listener, not `overlay.js`. A gated
+owner (`NoteOpenerOnMount` + `CloseOnEscape`) arms a **pending** document listener in
+the same JS call as the mount note (`noteReturnTarget(id, handler)`) so Escape is not
+lost during the Server ≥2 RTT before `ScopeActive` / `activate()`; `activate(id)` and
+`deactivate(id)` consume it. That is every gated owner (TmDialog, TmModal, TmDrawer,
+TmLightbox, TmCommandPalette, TmKeyboardShortcutsHelp). A later pending outranks an
+active non-modal trap. `TmDialog`
+still has no `ShowChanged`; the host must set `Show=false`. Overlay-click defaults are
+unchanged (dialog `false`, modal `true`). Overlay clicks land on `.tm-modal-overlay`
+because the container is `pointer-events: none` and the panel is `pointer-events: auto`;
+a fullscreen presentation has no dimmed backdrop (overlay `padding: 0`, panel fills the
+viewport). Nested `RestoreFocus=false` → underlying layer, and `RestoreFocusTargetId`
+after the target unmounts, are **not** implemented (carry-forward). Fáze 4 measured
+that Tempo does **not** reparent a nested `TmOverlayPanel`: `showPopover()` paints
+it in the top layer while it stays a descendant of the modal trap, so
+`element.contains(active)` already treats the popup as inside. BeautyFans
+`ownedPopovers` (`aria-controls` / `popovertarget`) and the `aria-busy` Escape
+guard stay host shims — Tempo `TmModal`/`TmDialog` never set `aria-busy`, and
+adding an ownership helper without a reparented RED would be a new public
+contract the 2.17 decision forbids.
+
 ## The anchored panel
 
 `TmOverlayPanel` is the single positioning engine for anchored surfaces:
@@ -192,6 +250,56 @@ marker to know the lazily-imported module has activated a specific element (scop
 to the surface under test, e.g.
 `.tm-notion-ctx-panel[data-tm-focus-trap-active], [data-tm-focus-trap-active] .tm-notion-ctx-panel`),
 but a test must not read the marker as a promise about what a subsequent Escape does.
+
+### Overlay inside a modal
+
+A `TmOverlayPanel` opened from inside `TmModal` / `TmDialog` (date picker, MultiSelect,
+filterable dropdown, entity picker, menus) is still a **child of the modal tree**.
+`overlay.js` → `tm-top-layer.promote()` calls `showPopover()` so the panel paints
+above the modal chrome and escapes the modal's `overflow`/`transform`; it does
+**not** move the node. Consequences:
+
+- Nested `:popover-open` works (the InvalidStateError BeautyFans hit on a fieldset
+  host is not Tempo's DOM). Guard: `/overlay` `overlay-modal-multiselect` and
+  `overlay-panel-modal`.
+- Tab / `focusWithin` / inert walk use `element.contains`. A descendant popup is
+  inside; a sibling toast is not (it is `data-tm-inert-exempt`).
+- One Escape peels one layer: `overlay.js` swallows the panel's key so the modal
+  stays (`Overlay_Escape_InModal_ClosesPanelButNotModal`).
+- An outside primary-button pointerdown that dismisses the popup also arms a
+  one-shot click suppressor (`suppressNextOverlayClick` in `overlay.js`), tied
+  to that gesture's `pointerId`. The same gesture's bubbling `click` would
+  otherwise hit `.tm-modal-overlay` (`TmModal` default `CloseOnOverlayClick=true`)
+  and close the host too. The suppressor eats only a click on the dimmed overlay,
+  not a click inside `.tm-modal-container`. It disarms on that click, on
+  `pointercancel` for the same pointer, on the next capture `pointerdown` (a new
+  gesture), and one task after `pointerup` (the click dispatches first); a 1 s
+  timeout is only a backstop for a long-press whose click still arrives through
+  the pointerup path. Re-arming resets that window. `TmDialog` defaults
+  `CloseOnOverlayClick` to false, so the dual-close gesture is a TmModal
+  contract. Guard: `OverlayInModalMatrixE2ETests` dimmed `(8,8)` and the
+  overlay-lifecycle node test.
+- `TmSelect` is a native `<select>`, not an OverlayPanel — a host that replaces it
+  with a custom listbox owns that popup.
+- Do not invent `data-tm-owner` / `ownedPopovers` unless a future promote path
+  actually reparents. Record that API if it ever ships. Decision
+  `OVERLAY-NESTED-IN-MODAL-OWNERSHIP`: the modal trap owns a nested popup because
+  promote never moves the node; `element.contains` is enough.
+
+Matrix fixture on `/overlay`: TimePicker (`overlay-modal-timepicker`, Popup),
+FilterableDropdown (`overlay-modal-filterable`), EntityPicker (`overlay-modal-entity`,
+`MinSearchLength=1` / `Debounce=0`), DatePicker (`overlay-datepicker`), MultiSelect
+(`overlay-modal-multiselect`), plus a Custom `TmDialog` with MultiSelect
+(`overlay-open-dialog` / `overlay-dialog-multiselect`). WASM covers every in-modal
+input; Server covers MultiSelect + DatePicker.
+
+On a 390 viewport a DatePicker inside the overlay modal presents as a nested
+bottom sheet (`DatePicker_At390_InModalSheet_OpensNestedSheet`). That spec waits
+for the modal-sheet entrance (`WaitForAnimationsToFinishAsync` on `.tm-modal-overlay`,
+then `WaitForLayoutToSettleAsync` on the trigger) instead of a fixed timeout, so a
+tap does not land mid-animation. Flake history: previously a 150 ms / 400 ms
+`WaitForTimeoutAsync` pair; no remaining flake attributed to that wait after the
+settle helpers.
 
 **Cost, stated plainly:** `TrapFocus` marks the rest of the page `inert` and locks document
 scroll while the popup is open — on desktop too. The picker therefore loses the

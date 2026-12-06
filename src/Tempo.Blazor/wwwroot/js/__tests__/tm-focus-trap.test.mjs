@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
     activate, deactivate, ensureLoaded, isInnermost, isTopmost, modalOwnsEscape,
     restoreTrapFocusIfLost, syncScrollRegion, stopScrollRegion, focusIfLost, focusWithin,
-    noteReturnTarget, __resetForTests,
+    noteReturnTarget, armPendingEscape, __resetForTests,
 } from '../tm-focus-trap.js';
 
 test.beforeEach(() => __resetForTests());
@@ -2016,6 +2016,151 @@ test('modalOwnsEscape is false for an unknown id', () => {
     assert.equal(modalOwnsEscape('nope'), false);
 });
 
+// ── Fáze 3 pending Escape: arm at the mount note, consume on activate/deactivate ──
+
+test('armPendingEscape: Escape before activate invokes HandleFocusTrapEscapeAsync once', () => {
+    const body = element();
+    installDom(body);
+    const pending = handler();
+
+    armPendingEscape('dialog', pending);
+    assert.equal(modalOwnsEscape('dialog'), true, 'a pending modal owns Escape until a later modal registers');
+    document.dispatch('keydown', escapeEvent());
+    assert.deepEqual(pending.calls, ['HandleFocusTrapEscapeAsync']);
+});
+
+test('armPendingEscape then activate: Escape invokes only the trap handler, not both', () => {
+    const body = element();
+    const dialog = element(body);
+    installDom(body);
+    const pending = handler();
+    const trapEscape = handler();
+
+    armPendingEscape('dialog', pending);
+    activate(dialog, 'dialog', trapEscape, true, null, true);
+    document.dispatch('keydown', escapeEvent());
+    assert.deepEqual(trapEscape.calls, ['HandleFocusTrapEscapeAsync'], 'activate consumes pending so only the trap fires');
+    assert.deepEqual(pending.calls, [], 'the pending listener must be removed in activate()');
+});
+
+test('deactivate before activate removes the pending Escape listener', () => {
+    const body = element();
+    installDom(body);
+    const pending = handler();
+
+    armPendingEscape('dialog', pending);
+    deactivate('dialog');
+    document.dispatch('keydown', escapeEvent());
+    assert.deepEqual(pending.calls, [], 'a close that beat ScopeActive must drop the pending listener');
+    assert.equal(modalOwnsEscape('dialog'), false);
+});
+
+test('pending dialog over an active modal: Escape closes only the pending top layer', () => {
+    const body = element();
+    const outer = element(body);
+    installDom(body);
+    const outerEscape = handler();
+    const pending = handler();
+
+    activate(outer, 'outer', outerEscape, true, null, true);
+    armPendingEscape('inner', pending);
+    document.dispatch('keydown', escapeEvent());
+    assert.deepEqual(pending.calls, ['HandleFocusTrapEscapeAsync'], 'later pending modal wins');
+    assert.deepEqual(outerEscape.calls, [], 'the active modal underneath must not close on the same key');
+});
+
+test('activate inherits the pending seq so a later-armed inner pending still wins', () => {
+    const body = element();
+    const outer = element(body);
+    installDom(body);
+    const outerEscape = handler();
+    const innerPending = handler();
+
+    armPendingEscape('outer', outerEscape);
+    armPendingEscape('inner', innerPending);
+    activate(outer, 'outer', outerEscape, true, null, true);
+    document.dispatch('keydown', escapeEvent());
+    assert.deepEqual(innerPending.calls, ['HandleFocusTrapEscapeAsync'],
+        'promote must not mint a later seq that steals Escape from a nested pending');
+    assert.deepEqual(outerEscape.calls, []);
+});
+
+test('armPendingEscape is a no-op when the trap is already active', () => {
+    const body = element();
+    const dialog = element(body);
+    installDom(body);
+    const trapEscape = handler();
+    const pending = handler();
+
+    activate(dialog, 'dialog', trapEscape, true, null, true);
+    armPendingEscape('dialog', pending);
+    document.dispatch('keydown', escapeEvent());
+    assert.deepEqual(trapEscape.calls, ['HandleFocusTrapEscapeAsync']);
+    assert.deepEqual(pending.calls, [], 'arming after activate must not add a second listener');
+});
+
+test('active non-modal trap under a later pending: Escape closes only the pending', () => {
+    // Review: ownsEscape used to ignore pendingEscapes, so an inline TmDrawer (Modal=false)
+    // that held focus closed on the same Escape a promoting TmModal had already claimed.
+    const body = element();
+    const drawer = element(body);
+    const insideDrawer = element(drawer);
+    installDom(body);
+    const drawerEscape = handler();
+    const pending = handler();
+
+    activate(drawer, 'drawer', drawerEscape, true, null, false);
+    document.activeElement = insideDrawer;
+    armPendingEscape('inner', pending);
+    document.dispatch('keydown', escapeEvent());
+
+    assert.deepEqual(pending.calls, ['HandleFocusTrapEscapeAsync'], 'later pending modal wins');
+    assert.deepEqual(drawerEscape.calls, [], 'the active non-modal trap under a pending must not close');
+});
+
+test('pending over an active modal still wins even when a non-modal trap holds focus', () => {
+    const body = element();
+    const dialog = element(body);
+    const drawer = element(body);
+    const insideDrawer = element(drawer);
+    installDom(body);
+    const dialogEscape = handler();
+    const drawerEscape = handler();
+    const pending = handler();
+
+    activate(dialog, 'dialog', dialogEscape, true, null, true);
+    activate(drawer, 'drawer', drawerEscape, true, null, false);
+    document.activeElement = insideDrawer;
+    armPendingEscape('inner', pending);
+    document.dispatch('keydown', escapeEvent());
+
+    assert.deepEqual(pending.calls, ['HandleFocusTrapEscapeAsync'], 'later pending outranks both');
+    assert.deepEqual(dialogEscape.calls, []);
+    assert.deepEqual(drawerEscape.calls, []);
+});
+
+test('noteReturnTarget with escapeHandler arms pending Escape in the same call', () => {
+    const body = element();
+    installDom(body);
+    const pending = handler();
+
+    noteReturnTarget('dialog', pending);
+    document.dispatch('keydown', escapeEvent());
+    assert.deepEqual(pending.calls, ['HandleFocusTrapEscapeAsync'],
+        'the mount note must arm pending Escape without a second interop');
+});
+
+test('pending Escape honours defaultPrevented and tmEscapeHandled', () => {
+    const body = element();
+    installDom(body);
+    const pending = handler();
+    armPendingEscape('dialog', pending);
+
+    document.dispatch('keydown', { key: 'Escape', defaultPrevented: true });
+    document.dispatch('keydown', { key: 'Escape', defaultPrevented: false, tmEscapeHandled: true });
+    assert.deepEqual(pending.calls, [], 'already-consumed Escape must not invoke the pending handler');
+});
+
 test('a later non-modal trap that CANNOT close on Escape does not block the modal\'s', () => {
     // Review fix: the modal gate asked ownsEscape() of every later non-modal trap — one that
     // holds focus but registered WITHOUT an Escape handler (closeOnEscape=false) would still
@@ -2249,4 +2394,53 @@ test('a pointerdown outside the exempt surfaces clears the recorded exempt focus
     assert.equal(restoreTrapFocusIfLost(), false,
         'the click already explained the lost focus — the timed removal must not move it');
     assert.equal(input.focusCalls, 1, 'the initial move only — the stale record must not recover');
+});
+
+// ── Fáze 4 / N8: a nested overlay popover stays a DOM descendant ──────────────
+// Tempo promote() lifts the panel into the browser top layer for PAINT, but does
+// not reparent it. BeautyFans ownedPopovers (aria-controls / popovertarget) exists
+// because that host assumed a top-layer popover left the modal's tree — it does
+// not, so element.contains(active) already treats the filter/list as inside the
+// trap. These guards pin that topology: do not add an ownership helper without a
+// RED where a Tempo panel is actually reparented.
+
+test('a descendant overlay popover is inside the modal trap: Tab wraps, the popover is not inerted', () => {
+    const body = element();
+    const page = element(body);
+    const overlay = element(body);
+    const scope = element(overlay);
+    const trigger = element(scope);
+    const popup = element(scope);
+    popup.toggleAttribute('popover', true);
+    const filter = element(popup);
+    scope.querySelectorAll = () => [trigger, filter];
+    installDom(body);
+
+    activate(scope, 'modal', null, false, null, true);
+
+    assert.equal(page.hasAttribute('inert'), true, 'the page behind the modal is inert');
+    assert.equal(popup.hasAttribute('inert'), false,
+        'the nested popover is a descendant of the trap, not a sibling the inert walk visits');
+    assert.equal(scope.contains(filter), true,
+        'promote does not reparent: the filter stays a descendant the trap already owns');
+
+    trigger.focusCalls = 0;
+    document.activeElement = filter;
+    const tab = { key: 'Tab', shiftKey: false, preventDefault() { tab.prevented = true; } };
+    scope.dispatch('keydown', tab);
+
+    assert.equal(tab.prevented, true, 'Tab on the last stop inside the nested popover cycles inside the modal');
+    assert.equal(trigger.focusCalls, 1, 'the wrap lands on the first modal tab stop, not on the inert page');
+});
+
+test('focusWithin a modal trap is true while focus sits in a descendant overlay popover', () => {
+    const body = element();
+    const scope = element(body);
+    const popup = element(scope);
+    const filter = element(popup);
+    installDom(body);
+
+    document.activeElement = filter;
+    assert.equal(focusWithin(scope), true,
+        'a nested TmOverlayPanel that stayed in the modal tree counts as inside the trap');
 });

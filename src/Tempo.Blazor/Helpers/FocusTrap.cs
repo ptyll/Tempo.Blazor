@@ -26,6 +26,7 @@ internal sealed class FocusTrap : IAsyncDisposable
     private readonly LazyJsModule _lazy;
     private bool _active;
     private bool _noted;
+    private bool _pendingEscape;
     private bool _disposed;
 
     public FocusTrap(IJSRuntime js)
@@ -71,13 +72,24 @@ internal sealed class FocusTrap : IAsyncDisposable
     /// phase — the mount render, before any content can autofocus — through the scope's
     /// <c>NoteOpenerOnMount</c> wiring; it rides ahead of the render batch (its own
     /// interop message on Blazor Server). A note sent but never activated is forgotten on close
-    /// and dispose, so a cancelled open never leaks into the next one.
+    /// and dispose, so a cancelled open never leaks into the next one. When
+    /// <paramref name="escapeHandler"/> is supplied, the same JS call arms pending Escape
+    /// (<c>noteReturnTarget(id, handler)</c>) so a second Server RTT is not spent in the
+    /// pre-activation window.
     /// </summary>
-    public async Task NoteReturnTargetAsync()
+    public async Task NoteReturnTargetAsync(object? escapeHandler = null)
     {
         if (_disposed) return;
         _noted = true;
-        await _lazy.TryInvokeVoidAsync("noteReturnTarget", _id);
+        if (escapeHandler is not null) _pendingEscape = true;
+        // One JS call: the opener note and the pending Escape listener. A second interop
+        // would be another Server RTT in the pre-activation window.
+        await _lazy.TryInvokeVoidAsync("noteReturnTarget", _id, escapeHandler);
+        // A close that raced the mount note must drop a listener that landed after deactivate.
+        if (escapeHandler is not null && (_disposed || !_pendingEscape))
+        {
+            await _lazy.TryInvokeVoidAsync("deactivate", _id);
+        }
     }
 
     /// <summary>
@@ -111,9 +123,12 @@ internal sealed class FocusTrap : IAsyncDisposable
         // deactivate is idempotent, and a trap that attached before the flag flipped would leak.
         // A note sent without an activation (a close that beat the promote gate) deactivates too,
         // so the module drops the opener even though no trap was ever registered under the id.
-        if (!_active && !_noted && !_disposed) return;
+        // Pending Escape is the same contract: a close before ScopeActive must drop the
+        // pre-activation listener even when nothing else was noted or activated.
+        if (!_active && !_noted && !_pendingEscape && !_disposed) return;
         _active = false;
         _noted = false;
+        _pendingEscape = false;
         if (!_lazy.IsImported) return;
         await _lazy.TryInvokeVoidAsync("deactivate", _id);
     }

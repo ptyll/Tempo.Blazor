@@ -41,6 +41,15 @@ const traps = new Map();
 // trap was ever registered (a close that beat the promote gate).
 const openers = new Map();
 
+// id -> { handler, escapeHandler, seq }. Armed from the owner's mount note (NoteOpenerOnMount)
+// so Escape is not lost during the Server RTT before activate() registers the trap. Consumed
+// by activate() and deactivate() — a pending listener must never double-fire with the trap.
+const pendingEscapes = new Map();
+
+// Registration order shared by pending Escape and trap Escape listeners. Later modal
+// trap/pending wins, matching modalOwnsEscape.
+let escapeClaimSeq = 0;
+
 /**
  * Notes the element that should receive focus when the trap identified by `id` deactivates —
  * the OPENER. The focus-trap interop calls this in the owning scope's FIRST parameter-set
@@ -51,11 +60,49 @@ const openers = new Map();
  * the entry. activate() prefers the note over its own (late) capture, consumes it, and falls
  * back to the focus history and the last pointerdown when it names an inside-element.
  * @param {string} id the caller's trap id (the same key activate/deactivate use)
+ * @param {{ invokeMethodAsync: Function }=} escapeHandler when supplied (CloseOnEscape),
+ *        arms pending Escape in this same call so a second Server RTT is not spent
  */
-export function noteReturnTarget(id) {
+export function noteReturnTarget(id, escapeHandler) {
     if (!id) return;
-    if (openers.has(id)) return;
-    openers.set(id, document.activeElement ?? null);
+    if (!openers.has(id)) openers.set(id, document.activeElement ?? null);
+    // Same JS call as the opener note: on Blazor Server a second interop is another RTT
+    // in the pre-activation window. A missing/undefined handler is a no-op (CloseOnEscape
+    // false, or a node test that only notes the opener).
+    if (escapeHandler) armPendingEscape(id, escapeHandler);
+}
+
+function dropPendingEscape(id) {
+    const pending = pendingEscapes.get(id);
+    if (!pending) return;
+    pendingEscapes.delete(id);
+    if (pending.handler && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('keydown', pending.handler);
+    }
+}
+
+/**
+ * Arms a document-level Escape listener for `id` BEFORE the trap activates. Gated owners
+ * (TmModal / TmDialog) note the opener on the mount parameter-set — on Blazor Server that
+ * is ≥2 RTT before ScopeActive / activate(). Without this, an Escape in that window is
+ * lost. The listener is removed by activate(id) and deactivate(id). Pending is a promoting
+ * modal: a later-registered modal trap or pending wins, same as modalOwnsEscape.
+ * @param {string} id the caller's trap id
+ * @param {{ invokeMethodAsync: Function }} escapeHandler DotNetObjectReference
+ */
+export function armPendingEscape(id, escapeHandler) {
+    if (!id || !escapeHandler) return;
+    if (pendingEscapes.has(id) || traps.has(id)) return;
+    if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+    const seq = ++escapeClaimSeq;
+    const handler = function (e) {
+        if (e.key !== 'Escape' || e.defaultPrevented || e.tmEscapeHandled) return;
+        if (!modalOwnsEscape(id)) return;
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        escapeHandler.invokeMethodAsync('HandleFocusTrapEscapeAsync');
+    };
+    document.addEventListener('keydown', handler);
+    pendingEscapes.set(id, { handler, escapeHandler, seq });
 }
 
 // The element of an inert-exempt surface (a toast card) that last took focus, or null. Two
@@ -249,6 +296,12 @@ function isOpenerCandidate(candidate, element) {
 export function activate(element, id, escapeHandler, closeOnEscape, restoreTarget, modal = true, initialTarget = null) {
     if (!element) return;
 
+    // Keep the pending registration order: a later-armed inner pending must still beat this
+    // trap after it promotes. Assign a new seq only when nothing was pending for this id.
+    const inheritedSeq = pendingEscapes.get(id)?.seq;
+    // A pending Escape listener armed at the mount note must not double-fire with this trap.
+    dropPendingEscape(id);
+
     // The exempt-focus record must exist before any surface can ask for a recovery. The pointerdown
     // and focus-history records have to exist before THIS open can consult them.
     installExemptFocusListener();
@@ -291,6 +344,10 @@ export function activate(element, id, escapeHandler, closeOnEscape, restoreTarge
         const first = list[0];
         const last = list[list.length - 1];
         const active = document.activeElement;
+        // Nested TmOverlayPanel popovers stay DOM descendants (promote paints in the top
+        // layer; it does not reparent). contains(active) already treats their filter/list
+        // as inside this trap — do not add an aria-controls ownership walk without a RED
+        // where a Tempo panel actually left the tree (BeautyFans ownedPopovers).
         // Focus can sit on a -1 item the cycle list excludes (a roving item focused by the arrows
         // before the menu re-roved its tab stop). The browser's native Tab would skip the -1 items
         // and, the page being inert, drop focus to <body> — so walk the next/previous TAB STOP in
@@ -343,12 +400,17 @@ export function activate(element, id, escapeHandler, closeOnEscape, restoreTarge
                 // necessarily the last one that activated (F6 r2 G3).
                 return;
             }
+            // Pending Escape preventDefaults because nothing else is listening yet (the trap is
+            // not active). The live trap does not: overlay.js already preventDefaults when it
+            // closes a floating panel, and this handler honours defaultPrevented so one gesture
+            // stays one layer. preventDefault here would change the contract of a trap that
+            // declined ownership (a later listener must still see an unprevented Escape).
             escapeHandler.invokeMethodAsync('HandleFocusTrapEscapeAsync');
         };
         document.addEventListener('keydown', escHandler);
     }
 
-    traps.set(id, { element, tabHandler, focusInHandler, lastFocused: null, escHandler, returnTarget, restoreTarget, modal });
+    traps.set(id, { element, tabHandler, focusInHandler, lastFocused: null, escHandler, returnTarget, restoreTarget, modal, seq: inheritedSeq ?? ++escapeClaimSeq });
     // Marker: "THIS TRAP IS ACTIVE" — activate() ran for `element` (and deactivate() clears it).
     // It is a DIAGNOSTIC/testing signal for trap lifecycle, NOT "Escape is ready": the
     // document-level Escape listener exists only when closeOnEscape AND an escapeHandler were
@@ -475,6 +537,14 @@ function ownsEscape(id, element) {
         if (seen && other.modal) return false;
         if (other.element !== element && element.contains(other.element) && other.element.contains(active)) return false;
     }
+    // A later pending Escape (a promoting TmModal / TmDialog / modal TmDrawer) outranks
+    // this active non-modal trap: pending is a promoting modal, same seq rule as
+    // modalOwnsEscape. Without this, an inline TmDrawer (Modal=false) under a pending
+    // TmModal would close on the same key.
+    const mySeq = traps.get(id)?.seq ?? 0;
+    for (const p of pendingEscapes.values()) {
+        if (p.seq > mySeq) return false;
+    }
     return true;
 }
 
@@ -494,13 +564,21 @@ export function isTopmost(id) {
  * deadlock the dialog's Escape.
  */
 export function modalOwnsEscape(id) {
-    const ids = Array.from(traps.keys());
-    const at = ids.indexOf(id);
-    if (at < 0) return false;
-    for (let i = at + 1; i < ids.length; i++) {
-        const other = traps.get(ids[i]);
+    const trap = traps.get(id);
+    const pending = pendingEscapes.get(id);
+    if (!trap && !pending) return false;
+    const mySeq = trap ? (trap.seq ?? 0) : pending.seq;
+
+    for (const [otherId, other] of traps) {
+        if (otherId === id) continue;
+        const otherSeq = other.seq ?? 0;
+        if (otherSeq <= mySeq) continue;
         if (other.modal) return false;
-        if (other.escHandler && ownsEscape(ids[i], other.element)) return false;
+        if (other.escHandler && ownsEscape(otherId, other.element)) return false;
+    }
+    for (const [otherId, other] of pendingEscapes) {
+        if (otherId === id) continue;
+        if (other.seq > mySeq) return false;
     }
     return true;
 }
@@ -568,8 +646,11 @@ function releaseBackground(id) {
 
 /** Drops every trap without touching the DOM. The node tests call it between cases. */
 export function __resetForTests() {
+    for (const id of [...pendingEscapes.keys()]) dropPendingEscape(id);
     traps.clear();
     openers.clear();
+    pendingEscapes.clear();
+    escapeClaimSeq = 0;
     inertedByTrap.clear();
     scrollLockCount = 0;
     scrollLockWasPresent = false;
@@ -585,8 +666,10 @@ export function __resetForTests() {
 export function deactivate(id) {
     // A note whose activate never ran (a close that beat the promote gate) must not leak into a
     // later trap reusing this id — and the drop must happen even when NO trap is registered,
-    // because the note reached the module before its trap ever activated.
+    // because the note reached the module before its trap ever activated. Pending Escape is the
+    // same contract: a close before ScopeActive must drop the pre-activation listener.
     openers.delete(id);
+    dropPendingEscape(id);
 
     const trap = traps.get(id);
     if (!trap) return;

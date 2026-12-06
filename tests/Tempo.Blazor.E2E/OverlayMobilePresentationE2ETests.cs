@@ -212,7 +212,9 @@ public sealed class OverlayMobilePresentationE2ETests : WasmTestBase
 
         var trigger = page.Locator("[data-testid='overlay-datepicker'] .tm-date-picker-trigger");
         await trigger.EvaluateAsync("el => el.scrollIntoView({ block: 'center' })");
-        await page.WaitForTimeoutAsync(150);
+        await WaitForAnimationsToFinishAsync(page, ".tm-modal-overlay");
+        await WaitForLayoutToSettleAsync(page,
+            "[data-testid='overlay-datepicker'] .tm-date-picker-trigger, .tm-modal-overlay");
         await trigger.TapAsync();
 
         // The calendar popup presents as a sheet…
@@ -231,7 +233,8 @@ public sealed class OverlayMobilePresentationE2ETests : WasmTestBase
             await sheet.Locator(".tm-overlay-panel-sheet__title").InnerTextAsync());
         Assert.AreEqual(1, await sheet.Locator(".tm-calendar").CountAsync());
 
-        await page.WaitForTimeoutAsync(400);
+        await WaitForAnimationsToFinishAsync(page, ".tm-overlay-panel-sheet");
+        await WaitForLayoutToSettleAsync(page, ".tm-overlay-panel-sheet");
         await ShootAsync(page, "390-datepicker-nested-sheet");
         await AssertCoarsePointerStillMatchesAsync(page);
 

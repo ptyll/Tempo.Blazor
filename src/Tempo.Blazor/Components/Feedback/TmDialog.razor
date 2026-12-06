@@ -34,10 +34,13 @@
                           Active="@(_gate?.ScopeActive == true)"
                           NoteOpenerOnMount="true"
                           DialogRole="@(IsDangerous ? "alertdialog" : "dialog")"
-                          Class="@ScopeClass"
-                          AriaLabelledBy="@_titleId"
+                          Class="@EffectiveScopeClass"
+                          AriaLabelledBy="@EffectiveAriaLabelledBy"
+                          AriaDescribedBy="@EffectiveAriaDescribedBy"
+                          AdditionalAttributes="@FilteredDialogAttributes"
                           CloseOnEscape="CloseOnEscape"
                           OnEscape="HandleEscape"
+                          OnDeactivated="OnFocusRestored"
                           RestoreFocusTarget="RestoreFocusTarget"
                           RestoreFocusTargetId="@RestoreFocusTargetId"
                           InitialFocusTargetId="@InitialFocusId">
@@ -214,8 +217,42 @@
     /// </summary>
     [Parameter] public bool CloseOnOverlayClick { get; set; } = false;
 
+    /// <summary>
+    /// Additional CSS classes on the overlay (<c>.tm-modal-overlay</c>). A class on the dialog
+    /// root goes through <c>DialogAttributes["class"]</c>.
+    /// </summary>
     [Parameter] public string? Class { get; set; }
+
+    /// <summary>
+    /// Extra HTML attributes splatted onto the overlay (<c>.tm-modal-overlay</c>), not onto the
+    /// <c>role=dialog</c> root. A host that needs attributes on the dialog itself uses
+    /// <see cref="DialogAttributes"/>.
+    /// </summary>
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    /// <summary>
+    /// The id of the element that describes the dialog, wired verbatim to the scope's
+    /// <c>aria-describedby</c>. Null or whitespace renders no attribute (byte-identical to 2.16).
+    /// The <see cref="Message"/> paragraph is never auto-described.
+    /// </summary>
+    [Parameter] public string? AriaDescribedBy { get; set; }
+
+    /// <summary>
+    /// The id of the element that names the dialog, wired to the scope's <c>aria-labelledby</c>.
+    /// Null or whitespace keeps the generated title id.
+    /// </summary>
+    [Parameter] public string? AriaLabelledBy { get; set; }
+
+    /// <summary>
+    /// Extra HTML attributes splatted onto the <c>TmFocusScope</c> root (<c>role=dialog</c> after
+    /// promote). Reserved keys are dropped case-insensitively and a warning is logged once per
+    /// dictionary instance: <c>role</c>, <c>aria-modal</c>, <c>tabindex</c>,
+    /// <c>aria-labelledby</c>, <c>aria-describedby</c>, <c>data-restore-target</c>,
+    /// <c>data-restore-focus</c>, <c>data-initial-focus</c>, <c>data-initial-focus-selector</c>,
+    /// <c>data-tm-focus-trap-active</c>. A host <c>class</c> is appended; <c>id</c> and
+    /// <c>data-testid</c> override. Null keeps the 2.16 DOM.
+    /// </summary>
+    [Parameter] public IReadOnlyDictionary<string, object>? DialogAttributes { get; set; }
 
     /// <summary>
     /// The element focus returns to when the dialog closes. A target that is disconnected or inside
@@ -231,6 +268,13 @@
     /// the opener.
     /// </summary>
     [Parameter] public string? RestoreFocusTargetId { get; set; }
+
+    /// <summary>
+    /// Raised once after the dialog closes, after the focus trap has deactivated and restored
+    /// focus. Not raised when the trap never activated (for example the overlay closed before
+    /// promote completed). Additive (2.17.0); unused, the 2.16 DOM is byte-identical.
+    /// </summary>
+    [Parameter] public EventCallback OnFocusRestored { get; set; }
 
     /// <summary>The viewport's layout. A dialog is positioned against the viewport, not its container.</summary>
     [CascadingParameter(Name = TmLayoutScopes.Viewport)] public TmLayoutContext? Viewport { get; set; }
@@ -332,6 +376,20 @@
 
     private string ScopeClass => $"tm-dialog {GetDialogClasses()}{(IsSheet ? " tm-sheet__panel" : "")}";
 
+    private string EffectiveScopeClass => DialogRootAttributes.AppendClass(ScopeClass, _dialogExtraClass);
+
+    private string EffectiveAriaLabelledBy =>
+        string.IsNullOrWhiteSpace(AriaLabelledBy) ? _titleId : AriaLabelledBy;
+
+    private string? EffectiveAriaDescribedBy =>
+        string.IsNullOrWhiteSpace(AriaDescribedBy) ? null : AriaDescribedBy;
+
+    private Dictionary<string, object>? FilteredDialogAttributes { get; set; }
+
+    private string? _dialogExtraClass;
+
+    private IReadOnlyDictionary<string, object>? _lastWarnedDialogAttributes;
+
     private string FooterClass => FooterLayout switch
     {
         FooterLayout.Stacked => "tm-modal-footer--stacked",
@@ -342,6 +400,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        FilteredDialogAttributes = DialogRootAttributes.Filter(DialogAttributes, out _dialogExtraClass, out var dropped);
+        WarnDroppedDialogAttributes(dropped);
         await ReportResolved();
 
         if (Show && !_wasShown)
@@ -354,6 +414,25 @@
         {
             _wasShown = false;
         }
+    }
+
+    private void WarnDroppedDialogAttributes(List<string>? dropped)
+    {
+        if (dropped is not { Count: > 0 })
+        {
+            return;
+        }
+
+        if (ReferenceEquals(DialogAttributes, _lastWarnedDialogAttributes))
+        {
+            return;
+        }
+
+        _lastWarnedDialogAttributes = DialogAttributes;
+        Logger.LogWarning(
+            "{Component}: DialogAttributes key(s) {Keys} are reserved by the dialog root and were ignored.",
+            nameof(TmDialog),
+            string.Join(", ", dropped));
     }
 
     private Task ReportResolved() => _layout.ReportAsync(

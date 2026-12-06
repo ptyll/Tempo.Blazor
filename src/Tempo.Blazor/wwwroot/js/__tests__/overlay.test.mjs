@@ -367,6 +367,46 @@ test('promoteOpenPanel re-raises a pinned toast above the panel it just promoted
     assert.deepEqual(log, ['panel:show', 'toast:hide', 'toast:show']);
 });
 
+// Fáze 4 / N8: overlay.js promoteOpenPanel is showPopover through the shared
+// helper. A nested panel inside a TmModal stays where Blazor rendered it.
+test('promoteOpenPanel does not reparent a nested panel', async () => {
+    const { promoteOpenPanel } = await import('../overlay.js');
+    const parent = { name: 'tm-focus-scope' };
+    const bodyCalls = { appendChild: 0, insertBefore: 0, moveBefore: 0 };
+    const panelCalls = { remove: 0, before: 0, after: 0 };
+    const fakeBody = {
+        appendChild() { bodyCalls.appendChild++; },
+        insertBefore() { bodyCalls.insertBefore++; },
+        moveBefore() { bodyCalls.moveBefore++; },
+    };
+    const previousDocument = globalThis.document;
+    globalThis.document = { ...(previousDocument ?? {}), body: fakeBody };
+    const panel = {
+        parentElement: parent,
+        isConnected: true,
+        open: false,
+        matches(selector) { return selector === ':popover-open' && this.open; },
+        showPopover() { this.open = true; },
+        hidePopover() { this.open = false; },
+        remove() { panelCalls.remove++; },
+        before() { panelCalls.before++; },
+        after() { panelCalls.after++; },
+    };
+    try {
+        promoteOpenPanel(panel);
+        assert.equal(panel.parentElement, parent,
+            'a MultiSelect/DatePicker popup inside a modal stays a descendant of the trap');
+        assert.equal(panel.open, true);
+        assert.deepEqual(bodyCalls, { appendChild: 0, insertBefore: 0, moveBefore: 0 },
+            'promoteOpenPanel must not append/insert/move the panel onto document.body');
+        assert.deepEqual(panelCalls, { remove: 0, before: 0, after: 0 },
+            'promoteOpenPanel must not remove/before/after the panel');
+    }
+    finally {
+        globalThis.document = previousDocument;
+    }
+});
+
 // Phase 5 review (document editor floating panels): a tall panel with constrainHeight must stay on its side of the anchor. The cap is
 // applied after placement, so the position has to be computed for the CAPPED height - with the natural height the main-axis safety
 // clamp pulled the panel up over its own trigger.

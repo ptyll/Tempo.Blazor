@@ -572,3 +572,42 @@ test('a stale element that is itself the focused one gets its focus back', () =>
 
     assert.deepEqual(env.focusCalls, [{ preventScroll: true }]);
 });
+
+// Fáze 4 / N8: showPopover() paints in the top layer. It must not move the node
+// out of its modal ancestor — tm-focus-trap.js uses element.contains(active),
+// which would treat a reparented panel as outside the trap (BeautyFans
+// ownedPopovers). Tempo never reparents.
+test('promote shows a nested popover without reparenting it', () => {
+    const parent = { name: 'modal-scope' };
+    const bodyCalls = { appendChild: 0, insertBefore: 0, moveBefore: 0 };
+    const panelCalls = { remove: 0, before: 0, after: 0 };
+    const fakeBody = {
+        appendChild() { bodyCalls.appendChild++; },
+        insertBefore() { bodyCalls.insertBefore++; },
+        moveBefore() { bodyCalls.moveBefore++; },
+    };
+    const doc = installDocument();
+    doc.body = fakeBody;
+    const panel = {
+        parentElement: parent,
+        isConnected: true,
+        _open: false,
+        matches: (selector) => selector === ':popover-open' ? panel._open : false,
+        showPopover() { panel._open = true; },
+        hidePopover() { panel._open = false; },
+        remove() { panelCalls.remove++; },
+        before() { panelCalls.before++; },
+        after() { panelCalls.after++; },
+    };
+    try {
+        promote(panel);
+        assert.equal(panel.parentElement, parent,
+            'the DOM parent stays the modal tree so contains() still owns the popup');
+        assert.equal(panel._open, true, 'the nested panel still reaches :popover-open');
+        assert.deepEqual(bodyCalls, { appendChild: 0, insertBefore: 0, moveBefore: 0 },
+            'promote must not append/insert/move the panel onto document.body');
+        assert.deepEqual(panelCalls, { remove: 0, before: 0, after: 0 },
+            'promote must not remove/before/after the panel');
+    }
+    finally { cleanup(); }
+});

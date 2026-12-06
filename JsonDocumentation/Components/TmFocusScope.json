@@ -99,7 +99,7 @@
       "name": "OnDeactivated",
       "type": "EventCallback",
       "isRequired": false,
-      "description": "Raised after the trap deactivates and focus has been restored."
+      "description": "Raised after the trap deactivates and focus has been restored. On unmount this waits until tm-focus-trap has finished restoring (JS deactivate). Not raised when the trap never activated."
     },
     {
       "name": "CloseOnEscape",

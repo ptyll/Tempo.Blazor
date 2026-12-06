@@ -17,13 +17,30 @@
 <section class="demo-section">
     <h2 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">Basic Modal</h2>
     <div class="flex flex-wrap gap-3">
-        <TmButton OnClick="() => _showBasicModal = true" Variant="ButtonVariant.Primary" data-testid="open-basic-modal">
+        <TmButton OnClick="() => { _basicModalFocusRestored = false; _showBasicModal = true; }" Variant="ButtonVariant.Primary" data-testid="open-basic-modal">
             Open Modal
+        </TmButton>
+        <TmButton OnClick="() => _showStaticModal = true" Variant="ButtonVariant.Secondary" data-testid="open-static-modal">
+            Open static modal
         </TmButton>
         <TmButton OnClick="() => _showIconModal = true" Variant="ButtonVariant.Outline" data-testid="open-icon-modal">
             Modal with a header icon
         </TmButton>
+        <TmButton OnClick="() => _showXlOverlayModal = true" Variant="ButtonVariant.Secondary" data-testid="open-xl-overlay-modal">
+            Open XLarge overlay modal
+        </TmButton>
+        <TmButton OnClick="() => { _basicDialogFocusRestored = false; _showBasicDialog = true; }" Variant="ButtonVariant.Ghost" data-testid="open-basic-dialog">
+            Open dialog
+        </TmButton>
     </div>
+    @if (_basicModalFocusRestored)
+    {
+        <p class="mt-4 text-sm text-slate-700 dark:text-slate-300" data-testid="basic-modal-focus-restored">restored</p>
+    }
+    @if (_basicDialogFocusRestored)
+    {
+        <p class="mt-4 text-sm text-slate-700 dark:text-slate-300" data-testid="basic-dialog-focus-restored">restored</p>
+    }
 </section>
 
 <!-- Modal Sizes -->
@@ -78,6 +95,11 @@
         <TmButton OnClick="ShowConfirm" Variant="ButtonVariant.Primary">
             Show Confirm
         </TmButton>
+        <TmButton OnClick="() => { _stickyConfirmResult = null; _showStickyConfirm = true; }"
+                  Variant="ButtonVariant.Outline"
+                  data-testid="open-sticky-confirm">
+            Show sticky confirm
+        </TmButton>
         <TmButton OnClick="ShowDangerConfirm" Variant="ButtonVariant.Danger">
             Dangerous Action
         </TmButton>
@@ -90,6 +112,10 @@
                 User clicked: <strong>@(_confirmResult.Value ? "OK" : "Cancel")</strong>
             </p>
         </div>
+    }
+    @if (_stickyConfirmResult.HasValue)
+    {
+        <p class="mt-4 text-sm text-slate-700 dark:text-slate-300" data-testid="sticky-confirm-result">@(_stickyConfirmResult.Value ? "true" : "false")</p>
     }
 </section>
 
@@ -156,6 +182,29 @@
     </div>
 </section>
 
+<!-- Dialog description and attributes (2.17 N1): AriaDescribedBy names an existing
+     page element; DialogAttributes land on the role=dialog root, not the overlay.
+     Prefer an AriaDescribedBy target inside the dialog (TmDialog Type=Custom +
+     <p id> in ChildContent) so the description travels with the surface. -->
+<section class="demo-section" data-testid="dialog-aria-section">
+    <h2 id="dialog-aria-heading" class="text-lg font-semibold text-slate-900 dark:text-white mb-4">@Loc["TmDemo_DialogAriaSection"]</h2>
+    <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_DialogAriaLead"]</p>
+    <p id="dialog-aria-lead" class="mb-3 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_DescribedDialogTerms"]</p>
+    <p id="modal-price-summary" class="mb-3 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_DescribedModalPriceSummary"]</p>
+    <div class="flex flex-wrap gap-3">
+        <TmButton OnClick="() => _showDescribedDialog = true"
+                  Variant="ButtonVariant.Primary"
+                  data-testid="open-described-dialog">
+            @Loc["TmDemo_OpenDescribedDialog"]
+        </TmButton>
+        <TmButton OnClick="() => _showDescribedModal = true"
+                  Variant="ButtonVariant.Secondary"
+                  data-testid="open-described-modal">
+            @Loc["TmDemo_OpenDescribedModal"]
+        </TmButton>
+    </div>
+</section>
+
 <!-- Focus restore: the form modal autofocuses its first field from the content's own lifecycle
      (the host-app pattern), so the focus trap activates while the field already holds the focus.
      A plain close (X, Cancel, Esc) returns the focus to the trigger on BOTH render modes — the
@@ -209,6 +258,7 @@
 <!-- Basic Modal -->
 <TmModal Show="_showBasicModal"
          OnClose="() => _showBasicModal = false"
+         OnFocusRestored="() => _basicModalFocusRestored = true"
          Title="Modal Title"
          Subtitle="This is a subtitle that provides additional context">
     <p>This is the modal body content. You can put any content here including forms, text, images, etc.</p>
@@ -218,6 +268,32 @@
         </p>
     </div>
 </TmModal>
+
+<!-- Overlay click must not dismiss: Fáze 3 N2 Tab-after-overlay-click fixture. -->
+<TmModal Show="_showStaticModal"
+         OnClose="() => _showStaticModal = false"
+         Title="Static modal"
+         CloseOnOverlayClick="false">
+    <p>This modal stays open on an overlay click so Tab-after-overlay-click can be asserted.</p>
+</TmModal>
+
+<!-- Overlay-click C1: XLarge panel (max-width 900px) so a desktop click at (8,8) is the overlay,
+     not the panel. CloseOnOverlayClick stays the TmModal default (true). -->
+<TmModal Show="_showXlOverlayModal"
+         OnClose="() => _showXlOverlayModal = false"
+         Title="XLarge overlay modal"
+         Size="ModalSize.XLarge"
+         CloseOnOverlayClick="true">
+    <p data-testid="xl-overlay-modal-body">An XLarge panel leaves a real overlay hit-target at the viewport corner.</p>
+</TmModal>
+
+<!-- OnFocusRestored C2: a TmDialog with its own restored marker, reset on open. -->
+<TmDialog Show="_showBasicDialog"
+          Type="DialogType.Alert"
+          Title="Basic dialog"
+          Message="Escape closes this dialog and restores focus to the opener."
+          OnResult="_ => _showBasicDialog = false"
+          OnFocusRestored="() => _basicDialogFocusRestored = true" />
 
 <!-- Modal with a header icon (the shared frame's × / title line-box alignment, phase 7c) -->
 <TmModal Show="_showIconModal"
@@ -268,6 +344,13 @@
           OkButtonVariant="@(_confirmIsDangerous ? ButtonVariant.Danger : ButtonVariant.Primary)"
           CancelButtonVariant="ButtonVariant.OutlineSecondary"
           OnResult="OnConfirmResult" />
+
+<!-- Host-controlled confirm: OnResult is recorded, Show is NOT reset (TmDialog has no ShowChanged). -->
+<TmDialog Show="_showStickyConfirm"
+          Type="DialogType.Confirm"
+          Title="Sticky confirm"
+          Message="The host does not reset Show when OnResult fires."
+          OnResult="OnStickyConfirmResult" />
 
 <!-- Long Custom Dialog: content far taller than the scroller's max height, so the content block
      becomes a keyboard-reachable scroll region while it overflows. Its first control sits BELOW
@@ -362,10 +445,34 @@
           Message="@Loc["TmDemo_FocusRestoreNestedMessage"]"
           OnResult="_ => _showNestedConfirm = false" />
 
+<TmDialog Show="_showDescribedDialog"
+          Type="DialogType.Alert"
+          Variant="DialogVariant.Info"
+          Title="@Loc["TmDemo_DescribedDialogTitle"]"
+          Message="@Loc["TmDemo_DescribedDialogMessage"]"
+          AriaDescribedBy="dialog-aria-lead"
+          DialogAttributes="@_describedDialogAttrs"
+          OnResult="_ => _showDescribedDialog = false" />
+
+<TmModal Show="_showDescribedModal"
+         Title="@Loc["TmDemo_DescribedModalTitle"]"
+         Subtitle="@Loc["TmDemo_DescribedModalSubtitle"]"
+         AriaLabelledBy="dialog-aria-heading"
+         AriaDescribedBy="modal-price-summary"
+         DialogAttributes="@_describedModalAttrs"
+         OnClose="() => _showDescribedModal = false">
+    <p>@Loc["TmDemo_DescribedModalBody"]</p>
+</TmModal>
+
 @code {
     // Basic Modal
     private bool _showBasicModal;
+    private bool _basicModalFocusRestored;
+    private bool _showStaticModal;
     private bool _showIconModal;
+    private bool _showXlOverlayModal;
+    private bool _showBasicDialog;
+    private bool _basicDialogFocusRestored;
     
     // Sized Modal
     private bool _showSizedModal;
@@ -386,6 +493,8 @@
     private string _confirmTitle = "Confirm Action";
     private string _confirmMessage = "Are you sure you want to proceed?";
     private bool? _confirmResult;
+    private bool _showStickyConfirm;
+    private bool? _stickyConfirmResult;
     
     // Prompt Dialog
     private bool _showPrompt;
@@ -402,6 +511,12 @@
     private bool _showNestedConfirm;
     private bool _focusPostActionPending;
     private ElementReference _restorePostAction;
+    private bool _showDescribedDialog;
+    private bool _showDescribedModal;
+    private readonly IReadOnlyDictionary<string, object> _describedDialogAttrs =
+        new Dictionary<string, object>(StringComparer.Ordinal) { ["data-testid"] = "described-dialog-root" };
+    private readonly IReadOnlyDictionary<string, object> _describedModalAttrs =
+        new Dictionary<string, object>(StringComparer.Ordinal) { ["data-testid"] = "described-modal-root" };
 
     /// <summary>
     /// Closes the focus-restore modal the way an app's OK handler does: the post-close action takes
@@ -489,6 +604,12 @@
     {
         _showConfirm = false;
         _confirmResult = result;
+    }
+
+    private void OnStickyConfirmResult(bool? result)
+    {
+        // Deliberately leave Show=true: TmDialog does not flip Show itself.
+        _stickyConfirmResult = result;
     }
     
     private void ShowPrompt()
