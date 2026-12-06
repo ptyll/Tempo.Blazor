@@ -20,6 +20,9 @@
         <TmButton OnClick="() => _showBasicModal = true" Variant="ButtonVariant.Primary" data-testid="open-basic-modal">
             Open Modal
         </TmButton>
+        <TmButton OnClick="() => _showStaticModal = true" Variant="ButtonVariant.Secondary" data-testid="open-static-modal">
+            Open static modal
+        </TmButton>
         <TmButton OnClick="() => _showIconModal = true" Variant="ButtonVariant.Outline" data-testid="open-icon-modal">
             Modal with a header icon
         </TmButton>
@@ -78,6 +81,11 @@
         <TmButton OnClick="ShowConfirm" Variant="ButtonVariant.Primary">
             Show Confirm
         </TmButton>
+        <TmButton OnClick="() => { _stickyConfirmResult = null; _showStickyConfirm = true; }"
+                  Variant="ButtonVariant.Outline"
+                  data-testid="open-sticky-confirm">
+            Show sticky confirm
+        </TmButton>
         <TmButton OnClick="ShowDangerConfirm" Variant="ButtonVariant.Danger">
             Dangerous Action
         </TmButton>
@@ -90,6 +98,10 @@
                 User clicked: <strong>@(_confirmResult.Value ? "OK" : "Cancel")</strong>
             </p>
         </div>
+    }
+    @if (_stickyConfirmResult.HasValue)
+    {
+        <p class="mt-4 text-sm text-slate-700 dark:text-slate-300" data-testid="sticky-confirm-result">@(_stickyConfirmResult.Value ? "true" : "false")</p>
     }
 </section>
 
@@ -219,6 +231,14 @@
     </div>
 </TmModal>
 
+<!-- Overlay click must not dismiss: Fáze 3 N2 Tab-after-overlay-click fixture. -->
+<TmModal Show="_showStaticModal"
+         OnClose="() => _showStaticModal = false"
+         Title="Static modal"
+         CloseOnOverlayClick="false">
+    <p>This modal stays open on an overlay click so Tab-after-overlay-click can be asserted.</p>
+</TmModal>
+
 <!-- Modal with a header icon (the shared frame's × / title line-box alignment, phase 7c) -->
 <TmModal Show="_showIconModal"
          OnClose="() => _showIconModal = false"
@@ -268,6 +288,13 @@
           OkButtonVariant="@(_confirmIsDangerous ? ButtonVariant.Danger : ButtonVariant.Primary)"
           CancelButtonVariant="ButtonVariant.OutlineSecondary"
           OnResult="OnConfirmResult" />
+
+<!-- Host-controlled confirm: OnResult is recorded, Show is NOT reset (TmDialog has no ShowChanged). -->
+<TmDialog Show="_showStickyConfirm"
+          Type="DialogType.Confirm"
+          Title="Sticky confirm"
+          Message="The host does not reset Show when OnResult fires."
+          OnResult="OnStickyConfirmResult" />
 
 <!-- Long Custom Dialog: content far taller than the scroller's max height, so the content block
      becomes a keyboard-reachable scroll region while it overflows. Its first control sits BELOW
@@ -365,6 +392,7 @@
 @code {
     // Basic Modal
     private bool _showBasicModal;
+    private bool _showStaticModal;
     private bool _showIconModal;
     
     // Sized Modal
@@ -386,6 +414,8 @@
     private string _confirmTitle = "Confirm Action";
     private string _confirmMessage = "Are you sure you want to proceed?";
     private bool? _confirmResult;
+    private bool _showStickyConfirm;
+    private bool? _stickyConfirmResult;
     
     // Prompt Dialog
     private bool _showPrompt;
@@ -489,6 +519,12 @@
     {
         _showConfirm = false;
         _confirmResult = result;
+    }
+
+    private void OnStickyConfirmResult(bool? result)
+    {
+        // Deliberately leave Show=true: TmDialog does not flip Show itself.
+        _stickyConfirmResult = result;
     }
     
     private void ShowPrompt()

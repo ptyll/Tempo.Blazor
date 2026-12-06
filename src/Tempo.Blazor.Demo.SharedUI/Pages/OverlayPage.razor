@@ -120,6 +120,13 @@
                               Label="Date near the modal's bottom edge"
                               data-testid="overlay-datepicker" />
             </div>
+            <TmMultiSelect TItem="SelectOption<string>" TValue="string"
+                           Items="_focusOptions"
+                           DisplayField="@(o => o.Label)"
+                           ValueField="@(o => o.Value)"
+                           @bind-Values="_modalMultiSelectValues"
+                           Placeholder="Pick items inside the modal..."
+                           data-testid="overlay-modal-multiselect" />
         </TmModal>
     </div>
 </section>
@@ -295,6 +302,7 @@
     }
     private DateOnly? _modalDate;
     private IReadOnlyList<string> _focusValues = [];
+    private IReadOnlyList<string> _modalMultiSelectValues = [];
 
     private static readonly List<SelectOption<string>> _focusOptions =
     [
