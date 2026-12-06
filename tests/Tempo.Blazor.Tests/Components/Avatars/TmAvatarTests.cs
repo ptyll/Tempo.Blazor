@@ -1,5 +1,6 @@
 using Bunit;
 using FluentAssertions;
+using Microsoft.AspNetCore.Components;
 using Tempo.Blazor.Components.Avatars;
 using Tempo.Blazor.Tests.Localization;
 
@@ -218,5 +219,131 @@ public class TmAvatarTests : LocalizationTestBase
 
         ColorClass(cut).Should().Be(before);
         before.Should().NotBe("tm-avatar-gray");
+    }
+
+    [Fact]
+    public void TmAvatar_ImageError_HidesImgAndRendersSameInitialsAsNoSrc()
+    {
+        string? failed = null;
+        var cut = Render<TmAvatar>(p => p
+            .Add(c => c.Src, "https://example.com/broken.png")
+            .Add(c => c.Name, "Ada Lovelace")
+            .Add(c => c.ColorKey, "user-1")
+            .Add(c => c.OnImageError, EventCallback.Factory.Create<string>(this, url => failed = url)));
+
+        cut.Find("img").TriggerEvent("onerror", EventArgs.Empty);
+
+        failed.Should().Be("https://example.com/broken.png");
+        cut.FindAll("img").Should().BeEmpty("ImageErrorFallback defaults to true: hide the broken img");
+        cut.Find(".tm-avatar-fallback").TextContent.Trim().Should().Be("AL");
+        ColorClass(cut).Should().Be(ColorClass(Render<TmAvatar>(p => p
+            .Add(c => c.Name, "Ada Lovelace")
+            .Add(c => c.ColorKey, "user-1"))),
+            "the error path must reuse the no-Src initials markup, including ColorKey");
+    }
+
+    [Fact]
+    public void TmAvatar_ImageError_WithAlt_RendersFallbackAsImgRole()
+    {
+        var cut = Render<TmAvatar>(p => p
+            .Add(c => c.Src, "https://example.com/broken.png")
+            .Add(c => c.Name, "Ada Lovelace")
+            .Add(c => c.Alt, "Ada Lovelace"));
+
+        cut.Find("img").TriggerEvent("onerror", EventArgs.Empty);
+
+        var fallback = cut.Find(".tm-avatar-fallback");
+        fallback.GetAttribute("role").Should().Be("img");
+        fallback.GetAttribute("aria-label").Should().Be("Ada Lovelace");
+        fallback.TextContent.Trim().Should().Be("AL");
+    }
+
+    [Fact]
+    public void TmAvatar_NoSrc_Fallback_HasNoImgRoleEvenWithAlt()
+    {
+        var cut = Render<TmAvatar>(p => p
+            .Add(c => c.Name, "Ada Lovelace")
+            .Add(c => c.Alt, "Ada Lovelace"));
+
+        var fallback = cut.Find(".tm-avatar-fallback");
+        fallback.GetAttribute("role").Should().BeNull();
+        fallback.GetAttribute("aria-label").Should().BeNull();
+        fallback.TextContent.Trim().Should().Be("AL");
+    }
+
+    [Fact]
+    public void TmAvatar_StaleOnError_DoesNotLatchCurrentSrc()
+    {
+        var cut = Render<TmAvatar>(p => p
+            .Add(c => c.Src, "https://example.com/a.png")
+            .Add(c => c.Name, "Ada Lovelace"));
+
+        cut.Render(p => p
+            .Add(c => c.Src, "https://example.com/b.png")
+            .Add(c => c.Name, "Ada Lovelace"));
+
+        // The previous img (and its captured renderedSrc) is gone after the re-render.
+        // Invoke the stale handler the same way the old @onerror lambda would: with A's URL.
+        cut.Instance.HandleImageError("https://example.com/a.png").GetAwaiter().GetResult();
+        cut.Render();
+
+        cut.Find("img").GetAttribute("src").Should().Be("https://example.com/b.png",
+            "a stale onerror from A must not hide the current B image");
+        cut.FindAll(".tm-avatar-fallback").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void TmAvatar_ImageErrorFallback_False_KeepsTheBrokenImage()
+    {
+        string? failed = null;
+        var cut = Render<TmAvatar>(p => p
+            .Add(c => c.Src, "https://example.com/broken.png")
+            .Add(c => c.Name, "Ada Lovelace")
+            .Add(c => c.ImageErrorFallback, false)
+            .Add(c => c.OnImageError, EventCallback.Factory.Create<string>(this, url => failed = url)));
+
+        cut.Find("img").TriggerEvent("onerror", EventArgs.Empty);
+
+        failed.Should().Be("https://example.com/broken.png");
+        cut.Find("img").GetAttribute("src").Should().Be("https://example.com/broken.png");
+        cut.FindAll(".tm-avatar-fallback").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void TmAvatar_SrcChange_ResetsErrorState()
+    {
+        var cut = Render<TmAvatar>(p => p
+            .Add(c => c.Src, "https://example.com/broken.png")
+            .Add(c => c.Name, "Ada Lovelace"));
+
+        cut.Find("img").TriggerEvent("onerror", EventArgs.Empty);
+        cut.FindAll("img").Should().BeEmpty();
+
+        cut.Render(p => p
+            .Add(c => c.Src, "https://example.com/ok.png")
+            .Add(c => c.Name, "Ada Lovelace"));
+
+        cut.Find("img").GetAttribute("src").Should().Be("https://example.com/ok.png");
+        cut.FindAll(".tm-avatar-fallback").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void TmAvatar_SameSrc_KeepsErrorState()
+    {
+        var cut = Render<TmAvatar>(p => p
+            .Add(c => c.Src, "https://example.com/broken.png")
+            .Add(c => c.Name, "Ada Lovelace"));
+
+        cut.Find("img").TriggerEvent("onerror", EventArgs.Empty);
+        cut.FindAll("img").Should().BeEmpty();
+
+        cut.Render(p => p
+            .Add(c => c.Src, "https://example.com/broken.png")
+            .Add(c => c.Name, "Ada Lovelace")
+            .Add(c => c.Alt, "Ada"));
+
+        cut.FindAll("img").Should().BeEmpty(
+            "OnParametersSet resets only when Src changes (ordinal); a same-URL re-render must not flash the broken img");
+        cut.Find(".tm-avatar-fallback").TextContent.Trim().Should().Be("AL");
     }
 }

@@ -14,6 +14,19 @@
       "description": "Image source URL. When set, renders an img element."
     },
     {
+      "name": "OnImageError",
+      "type": "EventCallback<string>",
+      "isRequired": false,
+      "description": "Raised when the avatar image fails to load. The argument is the Src that failed. Pure Blazor @onerror — a load that fails during prerender is not caught."
+    },
+    {
+      "name": "ImageErrorFallback",
+      "type": "bool",
+      "isRequired": false,
+      "default": "true",
+      "description": "When true (the default), a failed image is hidden and the same initials fallback as a missing Src is rendered. A non-blank Alt on the error path adds role=img and aria-label (no-Src DOM is unchanged). A stale onerror from a previous Src is ignored. Set false to keep the broken img while still raising OnImageError. There is no public RefreshSrc — change Src (ordinal) to retry."
+    },
+    {
       "name": "Alt",
       "type": "string?",
       "isRequired": false,
@@ -70,6 +83,10 @@
     {
       "title": "Avatar with image",
       "code": "<TmAvatar Src=\"/images/john.jpg\" Alt=\"John Doe\" Size=\"AvatarSize.Md\" />"
+    },
+    {
+      "title": "Broken image falls back to initials",
+      "code": "<TmAvatar Src=\"/missing.png\" Name=\"Jane Smith\" OnImageError=\"OnAvatarError\" />"
     },
     {
       "title": "Initials fallback",

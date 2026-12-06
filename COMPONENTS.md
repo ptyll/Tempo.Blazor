@@ -1546,6 +1546,7 @@ Chip/tag element s variantami.
 | `tm-chip--sm` / `--md` | Velikost |
 | `tm-chip--selected` / `--clickable` | Stavy |
 | `tm-chip--pressed` | Přepínací varianta (nativní `<button aria-pressed>`) |
+| `tm-chip--remove-hit` | Opt-in 44px hit overlay na `.tm-chip__remove` (`RemoveHitArea`) |
 | `tm-chip__shell` | Obal pro pressed + removable (odebrání zůstává sourozenec) |
 | `tm-chip__icon` / `__label` / `__remove` | Části |
 
@@ -1559,6 +1560,7 @@ Chip/tag element s variantami.
 | `Size` | `ChipSize` | `Md` | Velikost: `Sm`, `Md` |
 | `Icon` | `string?` | `null` | Ikona |
 | `Removable` | `bool` | `false` | Zobrazit X pro odebrání |
+| `RemoveHitArea` | `bool` | `false` | Opt-in 44px hit overlay (`var(--tm-touch-target)`) na tlačítku odebrání. Default nechává glyf. Žádná automatická `(pointer: coarse)` varianta. Pressed toggle vyhrává vlastní plochu (`z-index: 1`); clickable span kotví overlay na `inset-inline-start: 0` tlačítka odebrání. Skupina s hit-area chipem zvětší gap. Disabled skryje `::after`. |
 | `OnRemove` | `EventCallback` | — | Událost odebrání |
 | `Clickable` | `bool` | `false` | Klikatelný |
 | `OnClick` | `EventCallback` | — | Událost kliknutí |
@@ -1576,6 +1578,7 @@ Chip/tag element s variantami.
 <TmChip Label="Blazor" Color="#512BD4" />
 <TmChip Label="C#" Variant="ChipVariant.Filled" Icon="@IconNames.Code" />
 <TmChip Label="Nový" Variant="ChipVariant.Outlined" Removable="true" OnRemove="RemoveTag" />
+<TmChip Label="Touch" Removable="true" RemoveHitArea="true" OnRemove="RemoveTag" />
 <TmChip Label="Filtr" Clickable="true" Selected="_isSelected" OnClick="ToggleFilter" />
 @* Přepínač (Fáze 15b): nativní button s aria-pressed, počet v přístupném názvu *@
 <TmChip Label="Chyby" Pressed="@_errors" PressedChanged="@v => _errors = v">
@@ -2921,7 +2924,16 @@ SVG ikona z vestavěné knihovny.
 <TmIcon Name="@IconNames.X" Color="IconColor.Danger" />
 <TmIcon Name="@IconNames.AlertTriangle" Color="IconColor.Warning" Size="IconSize.Lg" />
 <TmIcon Name="@IconNames.Info" Color="IconColor.Primary" Size="IconSize.Xl" StrokeWidth="1.5" />
+<TmIcon Name="@IconNames.Coins" />
+<TmIcon Name="@IconNames.CreditCard" />
+<TmIcon Name="@IconNames.ImageOff" />
+<TmIcon Name="@IconNames.VideoOff" />
+<TmIcon Name="@IconNames.Clapperboard" />
+<TmIcon Name="@IconNames.ShieldAlert" />
+<TmIcon Name="@IconNames.UserX" />
 ```
+
+Only a direct `IconRegistry.Register` of a built-in name overrides the Lucide geometry (so a host such as BeautyFans `RegisterStudioIcons` survives a Tempo upgrade that added the same name). An `IIconProvider` that claims a built-in name does **not** override it — providers stay a fallback after built-ins.
 
 ### TmAvatar
 
@@ -2949,7 +2961,9 @@ Avatar uživatele (obrázek nebo iniciály).
 | Parametr | Typ | Výchozí | Popis |
 |----------|-----|---------|-------|
 | `Src` | `string?` | `null` | URL obrázku |
-| `Alt` | `string?` | `null` | Alt text |
+| `OnImageError` | `EventCallback<string>` | — | Vadné `Src` (argument = URL). Čistý Blazor `@onerror`; při prerenderu se nechytí. |
+| `ImageErrorFallback` | `bool` | `true` | Schovat img a ukázat stejné iniciály jako bez `Src`. S neprázdným `Alt` má fallback `role="img"` + `aria-label` (no-Src DOM beze změny). Stale `@onerror` z předchozího `Src` se ignoruje. `false` nechá rozbitý img. Změna `Src` (ordinal) resetuje error stav — žádné `RefreshSrc`. |
+| `Alt` | `string?` | `null` | Alt text (na error path i `aria-label` fallbacku) |
 | `Name` | `string?` | `null` | Jméno (pro generování iniciál) |
 | `Size` | `AvatarSize` | `Md` | Velikost: `Xs`, `Sm`, `Md`, `Lg`, `Xl`, `Xxl` |
 | `Shape` | `AvatarShape` | `Circle` | Tvar: `Circle`, `Square` |
@@ -2962,6 +2976,9 @@ Avatar uživatele (obrázek nebo iniciály).
 ```razor
 @* S obrázkem *@
 <TmAvatar Src="/img/user.jpg" Alt="Jan Novák" />
+
+@* Vadné Src: skryje img a ukáže iniciály (opt-out ImageErrorFallback=false) *@
+<TmAvatar Src="/missing.png" Name="Jan Novák" OnImageError="OnAvatarError" />
 
 @* S iniciálami *@
 <TmAvatar Name="Jan Novák" Color="AvatarColor.Blue" />

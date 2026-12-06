@@ -1,19 +1,43 @@
 @namespace Tempo.Blazor.Components.Avatars
 
 <div class="@CssClass">
-    @if (!string.IsNullOrEmpty(Src))
+    @if (ShowImage)
     {
-        <img src="@Src" alt="@Alt" class="tm-avatar-image" />
+        var renderedSrc = Src;
+        <img src="@renderedSrc" alt="@Alt" class="tm-avatar-image" @onerror="() => HandleImageError(renderedSrc)" />
     }
     else if (!string.IsNullOrEmpty(Name))
     {
-        <div class="tm-avatar-fallback">@GetInitials(Name)</div>
+        @if (_imageError && ImageErrorFallback && !string.IsNullOrWhiteSpace(Alt))
+        {
+            <div class="tm-avatar-fallback" role="img" aria-label="@Alt">@GetInitials(Name)</div>
+        }
+        else
+        {
+            <div class="tm-avatar-fallback">@GetInitials(Name)</div>
+        }
     }
 </div>
 
 @code {
     /// <summary>Image source URL. When set, renders an img element.</summary>
     [Parameter] public string? Src { get; set; }
+
+    /// <summary>
+    /// Raised when the avatar image fails to load. The argument is the <see cref="Src"/> that
+    /// failed. Pure Blazor <c>@onerror</c> — a load that fails during prerender (before the
+    /// circuit is interactive) is not caught.
+    /// </summary>
+    [Parameter] public EventCallback<string> OnImageError { get; set; }
+
+    /// <summary>
+    /// When <see langword="true"/> (the default), a failed image is hidden and the same initials
+    /// fallback as a missing <see cref="Src"/> is rendered. Set <see langword="false"/> to keep
+    /// the broken <c>&lt;img&gt;</c> (the 2.16 visual) while still raising
+    /// <see cref="OnImageError"/>. There is no public <c>RefreshSrc</c> — change
+    /// <see cref="Src"/> (ordinal) to retry.
+    /// </summary>
+    [Parameter] public bool ImageErrorFallback { get; set; } = true;
 
     /// <summary>Alt text for the avatar image.</summary>
     [Parameter] public string? Alt { get; set; }
@@ -45,6 +69,11 @@
     // parameters (a hand-built ParameterView, a partial update) must not forget it. Only an instance that never saw a Color follows ColorKey.
     private bool _colorExplicit;
 
+    // Failed-image latch. Reset in OnParametersSet when Src changes (ordinal); a same-URL re-render
+    // must not flash the broken img. There is no public RefreshSrc.
+    private bool _imageError;
+    private string? _errorSrc;
+
     /// <inheritdoc />
     public override Task SetParametersAsync(ParameterView parameters)
     {
@@ -54,6 +83,39 @@
         }
 
         return base.SetParametersAsync(parameters);
+    }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (!string.Equals(Src, _errorSrc, StringComparison.Ordinal))
+        {
+            _imageError = false;
+            _errorSrc = Src;
+        }
+    }
+
+    private bool ShowImage => !string.IsNullOrEmpty(Src) && !(_imageError && ImageErrorFallback);
+
+    internal async Task HandleImageError(string? renderedSrc)
+    {
+        // A stale @onerror from a previous Src must not latch the current image as failed.
+        if (!string.Equals(renderedSrc, Src, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var failed = Src ?? string.Empty;
+        _errorSrc = Src;
+        if (ImageErrorFallback)
+        {
+            _imageError = true;
+        }
+
+        if (OnImageError.HasDelegate)
+        {
+            await OnImageError.InvokeAsync(failed);
+        }
     }
 
     // The same palette and ordinal hash as the author colors of the revision cards before ColorKey existed: a change of either one would recolor every author.

@@ -23,7 +23,7 @@ else if (Removable)
        pressed button — assistive tech and host/E2E selectors must reach the activatable
        element, not the layout wrapper; every other attribute stays on the shell (the legacy
        "root" position). *@
-    <span class="tm-chip__shell" @attributes="ShellAttributes">
+    <span class="@ShellCss" @attributes="ShellAttributes">
         <button type="button"
                 class="@RootCss"
                 style="@ColorStyle"
@@ -67,6 +67,14 @@ else
 
     /// <summary>Show remove button.</summary>
     [Parameter] public bool Removable { get; set; }
+
+    /// <summary>
+    /// When <see langword="true"/>, the remove button keeps the glyph-sized paint and gains a
+    /// centred <c>::after</c> hit overlay of <c>var(--tm-touch-target)</c> (root modifier
+    /// <c>tm-chip--remove-hit</c>). Default <see langword="false"/> leaves the 2.16 glyph-sized
+    /// target. There is no automatic coarse-pointer variant — hosts that want 44 px opt in.
+    /// </summary>
+    [Parameter] public bool RemoveHitArea { get; set; }
 
     /// <summary>Fires when remove is clicked.</summary>
     [Parameter] public EventCallback OnRemove { get; set; }
@@ -138,9 +146,17 @@ else
         Selected ? "tm-chip--selected" : null,
         Pressed is null && Clickable ? "tm-chip--clickable" : null,
         Pressed is not null ? "tm-chip--pressed" : null,
+        RemoveHitArea ? "tm-chip--remove-hit" : null,
         Disabled ? "tm-chip-disabled" : null,
         Class
     }.Where(value => !string.IsNullOrWhiteSpace(value)));
+
+    /// <summary>
+    /// Pressed + removable: the remove button is a SIBLING of the <c>.tm-chip</c> toggle, so the
+    /// hit-area modifier must live on the shell (the ancestor of <c>.tm-chip__remove</c>) as well
+    /// as on the chip root.
+    /// </summary>
+    private string ShellCss => RemoveHitArea ? "tm-chip__shell tm-chip--remove-hit" : "tm-chip__shell";
 
     private string? ColorStyle => !string.IsNullOrEmpty(Color) ? $"--tm-chip-color: {Color};" : null;
 

@@ -88,6 +88,57 @@ public class TmChipTests : LocalizationTestBase
         cut.Find(".tm-chip").ClassList.Should().Contain("tm-chip--selected");
     }
 
+    [Fact]
+    public void Chip_Default_DoesNotAddRemoveHitModifier()
+    {
+        var cut = Render<TmChip>(p => p
+            .Add(x => x.Label, "Tag")
+            .Add(x => x.Removable, true));
+
+        cut.Find(".tm-chip").ClassList.Should().NotContain("tm-chip--remove-hit",
+            "RemoveHitArea defaults to false so the 2.16 glyph-sized remove button stays byte-identical");
+    }
+
+    [Fact]
+    public void Chip_RemoveHitArea_AddsRootModifier()
+    {
+        var cut = Render<TmChip>(p => p
+            .Add(x => x.Label, "Tag")
+            .Add(x => x.Removable, true)
+            .Add(x => x.RemoveHitArea, true));
+
+        cut.Find(".tm-chip").ClassList.Should().Contain("tm-chip--remove-hit");
+        cut.Find(".tm-chip__remove").GetAttribute("aria-label").Should().Be("Remove",
+            "the hit overlay must not change the existing TmChip_Remove accessible name");
+    }
+
+    [Fact]
+    public void Chip_RemoveHitArea_WithoutRemovable_DoesNotRenderRemoveButton()
+    {
+        var cut = Render<TmChip>(p => p
+            .Add(x => x.Label, "Tag")
+            .Add(x => x.RemoveHitArea, true));
+
+        cut.FindAll(".tm-chip__remove").Should().BeEmpty();
+        cut.Find(".tm-chip").ClassList.Should().Contain("tm-chip--remove-hit",
+            "the modifier still lands on the root so a later Removable=true inherits the hit overlay");
+    }
+
+    [Fact]
+    public void Chip_RemoveHitArea_OnPressedRemovable_LivesOnTheShell()
+    {
+        var cut = Render<TmChip>(p => p
+            .Add(x => x.Label, "Tag")
+            .Add(x => x.Removable, true)
+            .Add(x => x.RemoveHitArea, true)
+            .Add(x => x.Pressed, false));
+
+        cut.Find(".tm-chip__shell").ClassList.Should().Contain("tm-chip--remove-hit",
+            "the remove button is a sibling of the pressed toggle, so the overlay ancestor is the shell");
+        cut.Find("button.tm-chip").ClassList.Should().Contain("tm-chip--remove-hit");
+        cut.Find(".tm-chip__remove").Should().NotBeNull();
+    }
+
     [Theory]
     [InlineData(ChipSize.Sm, "tm-chip--sm")]
     [InlineData(ChipSize.Md, "tm-chip--md")]

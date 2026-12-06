@@ -1476,7 +1476,8 @@ internal static partial class SourceDocParser
             .Select(g => g.FirstOrDefault(m => !string.IsNullOrWhiteSpace(m.Description)) ?? g.First())
             .OrderBy(m => m.Kind, StringComparer.OrdinalIgnoreCase)
             .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
-            .Take(80)
+            // No member cap: static-constant classes such as IconNames exceed 80 fields
+            // (FileDown / FilePlus / FileText would otherwise vanish from the bundle).
             .ToList();
     }
 

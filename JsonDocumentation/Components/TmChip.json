@@ -47,6 +47,13 @@
       "description": "Show remove button."
     },
     {
+      "name": "RemoveHitArea",
+      "type": "bool",
+      "isRequired": false,
+      "default": "false",
+      "description": "When true, the remove button keeps the glyph-sized paint and gains a centred ::after hit overlay of var(--tm-touch-target) (root modifier tm-chip--remove-hit). Default false leaves the 2.16 glyph-sized target. There is no automatic coarse-pointer variant. A pressed toggle wins its own hit area; clickable span chips anchor the overlay at the remove button so it does not cover the label; groups that contain a hit-area chip widen their gap; disabled chips hide the overlay."
+    },
+    {
       "name": "OnRemove",
       "type": "EventCallback",
       "isRequired": false,
@@ -115,12 +122,17 @@
     "tm-chip__label",
     "tm-chip__remove",
     "tm-chip--pressed",
+    "tm-chip--remove-hit",
     "tm-chip__shell"
   ],
   "examples": [
     {
       "title": "Removable chip",
       "code": "<TmChip Label=\"JavaScript\" Removable=\"true\" OnRemove=\"() => RemoveTag(\"JavaScript\")\" />"
+    },
+    {
+      "title": "Removable chip with a 44 px hit overlay",
+      "code": "<TmChip Label=\"Touch\" Removable=\"true\" RemoveHitArea=\"true\" OnRemove=\"RemoveTag\" />"
     },
     {
       "title": "Clickable chip with icon and custom color",

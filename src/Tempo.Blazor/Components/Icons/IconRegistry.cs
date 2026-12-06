@@ -57,13 +57,15 @@ public static class IconRegistry
     /// Resolves SVG content for the given icon name.
     /// Checks direct registry first, then registered providers in order.
     /// Returns <see langword="null"/> when not found anywhere.
+    /// <see cref="TmIcon"/> consults <see cref="TryGetRegistered"/> before built-ins;
+    /// providers remain a fallback after built-ins.
     /// </summary>
     public static string? Resolve(string name)
     {
         if (string.IsNullOrEmpty(name))
             return null;
 
-        if (_icons.TryGetValue(name, out var svg))
+        if (TryGetRegistered(name, out var svg))
             return svg;
 
         foreach (var provider in _providers)
@@ -73,6 +75,21 @@ public static class IconRegistry
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Looks up a name in the direct <see cref="Register"/> dictionary only.
+    /// Providers are not consulted. Used by <see cref="TmIcon"/> so a host
+    /// <see cref="Register"/> of a built-in name wins, while a provider claiming
+    /// the same name does not.
+    /// </summary>
+    internal static bool TryGetRegistered(string name, out string svg)
+    {
+        svg = null!;
+        if (string.IsNullOrEmpty(name))
+            return false;
+
+        return _icons.TryGetValue(name, out svg!);
     }
 
     /// <summary>

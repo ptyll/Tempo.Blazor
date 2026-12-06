@@ -93,6 +93,8 @@ public static class IconNames
     public const string UserMinus     = "user-minus";
     /// <summary>Icon name for: UserCheck, VerifyUser.</summary>
     public const string UserCheck     = "user-check";
+    /// <summary>Icon name for: UserX, blocked or removed user.</summary>
+    public const string UserX         = "user-x";
     /// <summary>Icon name for: LogIn, SignIn.</summary>
     public const string LogIn         = "log-in";
     /// <summary>Icon name for: LogOut, SignOut.</summary>
@@ -107,6 +109,8 @@ public static class IconNames
     public const string Shield        = "shield";
     /// <summary>Icon name for: ShieldCheck, Verified, Protection verified.</summary>
     public const string ShieldCheck   = "shield-check";
+    /// <summary>Icon name for: ShieldAlert, warning inside a shield.</summary>
+    public const string ShieldAlert   = "shield-alert";
 
     // ─── Files & Folders ──────────────────────────────────────────────────────
     /// <summary>Icon name for: File.</summary>
@@ -133,8 +137,14 @@ public static class IconNames
     public const string Paperclip     = "paperclip";
     /// <summary>Icon name for: Image, Picture.</summary>
     public const string Image         = "image";
+    /// <summary>Icon name for: ImageOff, broken or unavailable image.</summary>
+    public const string ImageOff      = "image-off";
     /// <summary>Icon name for: Film, Video.</summary>
     public const string Film          = "film";
+    /// <summary>Icon name for: VideoOff, unavailable video.</summary>
+    public const string VideoOff      = "video-off";
+    /// <summary>Icon name for: Clapperboard, take / recording slate.</summary>
+    public const string Clapperboard  = "clapperboard";
 
     // ─── UI Elements ──────────────────────────────────────────────────────────
     /// <summary>Icon name for: Search, Find.</summary>
@@ -239,6 +249,10 @@ public static class IconNames
     // ─── Data & Analytics ─────────────────────────────────────────────────────
     /// <summary>Icon name for: BarChart2, Chart.</summary>
     public const string BarChart2     = "bar-chart-2";
+    /// <summary>Icon name for: Coins, money stack.</summary>
+    public const string Coins         = "coins";
+    /// <summary>Icon name for: CreditCard, payment card.</summary>
+    public const string CreditCard    = "credit-card";
     /// <summary>Icon name for: DollarSign, currency, revenue.</summary>
     public const string DollarSign    = "dollar-sign";
     /// <summary>Icon name for: Percent, percentage, conversion.</summary>

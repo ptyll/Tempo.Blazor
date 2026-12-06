@@ -1,0 +1,160 @@
+using Microsoft.Playwright;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace Tempo.Blazor.E2E;
+
+/// <summary>
+/// 2.17 Fáze 5 — chip remove hit-area, avatar image-error fallback and the BeautyFans Lucide
+/// names on the real <c>/data-display</c> demo. Opens through <see cref="PlaywrightTestBase.OpenAppPageAsync"/>
+/// (never <c>browser.NewContextAsync</c>). Assertions read behaviour, not screenshots.
+/// </summary>
+[TestClass]
+[TestCategory("WASM")]
+public sealed class DataDisplayChipAvatarIconE2ETests : WasmTestBase
+{
+    private static Task PinCultureAsync(IBrowserContext context) =>
+        context.AddInitScriptAsync(
+            "localStorage.setItem('tm-demo-culture', 'en'); document.cookie = 'tm-demo-culture=en;path=/;max-age=31536000;samesite=lax';");
+
+    private async Task<IPage> OpenAsync()
+    {
+        var page = await OpenAppPageAsync(
+            $"{BaseUrl}/data-display",
+            new BrowserNewContextOptions
+            {
+                ViewportSize = new ViewportSize { Width = 1440, Height = 1000 },
+                Locale = "en-US",
+                IgnoreHTTPSErrors = true,
+            },
+            PinCultureAsync);
+        await page.GetByTestId("data-display-chip-hit").WaitForAsync(
+            new LocatorWaitForOptions { Timeout = 30_000 });
+        return page;
+    }
+
+    [TestMethod]
+    public async Task Chip_Default_HasNoRemoveHitModifier_OptIn_Does()
+    {
+        var page = await OpenAsync();
+
+        var glyph = page.GetByTestId("chip-hit-default");
+        await Assertions.Expect(glyph).ToBeVisibleAsync();
+        var glyphClass = await glyph.GetAttributeAsync("class") ?? string.Empty;
+        Assert.IsFalse(glyphClass.Contains("tm-chip--remove-hit"),
+            "RemoveHitArea defaults to false, so the 2.16 glyph-sized target stays");
+        await Assertions.Expect(glyph.Locator(".tm-chip__remove")).ToBeVisibleAsync();
+
+        var touch = page.GetByTestId("chip-hit-opt-in");
+        var touchClass = await touch.GetAttributeAsync("class") ?? string.Empty;
+        Assert.IsTrue(touchClass.Contains("tm-chip--remove-hit"),
+            "RemoveHitArea=true paints the centred --tm-touch-target overlay");
+        await Assertions.Expect(touch.Locator(".tm-chip__remove")).ToBeVisibleAsync();
+    }
+
+    [TestMethod]
+    public async Task Chip_PressedRemovable_HitModifierLivesOnTheShell()
+    {
+        var page = await OpenAsync();
+
+        var toggle = page.GetByTestId("chip-hit-pressed");
+        await Assertions.Expect(toggle).ToBeVisibleAsync();
+        var toggleClass = await toggle.GetAttributeAsync("class") ?? string.Empty;
+        Assert.IsTrue(toggleClass.Contains("tm-chip--remove-hit"));
+
+        var shell = toggle.Locator("xpath=..");
+        var shellClass = await shell.GetAttributeAsync("class") ?? string.Empty;
+        Assert.IsTrue(shellClass.Contains("tm-chip__shell"));
+        Assert.IsTrue(shellClass.Contains("tm-chip--remove-hit"),
+            "the remove button is a sibling of the pressed toggle, so the overlay ancestor is the shell");
+        await Assertions.Expect(shell.Locator(".tm-chip__remove")).ToBeVisibleAsync();
+    }
+
+    [TestMethod]
+    public async Task Chip_RemoveHitArea_DoesNotStealToggleOrNeighbour()
+    {
+        var page = await OpenAsync();
+        await page.GetByTestId("chip-hit-pressed").ScrollIntoViewIfNeededAsync();
+
+        var hits = await page.EvaluateAsync<string[]>(
+            """
+            () => {
+                const classify = (el) => {
+                    if (!el) return 'null';
+                    if (el.closest('.tm-chip__remove')) return 'remove';
+                    if (el.closest('[data-testid="chip-hit-pressed"]')) return 'toggle';
+                    if (el.closest('[data-testid="chip-hit-opt-in"]')) return 'neighbour';
+                    return (el.tagName + '.' + (el.className || '')).slice(0, 80);
+                };
+                const point = (el, x, y) => {
+                    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+                    return classify(document.elementFromPoint(x, y));
+                };
+
+                const toggle = document.querySelector('[data-testid="chip-hit-pressed"]');
+                const neighbour = document.querySelector('[data-testid="chip-hit-opt-in"]');
+                const optInRemove = neighbour.querySelector('.tm-chip__remove');
+                const toggleRect = toggle.getBoundingClientRect();
+                const neighbourRect = neighbour.getBoundingClientRect();
+                const glyphRect = optInRemove.querySelector('svg').getBoundingClientRect();
+                const gx = glyphRect.left + glyphRect.width / 2;
+                const gy = glyphRect.top + glyphRect.height / 2;
+
+                return [
+                    point(toggle, toggleRect.right - 1, toggleRect.top + toggleRect.height / 2),
+                    point(toggle, toggleRect.left + 1, toggleRect.top + toggleRect.height / 2),
+                    point(neighbour, neighbourRect.left + 1, neighbourRect.top + neighbourRect.height / 2),
+                    point(optInRemove, gx, gy),
+                    point(optInRemove, gx - 20, gy),
+                    point(optInRemove, gx + 20, gy),
+                ];
+            }
+            """);
+
+        Assert.AreEqual("toggle", hits[0],
+            "elementFromPoint at the pressed toggle right edge must hit the toggle, not the sibling remove overlay");
+        Assert.AreEqual("toggle", hits[1],
+            "elementFromPoint at the pressed toggle left edge must hit the toggle, not the neighbour overlay");
+        Assert.AreEqual("neighbour", hits[2],
+            "elementFromPoint at the neighbour chip leading edge must hit the neighbour, not a remove overlay");
+        Assert.AreEqual("remove", hits[3], "opt-in remove glyph centre must hit .tm-chip__remove");
+        Assert.AreEqual("remove", hits[4], "20 px left of the opt-in remove glyph centre must still hit .tm-chip__remove");
+        Assert.AreEqual("remove", hits[5], "20 px right of the opt-in remove glyph centre must still hit .tm-chip__remove");
+    }
+
+    [TestMethod]
+    public async Task Avatar_BrokenSrc_FallsBackToInitials_OptOutKeepsImg()
+    {
+        var page = await OpenAsync();
+        await page.GetByTestId("data-display-avatar-error").ScrollIntoViewIfNeededAsync();
+
+        var fallback = page.GetByTestId("avatar-error-fallback");
+        await Assertions.Expect(fallback.Locator(".tm-avatar-fallback")).ToHaveTextAsync(
+            "AL", new() { Timeout = 15_000 });
+        await Assertions.Expect(fallback.Locator(".tm-avatar-fallback")).ToHaveAttributeAsync("role", "img");
+        await Assertions.Expect(fallback.Locator(".tm-avatar-fallback")).ToHaveAttributeAsync("aria-label", "Ada Lovelace");
+        Assert.AreEqual(0, await fallback.Locator("img").CountAsync(),
+            "ImageErrorFallback=true hides the broken img and reuses the no-Src initials");
+
+        var optOut = page.GetByTestId("avatar-error-opt-out");
+        await Assertions.Expect(optOut.Locator("img.tm-avatar-image")).ToBeVisibleAsync();
+        Assert.AreEqual(0, await optOut.Locator(".tm-avatar-fallback").CountAsync());
+    }
+
+    [TestMethod]
+    public async Task BeautyFansIcons_RenderAsSvg_NotUnknown()
+    {
+        var page = await OpenAsync();
+        await page.GetByTestId("data-display-beautyfans-icons").ScrollIntoViewIfNeededAsync();
+
+        foreach (var name in new[]
+                 {
+                     "coins", "credit-card", "image-off", "video-off",
+                     "clapperboard", "shield-alert", "user-x"
+                 })
+        {
+            var tile = page.GetByTestId($"beautyfans-icon-{name}");
+            await Assertions.Expect(tile.Locator("svg.tm-icon")).ToBeVisibleAsync();
+            Assert.AreEqual(0, await tile.Locator(".tm-icon-unknown").CountAsync(), name);
+        }
+    }
+}

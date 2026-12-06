@@ -411,6 +411,82 @@
     </div>
 </section>
 
+<!-- 2.17 Fáze 5: TmChip.RemoveHitArea, TmAvatar image-error fallback, BeautyFans IconNames. -->
+<section class="demo-section" data-testid="data-display-chip-hit">
+    <div class="flex items-center space-x-2 mb-4">
+        <h2 class="text-lg font-semibold text-slate-900 dark:text-white">@Loc["TmDataDisplayDemo_ChipHitArea"]</h2>
+        <span class="px-2 py-0.5 text-xs font-medium bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 rounded-full">@Loc["TmDataDisplayDemo_ChipHitAreaBadge"]</span>
+    </div>
+    <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">@Loc["TmDataDisplayDemo_ChipHitAreaHint"]</p>
+    <div class="showcase-card">
+        <div class="space-y-4">
+            <div>
+                <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">@Loc["TmDataDisplayDemo_ChipHitAreaDefault"]</p>
+                <TmChipGroup>
+                    <TmChip Label="@Loc["TmDataDisplayDemo_ChipHitGlyph"]" Removable="true" OnRemove="@(() => Toast.ShowInfo(Loc["TmDataDisplayDemo_ChipRemoved"]))" data-testid="chip-hit-default" />
+                </TmChipGroup>
+            </div>
+            <div>
+                <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">@Loc["TmDataDisplayDemo_ChipHitAreaOptIn"]</p>
+                <TmChipGroup>
+                    <TmChip Label="@Loc["TmDataDisplayDemo_ChipHitTouch"]" Removable="true" RemoveHitArea="true" OnRemove="@(() => Toast.ShowInfo(Loc["TmDataDisplayDemo_ChipRemoved"]))" data-testid="chip-hit-opt-in" />
+                    <TmChip Label="@Loc["TmDataDisplayDemo_ChipHitPressed"]" Removable="true" RemoveHitArea="true" Pressed="@_chipHitPressed" PressedChanged="@(v => _chipHitPressed = v)" OnRemove="@(() => Toast.ShowInfo(Loc["TmDataDisplayDemo_ChipRemoved"]))" data-testid="chip-hit-pressed" />
+                </TmChipGroup>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="demo-section" data-testid="data-display-avatar-error">
+    <div class="flex items-center space-x-2 mb-4">
+        <h2 class="text-lg font-semibold text-slate-900 dark:text-white">@Loc["TmDataDisplayDemo_AvatarImageError"]</h2>
+        <span class="px-2 py-0.5 text-xs font-medium bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 rounded-full">@Loc["TmDataDisplayDemo_AvatarImageErrorBadge"]</span>
+    </div>
+    <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">@Loc["TmDataDisplayDemo_AvatarImageErrorHint"]</p>
+    <div class="showcase-card">
+        <div class="flex flex-wrap items-center gap-6">
+            <div class="flex flex-col items-center space-y-2" data-testid="avatar-error-fallback">
+                <TmAvatar Src="/this-avatar-does-not-exist.png"
+                          Name="Ada Lovelace"
+                          Alt="Ada Lovelace"
+                          ColorKey="user-1"
+                          OnImageError="OnDemoAvatarError" />
+                <span class="text-xs text-slate-500">@Loc["TmDataDisplayDemo_AvatarImageErrorFallback"]</span>
+            </div>
+            <div class="flex flex-col items-center space-y-2" data-testid="avatar-error-opt-out">
+                <TmAvatar Src="/this-avatar-does-not-exist.png"
+                          Name="Ada Lovelace"
+                          Alt="Ada Lovelace"
+                          ImageErrorFallback="false" />
+                <span class="text-xs text-slate-500">@Loc["TmDataDisplayDemo_AvatarImageErrorOptOut"]</span>
+            </div>
+            @if (!string.IsNullOrEmpty(_avatarErrorUrl))
+            {
+                <p class="text-xs text-slate-500" data-testid="avatar-error-url">@_avatarErrorUrl</p>
+            }
+        </div>
+    </div>
+</section>
+
+<section class="demo-section" data-testid="data-display-beautyfans-icons">
+    <div class="flex items-center space-x-2 mb-4">
+        <h2 class="text-lg font-semibold text-slate-900 dark:text-white">@Loc["TmDataDisplayDemo_BeautyFansIcons"]</h2>
+        <span class="px-2 py-0.5 text-xs font-medium bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 rounded-full">@Loc["TmDataDisplayDemo_BeautyFansIconsBadge"]</span>
+    </div>
+    <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">@Loc["TmDataDisplayDemo_BeautyFansIconsHint"]</p>
+    <div class="showcase-card">
+        <div class="flex flex-wrap items-center gap-6">
+            @foreach (var icon in _beautyFansIcons)
+            {
+                <div class="flex flex-col items-center space-y-2" data-testid="@($"beautyfans-icon-{icon}")">
+                    <TmIcon Name="@icon" Size="IconSize.Lg" />
+                    <code class="text-xs text-slate-500">@icon</code>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
 <!-- Empty State -->
 <section class="demo-section">
     <div class="flex items-center space-x-2 mb-4">
@@ -1035,6 +1111,21 @@
 
     private int _stretchedClicks;
     private int _stretchedHrefClicks;
+    private bool _chipHitPressed;
+    private string? _avatarErrorUrl;
+
+    private static readonly string[] _beautyFansIcons =
+    [
+        IconNames.Coins,
+        IconNames.CreditCard,
+        IconNames.ImageOff,
+        IconNames.VideoOff,
+        IconNames.Clapperboard,
+        IconNames.ShieldAlert,
+        IconNames.UserX,
+    ];
+
+    private void OnDemoAvatarError(string url) => _avatarErrorUrl = url;
 
     private readonly IReadOnlyList<DemoMvlItem> _mvlItems = new[]
     {

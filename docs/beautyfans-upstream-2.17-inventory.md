@@ -73,9 +73,9 @@
 
 | Položka | Kód handoffu | Tempo soubor:řádek | BeautyFans shim soubor:řádek | Stav | Cílová fáze |
 |---|---|---|---|---|---|
-| Hit area `.tm-chip__remove` je velikost glyfu, ne 44 px | chip shim | `_chip.css:141-154`; `TmChip.razor:195-204` | `Calendar.razor.css:39-55` `.tm-chip__remove::after` 44px overlay | otevřená | 5 |
-| `TmAvatar` nemá `@onerror` / fallback na iniciály při vadném `Src` | avatar shim | `TmAvatar.razor:4-7` (`<img src="@Src">` bez onerror) | `StudioAvatar.razor:5-14`, `HandleError` `:46`, reset při změně `Src` `:38-44` | otevřená | 5 |
-| Chybějící Lucide jména v `IconNames` | ikony | `IconNames.cs` — žádné `coins` / `credit-card` / `image-off` / `video-off` / `clapperboard` / `shield-alert` / `user-x` | `CommonServiceExtensions.RegisterStudioIcons` `:163-183`; `AppIcons.cs:9-18` | otevřená | 5 |
+| Hit area `.tm-chip__remove` je velikost glyfu, ne 44 px | chip shim | `_chip.css`; `TmChip.RemoveHitArea` (default false) + `tm-chip--remove-hit` `::after` `var(--tm-touch-target)` | `Calendar.razor.css:39-55` `.tm-chip__remove::after` 44px overlay | **hotovo** (opt-in, ne always-44) | 5 |
+| `TmAvatar` nemá `@onerror` / fallback na iniciály při vadném `Src` | avatar shim | `TmAvatar.OnImageError` + `ImageErrorFallback=true`; reset při změně `Src`; žádné `RefreshSrc` | `StudioAvatar.razor:5-14`, `HandleError` `:46`, reset při změně `Src` `:38-44` | **hotovo** | 5 |
+| Chybějící Lucide jména v `IconNames` | ikony | `IconNames` + `GetBuiltInSvg`: `coins` / `credit-card` / `image-off` / `video-off` / `clapperboard` / `shield-alert` / `user-x`; `IconRegistry.Register` stejného jména přepisuje vestavěnou | `CommonServiceExtensions.RegisterStudioIcons` `:163-183`; `AppIcons.cs:9-18` | **hotovo** | 5 |
 
 ### Fáze 6 — Dotykové cíle a theming hooky
 

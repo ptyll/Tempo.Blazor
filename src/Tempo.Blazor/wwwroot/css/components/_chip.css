@@ -158,12 +158,64 @@
     background-color: rgba(0, 0, 0, 0.1);
 }
 
+/* Opt-in 44 px hit overlay (TmChip.RemoveHitArea). The glyph stays 12×12; a centred
+   ::after square of --tm-touch-target expands the pointer target without growing Sm/Md
+   chip height. No automatic (pointer: coarse) variant — hosts that want the overlay
+   set RemoveHitArea. Default (RemoveHitArea=false) CSS is unchanged. */
+.tm-chip--remove-hit .tm-chip__remove {
+    position: relative;
+}
+
+.tm-chip--remove-hit .tm-chip__remove::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--tm-touch-target);
+    height: var(--tm-touch-target);
+    transform: translate(-50%, -50%);
+}
+
+/* Clickable span chips: do not extend the overlay over the label. Anchor the
+   ::after at the inline-start of the remove button and reserve reach with
+   margin-inline-end so the overlay stays on the trailing side. */
+.tm-chip--clickable.tm-chip--remove-hit .tm-chip__remove {
+    margin-inline-end: calc(var(--tm-touch-target) - 0.75rem);
+}
+
+.tm-chip--clickable.tm-chip--remove-hit .tm-chip__remove::after {
+    left: auto;
+    inset-inline-start: 0;
+    transform: translateY(-50%);
+}
+
+/* Pressed + removable: the overlay is a sibling of the toggle. The toggle must
+   win its own pressed area so the overlay cannot steal the right edge. */
+.tm-chip__shell.tm-chip--remove-hit > .tm-chip--pressed {
+    position: relative;
+    z-index: 1;
+}
+
+/* Disabled chips keep the glyph but drop the overlay — a dead 44 px square
+   must not intercept neighbours. */
+.tm-chip-disabled.tm-chip--remove-hit .tm-chip__remove::after,
+.tm-chip__shell.tm-chip--remove-hit:has(.tm-chip-disabled) .tm-chip__remove::after {
+    content: none;
+}
+
 /* ── Chip Group ────────────────────────────────────────── */
 .tm-chip-group {
     display: flex;
     flex-wrap: wrap;
     gap: 0.375rem;
     align-items: center;
+}
+
+/* When any child opts into the overlay, widen both axes so a centred 44 px
+   square cannot reach a neighbour. Default groups stay at 0.375rem. */
+.tm-chip-group:has(.tm-chip--remove-hit) {
+    row-gap: max(0.375rem, calc(var(--tm-touch-target) - 1.5rem));
+    column-gap: max(0.375rem, calc(var(--tm-touch-target) - 1.5rem));
 }
 
 /* ═══════════════════════════════════════════════════════

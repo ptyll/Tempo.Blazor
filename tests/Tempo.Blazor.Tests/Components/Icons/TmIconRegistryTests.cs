@@ -50,6 +50,43 @@ public class TmIconRegistryTests : LocalizationTestBase, IDisposable
     }
 
     [Fact]
+    public void IconRegistry_Register_Overrides_BuiltIn_Name()
+    {
+        // BeautyFans RegisterStudioIcons re-registers built-in names; TmIcon must honour that
+        // so a host override survives a Tempo upgrade that added the same Lucide name.
+        IconRegistry.Register(IconNames.Check, "<rect id='host-override' width='10' height='10'/>");
+
+        var cut = Render<TmIcon>(p => p.Add(c => c.Name, IconNames.Check));
+
+        cut.Markup.Should().Contain("host-override");
+        cut.Markup.Should().NotContain("polyline");
+    }
+
+    [Fact]
+    public void IconRegistry_Provider_DoesNotOverride_BuiltIn_Name()
+    {
+        IconRegistry.RegisterProvider(new TestIconProvider("search", "<rect id='provider-search'/>"));
+
+        var cut = Render<TmIcon>(p => p.Add(c => c.Name, "search"));
+
+        cut.Markup.Should().Contain("circle");
+        cut.Markup.Should().NotContain("provider-search");
+    }
+
+    [Fact]
+    public void IconRegistry_Register_OfBuiltIn_WinsOverProvider()
+    {
+        IconRegistry.RegisterProvider(new TestIconProvider("search", "<rect id='provider-search'/>"));
+        IconRegistry.Register("search", "<rect id='registered-search'/>");
+
+        var cut = Render<TmIcon>(p => p.Add(c => c.Name, "search"));
+
+        cut.Markup.Should().Contain("registered-search");
+        cut.Markup.Should().NotContain("provider-search");
+        cut.Markup.Should().NotContain("circle");
+    }
+
+    [Fact]
     public void IconRegistry_Unknown_Icon_Renders_Fallback_Span()
     {
         // RED: Icon not found anywhere → render <span class="tm-icon-unknown">
@@ -117,6 +154,18 @@ public class TmIconRegistryTests : LocalizationTestBase, IDisposable
         var result = IconRegistry.Resolve("does-not-exist-anywhere");
 
         result.Should().BeNull();
+    }
+
+    [Fact]
+    public void IconRegistry_TryGetRegistered_IgnoresProviders()
+    {
+        IconRegistry.RegisterProvider(new TestIconProvider("search", "<rect id='provider-search'/>"));
+        IconRegistry.TryGetRegistered("search", out var fromProvider).Should().BeFalse();
+        fromProvider.Should().BeNull();
+
+        IconRegistry.Register("search", "<rect id='direct'/>");
+        IconRegistry.TryGetRegistered("search", out var fromDirect).Should().BeTrue();
+        fromDirect.Should().Contain("direct");
     }
 
     [Fact]
