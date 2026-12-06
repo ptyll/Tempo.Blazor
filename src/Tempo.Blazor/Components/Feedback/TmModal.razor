@@ -40,6 +40,7 @@
                           AdditionalAttributes="@FilteredDialogAttributes"
                           CloseOnEscape="CloseOnEscape"
                           OnEscape="HandleEscape"
+                          OnDeactivated="OnFocusRestored"
                           RestoreFocus="@RestoreFocus"
                           RestoreFocusTarget="RestoreFocusTarget"
                           RestoreFocusTargetId="@RestoreFocusTargetId"
@@ -264,6 +265,13 @@
     /// the opener.
     /// </summary>
     [Parameter] public string? RestoreFocusTargetId { get; set; }
+
+    /// <summary>
+    /// Raised once after the modal closes, after the focus trap has deactivated and restored
+    /// focus. Not raised when the trap never activated (for example the overlay closed before
+    /// promote completed). Additive (2.17.0); unused, the 2.16 DOM is byte-identical.
+    /// </summary>
+    [Parameter] public EventCallback OnFocusRestored { get; set; }
 
     /// <summary>
     /// Whether the modal's focus scope restores focus on close. Default <c>true</c> (the opener

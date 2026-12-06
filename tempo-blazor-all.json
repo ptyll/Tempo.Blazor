@@ -16416,6 +16416,12 @@
               "description": "Variant of the OK button. Null (default) keeps the variant the dialog implies: Danger when IsDangerous or Variant is Error, Primary otherwise (since 2.12.0)."
             },
             {
+              "name": "OnFocusRestored",
+              "type": "EventCallback",
+              "isRequired": false,
+              "description": "Raised once after the dialog closes, after the focus trap has deactivated and restored focus. Not raised when the trap never activated (for example the overlay closed before promote completed)."
+            },
+            {
               "name": "OnPromptResult",
               "type": "EventCallback<string?>",
               "isRequired": false
@@ -16607,7 +16613,7 @@
               "name": "OnDeactivated",
               "type": "EventCallback",
               "isRequired": false,
-              "description": "Raised after the trap deactivates and focus has been restored."
+              "description": "Raised after the trap deactivates and focus has been restored. On unmount this waits until tm-focus-trap has finished restoring (JS deactivate). Not raised when the trap never activated."
             },
             {
               "name": "OnEscape",
@@ -16796,6 +16802,12 @@
               "name": "OnClose",
               "type": "EventCallback",
               "isRequired": false
+            },
+            {
+              "name": "OnFocusRestored",
+              "type": "EventCallback",
+              "isRequired": false,
+              "description": "Raised once after the modal closes, after the focus trap has deactivated and restored focus. Not raised when the trap never activated (for example the overlay closed before promote completed)."
             },
             {
               "name": "OnOk",

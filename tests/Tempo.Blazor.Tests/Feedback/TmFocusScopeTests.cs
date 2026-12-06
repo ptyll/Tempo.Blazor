@@ -206,17 +206,25 @@ public class TmFocusScopeTests : LocalizationTestBase
 
 public class TmFocusScopeDisposeTests : LocalizationTestBase
 {
+    private const string FocusTrapModule = "./_content/Tempo.Blazor/js/tm-focus-trap.js";
+
     private sealed class Host : ComponentBase
     {
         public bool Show { get; set; } = true;
         public int Deactivated { get; set; }
+        public Func<int>? DeactivateCountAtCallback { get; set; }
+        public int DeactivatesSeenWhenRaised { get; set; } = -1;
 
         protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
         {
             if (!Show) return;
             builder.OpenComponent<TmFocusScope>(0);
             builder.AddAttribute(1, "Active", true);
-            builder.AddAttribute(2, "OnDeactivated", EventCallback.Factory.Create(this, () => Deactivated++));
+            builder.AddAttribute(2, "OnDeactivated", EventCallback.Factory.Create(this, () =>
+            {
+                DeactivatesSeenWhenRaised = DeactivateCountAtCallback?.Invoke() ?? -1;
+                Deactivated++;
+            }));
             builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddMarkupContent(0, "<button>Inside</button>")));
             builder.CloseComponent();
         }
@@ -234,5 +242,31 @@ public class TmFocusScopeDisposeTests : LocalizationTestBase
         cut.Render();
 
         cut.Instance.Deactivated.Should().Be(1);
+    }
+
+    /// <summary>
+    /// BeautyFans handoff N2 (plan bcf58df8 Fáze 3). <see cref="TmFocusScope.DisposeAsync"/>
+    /// used to invoke <c>OnDeactivated</c> before <c>_trap.DisposeAsync</c>, so a host that
+    /// waited on the callback still saw focus on the dying surface. Restore (JS
+    /// <c>deactivate</c>) must finish first.
+    /// </summary>
+    [Fact]
+    public void RemovingAnActiveScope_RaisesOnDeactivated_AfterTrapDispose()
+    {
+        var trap = JSInterop.SetupModule(FocusTrapModule);
+        trap.SetupVoid("noteReturnTarget", _ => true).SetVoidResult();
+        trap.SetupVoid("activate", _ => true).SetVoidResult();
+        trap.SetupVoid("deactivate", _ => true).SetVoidResult();
+
+        var cut = Render<Host>();
+        cut.Instance.DeactivateCountAtCallback = () => trap.Invocations.Count(i => i.Identifier == "deactivate");
+        cut.WaitForAssertion(() => trap.Invocations.Should().Contain(i => i.Identifier == "activate"));
+
+        cut.Instance.Show = false;
+        cut.Render();
+
+        cut.Instance.Deactivated.Should().Be(1);
+        cut.Instance.DeactivatesSeenWhenRaised.Should().BeGreaterThan(0,
+            "OnDeactivated must wait until the trap has restored focus (JS deactivate)");
     }
 }

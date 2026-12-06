@@ -42,8 +42,27 @@ gate, not an ARIA rewrite.
 | `InitialFocusSelector` | not in 2.17 approved API | yes |
 | `RestoreFocus` | not in 2.17 approved API | yes (`true`) |
 | `RestoreFocusTargetId` | yes | yes |
+| `OnFocusRestored` | yes (2.17.0) | yes (2.17.0) |
 | `DialogRole` | not in 2.17 approved API (`alertdialog` when `IsDangerous`) | yes (`dialog`) |
 | `CloseOnOverlayClick` default | `false` | `true` |
+
+`OnFocusRestored` fires **once per close**, after the trap has deactivated and restored
+focus (`TmFocusScope.OnDeactivated`, which now waits for JS `deactivate`). It is **not**
+raised when the trap never activated — for example the overlay closed before promote
+flipped `ScopeActive`. Escape is the trap's document listener, not `overlay.js`. A gated
+owner (`NoteOpenerOnMount` + `CloseOnEscape`) arms a **pending** document listener in
+the same JS call as the mount note (`noteReturnTarget(id, handler)`) so Escape is not
+lost during the Server ≥2 RTT before `ScopeActive` / `activate()`; `activate(id)` and
+`deactivate(id)` consume it. That is every gated owner (TmDialog, TmModal, TmDrawer,
+TmLightbox, TmCommandPalette, TmKeyboardShortcutsHelp). A later pending outranks an
+active non-modal trap. `TmDialog`
+still has no `ShowChanged`; the host must set `Show=false`. Overlay-click defaults are
+unchanged (dialog `false`, modal `true`). Overlay clicks land on `.tm-modal-overlay`
+because the container is `pointer-events: none` and the panel is `pointer-events: auto`;
+a fullscreen presentation has no dimmed backdrop (overlay `padding: 0`, panel fills the
+viewport). Nested `RestoreFocus=false` → underlying layer, and `RestoreFocusTargetId`
+after the target unmounts, are **not** implemented (carry-forward). `aria-busy` Escape
+guard and an owned popover inside a trap belong to Fáze 4.
 
 ## The anchored panel
 

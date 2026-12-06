@@ -17,7 +17,7 @@
 <section class="demo-section">
     <h2 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">Basic Modal</h2>
     <div class="flex flex-wrap gap-3">
-        <TmButton OnClick="() => _showBasicModal = true" Variant="ButtonVariant.Primary" data-testid="open-basic-modal">
+        <TmButton OnClick="() => { _basicModalFocusRestored = false; _showBasicModal = true; }" Variant="ButtonVariant.Primary" data-testid="open-basic-modal">
             Open Modal
         </TmButton>
         <TmButton OnClick="() => _showStaticModal = true" Variant="ButtonVariant.Secondary" data-testid="open-static-modal">
@@ -26,7 +26,21 @@
         <TmButton OnClick="() => _showIconModal = true" Variant="ButtonVariant.Outline" data-testid="open-icon-modal">
             Modal with a header icon
         </TmButton>
+        <TmButton OnClick="() => _showXlOverlayModal = true" Variant="ButtonVariant.Secondary" data-testid="open-xl-overlay-modal">
+            Open XLarge overlay modal
+        </TmButton>
+        <TmButton OnClick="() => { _basicDialogFocusRestored = false; _showBasicDialog = true; }" Variant="ButtonVariant.Ghost" data-testid="open-basic-dialog">
+            Open dialog
+        </TmButton>
     </div>
+    @if (_basicModalFocusRestored)
+    {
+        <p class="mt-4 text-sm text-slate-700 dark:text-slate-300" data-testid="basic-modal-focus-restored">restored</p>
+    }
+    @if (_basicDialogFocusRestored)
+    {
+        <p class="mt-4 text-sm text-slate-700 dark:text-slate-300" data-testid="basic-dialog-focus-restored">restored</p>
+    }
 </section>
 
 <!-- Modal Sizes -->
@@ -244,6 +258,7 @@
 <!-- Basic Modal -->
 <TmModal Show="_showBasicModal"
          OnClose="() => _showBasicModal = false"
+         OnFocusRestored="() => _basicModalFocusRestored = true"
          Title="Modal Title"
          Subtitle="This is a subtitle that provides additional context">
     <p>This is the modal body content. You can put any content here including forms, text, images, etc.</p>
@@ -261,6 +276,24 @@
          CloseOnOverlayClick="false">
     <p>This modal stays open on an overlay click so Tab-after-overlay-click can be asserted.</p>
 </TmModal>
+
+<!-- Overlay-click C1: XLarge panel (max-width 900px) so a desktop click at (8,8) is the overlay,
+     not the panel. CloseOnOverlayClick stays the TmModal default (true). -->
+<TmModal Show="_showXlOverlayModal"
+         OnClose="() => _showXlOverlayModal = false"
+         Title="XLarge overlay modal"
+         Size="ModalSize.XLarge"
+         CloseOnOverlayClick="true">
+    <p data-testid="xl-overlay-modal-body">An XLarge panel leaves a real overlay hit-target at the viewport corner.</p>
+</TmModal>
+
+<!-- OnFocusRestored C2: a TmDialog with its own restored marker, reset on open. -->
+<TmDialog Show="_showBasicDialog"
+          Type="DialogType.Alert"
+          Title="Basic dialog"
+          Message="Escape closes this dialog and restores focus to the opener."
+          OnResult="_ => _showBasicDialog = false"
+          OnFocusRestored="() => _basicDialogFocusRestored = true" />
 
 <!-- Modal with a header icon (the shared frame's × / title line-box alignment, phase 7c) -->
 <TmModal Show="_showIconModal"
@@ -434,8 +467,12 @@
 @code {
     // Basic Modal
     private bool _showBasicModal;
+    private bool _basicModalFocusRestored;
     private bool _showStaticModal;
     private bool _showIconModal;
+    private bool _showXlOverlayModal;
+    private bool _showBasicDialog;
+    private bool _basicDialogFocusRestored;
     
     // Sized Modal
     private bool _showSizedModal;

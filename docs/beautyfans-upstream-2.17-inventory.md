@@ -52,11 +52,11 @@
 
 | Položka | Kód handoffu | Tempo soubor:řádek | BeautyFans shim soubor:řádek | Stav | Cílová fáze | Plan vs decision |
 |---|---|---|---|---|---|---|
-| Tab po kliku na overlay nesmí utéct z panelu | N2 | `TmFocusScope.razor` + `tm-focus-trap.js` (inert walk `:360+`); overlay click `TmModal.razor:526-531`, `TmDialog.razor:369` | `installDialogTabGuard` `dom.js:801`; `ownedPopovers` `:339`; `installDialogMoveTracking` `:377` | už opravená v Tempo demo (`Modal_TabAfterOverlayClick_StaysInPanel` green na `open-static-modal`, `CloseOnOverlayClick=false`); BeautyFans shim stále instalován | 3 | Plan chtěl red E2E; HEAD Tempo demo Tab drží. Fáze 3 dál `OnFocusRestored`. |
-| Escape zavře TmDialog i TmModal | N2 | **Příčina je trap, ne overlay.js:** document listener `tm-focus-trap.js:327-346` se instaluje až po `ScopeActive` (`TmDialog.razor:34` `Active="@(_gate?.ScopeActive == true)"` → `HandleEscape` `:558` → `OnCancelClick` `:546` `OnResult(false)`; host musí shodit `Show` — TmDialog nemá `ShowChanged`). `overlay.js:577-597` konzumuje Escape jen u tracked **floating** panelů (`TmOverlayPanel`), ne u TmDialog overlay. | `installDialogEscape` `dom.js:748`; komentář `ReferenceGallery.razor:214-215` | už opravená v Tempo demo (`Dialog_Escape_FiresOnResultFalse_BeforeInitialFocus` green); BeautyFans shim pořád platí | 3 | Plan text „overlay.js spolkne Escape u TmDialog“ je **chybný**. Decision nemění Escape kontrakt. |
-| Overlay click při `CloseOnOverlayClick=true` v E2E nezavírá SubscribeModal | extra (SUMMARY.md bod 2) | bUnit **zavírá**: `TmModalTests.cs:155-171`; CSS `_modal.css:78-84`; default `TmModal.razor:232` `true`, `TmDialog.razor:215` `false`. Tempo demo `/modal-dialog` `open-basic-modal` + click (8,8) **zavírá** (E2E green). | BeautyFans E2E `artifacts/plan17/e2e-full/SUMMARY.md:26,95` — SubscribeModal v jejich CSS/top-layer | už opravená v Tempo demo; BeautyFans hit-test zůstává jejich shim | 3 | Defaults neměnit (decision). |
-| TmDialog Escape před `ScopeActive` / host neresetuje `Show` | extra | Trap listener až po promote (`tm-focus-trap.js:327-346`). Sticky fixture `/modal-dialog` `open-sticky-confirm` (host `OnResult` zapisuje, `Show` nechá true) — první Escape **dorazí** `OnResult(false)` (E2E green). | `ReferenceGallery.razor:214` | už opravená v Tempo demo (první Escape); zbývá Fáze 3 `OnFocusRestored` | 3 | Žádný `ShowChanged` (decision). |
-| Host callback po obnově fokusu | N2 / `focusByIdAfterTrap` | `TmFocusScope.OnDeactivated` `:107`. **PREREQ Fáze 3:** `DisposeAsync` (`TmFocusScope.razor:270-293`) volá `OnDeactivated` **před** `_trap.DisposeAsync` (restore). Na unmount (`@if(Show)`) je pořadí špatně — raise před restore. TmDialog/TmModal `OnFocusRestored` neexponují. | `focusByIdAfterTrap` `dom.js:407`, `focusByIdIntoViewAfterTrap` `:412`, `focusSelectorAfterTrap` `:567`; `isolateBackground` `:577` | otevřená | 3 | Decision §4: `OnFocusRestored` na TmDialog i TmModal, jednou po close po restore. Not raised when trap never activated. Breaking rename `OnDeactivated` zamítnut. |
+| Tab po kliku na overlay nesmí utéct z panelu | N2 | `TmFocusScope.razor` + `tm-focus-trap.js` (inert walk); overlay click `TmModal.razor` / `TmDialog.razor` (`@onclick` na overlay, container `pointer-events: none`) | `installDialogTabGuard` `dom.js:801`; `ownedPopovers` `:339`; `installDialogMoveTracking` `:377` | už opravená v Tempo demo (`Modal_TabAfterOverlayClick_StaysInPanel` green na `open-static-modal`, `CloseOnOverlayClick=false`); BeautyFans shim stále instalován | 3 | Plan chtěl red E2E; HEAD Tempo demo Tab drží. |
+| Escape zavře TmDialog i TmModal | N2 | **Příčina je trap, ne overlay.js.** Document listener v `tm-focus-trap.js`; pending Escape se armí ve stejném JS volání jako mount note (`noteReturnTarget(id, handler)`) když `NoteOpenerOnMount` + `CloseOnEscape`. Platí pro každého gated ownera (TmDialog, TmModal, TmDrawer, TmLightbox, TmCommandPalette, TmKeyboardShortcutsHelp). Host musí shodit `Show` — TmDialog nemá `ShowChanged`. | `installDialogEscape` `dom.js:748`; komentář `ReferenceGallery.razor:214-215` | Fáze 3: pending Escape + sticky fixture WASM/Server, pre-activation window | 3 | Plan text „overlay.js spolkne Escape u TmDialog“ je **chybný**. Decision nemění Escape kontrakt. |
+| Overlay click při `CloseOnOverlayClick=true` v E2E nezavírá SubscribeModal | extra (SUMMARY.md bod 2) | bUnit **zavírá**; CSS `_modal.css` container `pointer-events: none`. Tempo demo `/modal-dialog` `open-basic-modal` + `open-xl-overlay-modal` click (8,8) **zavírá**; sheet backdrop (195,20) **zavírá**. Fullscreen presentation nemá dimmed backdrop. | BeautyFans E2E `artifacts/plan17/e2e-full/SUMMARY.md:26,95` — SubscribeModal v jejich CSS/top-layer | **XLarge/sheet green in Tempo → SubscribeModal cause is BeautyFans CSS** | 3 | Defaults neměnit (decision). |
+| TmDialog Escape před `ScopeActive` / host neresetuje `Show` | extra | **Fáze 3 fix:** `noteReturnTarget(id, dotNetRef)` na mount note (`TmFocusScope.NoteOpenerAsync` když `CloseOnEscape`) — pending Escape ve stejném JS volání. Sticky fixture `/modal-dialog` `open-sticky-confirm` — Escape v okně overlay present AND `[data-tm-focus-trap-active]` absent **dorazí** `OnResult(false)` (WASM + Server; Server CDP latency). Pozdější pending outrankuje aktivní non-modal trap. | `ReferenceGallery.razor:214` | Fáze 3 opraveno (nebylo „už opravená“ před pending arm) | 3 | Žádný `ShowChanged` (decision). |
+| Host callback po obnově fokusu | N2 / `focusByIdAfterTrap` | `TmFocusScope.OnDeactivated`. `DisposeAsync` restore (`_trap.DisposeAsync`) **před** `OnDeactivated`. `TmDialog`/`TmModal` exponují `OnFocusRestored`. | `focusByIdAfterTrap` `dom.js:407`, `focusByIdIntoViewAfterTrap` `:412`, `focusSelectorAfterTrap` `:567`; `isolateBackground` `:577` | Fáze 3: `OnFocusRestored` E2E modal+dialog WASM/Server | 3 | Decision §4: `OnFocusRestored` na TmDialog i TmModal, jednou po close po restore. Not raised when trap never activated. Breaking rename `OnDeactivated` zamítnut. Nested `RestoreFocus=false` → underlying layer a `RestoreFocusTargetId` po unmountu **neimplementováno** (carry-forward). |
 | Inert pozadí / tab wrap z `tabindex=-1` titulku | N2 | `tm-focus-trap.js` inert + Tab wrap (node testy v `tm-focus-trap.test.mjs`) | `isolateBackground`/`releaseBackground` `dom.js:577+`; `installDialogTabGuard` `:801` (Shift+Tab z `tabindex=-1`) | otevřená (BeautyFans pořád shimuje; Tempo trap existuje — Fáze 3 ověří mezery) | 3 | — |
 
 ### Fáze 4 — Popoverové vstupy uvnitř TmModal/TmDialog (N8)
@@ -143,8 +143,8 @@ Všechny níže citované funkce/soubory v BeautyFans **stále existují** na uv
 
 | Nález | Verdikt | Kam |
 |---|---|---|
-| TmModal `CloseOnOverlayClick=true` nezavírá SubscribeModal (SUMMARY.md) | **POTVRZENO v BeautyFans E2E, ne v Tempo demo.** Tempo bUnit i E2E `/modal-dialog` `open-basic-modal` overlay click **zavírá**. BeautyFans hit-test/CSS. | Fáze 3 (BeautyFans shim); Tempo demo green |
-| TmDialog Escape dokud `Show=true` (`ReferenceGallery.razor:214`) | **Příčina je trap, ne overlay.js.** `tm-focus-trap.js:327-346` po `ScopeActive`; TmDialog `HandleEscape` `:558`. overlay.js trackuje floating panely. Tempo sticky confirm: první Escape **dorazí** `OnResult(false)`. | Fáze 3 (`OnFocusRestored`); Tempo demo green |
+| TmModal `CloseOnOverlayClick=true` nezavírá SubscribeModal (SUMMARY.md) | **XLarge/sheet green in Tempo → SubscribeModal cause is BeautyFans CSS.** Tempo demo `open-xl-overlay-modal` click (8,8) and sheet backdrop (195,20) close. Fullscreen presentation has no dimmed backdrop. | Fáze 3 (BeautyFans shim); Tempo demo green |
+| TmDialog Escape dokud `Show=true` (`ReferenceGallery.razor:214`) | **Příčina je trap, ne overlay.js.** Fáze 3: pending Escape v `noteReturnTarget(id, handler)` na mount note, sticky confirm Escape v okně overlay present AND trap-active absent **dorazí** `OnResult(false)` (WASM + Server). | Fáze 3; Tempo demo green |
 | Validation summary hex | **POTVRZENO** `_validation-summary.css` | Fáze 6 |
 | TmAlert Actions bez `align-items` | **POTVRZENO** `_alert.css:43-47` | Fáze 6 |
 | TmNotificationBell bez override unread | **POTVRZENO jako bug, ne parametr:** `LoadNotificationsAsync` `:241` přepíše unread 50-item oknem | Fáze 7 |
@@ -175,8 +175,9 @@ Architect decision vyhrává nad pozdějším textem fáze. Vše aditivní (mino
 ### 4. `OnFocusRestored` (`EventCallback`) na TmDialog i TmModal
 
 - Jednou po close, **po** restore fokusu. Not raised when trap never activated.
-- **PREREQ:** `TmFocusScope.DisposeAsync` dnes volá `OnDeactivated` **před** `_trap.DisposeAsync` (`TmFocusScope.razor:286` pak `:293`) — Fáze 3 musí pořadí opravit, jinak callback před restore.
-- Breaking rename `OnDeactivated` zamítnut.
+- **PREREQ done:** `TmFocusScope.DisposeAsync` restores (`_trap.DisposeAsync`) **then** raises `OnDeactivated`. Breaking rename `OnDeactivated` zamítnut.
+- Nested `RestoreFocus=false` → underlying layer, and `RestoreFocusTargetId` after the target unmounts, are **not** implemented (carry-forward). `aria-busy` Escape guard and an owned popover inside a trap → Fáze 4.
+- **Fáze 3:** `ShowChanged`, JS trap overlay-pointer changes and SubscribeModal C# fix rejected/deferred — Tempo green, no separate decision codes.
 
 ### 5. `TmAvatar.OnImageError` / `ImageErrorFallback`
 
@@ -244,7 +245,14 @@ Architect decision vyhrává nad pozdějším textem fáze. Vše aditivní (mino
 | `MultiSelect_InsideTmModal_PopupReachesPopoverOpen_AndFilterTakesFocus` | Passed | Není red repro — nested popup `:popover-open` + filter focus + chip Alpha. |
 | `ContextMenuItem_Enter_FiresOnClick_InWasm` | Passed | Není red repro — keyboard-open + menu-scoped Enter spustí toast. |
 
-Fáze 3 red-test note: `OnDeactivated` před `_trap.DisposeAsync` (`TmFocusScope.razor:286` / `:293`) — bUnit/E2E na `OnFocusRestored` až ve Fázi 3.
+Fáze 3 red-test note: `OnDeactivated` před `_trap.DisposeAsync` — opraveno ve Fázi 3 (`DisposeAsync` restore first; `OnFocusRestored` na TmDialog/TmModal).
+
+Fáze 3 release-contract (knowingly red until Fáze 9 2.17.0 bump — **do not bump version here**):
+
+| Test | Outcome on this tree | Why |
+|---|---|---|
+| `ReleaseContractTests.AnnouncedVersion_OnTheFeed_CarriesWhatThisTreeBuilds` | **Failed** (new this phase) | `tm-focus-trap.js` (and Fáze 3 C# / docs) differs from published 2.16.0; the announced version still names 2.16.0. |
+| `ReleaseContractTests.AnnouncedVersion_IsEitherUntagged_OrItsTagNamesTheCommitBeingPacked` | **Failed already on HEAD** | Working tree is untagged commits after `v2.16.0`; the announced version still names 2.16.0. Pre-existing, not introduced by Fáze 3. |
 
 Fáze 6 red-test note: dashboard fine-pointer computed block size (`_dashboard.css:108` `height: var(--tm-input-height-md)`); token `--tm-dashboard-control-min-height`.
 

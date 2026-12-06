@@ -8,7 +8,11 @@ the internal `Tempo.Blazor.Helpers.FocusTrap`, which stays internal because a he
 
 Wrap content in it and it traps Tab and Shift+Tab inside, moves initial focus in on activation,
 restores focus on deactivation, and marks the background `inert` while it is modal. Only the
-innermost active scope handles Tab, and only the topmost one handles Escape.
+innermost active scope handles Tab, and only the topmost one handles Escape. A gated
+owner that notes the opener on mount (`NoteOpenerOnMount`) and closes on Escape also
+arms a pending document listener in that same JS call (`noteReturnTarget(id, handler)`),
+so Escape is not lost during the Server RTT before `Active` / `activate()`. A later
+pending outranks an active non-modal trap (an inline drawer under a promoting modal).
 
 ```razor
 <TmFocusScope Active="@open"
@@ -62,6 +66,12 @@ attribute never gets to act.
 The cycling, the initial-focus move, the inert background and the restore are things Blazor cannot do
 itself, so they live in `wwwroot/js/tm-focus-trap.js`. Everything else — the dialog role, `aria-modal`,
 the labelled-by wiring — is markup the scope renders.
+
+`OnDeactivated` fires **after** that restore. On unmount (`DisposeAsync`) the scope disposes the
+trap (JS `deactivate`) first and only then raises the callback — a host that used to wait on
+`OnDeactivated` and still found focus on the dying surface was racing the old order.
+`TmDialog` / `TmModal` expose the same moment as additive `OnFocusRestored` (2.17.0). The
+callback is skipped when the trap never activated (close before `Active`).
 
 ## Initial focus in TmDialog
 

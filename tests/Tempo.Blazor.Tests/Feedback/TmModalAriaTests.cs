@@ -1,5 +1,6 @@
 using Bunit;
 using FluentAssertions;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Tempo.Blazor.Abstractions.Layout;
@@ -133,7 +134,11 @@ public class TmModalAriaTests : LocalizationTestBase
         };
 
         var cut = RenderModal(p => p.Add(m => m.DialogAttributes, attrs));
-        cut.SetParametersAndRender(p => p.Add(m => m.DialogAttributes, attrs));
+        // bUnit 2 dropped SetParametersAndRender, so a same-instance re-splat goes through
+        // SetParametersAsync (the project-wide pattern).
+        cut.InvokeAsync(() => cut.Instance.SetParametersAsync(ParameterView.FromDictionary(
+            new Dictionary<string, object?> { [nameof(TmModal.DialogAttributes)] = attrs })))
+            .GetAwaiter().GetResult();
 
         log.Warnings.Should().ContainSingle()
             .Which.Should().Be("TmModal: DialogAttributes key(s) role, aria-describedby are reserved by the dialog root and were ignored.");

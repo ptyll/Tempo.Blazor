@@ -2065,10 +2065,11 @@ Modální okno.
 | `OkButtonVariant` | `ButtonVariant` | `Primary` | Varianta OK tlačítka |
 | `OkButtonDisabled` | `bool` | `false` | Zakázat OK tlačítko |
 | `CloseOnOverlayClick` | `bool` | `true` | Zavřít klikem na overlay |
-| `CloseOnEscape` | `bool` | `true` | Zavřít klávesou Escape |
+| `CloseOnEscape` | `bool` | `true` | Zavřít klávesou Escape. Pending listener se armí už na mount note (`noteReturnTarget(id, handler)`), takže Escape před `ScopeActive` není ztracený |
 | `OnClose` | `EventCallback` | — | Událost zavření |
 | `OnOk` | `EventCallback` | — | Událost OK |
 | `OnOpen` | `EventCallback` | — | Událost otevření |
+| `OnFocusRestored` | `EventCallback` | — | Jednou po close, až po deaktivaci trapu a obnově fokusu. Nevyvolá se, pokud trap nikdy nebyl aktivní |
 | `Class` | `string?` | `null` | Další CSS třídy na **overlay** (`.tm-modal-overlay`); třída na kořen dialogu přes `DialogAttributes["class"]` |
 | `AdditionalAttributes` | `Dictionary<string, object>?` | `null` | Další HTML atributy na **overlay** (`.tm-modal-overlay`), ne na `role=dialog` |
 | `AriaLabelledBy` | `string?` | `null` | Id prvku, který pojmenovává modal (`aria-labelledby` na `TmFocusScope`). Null/whitespace = vygenerované id titulku; scroll-region dál používá `_titleId` |
@@ -2151,8 +2152,10 @@ Zjednodušený dialog (alert, confirm, prompt).
 | `CancelButtonText` | `string` | `"Cancel"` | Text Cancel |
 | `ChildContent` | `RenderFragment?` | `null` | Custom obsah |
 | `FooterContent` | `RenderFragment?` | `null` | Custom patička |
+| `CloseOnEscape` | `bool` | `true` | Zavřít Escape. Pending listener se armí na mount note, takže Escape před `ScopeActive` není ztracený |
 | `OnResult` | `EventCallback<bool?>` | — | Výsledek Alert/Confirm |
 | `OnPromptResult` | `EventCallback<string?>` | — | Výsledek Prompt |
+| `OnFocusRestored` | `EventCallback` | — | Jednou po close, až po deaktivaci trapu a obnově fokusu. Nevyvolá se, pokud trap nikdy nebyl aktivní |
 | `Class` | `string?` | `null` | Další CSS třídy na **overlay** (`.tm-modal-overlay`); třída na kořen dialogu přes `DialogAttributes["class"]` |
 | `AdditionalAttributes` | `Dictionary<string, object>?` | `null` | Další HTML atributy na **overlay** (`.tm-modal-overlay`), ne na `role=dialog` |
 | `AriaLabelledBy` | `string?` | `null` | Id prvku, který pojmenovává dialog (`aria-labelledby` na `TmFocusScope`). Null/whitespace = vygenerované id titulku |

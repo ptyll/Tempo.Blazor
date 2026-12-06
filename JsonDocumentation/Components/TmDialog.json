@@ -193,6 +193,12 @@
       "type": "IReadOnlyDictionary<string, object>?",
       "isRequired": false,
       "description": "Extra HTML attributes splatted onto the TmFocusScope root (role=dialog after promote). Reserved keys are dropped case-insensitively and a warning is logged (role, aria-modal, tabindex, aria-labelledby, aria-describedby, data-restore-target, data-restore-focus, data-initial-focus, data-initial-focus-selector, data-tm-focus-trap-active). A host class is appended; id and data-testid override. Unmatched AdditionalAttributes stay on the overlay."
+    },
+    {
+      "name": "OnFocusRestored",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised once after the dialog closes, after the focus trap has deactivated and restored focus. Not raised when the trap never activated (for example the overlay closed before promote completed)."
     }
   ],
   "cssClasses": [

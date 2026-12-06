@@ -103,12 +103,18 @@
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool NoteOpenerOnMount { get; set; }
 
-    /// <summary>Raised after the trap deactivates and focus has been restored.</summary>
+    /// <summary>
+    /// Raised after the trap deactivates and focus has been restored. On unmount this waits
+    /// until <c>tm-focus-trap</c> has finished restoring (JS <c>deactivate</c>); it is not
+    /// raised when the trap never activated.
+    /// </summary>
     [Parameter] public EventCallback OnDeactivated { get; set; }
 
     /// <summary>
     /// Close on Escape. The listener is document-level, so Escape closes the scope wherever focus
-    /// sits. Only the topmost active scope handles it.
+    /// sits. Only the topmost active scope handles it. When <see cref="NoteOpenerOnMount"/> is
+    /// also true, a pending document listener is armed at the mount note so Escape is not lost
+    /// during the Server RTT before <see cref="Active"/> / <c>activate()</c>.
     /// </summary>
     [Parameter] public bool CloseOnEscape { get; set; }
 
@@ -205,7 +211,20 @@
         {
             if (_disposed) return;
             _trap ??= new FocusTrap(JS);
-            await _trap.NoteReturnTargetAsync();
+            // Arm Escape in the SAME JS call as the opener note: on Blazor Server the promote
+            // gate is ≥2 RTT after this mount parameter-set, and a second interop would be
+            // another RTT in that window. Only when CloseOnEscape — a static surface must not
+            // steal the key. _dotNetRef is created here so JS can invoke HandleFocusTrapEscapeAsync
+            // before ActivateAsync runs; activate() consumes the pending listener.
+            if (CloseOnEscape)
+            {
+                _dotNetRef ??= DotNetObjectReference.Create(this);
+                await _trap.NoteReturnTargetAsync(_dotNetRef);
+            }
+            else
+            {
+                await _trap.NoteReturnTargetAsync();
+            }
         }
         catch (Exception)
         {
@@ -281,16 +300,19 @@
             _wasActive = false;
         }
 
+        // Restore first: JS deactivate lives in FocusTrap.DisposeAsync. Raising OnDeactivated
+        // before that left a host that waited on the callback still focused on the dying surface
+        // (BeautyFans N2 / BF-2.17-UPSTREAM-API). Not raised when the trap never activated.
+        if (_trap is not null)
+        {
+            await _trap.DisposeAsync();
+        }
+
         if (wasActive)
         {
             try { await OnDeactivated.InvokeAsync(); }
             catch (ObjectDisposedException) { }
             catch (InvalidOperationException) { }
-        }
-
-        if (_trap is not null)
-        {
-            await _trap.DisposeAsync();
         }
 
         _dotNetRef?.Dispose();
