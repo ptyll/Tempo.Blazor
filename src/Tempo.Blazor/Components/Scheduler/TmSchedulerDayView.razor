@@ -18,7 +18,8 @@
             }
         </TmDropdown>
     }
-    <TmSchedulerTimeGrid Dates="@_dates"
+    <TmSchedulerTimeGrid @ref="_grid"
+                         Dates="@_dates"
                          Events="@Events"
                          Resources="@ShownResources"
                          SlotDuration="@SlotDuration"
@@ -36,6 +37,7 @@
                          TimeZone="@TimeZone"
                          HideDateHeaders="@_hasResources"
                          ResourceHeaderTemplate="@ResourceHeaderTemplate"
+                         ShowResourceAvatars="@ShowResourceAvatars"
                          ShowEventResource="@ShowEventResource"
                          OnSlotClick="@OnSlotClick"
                          SelectedDate="@SelectedDate"
@@ -51,6 +53,11 @@
 
 @code {
     private List<DateOnly> _dates = [];
+    private TmSchedulerTimeGrid? _grid;
+
+    /// <summary>Forwards a one-shot scroll to the time grid. A no-op until the grid is mounted.</summary>
+    internal Task<bool> ScrollToTimeInternalAsync(TimeSpan? time = null)
+        => _grid?.ScrollToTimeInternalAsync(time) ?? Task.FromResult(false);
 
     /// <summary>Currently displayed date.</summary>
     [Parameter] public DateTime CurrentDate { get; set; }
@@ -158,6 +165,12 @@
 
     /// <summary>Replaces the default resource header, forwarded to the time grid.</summary>
     [Parameter] public RenderFragment<TmScheduleResource>? ResourceHeaderTemplate { get; set; }
+
+    /// <summary>
+    /// When true (the default), the default resource header paints an initials avatar.
+    /// Forwarded to the time grid. Ignored when <see cref="ResourceHeaderTemplate"/> is set.
+    /// </summary>
+    [Parameter] public bool ShowResourceAvatars { get; set; } = true;
 
     /// <summary>When true a timed event names its resource, forwarded to the time grid.</summary>
     [Parameter] public bool ShowEventResource { get; set; }

@@ -135,6 +135,7 @@
     { "name": "TimeZone", "type": "TimeZoneInfo?", "isRequired": false, "description": "Display zone for the current-time indicator. Null uses the injected clock's local zone." },
     { "name": "HideDateHeaders", "type": "bool", "isRequired": false, "description": "When true the date header row is not rendered. A Day view with resources sets it." },
     { "name": "ResourceHeaderTemplate", "type": "RenderFragment<TmScheduleResource>?", "isRequired": false, "description": "Replaces the default resource header (initials avatar, name and resource type)." },
+    { "name": "ShowResourceAvatars", "type": "bool", "isRequired": false, "default": "true", "description": "When true (the default), the default resource header paints an initials avatar. Ignored when ResourceHeaderTemplate is set." },
     { "name": "ShowEventResource", "type": "bool", "isRequired": false, "description": "When true a timed event names its resource under the title." }
   ],
   "cssClasses": [

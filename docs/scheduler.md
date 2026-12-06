@@ -55,9 +55,12 @@ opening `scheduler-view-menu` and picking the `data-view` option.
 to More. The bar needs `flex: 1 1 auto; width: 100%; min-width: 0` — `TmToolbar` is a size container,
 and a flex item with `flex-basis: auto` collapses to zero, which shows More at every width.
 
-**Mobile** (container under 640px) replaces that bar with a compact row: `‹ title ›`, a view
-dropdown, and a Today icon button only while `MobileActionBar` is `None`. The resource filter, when
-shown, is its own second row, and its popup is the bottom sheet.
+**Mobile** (container under 640px) replaces that bar with a compact header: the range title shares
+the row with `‹ ›`, a Today icon button only while `MobileActionBar` is `None`, and the view
+dropdown (it wraps onto its own row only when it needs the space; it does not ellipsize). The
+resource filter, when shown, is its own row below that, and its popup is the bottom sheet. The
+title is no longer inside `.tm-scheduler-toolbar-nav[data-tm-group=navigation]`; `‹ ›` Today and
+the view menu sit in `.tm-scheduler-toolbar-compact-controls`.
 
 ## Layout
 
@@ -74,7 +77,7 @@ Print pins the layout back to desktop, so a phone prints the full week — call 
 than relying on Ctrl+P, whose `beforeprint` re-render is async.
 
 The root is `height: 100%`. Give it an ancestor with a height; an unbounded host grows with the day.
-On a mobile layout the time-grid scroller is capped at `70dvh`.
+On a mobile layout the time-grid scroller is capped at `calc(70dvh - var(--tm-touch-target))` so compact chrome (a wrapping title and the week date strip) plus the action bar stay in view.
 
 ## Side panel
 
@@ -128,10 +131,26 @@ selection hides nothing. An event with no resource stays visible.
 
 - `ShowFullDay="false"` draws only the working hours in Day, Week and Timeline. `HighlightOffHours`
   tints the hours outside them and is opt-in.
-- `ScrollToTime` scrolls that time into view after the first render. Null does not scroll. The
-  day-granularity timeline has no minute axis, so there it scrolls the **first event's day column**
-  into view instead; the `0 – 24 h` range knobs (`WorkDayStart`, `WorkDayEnd`, `ShowFullDay`,
-  `HighlightOffHours`) and the now indicator do not apply to that scale.
+- `ScrollToTime` scrolls that time into view after the first render. Null does not scroll. On
+  `TimelineScale=Days` the day-granularity timeline has no minute axis, so `ScrollToTime` and
+  `ScrollToTimeAsync` scroll to the **day column** and ignore the time of day (the first event's
+  column is what comes into view); the `0 – 24 h` range knobs (`WorkDayStart`, `WorkDayEnd`,
+  `ShowFullDay`, `HighlightOffHours`) and the now indicator do not apply to that scale.
+- `ScrollToTimeAsync(TimeSpan? time = null)` re-applies the scroll on the active Day, Week or
+  Timeline grid. Null re-applies `ScrollToTime`; an explicit time scrolls once without changing the
+  parameter. Month, Agenda, a missing grid and a disconnected JS runtime are no-ops. There is no
+  new JS — the call uses `TempoBlazor.Scheduler.scrollToTime`. There is no `ScrollToTimeMode` enum
+  (`SCHEDULER-SCROLL-TO-TIME-MODE` is superseded by `BF-2.17-UPSTREAM-API` §7).
+- `RescrollOnEventsLoaded` (default `false`) re-applies `ScrollToTime` once after the first
+  completed `LoadEventsAsync` for each `(view, visible-range)` key, so an async `DataProvider` that
+  paints after the first grid render still lands on the working hour. The re-apply is
+  **unconditional** and can override a user scroll made while the load is pending. Returning to a
+  seen key (Week → Day → Week) does not scroll again. Changing `ScrollToTime` or `DataProvider`
+  clears the seen-key set so the next completed load can re-apply. The default keeps the 2.16
+  once-per-grid contract. A provider task that has not finished does not block first paint.
+- `ShowResourceAvatars` (default `true`) paints an initials avatar in the default resource header
+  of Day, Week and Timeline. `false` leaves the name (and type). With the default `true` the DOM is
+  byte-identical to 2.16. Ignored when `ResourceHeaderTemplate` is set.
 - The full (desktop/tablet) toolbar keeps the date title above the view buttons: when the bar is
   narrower than 60rem of its OWN container, the pill view switcher collapses to the same dropdown the
   phone's compact row uses, so the active view is never clipped and the title never shrinks to
@@ -186,11 +205,13 @@ shape every earlier version rendered; nothing changes unless a host opts in.
   scheduler's own fallback opens that day in the Day view when the host binds both `@bind-View` and
   `@bind-CurrentDate`, exactly like the month grid.
 - **Tokens.** The column width is `--tm-scheduler-timeline-day-width` (9rem; 7.5rem on a mobile
-  layout) and the cell floor is `--tm-scheduler-timeline-day-cell-height` (4.5rem). On a mobile
-  layout the channel column is 8rem — wider than the hour timeline's 5rem rail — and the channel
-  name wraps instead of ellipsizing to one letter. The header and
-  the rows size themselves from those tokens, so a host overrides the board's density with two
-  declarations. Both are component-local tokens on `.tm-scheduler`. The board also paints
+  layout), the sticky resource/channel column is `--tm-scheduler-timeline-resource-width` (10rem;
+  8rem on a mobile day board, 5rem on the hour rail) and the cell floor is
+  `--tm-scheduler-timeline-day-cell-height` (4.5rem). On a mobile layout the channel column is
+  8rem — wider than the hour timeline's 5rem rail — and the channel name wraps instead of
+  ellipsizing to one letter. The header and the rows size themselves from those tokens, so a host
+  overrides the board's density with those declarations. They are component-local tokens on
+  `.tm-scheduler`. The board also paints
   **scroll-edge shadows**: a right edge while columns still hide to the right, and a shadow on the
   pinned channel column's right edge once content has scrolled under it — both only while the board
   actually overflows (`scheduler.js` keeps `data-scroll-shadow` on the frame: `none`, `start`,
@@ -282,8 +303,9 @@ capture rolls it back. Both gestures commit through the same path as the HTML5 d
 
 `EventTemplate` replaces the inner content of an event in every view. The positioning wrapper and the
 resize handle stay, and the template must not contain its own focusable element — the wrapper is
-already the button. On the timeline the default time and title spans stay direct children of the
-card; `span.tm-scheduler-event-content` is a host opt-in.
+already the button. In Agenda the row is a native `<button>`, so the template must be **phrasing
+content only** (no nested buttons or other interactive elements). On the timeline the default time
+and title spans stay direct children of the card; `span.tm-scheduler-event-content` is a host opt-in.
 
 The month overflow is a button (`.tm-scheduler-month-more`). Its visible label is the plural family
 `TmScheduler_More` (`Loc.Plural`): English "+1 more / +2 more", Czech "+1 další / +2 další /

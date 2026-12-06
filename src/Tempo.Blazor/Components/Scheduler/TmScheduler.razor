@@ -2,6 +2,7 @@
 @inherits Tempo.Blazor.Components.TmComponentBase
 @implements IAsyncDisposable
 @using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Logging
 @using Tempo.Blazor.Abstractions.Layout
 @using Tempo.Blazor.Components.Actions
 @using Tempo.Blazor.Components.Feedback
@@ -243,7 +244,12 @@
     /// </summary>
     [Parameter] public TmAllDayEventStyle AllDayEventStyle { get; set; } = TmAllDayEventStyle.Solid;
 
-    /// <summary>Custom event template. Replaces the inner content of an event in every view (month, day, week, agenda, timeline); the positioning wrapper and resize handles stay.</summary>
+    /// <summary>
+    /// Custom event template. Replaces the inner content of an event in every view (month, day, week,
+    /// agenda, timeline); the positioning wrapper and resize handles stay. In Agenda the row is a
+    /// native <c>&lt;button&gt;</c>, so the template must be phrasing content only — no nested
+    /// buttons or other interactive elements.
+    /// </summary>
     [Parameter] public RenderFragment<TmScheduleEvent>? EventTemplate { get; set; }
 
     /// <summary>Number of days the Agenda view loads, renders and navigates by. Default: 30.</summary>
@@ -317,6 +323,23 @@
     /// <summary>When set, Day, Week and Timeline scroll this time into view after the first render. Null does not scroll.</summary>
     [Parameter] public TimeSpan? ScrollToTime { get; set; }
 
+    /// <summary>
+    /// When true, Day, Week and Timeline re-apply <see cref="ScrollToTime"/> once after the first
+    /// completed <c>LoadEventsAsync</c> for each (view, visible-range) key. The re-apply is
+    /// unconditional and can override a user scroll made while the load is pending. Returning to a
+    /// seen key (Week → Day → Week) does not scroll again. Changing <see cref="ScrollToTime"/> or
+    /// <see cref="DataProvider"/> clears the seen-key set so the next completed load can re-apply.
+    /// Default false keeps the 2.16 once-per-grid contract.
+    /// </summary>
+    [Parameter] public bool RescrollOnEventsLoaded { get; set; }
+
+    /// <summary>
+    /// When true (the default), the default resource header in Day, Week and Timeline paints an
+    /// initials avatar. With the default <c>true</c> the DOM is byte-identical to 2.16. Ignored when
+    /// <see cref="ResourceHeaderTemplate"/> is set.
+    /// </summary>
+    [Parameter] public bool ShowResourceAvatars { get; set; } = true;
+
     /// <summary>When true, today's column draws the current-time indicator. Default true.</summary>
     [Parameter] public bool ShowNowIndicator { get; set; } = true;
 
@@ -331,6 +354,24 @@
     /// with no hover (<c>(hover: none) and (pointer: coarse)</c>). Default false: a host opts in.
     /// </summary>
     [Parameter] public bool ShowTouchHint { get; set; }
+
+    /// <summary>
+    /// Scrolls Day, Week or Timeline to a time. Null re-applies <see cref="ScrollToTime"/>; an
+    /// explicit time scrolls once without changing the parameter. A no-op in Month and Agenda, when
+    /// no grid is mounted, or when JS is disconnected. On <see cref="TimelineScale"/> =
+    /// <see cref="TmSchedulerTimelineScale.Days"/> the call scrolls to the day column and ignores
+    /// the time of day. Uses the existing <c>TempoBlazor.Scheduler.scrollToTime</c> interop.
+    /// </summary>
+    public async Task ScrollToTimeAsync(TimeSpan? time = null)
+        => await TryScrollToTimeAsync(time);
+
+    private Task<bool> TryScrollToTimeAsync(TimeSpan? time = null) => View switch
+    {
+        TmScheduleViewType.Day => _dayView?.ScrollToTimeInternalAsync(time) ?? Task.FromResult(false),
+        TmScheduleViewType.Week => _weekView?.ScrollToTimeInternalAsync(time) ?? Task.FromResult(false),
+        TmScheduleViewType.Timeline => _timelineView?.ScrollToTimeInternalAsync(time) ?? Task.FromResult(false),
+        _ => Task.FromResult(false)
+    };
 
     /// <summary>
     /// Opens the browser print dialog. Print always lays out the desktop view, even from a phone:
@@ -365,6 +406,16 @@
     private bool _printing;
     private TaskCompletionSource? _printRendered;
     private TmSchedulerToolbar? _toolbar;
+    private TmSchedulerDayView? _dayView;
+    private TmSchedulerWeekView? _weekView;
+    private TmSchedulerTimelineView? _timelineView;
+    private readonly HashSet<(TmScheduleViewType View, DateTime Start, DateTime End)> _rescrolledKeys = [];
+    private bool _rescrollPending;
+    private int _rescrollRetries;
+    private int _loadSeq;
+    private bool _rescrollInputsTracked;
+    private TimeSpan? _trackedScrollToTime;
+    private IScheduleDataProvider? _trackedDataProvider;
     private DotNetObjectReference<TmScheduler>? _printRef;
 
     /// <summary>The layout the observer measures, unless a print is forcing the desktop view.</summary>
@@ -430,9 +481,32 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        TrackRescrollInputs();
         await LoadEventsAsync();
         ReconcileDetail();
         ReconcileVisibleResource();
+    }
+
+    /// <summary>
+    /// A new <see cref="ScrollToTime"/> or <see cref="DataProvider"/> instance drops the seen-key
+    /// set so the next completed load can re-apply the scroll.
+    /// </summary>
+    private void TrackRescrollInputs()
+    {
+        if (!_rescrollInputsTracked)
+        {
+            _trackedScrollToTime = ScrollToTime;
+            _trackedDataProvider = DataProvider;
+            _rescrollInputsTracked = true;
+            return;
+        }
+
+        if (_trackedScrollToTime == ScrollToTime && ReferenceEquals(_trackedDataProvider, DataProvider))
+            return;
+
+        _rescrolledKeys.Clear();
+        _trackedScrollToTime = ScrollToTime;
+        _trackedDataProvider = DataProvider;
     }
 
     /// <summary>
@@ -498,6 +572,26 @@
             catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
             {
                 // Without the script the arrows still move; only the page scroll comes back.
+            }
+        }
+
+        if (_rescrollPending)
+        {
+            // Child grids register JS on their first render, which can run after this pass
+            // when the view just switched. Keep the flag until a real scrollToTime lands.
+            if (await TryScrollToTimeAsync())
+            {
+                _rescrollPending = false;
+                _rescrollRetries = 0;
+            }
+            else if (_rescrollRetries++ < 2)
+            {
+                StateHasChanged();
+            }
+            else
+            {
+                _rescrollPending = false;
+                _rescrollRetries = 0;
             }
         }
     }
@@ -638,6 +732,7 @@
 
     private async Task LoadEventsAsync()
     {
+        var seq = ++_loadSeq;
         var (rangeStart, rangeEnd) = VisibleRange;
         var tz = ResolveTimeZone();
         var normalize = !string.IsNullOrWhiteSpace(TimeZoneId);
@@ -645,10 +740,22 @@
         if (DataProvider is not null)
         {
             // The provider owns range filtering and recurrence expansion; only convert timezone here.
-            var events = await DataProvider.GetEventsAsync(new TmScheduleQuery(rangeStart, rangeEnd));
-            _loadedEvents = normalize ? events.Select(e => Normalize(e, tz)).ToList() : events;
+            // An incomplete task must not block first paint: the empty grid scrolls, then
+            // RescrollOnEventsLoaded re-applies ScrollToTime when the load completes.
+            var load = DataProvider.GetEventsAsync(new TmScheduleQuery(rangeStart, rangeEnd));
+            if (!load.IsCompleted)
+            {
+                _ = ContinueProviderLoadAsync(seq, load, rangeStart, rangeEnd, tz, normalize);
+                return;
+            }
+
+            var events = await load;
+            if (seq != _loadSeq) return;
+            ApplyLoadedEvents(events, tz, normalize, rangeStart, rangeEnd);
+            return;
         }
-        else if (WorkItemSource is not null)
+
+        if (WorkItemSource is not null)
         {
             var result = await WorkItemSource.SearchAsync(new TmWorkItemQuery
             {
@@ -657,12 +764,17 @@
                 IncludeCompleted = true,
                 Take = 1000
             });
+            if (seq != _loadSeq) return;
             var mapped = result.Items
                 .Where(w => w.Start < rangeEnd && w.End > rangeStart)
                 .Select(MapToEvent);
-            _loadedEvents = normalize ? mapped.Select(e => Normalize(e, tz)).ToList() : mapped.ToList();
+            ApplyLoadedEvents(
+                normalize ? mapped.Select(e => Normalize(e, tz)).ToList() : mapped.ToList(),
+                tz, normalize: false, rangeStart, rangeEnd, alreadyNormalized: true);
+            return;
         }
-        else if (Events is not null)
+
+        if (Events is not null)
         {
             _loadedEvents = ProcessEvents(Events, tz, normalize, rangeStart, rangeEnd);
         }
@@ -670,6 +782,64 @@
         {
             _loadedEvents = [];
         }
+
+        QueueRescroll(rangeStart, rangeEnd);
+    }
+
+    private async Task ContinueProviderLoadAsync(
+        int seq,
+        Task<IReadOnlyList<TmScheduleEvent>> load,
+        DateTime rangeStart,
+        DateTime rangeEnd,
+        TimeZoneInfo tz,
+        bool normalize)
+    {
+        try
+        {
+            var events = await load;
+            if (seq != _loadSeq) return;
+            await InvokeAsync(() =>
+            {
+                if (seq != _loadSeq) return;
+                ApplyLoadedEvents(events, tz, normalize, rangeStart, rangeEnd);
+                ReconcileDetail();
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex) when (ex is TaskCanceledException or ObjectDisposedException or OperationCanceledException)
+        {
+            // The circuit or a newer load superseded this one.
+        }
+        catch (Exception ex)
+        {
+            Services.GetService<ILogger<TmScheduler>>()
+                ?.LogWarning(ex, "TmScheduler: DataProvider.GetEventsAsync failed after first paint.");
+            await DispatchExceptionAsync(ex);
+        }
+    }
+
+    private void ApplyLoadedEvents(
+        IReadOnlyList<TmScheduleEvent> events,
+        TimeZoneInfo tz,
+        bool normalize,
+        DateTime rangeStart,
+        DateTime rangeEnd,
+        bool alreadyNormalized = false)
+    {
+        _loadedEvents = alreadyNormalized
+            ? events
+            : normalize ? events.Select(e => Normalize(e, tz)).ToList() : events;
+        QueueRescroll(rangeStart, rangeEnd);
+    }
+
+    private void QueueRescroll(DateTime rangeStart, DateTime rangeEnd)
+    {
+        if (!RescrollOnEventsLoaded || ScrollToTime is null) return;
+        if (View is not (TmScheduleViewType.Day or TmScheduleViewType.Week or TmScheduleViewType.Timeline))
+            return;
+        var key = (View, rangeStart, rangeEnd);
+        if (_rescrolledKeys.Add(key))
+            _rescrollPending = true;
     }
 
     /// <summary>
@@ -886,7 +1056,7 @@
                                       EventTemplate="@EventTemplate" />
                 break;
             case TmScheduleViewType.Day:
-                <TmSchedulerDayView CurrentDate="@EffectiveDate"
+                <TmSchedulerDayView @ref="_dayView" CurrentDate="@EffectiveDate"
                                     Events="@VisibleEvents"
                                     Resources="@VisibleResources"
                                     VisibleResourceId="@_visibleResourceId"
@@ -906,6 +1076,7 @@
                                     ShowNowIndicator="@ShowNowIndicator"
                                     TimeZone="@ResolveTimeZone()"
                                     ResourceHeaderTemplate="@ResourceHeaderTemplate"
+                                    ShowResourceAvatars="@ShowResourceAvatars"
                                     ShowEventResource="@ShowEventResource"
                                     OnSlotClick="@HandleSlotClickAsync"
                                     SelectedDate="@SelectedDate"
@@ -919,7 +1090,9 @@
                                     EventTemplate="@EventTemplate" />
                 break;
             case TmScheduleViewType.Week:
-                <TmSchedulerWeekView CurrentDate="@EffectiveDate"
+                <TmSchedulerWeekView @ref="_weekView"
+                                     ShowResourceAvatars="@ShowResourceAvatars"
+                                     CurrentDate="@EffectiveDate"
                                      Events="@VisibleEvents"
                                      Resources="@VisibleResources"
                                      ShowDateStrip="@mode.IsMobile"
@@ -964,7 +1137,9 @@
                                        EventTemplate="@EventTemplate" />
                 break;
             case TmScheduleViewType.Timeline:
-                <TmSchedulerTimelineView CurrentDate="@EffectiveDate"
+                <TmSchedulerTimelineView @ref="_timelineView"
+                                         ShowResourceAvatars="@ShowResourceAvatars"
+                                         CurrentDate="@EffectiveDate"
                                          Events="@VisibleEvents"
                                          Resources="@VisibleResources"
                                          SlotDuration="@SlotDuration"

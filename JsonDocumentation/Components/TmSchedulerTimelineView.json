@@ -70,6 +70,7 @@
     { "name": "ShowNowIndicator", "type": "bool", "isRequired": false, "default": "true", "description": "When true the current day draws the current-time indicator. Default true." },
     { "name": "TimeZone", "type": "TimeZoneInfo?", "isRequired": false, "description": "Display zone for the current-time indicator." },
     { "name": "ResourceHeaderTemplate", "type": "RenderFragment<TmScheduleResource>?", "isRequired": false, "description": "Replaces the default resource header." },
+    { "name": "ShowResourceAvatars", "type": "bool", "isRequired": false, "default": "true", "description": "When true (the default), the default resource header paints an initials avatar. Ignored when ResourceHeaderTemplate is set." },
     {
       "name": "OnEventChanged",
       "type": "EventCallback<TmScheduleEvent>",

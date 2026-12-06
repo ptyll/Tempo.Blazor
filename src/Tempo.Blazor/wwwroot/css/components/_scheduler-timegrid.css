@@ -259,8 +259,10 @@
     /* A snapped column lands past the sticky gutter, not under it. */
     scroll-padding-inline-start: 4rem;
     /* A host that gives the scheduler no height otherwise gets a full day, which pushes the
-       action bar below the fold. A bounded host (height: 100% of a sized ancestor) wins. */
-    max-height: 70dvh;
+       action bar below the fold. A bounded host (height: 100% of a sized ancestor) wins.
+       Compact chrome (title wrap + the mobile date strip) sits outside this scroller, so the
+       cap subtracts one touch-target row from 70dvh. */
+    max-height: calc(70dvh - var(--tm-touch-target, 2.75rem));
 }
 
 .tm-scheduler[data-layout="mobile"] .tm-scheduler-timegrid-header,

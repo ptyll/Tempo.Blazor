@@ -165,9 +165,9 @@ public sealed class SchedulerResponsiveE2ETests : WasmTestBase
     public async Task Unbounded_Mobile_Host_Keeps_The_Action_Bar_In_View()
     {
         var page = await OpenAsync(390, 844, touch: true, dark: false);
-        // The host gives the card no height. The 70dvh cap on the grid is what keeps the bar inside
-        // the viewport once the card is at the top. The scroll guard pins the page after its roving
-        // focus, so the scroll waits until the guard has let go.
+        // The host gives the card no height. The 70dvh-minus-chrome cap on the grid is what keeps
+        // the bar inside the viewport once the card is at the top. The scroll guard pins the page
+        // after its roving focus, so the scroll waits until the guard has let go.
         var card = page.Locator("[data-testid='scheduler-mobile-unbounded']");
         await page.WaitForFunctionAsync(
             "() => !document.querySelector('[data-testid=\"scheduler-mobile-unbounded\"] .tm-scheduler')?.__tmSchedulerScrollHold");

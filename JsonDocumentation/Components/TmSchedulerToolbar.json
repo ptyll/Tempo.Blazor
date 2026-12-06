@@ -149,6 +149,9 @@
     "tm-scheduler-toolbar-nav",
     "tm-scheduler-toolbar-nav-btn",
     "tm-scheduler-toolbar-title",
+    "tm-scheduler-toolbar-title-text",
+    "tm-scheduler-toolbar-compact-header",
+    "tm-scheduler-toolbar-compact-controls",
     "tm-scheduler-toolbar-views",
     "tm-scheduler-toolbar-primary",
     "tm-scheduler-toolbar-overflow"

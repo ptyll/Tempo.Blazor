@@ -4870,7 +4870,8 @@ to{transform:translateY(0);}
 .tm-scheduler-toolbar-title{margin:0;font-size:var(--tm-font-size-lg);font-weight:var(--tm-font-weight-semibold);color:var(--tm-text-primary);text-align:center;flex:1;min-width:0;}
 .tm-scheduler-toolbar-title-btn{display:inline-flex;align-items:center;gap:var(--tm-space-1);max-width:100%;padding:var(--tm-space-1) var(--tm-space-2);border:none;border-radius:var(--tm-radius-control);background:transparent;color:inherit;font:inherit;cursor:pointer;}
 .tm-scheduler-toolbar--compact .tm-scheduler-toolbar-nav{flex:1 1 auto;min-width:0;}
-.tm-scheduler-toolbar--compact .tm-scheduler-toolbar-title{flex:1 1 auto;min-width:0;}
+.tm-scheduler-toolbar--compact .tm-scheduler-toolbar-title{flex:1 1 10rem;min-width:0;max-width:100%;}
+.tm-scheduler-toolbar--compact .tm-scheduler-toolbar-title-text{white-space:normal;overflow:visible;text-overflow:unset;}
 .tm-scheduler-toolbar--compact .tm-popover__trigger,.tm-scheduler-toolbar--compact .tm-scheduler-toolbar-title-btn{min-width:0;max-width:100%;}
 .tm-scheduler-toolbar-date.tm-popover{display:flex;min-width:0;max-width:100%;}
 .tm-scheduler-toolbar-title-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -4925,7 +4926,8 @@ to{transform:translateY(0);}
 .tm-scheduler{container-type:inline-size;container-name:tm-scheduler;position:relative;--tm-scheduler-day-col-min:7rem;}
 .tm-scheduler-layout{display:flex;flex-direction:column;height:100%;min-height:0;}
 .tm-scheduler-toolbar--compact{display:flex;flex-direction:column;gap:var(--tm-space-1);min-width:0;max-width:100%;}
-.tm-scheduler-toolbar-compact-header{display:flex;align-items:center;gap:var(--tm-space-1);min-width:0;max-width:100%;}
+.tm-scheduler-toolbar-compact-header{display:flex;flex-wrap:wrap;align-items:center;gap:var(--tm-space-1);min-width:0;max-width:100%;}
+.tm-scheduler-toolbar-compact-controls{display:flex;align-items:center;gap:var(--tm-space-1);min-width:0;flex:0 0 auto;max-width:100%;}
 .tm-scheduler-toolbar-filter--row{min-width:0;}
 .tm-scheduler-toolbar--compact .tm-scheduler-toolbar-nav-btn,.tm-scheduler-toolbar--compact .tm-scheduler-toolbar-title [role="button"],.tm-scheduler-toolbar--compact .tm-scheduler-toolbar-view .tm-dropdown-trigger,.tm-scheduler-date-strip-day{min-width:var(--tm-touch-target,2.75rem);min-height:var(--tm-touch-target,2.75rem);}
 .tm-scheduler-toolbar--compact .tm-scheduler-toolbar-view{flex:0 0 auto;white-space:nowrap;}
@@ -5032,7 +5034,7 @@ to{transform:translateY(0);}
 .tm-scheduler-timegrid-allday .tm-scheduler-timegrid-time-gutter{display:flex;align-items:center;justify-content:flex-end;padding-right:var(--tm-space-2,0.5rem);}
 .tm-scheduler-timegrid-allday .tm-scheduler-timegrid-time-label{position:static;transform:none;}
 .tm-scheduler-timegrid-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;}
-.tm-scheduler[data-layout="mobile"] .tm-scheduler-timegrid-scroll{overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline-start:4rem;max-height:70dvh;}
+.tm-scheduler[data-layout="mobile"] .tm-scheduler-timegrid-scroll{overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline-start:4rem;max-height:calc(70dvh - var(--tm-touch-target,2.75rem));}
 .tm-scheduler[data-layout="mobile"] .tm-scheduler-timegrid-header,.tm-scheduler[data-layout="mobile"] .tm-scheduler-timegrid-body,.tm-scheduler[data-layout="mobile"] .tm-scheduler-timegrid-resource-row{width:max-content;min-width:100%;}
 .tm-scheduler[data-layout="mobile"] .tm-scheduler-timegrid-col,.tm-scheduler[data-layout="mobile"] .tm-scheduler-timegrid-col-header{flex:1 0 var(--tm-scheduler-day-col-min,7rem);min-width:var(--tm-scheduler-day-col-min,7rem);scroll-snap-align:start;}
 .tm-scheduler[data-layout="mobile"]{--tm-scheduler-hour-height:3.5rem;}

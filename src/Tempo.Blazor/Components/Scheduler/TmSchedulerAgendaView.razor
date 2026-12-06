@@ -100,6 +100,8 @@
     /// <summary>
     /// Optional custom event renderer used inside each agenda row.
     /// The row chrome (the colour dot) stays; the time, title and description are replaced.
+    /// The row is a native <c>&lt;button&gt;</c>, so the template must be phrasing content only —
+    /// no nested buttons or other interactive elements.
     /// </summary>
     [Parameter] public RenderFragment<TmScheduleEvent>? EventTemplate { get; set; }
 

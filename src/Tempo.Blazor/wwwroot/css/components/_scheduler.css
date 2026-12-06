@@ -232,16 +232,22 @@
     cursor: pointer;
 }
 
-/* A phone range label is wider than the row. The nav group yields, and the title trigger
-   ellipsizes, so the next button and the view trigger stay inside the scheduler. */
+/* Compact title shares the header row and wraps onto its own row only when it needs the space. */
 .tm-scheduler-toolbar--compact .tm-scheduler-toolbar-nav {
     flex: 1 1 auto;
     min-width: 0;
 }
 
 .tm-scheduler-toolbar--compact .tm-scheduler-toolbar-title {
-    flex: 1 1 auto;
+    flex: 1 1 10rem;
     min-width: 0;
+    max-width: 100%;
+}
+
+.tm-scheduler-toolbar--compact .tm-scheduler-toolbar-title-text {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
 }
 
 .tm-scheduler-toolbar--compact .tm-popover__trigger,
@@ -559,12 +565,23 @@
     max-width: 100%;
 }
 
-/* The compact header is one row: ‹ title ›, Today and the view menu. The filter is the row below. */
+/* Compact header: title + ‹ › Today + view menu share a row and wrap only when needed.
+   A forced two-row header plus the 70dvh grid cap pushed the mobile action bar off-screen. */
 .tm-scheduler-toolbar-compact-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--tm-space-1);
+    min-width: 0;
+    max-width: 100%;
+}
+
+.tm-scheduler-toolbar-compact-controls {
     display: flex;
     align-items: center;
     gap: var(--tm-space-1);
     min-width: 0;
+    flex: 0 0 auto;
     max-width: 100%;
 }
 

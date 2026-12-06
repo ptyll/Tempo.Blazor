@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+### Added — TmScheduler avatars, ScrollToTimeAsync, compact toolbar wrap (2.17.0, Fáze 8)
+
+- **`ShowResourceAvatars` (`bool`, default `true`).** The default resource header in Day, Week and Timeline paints an initials avatar. `false` leaves the name (and type). Ignored when `ResourceHeaderTemplate` is set. With the default `true` the DOM is byte-identical to 2.16. Decision `BF-2.17-UPSTREAM-API` §7.
+- **`ScrollToTimeAsync(TimeSpan? time = null)`.** Public method on `TmScheduler`. Null re-applies `ScrollToTime`; an explicit time scrolls once without changing the parameter. A no-op in Month and Agenda, when no grid is mounted, or when JS is disconnected. On `TimelineScale=Days` the call scrolls to the day column and ignores the time of day. Routes through an internal method on the active time grid / timeline. Uses existing `TempoBlazor.Scheduler.scrollToTime` — **no new JS**. There is no `ScrollToTimeMode` enum (`SCHEDULER-SCROLL-TO-TIME-MODE` is superseded by `BF-2.17-UPSTREAM-API` §7).
+- **`RescrollOnEventsLoaded` (`bool`, default `false`).** When true, Day, Week and Timeline re-apply `ScrollToTime` once after the first completed `LoadEventsAsync` for each `(view, visible-range)` key. The re-apply is unconditional and can override a user scroll made while the load is pending. Returning to a seen key (Week → Day → Week) does not scroll again. Changing `ScrollToTime` or `DataProvider` clears the seen-key set. Default false keeps the 2.16 once-per-grid contract (an async provider that paints after first render does not auto-rescroll unless the host opts in). **A provider task that hasn't finished no longer blocks first paint.** A provider fault after first paint is logged and dispatched (`DispatchExceptionAsync`) instead of being swallowed.
+- **Agenda `EventTemplate`.** Already shipped in 2.16 (N7); every view still replaces inner event content. In Agenda the row is a native `<button>`, so the template must be phrasing content only. Not reopened.
+- **Docs.** [scheduler.md](docs/scheduler.md) avatars, scroll API, `--tm-scheduler-timeline-resource-width` / `--tm-scheduler-timeline-day-width`; JSON overlay + bundles.
+
+### Changed (compact layout only) — TmScheduler compact toolbar (2.17.0, Fáze 8)
+
+- **Compact toolbar at 390 px.** The range title no longer ellipsizes (`white-space: normal` on `.tm-scheduler-toolbar--compact .tm-scheduler-toolbar-title-text`). It shares the compact header row with `‹ ›` Today and the view menu (`flex: 1 1 10rem`) and wraps onto its own row only when it needs the space. Desktop toolbar unchanged. The mobile time-grid scroller cap is `calc(70dvh - var(--tm-touch-target))` so wrapping chrome plus the action bar stay in the viewport on an unbounded host.
+- **Migration.** Compact title is no longer inside `.tm-scheduler-toolbar-nav[data-tm-group=navigation]`. `‹ ›` Today stay in that nav group; the view menu stays in `data-tm-group=view`. Both sit in a new `.tm-scheduler-toolbar-compact-controls` wrapper inside `.tm-scheduler-toolbar-compact-header`.
+
+Old compact structure:
+
+```html
+<div class="tm-scheduler-toolbar-compact-header">
+  <div class="tm-scheduler-toolbar-nav" data-tm-group="navigation">‹ title › Today</div>
+  <div class="tm-scheduler-toolbar-view" data-tm-group="view">…</div>
+</div>
+```
+
+New compact structure:
+
+```html
+<div class="tm-scheduler-toolbar-compact-header">
+  <div class="tm-scheduler-toolbar-title">title</div>
+  <div class="tm-scheduler-toolbar-compact-controls">
+    <div class="tm-scheduler-toolbar-nav" data-tm-group="navigation">‹ › Today</div>
+    <div class="tm-scheduler-toolbar-view" data-tm-group="view">…</div>
+  </div>
+</div>
+```
+
 ### Added — ToastOptions.TestId (2.17.0, Fáze 7)
 
 - **`ToastOptions.TestId` / `ToastPromiseOptions.TestId` (`string?`, default `null`).** When set, the visible `.tm-toast` card root gets `data-testid="{TestId}"` and `.tm-toast-message` gets `data-testid="{TestId}-message"`. Null/empty omits both. Copied onto `ToastInstance` and kept through in-place `Update` / `PromiseAsync` settle. Live regions (`[data-toast-live]`) stay untagged. Decision `BF-2.17-UPSTREAM-API` §8.

@@ -1542,5 +1542,8 @@
   "TmDemo_OverlayModalTimeLabel": "Čas v modálnom okne",
   "TmDemo_OverlayModalFilterPlaceholder": "Vyberte možnosť v modálnom okne...",
   "TmDemo_OverlayModalEntityLabel": "Osoba v modálnom okne",
-  "TmDemo_OverlayModalEntityPlaceholder": "Hľadať osobu..."
+  "TmDemo_OverlayModalEntityPlaceholder": "Hľadať osobu...",
+  "TmSchedulerDemo_NoAvatarsHint": "ShowResourceAvatars=false nechá názov miestnosti (a typ) bez avatara s iniciálkami.",
+  "TmSchedulerDemo_DelayedTitle": "Asynchrónny poskytovateľ a RescrollOnEventsLoaded",
+  "TmSchedulerDemo_DelayedHint": "Mriežka sa vykreslí najprv; po dokončení oneskoreného DataProvider RescrollOnEventsLoaded znova použije ScrollToTime raz."
 }

@@ -151,6 +151,7 @@
     { "name": "ShowNowIndicator", "type": "bool", "isRequired": false, "default": "true", "description": "When true today's column draws the current-time indicator, forwarded to the time grid." },
     { "name": "TimeZone", "type": "TimeZoneInfo?", "isRequired": false, "description": "Display zone for the current-time indicator, forwarded to the time grid." },
     { "name": "ResourceHeaderTemplate", "type": "RenderFragment<TmScheduleResource>?", "isRequired": false, "description": "Replaces the default resource header, forwarded to the time grid." },
+    { "name": "ShowResourceAvatars", "type": "bool", "isRequired": false, "default": "true", "description": "When true (the default), the default resource header paints an initials avatar. Forwarded to the time grid. Ignored when ResourceHeaderTemplate is set." },
     { "name": "ShowEventResource", "type": "bool", "isRequired": false, "description": "When true a timed event names its resource, forwarded to the time grid." }
   ],
   "cssClasses": [

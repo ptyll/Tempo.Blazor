@@ -43,7 +43,7 @@
                 <div class="tm-scheduler-timeline-row" role="row" data-resource="@r.Id">
                     <div class="tm-scheduler-timeline-resource-label tm-scheduler-timeline-resource-label--sticky" role="rowheader"
                          style="@(r.Color is not null ? $"border-left-color: {r.Color};" : "")">
-                        @SchedulerResourceHeader.Render(r, ResourceHeaderTemplate, AvatarSize.Sm)
+                        @SchedulerResourceHeader.Render(r, ResourceHeaderTemplate, AvatarSize.Sm, ShowResourceAvatars)
                     </div>
                     @foreach (var day in _days)
                     {
@@ -130,7 +130,7 @@ else
         <div class="tm-scheduler-timeline-row" role="row" data-resource="@r.Id">
             <div class="tm-scheduler-timeline-resource-label tm-scheduler-timeline-resource-label--sticky" role="rowheader"
                  style="@(r.Color is not null ? $"border-left-color: {r.Color};" : "")">
-                @SchedulerResourceHeader.Render(r, ResourceHeaderTemplate, AvatarSize.Sm)
+                @SchedulerResourceHeader.Render(r, ResourceHeaderTemplate, AvatarSize.Sm, ShowResourceAvatars)
             </div>
             <div class="tm-scheduler-timeline-row-body" role="gridcell" style="@($"--tm-scheduler-lanes: {LaneCount(r.Id).ToString(CultureInfo.InvariantCulture)}")">
                 @* Slots *@
@@ -184,6 +184,33 @@ else
 
     private int _slotsPerDay;
     private (TimeSpan? Time, TmLayoutMode Mode) _scrolledTo;
+
+    /// <summary>
+    /// Scrolls the timeline once. <paramref name="time"/> null re-applies <see cref="ScrollToTime"/>;
+    /// an explicit time scrolls without changing the parameter. A no-op until JS is registered.
+    /// Returns whether a <c>scrollToTime</c> call was issued.
+    /// </summary>
+    internal async Task<bool> ScrollToTimeInternalAsync(TimeSpan? time = null)
+    {
+        var target = time ?? ScrollToTime;
+        if (!_jsRegistered || target is not { } scrollTo)
+            return false;
+        _scrolledTo = (ScrollToTime, IsDays ? LayoutMode : TmLayoutMode.Auto);
+        await ScrollToMinutesAsync(scrollTo.TotalMinutes);
+        return true;
+    }
+
+    private async Task ScrollToMinutesAsync(double minutes)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("TempoBlazor.Scheduler.scrollToTime", _containerRef, minutes);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException or InvalidOperationException)
+        {
+            // A dropped circuit only skips the scroll.
+        }
+    }
     private SchedulerNowTicker? _ticker;
     private readonly List<SchedulerNowIndicator> _indicators = [];
     private bool _disposed;
@@ -390,6 +417,12 @@ else
 
     /// <summary>Replaces the default resource header.</summary>
     [Parameter] public RenderFragment<TmScheduleResource>? ResourceHeaderTemplate { get; set; }
+
+    /// <summary>
+    /// When true (the default), the default resource header paints an initials avatar.
+    /// Ignored when <see cref="ResourceHeaderTemplate"/> is set.
+    /// </summary>
+    [Parameter] public bool ShowResourceAvatars { get; set; } = true;
 
     private int RangeStartMinutes => SchedulerRange.WorkingRange(WorkDayStart, WorkDayEnd, SlotDuration, ShowFullDay).Start;
 
@@ -650,16 +683,7 @@ else
         {
             _scrolledTo = scrollKey;
             if (ScrollToTime is { } scrollTo)
-            {
-                try
-                {
-                    await JS.InvokeVoidAsync("TempoBlazor.Scheduler.scrollToTime", _containerRef, scrollTo.TotalMinutes);
-                }
-                catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException or InvalidOperationException)
-                {
-                    // A dropped circuit only skips the scroll.
-                }
-            }
+                await ScrollToMinutesAsync(scrollTo.TotalMinutes);
         }
 
         if (_moveFocus)

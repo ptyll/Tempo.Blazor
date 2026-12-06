@@ -11,7 +11,11 @@ namespace Tempo.Blazor.Components.Scheduler;
 /// </summary>
 internal static class SchedulerResourceHeader
 {
-    public static RenderFragment Render(TmScheduleResource resource, RenderFragment<TmScheduleResource>? template, AvatarSize avatarSize = AvatarSize.Md)
+    public static RenderFragment Render(
+        TmScheduleResource resource,
+        RenderFragment<TmScheduleResource>? template,
+        AvatarSize avatarSize = AvatarSize.Md,
+        bool showAvatar = true)
         => builder =>
         {
             builder.OpenElement(0, "div");
@@ -23,15 +27,18 @@ internal static class SchedulerResourceHeader
                 return;
             }
 
-            builder.OpenElement(3, "span");
-            builder.AddAttribute(4, "class", "tm-scheduler-resource-header-avatar");
-            builder.AddAttribute(5, "aria-hidden", "true");
-            // The avatar renders its own root, so the wrapper is what assistive tech skips.
-            builder.OpenComponent<TmAvatar>(6);
-            builder.AddComponentParameter(7, nameof(TmAvatar.Name), resource.Name);
-            builder.AddComponentParameter(8, nameof(TmAvatar.Size), avatarSize);
-            builder.CloseComponent();
-            builder.CloseElement();
+            if (showAvatar)
+            {
+                builder.OpenElement(3, "span");
+                builder.AddAttribute(4, "class", "tm-scheduler-resource-header-avatar");
+                builder.AddAttribute(5, "aria-hidden", "true");
+                // The avatar renders its own root, so the wrapper is what assistive tech skips.
+                builder.OpenComponent<TmAvatar>(6);
+                builder.AddComponentParameter(7, nameof(TmAvatar.Name), resource.Name);
+                builder.AddComponentParameter(8, nameof(TmAvatar.Size), avatarSize);
+                builder.CloseComponent();
+                builder.CloseElement();
+            }
 
             builder.OpenElement(9, "span");
             builder.AddAttribute(10, "class", "tm-scheduler-resource-header-text");

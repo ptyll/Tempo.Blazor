@@ -33847,7 +33847,7 @@
               "name": "Class",
               "type": "string?",
               "isRequired": false,
-              "description": "Additional CSS class(es). Give the scheduler a bounded height: the root is height 100%, which only resolves against a sized ancestor, and an unbounded host grows with the day. On a mobile layout the time-grid scroller is capped at 70dvh so the action bar stays reachable."
+              "description": "Additional CSS class(es). Give the scheduler a bounded height: the root is height 100%, which only resolves against a sized ancestor, and an unbounded host grows with the day. On a mobile layout the time-grid scroller is capped at calc(70dvh - var(--tm-touch-target)) so compact chrome plus the action bar stay reachable."
             },
             {
               "name": "CompactMaxVisibleEvents",
@@ -33891,7 +33891,7 @@
               "name": "EventTemplate",
               "type": "RenderFragment<TmScheduleEvent>?",
               "isRequired": false,
-              "description": "Custom event template. Replaces the inner content of an event in every view (month, day, week, agenda, timeline); the positioning wrapper and resize handles stay."
+              "description": "Custom event template. Replaces the inner content of an event in every view (month, day, week, agenda, timeline); the positioning wrapper and resize handles stay. In Agenda the row is a native button, so the template must be phrasing content only — no nested buttons or other interactive elements."
             },
             {
               "name": "FirstDayOfWeek",
@@ -34009,6 +34009,13 @@
               "description": "Whether events are read-only (no drag/resize)."
             },
             {
+              "name": "RescrollOnEventsLoaded",
+              "type": "bool",
+              "isRequired": false,
+              "description": "When true, Day, Week and Timeline re-apply ScrollToTime once after the first completed LoadEventsAsync for each (view, visible-range) key. The re-apply is unconditional and can override a user scroll made while the load is pending. Returning to a seen key (Week → Day → Week) does not scroll again. Changing ScrollToTime or DataProvider clears the seen-key set so the next completed load can re-apply. Default false keeps the 2.16 once-per-grid contract.",
+              "default": "false"
+            },
+            {
               "name": "ResourceHeaderTemplate",
               "type": "RenderFragment<TmScheduleResource>?",
               "isRequired": false,
@@ -34024,7 +34031,7 @@
               "name": "ScrollToTime",
               "type": "TimeSpan?",
               "isRequired": false,
-              "description": "When set, Day, Week and Timeline scroll this time into view after the first render. Null does not scroll."
+              "description": "When set, Day, Week and Timeline scroll this time into view after the first render. Null does not scroll. Call ScrollToTimeAsync() to re-apply it; an explicit time scrolls once without changing this parameter. On TimelineScale=Days the call scrolls to the day column and ignores the time of day."
             },
             {
               "name": "SelectedDate",
@@ -34096,6 +34103,13 @@
               "isRequired": false,
               "default": "true",
               "description": "When true, today's column draws the current-time indicator. Default true; set false to restore the previous look."
+            },
+            {
+              "name": "ShowResourceAvatars",
+              "type": "bool",
+              "isRequired": false,
+              "default": "true",
+              "description": "When true (the default), the default resource header in Day, Week and Timeline paints an initials avatar. With the default true the DOM is byte-identical to 2.16. Ignored when ResourceHeaderTemplate is set."
             },
             {
               "name": "ShowResourceFilter",
@@ -34203,6 +34217,16 @@
               "description": "Unified work-item source shared with other components (Gantt, Notion). When set (and no DataProvider is given), scheduled work items overlapping the visible range are loaded and shown as calendar events, and drag/resize changes are persisted back through it (when the provider declares the Update capability)."
             }
           ],
+          "publicMethods": [
+            {
+              "name": "ScrollToTimeAsync(TimeSpan? time = null)",
+              "description": "Scrolls Day, Week or Timeline to a time. Null re-applies ScrollToTime; an explicit time scrolls once without changing the parameter. A no-op in Month and Agenda, when no grid is mounted, or when JS is disconnected. On TimelineScale=Days the call scrolls to the day column and ignores the time of day. Uses TempoBlazor.Scheduler.scrollToTime — no new JS."
+            },
+            {
+              "name": "PrintAsync()",
+              "description": "Opens the browser print dialog. Print always lays out the desktop view, even from a phone: the observer is pinned to Desktop, one render is awaited so the desktop markup is in the DOM, then window.print runs and the pin is released."
+            }
+          ],
           "cssClasses": [
             "tm-scheduler",
             "tm-scheduler-body",
@@ -34210,6 +34234,9 @@
             "tm-scheduler-toolbar-nav",
             "tm-scheduler-toolbar-nav-btn",
             "tm-scheduler-toolbar-title",
+            "tm-scheduler-toolbar-title-text",
+            "tm-scheduler-toolbar-compact-header",
+            "tm-scheduler-toolbar-compact-controls",
             "tm-scheduler-toolbar-views",
             "tm-scheduler-toolbar-print",
             "tm-scheduler-event-content",
@@ -34291,6 +34318,14 @@
             {
               "name": "--tm-scheduler-timeline-hour-width",
               "description": "Width of one timeline hour. Defaults to 5rem."
+            },
+            {
+              "name": "--tm-scheduler-timeline-resource-width",
+              "description": "Width of the sticky resource/channel column on the timeline. Defaults to 10rem (8rem on a mobile layout for the day board, 5rem for the hour rail)."
+            },
+            {
+              "name": "--tm-scheduler-timeline-day-width",
+              "description": "Width of one day column on the day-granularity timeline. Defaults to 9rem (7.5rem on a mobile layout)."
             }
           ],
           "usedAbstractions": [
@@ -34328,7 +34363,7 @@
           "kind": "Component",
           "category": "Scheduler",
           "namespace": "Tempo.Blazor.Components.Scheduler",
-          "description": "Flat chronological list of events grouped by date, showing time ranges, titles, descriptions, and color-coded dots. Each group reads as a row: the day number, weekday and month stacked on the left, then the events. A range with no events renders the shared TmEmptyState (TmScheduler_AgendaEmptyTitle, TmScheduler_AgendaEmptyDescription) inside tm-scheduler-agenda-empty. Displays AgendaDays (default 30) of events from the start date. Accessibility: a role=list (only when there are events) whose items each hold a role=group labelled by the date, and every event is a native button. An EventTemplate must not contain its own focusable element.",
+          "description": "Flat chronological list of events grouped by date, showing time ranges, titles, descriptions, and color-coded dots. Each group reads as a row: the day number, weekday and month stacked on the left, then the events. A range with no events renders the shared TmEmptyState (TmScheduler_AgendaEmptyTitle, TmScheduler_AgendaEmptyDescription) inside tm-scheduler-agenda-empty. Displays AgendaDays (default 30) of events from the start date. Accessibility: a role=list (only when there are events) whose items each hold a role=group labelled by the date, and every event is a native button. An EventTemplate must be phrasing content only — the row is already a native button.",
           "packageId": "Tempo.Blazor",
           "sourcePath": "src/Tempo.Blazor/Components/Scheduler/TmSchedulerAgendaView.razor",
           "documentationStatus": "merged",
@@ -34366,7 +34401,7 @@
               "name": "EventTemplate",
               "type": "RenderFragment<TmScheduleEvent>?",
               "isRequired": false,
-              "description": "Optional custom event renderer used inside each agenda row. The row chrome (the colour dot) stays; the time, title and description are replaced."
+              "description": "Optional custom event renderer used inside each agenda row. The row chrome (the colour dot) stays; the time, title and description are replaced. The row is a native button, so the template must be phrasing content only — no nested buttons or other interactive elements."
             },
             {
               "name": "OnEventClick",
@@ -34648,6 +34683,13 @@
               "isRequired": false,
               "default": "true",
               "description": "When true today's column draws the current-time indicator, forwarded to the time grid."
+            },
+            {
+              "name": "ShowResourceAvatars",
+              "type": "bool",
+              "isRequired": false,
+              "default": "true",
+              "description": "When true (the default), the default resource header paints an initials avatar. Forwarded to the time grid. Ignored when ResourceHeaderTemplate is set."
             },
             {
               "name": "ShowResourcePicker",
@@ -35122,6 +35164,13 @@
               "description": "When true today's column draws the current-time indicator. Default true."
             },
             {
+              "name": "ShowResourceAvatars",
+              "type": "bool",
+              "isRequired": false,
+              "default": "true",
+              "description": "When true (the default), the default resource header paints an initials avatar. Ignored when ResourceHeaderTemplate is set."
+            },
+            {
               "name": "SlotDuration",
               "type": "int",
               "isRequired": false,
@@ -35371,6 +35420,13 @@
               "description": "When true the current day draws the current-time indicator. Default true."
             },
             {
+              "name": "ShowResourceAvatars",
+              "type": "bool",
+              "isRequired": false,
+              "default": "true",
+              "description": "When true (the default), the default resource header paints an initials avatar. Ignored when ResourceHeaderTemplate is set."
+            },
+            {
               "name": "SlotDuration",
               "type": "int",
               "isRequired": false,
@@ -35596,6 +35652,9 @@
             "tm-scheduler-toolbar-nav",
             "tm-scheduler-toolbar-nav-btn",
             "tm-scheduler-toolbar-title",
+            "tm-scheduler-toolbar-title-text",
+            "tm-scheduler-toolbar-compact-header",
+            "tm-scheduler-toolbar-compact-controls",
             "tm-scheduler-toolbar-views",
             "tm-scheduler-toolbar-primary",
             "tm-scheduler-toolbar-overflow"
@@ -35788,6 +35847,13 @@
               "isRequired": false,
               "default": "true",
               "description": "When true today's column draws the current-time indicator, forwarded to the time grid."
+            },
+            {
+              "name": "ShowResourceAvatars",
+              "type": "bool",
+              "isRequired": false,
+              "default": "true",
+              "description": "When true (the default), the default resource header paints an initials avatar. Forwarded to the time grid. Ignored when ResourceHeaderTemplate is set."
             },
             {
               "name": "SlotDuration",

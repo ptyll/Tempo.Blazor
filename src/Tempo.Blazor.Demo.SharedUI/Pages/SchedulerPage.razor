@@ -105,7 +105,7 @@
                      OnAddClick="HandleAddClick"
                      OnEventClick="HandleEventClick" />
     </div>
-    @* No height of its own: the 70dvh cap on the grid is what keeps the action bar in view. *@
+    @* No height of its own: the 70dvh-minus-chrome cap on the grid keeps the action bar in view. *@
     <div class="showcase-card" data-testid="scheduler-mobile-unbounded" style="max-width: 390px; position: relative;">
         <TmScheduler Events="_sampleEvents"
                      View="TmScheduleViewType.Week"
@@ -336,8 +336,38 @@
                      Events="_resourceDayEvents"
                      Resources="_resources"
                      ShowEventResource="true"
+                     ShowResourceAvatars="true"
                      ScrollToTime="@_scrollToEight"
                      SlotDuration="60" />
+    </div>
+    <div class="showcase-card mt-4" style="height: 600px; position: relative; overflow: hidden;" data-testid="scheduler-resource-no-avatars">
+        <p class="text-sm text-slate-500 dark:text-slate-400 mb-3">@Loc["TmSchedulerDemo_NoAvatarsHint"]</p>
+        <TmScheduler View="TmScheduleViewType.Day"
+                     CurrentDate="_dayDate"
+                     Events="_resourceDayEvents"
+                     Resources="_resources"
+                     ShowEventResource="true"
+                     ShowResourceAvatars="false"
+                     ScrollToTime="@_scrollToEight"
+                     SlotDuration="60" />
+    </div>
+</section>
+
+<!-- Delayed DataProvider: first paint, then RescrollOnEventsLoaded re-applies ScrollToTime. -->
+<section class="demo-section" data-testid="scheduler-delayed-section">
+    <div class="flex items-center justify-between mb-4">
+        <div>
+            <h2 class="text-lg font-semibold text-slate-900 dark:text-white">@Loc["TmSchedulerDemo_DelayedTitle"]</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400">@Loc["TmSchedulerDemo_DelayedHint"]</p>
+        </div>
+    </div>
+    <div class="showcase-card" style="height: 600px; position: relative; overflow: hidden;" data-testid="scheduler-delayed-provider">
+        <TmScheduler View="TmScheduleViewType.Week"
+                     CurrentDate="_weekDate"
+                     DataProvider="_delayedProvider"
+                     ScrollToTime="@_scrollToEight"
+                     RescrollOnEventsLoaded="true"
+                     SlotDuration="30" />
     </div>
 </section>
 
@@ -804,6 +834,9 @@
     /// <summary>The week and the range sections' events. Filled from <see cref="_sampleDay"/> in <see cref="BuildSampleData"/>.</summary>
     private List<TmScheduleEvent> _weekEvents = [];
 
+    /// <summary>Week events served after a short delay so RescrollOnEventsLoaded has a first paint to correct.</summary>
+    private IScheduleDataProvider _delayedProvider = default!;
+
     /// <summary>The day card's events. Filled from <see cref="_sampleDay"/> in <see cref="BuildSampleData"/>.</summary>
     private List<TmScheduleEvent> _dayEvents = [];
 
@@ -880,6 +913,7 @@
         _interactiveDate = _sampleDay;
         _weekDate = _sampleDay;
         BuildSampleData();
+        _delayedProvider = new DelayedScheduleDataProvider(() => _weekEvents);
 
         if (_toolbarSeeded) return;
         _toolbarSeeded = true;
@@ -1084,6 +1118,27 @@
             Toast.ShowSuccess("Event deleted!");
             _lastAction = $"Deleted event: {_selectedEvent.Title}";
             _selectedEvent = null;
+        }
+    }
+
+    /// <summary>
+    /// Demo <see cref="IScheduleDataProvider"/> that waits before returning, so the grid paints
+    /// empty first and <c>RescrollOnEventsLoaded</c> re-applies <c>ScrollToTime</c>.
+    /// </summary>
+    private sealed class DelayedScheduleDataProvider : IScheduleDataProvider
+    {
+        private readonly Func<IReadOnlyList<TmScheduleEvent>> _events;
+
+        public DelayedScheduleDataProvider(Func<IReadOnlyList<TmScheduleEvent>> events)
+            => _events = events;
+
+        public async Task<IReadOnlyList<TmScheduleEvent>> GetEventsAsync(
+            TmScheduleQuery query, CancellationToken ct = default)
+        {
+            await Task.Delay(400, ct);
+            return _events()
+                .Where(e => e.Start < query.RangeEnd && e.End > query.RangeStart)
+                .ToList();
         }
     }
 }

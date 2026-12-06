@@ -38,20 +38,23 @@
 
 @code {
     private RenderFragment CompactRow => @<text>
-    <div class="tm-scheduler-toolbar-nav" data-tm-group="navigation">
-        <button type="button" class="tm-scheduler-toolbar-nav-btn" data-testid="@TestId("scheduler-prev")"
-                aria-label="@Loc["TmScheduler_Prev"]" @onclick="OnPrev"><TmIcon Name="@IconNames.ChevronLeft" Size="IconSize.Sm" /></button>
-        @TitleGroup
-        <button type="button" class="tm-scheduler-toolbar-nav-btn" data-testid="@TestId("scheduler-next")"
-                aria-label="@Loc["TmScheduler_Next"]" @onclick="OnNext"><TmIcon Name="@IconNames.ChevronRight" Size="IconSize.Sm" /></button>
-        @if (!HasActionBar)
-        {
-            <button type="button" class="tm-scheduler-toolbar-nav-btn" data-testid="@TestId("scheduler-today")"
-                    aria-label="@Loc["TmScheduler_Today"]" @onclick="OnToday"><TmIcon Name="@IconNames.Target" Size="IconSize.Sm" /></button>
-        }
-    </div>
-    <div class="tm-scheduler-toolbar-view" data-tm-group="view" data-testid="@TestId("scheduler-view-menu")">
-        @ViewMenu
+    @* Title sits beside ‹ › Today and the view menu and wraps onto its own row only when needed. *@
+    @TitleGroup
+    <div class="tm-scheduler-toolbar-compact-controls">
+        <div class="tm-scheduler-toolbar-nav" data-tm-group="navigation">
+            <button type="button" class="tm-scheduler-toolbar-nav-btn" data-testid="@TestId("scheduler-prev")"
+                    aria-label="@Loc["TmScheduler_Prev"]" @onclick="OnPrev"><TmIcon Name="@IconNames.ChevronLeft" Size="IconSize.Sm" /></button>
+            <button type="button" class="tm-scheduler-toolbar-nav-btn" data-testid="@TestId("scheduler-next")"
+                    aria-label="@Loc["TmScheduler_Next"]" @onclick="OnNext"><TmIcon Name="@IconNames.ChevronRight" Size="IconSize.Sm" /></button>
+            @if (!HasActionBar)
+            {
+                <button type="button" class="tm-scheduler-toolbar-nav-btn" data-testid="@TestId("scheduler-today")"
+                        aria-label="@Loc["TmScheduler_Today"]" @onclick="OnToday"><TmIcon Name="@IconNames.Target" Size="IconSize.Sm" /></button>
+            }
+        </div>
+        <div class="tm-scheduler-toolbar-view" data-tm-group="view" data-testid="@TestId("scheduler-view-menu")">
+            @ViewMenu
+        </div>
     </div>
     </text>;
 

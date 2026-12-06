@@ -1542,5 +1542,8 @@
   "TmDemo_OverlayModalTimeLabel": "Time inside the modal",
   "TmDemo_OverlayModalFilterPlaceholder": "Pick an option inside the modal...",
   "TmDemo_OverlayModalEntityLabel": "Person inside the modal",
-  "TmDemo_OverlayModalEntityPlaceholder": "Search a person..."
+  "TmDemo_OverlayModalEntityPlaceholder": "Search a person...",
+  "TmSchedulerDemo_NoAvatarsHint": "ShowResourceAvatars=false leaves the room name (and type) without an initials avatar.",
+  "TmSchedulerDemo_DelayedTitle": "Async provider and RescrollOnEventsLoaded",
+  "TmSchedulerDemo_DelayedHint": "The grid paints first; after the delayed DataProvider completes, RescrollOnEventsLoaded re-applies ScrollToTime once."
 }

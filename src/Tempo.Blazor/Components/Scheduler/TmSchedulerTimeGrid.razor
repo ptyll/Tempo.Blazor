@@ -46,7 +46,7 @@
                             var resource = r;
                             <div class="tm-scheduler-timegrid-resource-label"
                                  style="@(resource.Color is not null ? $"border-bottom-color: {resource.Color};" : "")">
-                                @SchedulerResourceHeader.Render(resource, ResourceHeaderTemplate)
+                                @SchedulerResourceHeader.Render(resource, ResourceHeaderTemplate, showAvatar: ShowResourceAvatars)
                             </div>
                         }
                     </div>
@@ -190,6 +190,33 @@
 
     private int _slotsPerDay;
     private TimeSpan? _scrolledTo;
+
+    /// <summary>
+    /// Scrolls the grid once. <paramref name="time"/> null re-applies <see cref="ScrollToTime"/>;
+    /// an explicit time scrolls without changing the parameter. A no-op until JS is registered.
+    /// Returns whether a <c>scrollToTime</c> call was issued.
+    /// </summary>
+    internal async Task<bool> ScrollToTimeInternalAsync(TimeSpan? time = null)
+    {
+        var target = time ?? ScrollToTime;
+        if (!_jsRegistered || target is not { } scrollTo)
+            return false;
+        _scrolledTo = ScrollToTime;
+        await ScrollToMinutesAsync(scrollTo.TotalMinutes);
+        return true;
+    }
+
+    private async Task ScrollToMinutesAsync(double minutes)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("TempoBlazor.Scheduler.scrollToTime", _containerRef, minutes);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        {
+            // A dropped circuit only skips the scroll.
+        }
+    }
     private SchedulerNowTicker? _ticker;
 
     /// <summary>How many times this grid itself rendered. A now-indicator tick must not raise it.</summary>
@@ -320,6 +347,12 @@
     /// <summary>Replaces the default resource header (avatar, name, type).</summary>
     [Parameter] public RenderFragment<TmScheduleResource>? ResourceHeaderTemplate { get; set; }
 
+    /// <summary>
+    /// When true (the default), the default resource header paints an initials avatar.
+    /// Ignored when <see cref="ResourceHeaderTemplate"/> is set.
+    /// </summary>
+    [Parameter] public bool ShowResourceAvatars { get; set; } = true;
+
     /// <summary>When true, a timed event names its resource under the title.</summary>
     [Parameter] public bool ShowEventResource { get; set; }
 
@@ -387,16 +420,7 @@
         {
             _scrolledTo = ScrollToTime;
             if (ScrollToTime is { } scrollTo)
-            {
-                try
-                {
-                    await JS.InvokeVoidAsync("TempoBlazor.Scheduler.scrollToTime", _containerRef, scrollTo.TotalMinutes);
-                }
-                catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
-                {
-                    // A dropped circuit only skips the scroll.
-                }
-            }
+                await ScrollToMinutesAsync(scrollTo.TotalMinutes);
         }
 
         if (_focusAfterRender)

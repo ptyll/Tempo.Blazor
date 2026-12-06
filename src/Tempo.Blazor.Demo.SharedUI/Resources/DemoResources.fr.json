@@ -1542,5 +1542,8 @@
   "TmDemo_OverlayModalTimeLabel": "Heure dans la fenêtre modale",
   "TmDemo_OverlayModalFilterPlaceholder": "Choisir une option dans la fenêtre modale...",
   "TmDemo_OverlayModalEntityLabel": "Personne dans la fenêtre modale",
-  "TmDemo_OverlayModalEntityPlaceholder": "Rechercher une personne..."
+  "TmDemo_OverlayModalEntityPlaceholder": "Rechercher une personne...",
+  "TmSchedulerDemo_NoAvatarsHint": "ShowResourceAvatars=false laisse le nom de la salle (et le type) sans avatar d'initiales.",
+  "TmSchedulerDemo_DelayedTitle": "Fournisseur asynchrone et RescrollOnEventsLoaded",
+  "TmSchedulerDemo_DelayedHint": "La grille s'affiche d'abord ; une fois le DataProvider différé terminé, RescrollOnEventsLoaded réapplique ScrollToTime une seule fois."
 }
