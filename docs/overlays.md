@@ -12,6 +12,39 @@ component:
 A fourth case — inline disclosure (accordion, expanding section) — is not an overlay at all;
 do not reach for a floating primitive.
 
+## Where attributes land (`TmModal` / `TmDialog`)
+
+`role="dialog"` (or `alertdialog`) lives on the **`TmFocusScope` root**, not on the overlay.
+The overlay is the top-layer `popover="manual"` scrim. Two splat bags, because one root cannot
+own both:
+
+| Parameter | Lands on | Notes |
+|-----------|----------|-------|
+| `Class` | overlay (`.tm-modal-overlay`) | Additional CSS classes on the overlay. A class on the dialog root goes through `DialogAttributes["class"]`. |
+| `AdditionalAttributes` (unmatched) | overlay (`.tm-modal-overlay`) | Unchanged from 2.16. `data-testid`, host `id`, unmatched `aria-*` stay here. They are **not** routed onto `role=dialog`. |
+| `DialogAttributes` | `TmFocusScope` root | Additive (2.17.0). Reserved keys are dropped case-insensitively and a warning is logged so the scope keeps owning dialog semantics: `role`, `aria-modal`, `tabindex`, `aria-labelledby`, `aria-describedby`, `data-restore-target`, `data-restore-focus`, `data-initial-focus`, `data-initial-focus-selector`, `data-tm-focus-trap-active`. A host `class` is **appended**; `id` and `data-testid` **override**. |
+| `AriaLabelledBy` | scope `aria-labelledby` | Null/whitespace keeps the generated title id. On `TmModal` the scroll-region label still uses the generated `_titleId`. |
+| `AriaDescribedBy` | scope `aria-describedby` | On `TmDialog` forwarded **verbatim** (no auto-describe of `Message`). On `TmModal` joined with the subtitle id when both exist (host id first). Null/whitespace contributes nothing. |
+
+Unused, these parameters leave the 2.16 DOM byte-identical. `role` / `aria-modal` / `tabindex`
+still appear only after promote (`PromotedScopeGate` → `TmFocusScope.Active`); that is a focus
+gate, not an ARIA rewrite.
+
+## TmDialog / TmModal parity (`BF-2.17-UPSTREAM-API`)
+
+| Parameter | `TmDialog` | `TmModal` |
+|-----------|------------|-----------|
+| `AriaLabelledBy` | yes (2.17.0) | yes (2.17.0) |
+| `AriaDescribedBy` | yes, verbatim (2.17.0) | yes, joined with subtitle id |
+| `DialogAttributes` | yes (2.17.0) | yes (2.17.0) |
+| `AdditionalAttributes` target | overlay | overlay |
+| `InitialFocusTargetId` | not in 2.17 approved API | yes |
+| `InitialFocusSelector` | not in 2.17 approved API | yes |
+| `RestoreFocus` | not in 2.17 approved API | yes (`true`) |
+| `RestoreFocusTargetId` | yes | yes |
+| `DialogRole` | not in 2.17 approved API (`alertdialog` when `IsDangerous`) | yes (`dialog`) |
+| `CloseOnOverlayClick` default | `false` | `true` |
+
 ## The anchored panel
 
 `TmOverlayPanel` is the single positioning engine for anchored surfaces:

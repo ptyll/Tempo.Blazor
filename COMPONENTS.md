@@ -2069,8 +2069,11 @@ Modální okno.
 | `OnClose` | `EventCallback` | — | Událost zavření |
 | `OnOk` | `EventCallback` | — | Událost OK |
 | `OnOpen` | `EventCallback` | — | Událost otevření |
-| `Class` | `string?` | `null` | Další CSS třídy |
-| `AdditionalAttributes` | `Dictionary<string, object>?` | `null` | Další HTML atributy |
+| `Class` | `string?` | `null` | Další CSS třídy na **overlay** (`.tm-modal-overlay`); třída na kořen dialogu přes `DialogAttributes["class"]` |
+| `AdditionalAttributes` | `Dictionary<string, object>?` | `null` | Další HTML atributy na **overlay** (`.tm-modal-overlay`), ne na `role=dialog` |
+| `AriaLabelledBy` | `string?` | `null` | Id prvku, který pojmenovává modal (`aria-labelledby` na `TmFocusScope`). Null/whitespace = vygenerované id titulku; scroll-region dál používá `_titleId` |
+| `AriaDescribedBy` | `string?` | `null` | Id prvku, který modal popisuje. Spojí se s id subtitle (host id první) |
+| `DialogAttributes` | `IReadOnlyDictionary<string, object>?` | `null` | Atributy na kořeni `TmFocusScope` (`role=dialog` po promote). Reserved klíče se zahodí a zaloguje se varování; `class` se připojí; `id`/`data-testid` přepíší |
 
 #### Příklady
 
@@ -2150,8 +2153,11 @@ Zjednodušený dialog (alert, confirm, prompt).
 | `FooterContent` | `RenderFragment?` | `null` | Custom patička |
 | `OnResult` | `EventCallback<bool?>` | — | Výsledek Alert/Confirm |
 | `OnPromptResult` | `EventCallback<string?>` | — | Výsledek Prompt |
-| `Class` | `string?` | `null` | Další CSS třídy |
-| `AdditionalAttributes` | `Dictionary<string, object>?` | `null` | Další HTML atributy |
+| `Class` | `string?` | `null` | Další CSS třídy na **overlay** (`.tm-modal-overlay`); třída na kořen dialogu přes `DialogAttributes["class"]` |
+| `AdditionalAttributes` | `Dictionary<string, object>?` | `null` | Další HTML atributy na **overlay** (`.tm-modal-overlay`), ne na `role=dialog` |
+| `AriaLabelledBy` | `string?` | `null` | Id prvku, který pojmenovává dialog (`aria-labelledby` na `TmFocusScope`). Null/whitespace = vygenerované id titulku |
+| `AriaDescribedBy` | `string?` | `null` | Id prvku, který dialog popisuje — verbatim na scope. `Message` se nikdy auto-nepopisuje |
+| `DialogAttributes` | `IReadOnlyDictionary<string, object>?` | `null` | Atributy na kořeni `TmFocusScope`. Reserved klíče se zahodí a zaloguje se varování; `class` se připojí; `id`/`data-testid` přepíší |
 
 #### Příklady
 

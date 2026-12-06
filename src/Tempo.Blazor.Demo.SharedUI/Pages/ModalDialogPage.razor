@@ -168,6 +168,29 @@
     </div>
 </section>
 
+<!-- Dialog description and attributes (2.17 N1): AriaDescribedBy names an existing
+     page element; DialogAttributes land on the role=dialog root, not the overlay.
+     Prefer an AriaDescribedBy target inside the dialog (TmDialog Type=Custom +
+     <p id> in ChildContent) so the description travels with the surface. -->
+<section class="demo-section" data-testid="dialog-aria-section">
+    <h2 id="dialog-aria-heading" class="text-lg font-semibold text-slate-900 dark:text-white mb-4">@Loc["TmDemo_DialogAriaSection"]</h2>
+    <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_DialogAriaLead"]</p>
+    <p id="dialog-aria-lead" class="mb-3 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_DescribedDialogTerms"]</p>
+    <p id="modal-price-summary" class="mb-3 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_DescribedModalPriceSummary"]</p>
+    <div class="flex flex-wrap gap-3">
+        <TmButton OnClick="() => _showDescribedDialog = true"
+                  Variant="ButtonVariant.Primary"
+                  data-testid="open-described-dialog">
+            @Loc["TmDemo_OpenDescribedDialog"]
+        </TmButton>
+        <TmButton OnClick="() => _showDescribedModal = true"
+                  Variant="ButtonVariant.Secondary"
+                  data-testid="open-described-modal">
+            @Loc["TmDemo_OpenDescribedModal"]
+        </TmButton>
+    </div>
+</section>
+
 <!-- Focus restore: the form modal autofocuses its first field from the content's own lifecycle
      (the host-app pattern), so the focus trap activates while the field already holds the focus.
      A plain close (X, Cancel, Esc) returns the focus to the trigger on BOTH render modes — the
@@ -389,6 +412,25 @@
           Message="@Loc["TmDemo_FocusRestoreNestedMessage"]"
           OnResult="_ => _showNestedConfirm = false" />
 
+<TmDialog Show="_showDescribedDialog"
+          Type="DialogType.Alert"
+          Variant="DialogVariant.Info"
+          Title="@Loc["TmDemo_DescribedDialogTitle"]"
+          Message="@Loc["TmDemo_DescribedDialogMessage"]"
+          AriaDescribedBy="dialog-aria-lead"
+          DialogAttributes="@_describedDialogAttrs"
+          OnResult="_ => _showDescribedDialog = false" />
+
+<TmModal Show="_showDescribedModal"
+         Title="@Loc["TmDemo_DescribedModalTitle"]"
+         Subtitle="@Loc["TmDemo_DescribedModalSubtitle"]"
+         AriaLabelledBy="dialog-aria-heading"
+         AriaDescribedBy="modal-price-summary"
+         DialogAttributes="@_describedModalAttrs"
+         OnClose="() => _showDescribedModal = false">
+    <p>@Loc["TmDemo_DescribedModalBody"]</p>
+</TmModal>
+
 @code {
     // Basic Modal
     private bool _showBasicModal;
@@ -432,6 +474,12 @@
     private bool _showNestedConfirm;
     private bool _focusPostActionPending;
     private ElementReference _restorePostAction;
+    private bool _showDescribedDialog;
+    private bool _showDescribedModal;
+    private readonly IReadOnlyDictionary<string, object> _describedDialogAttrs =
+        new Dictionary<string, object>(StringComparer.Ordinal) { ["data-testid"] = "described-dialog-root" };
+    private readonly IReadOnlyDictionary<string, object> _describedModalAttrs =
+        new Dictionary<string, object>(StringComparer.Ordinal) { ["data-testid"] = "described-modal-root" };
 
     /// <summary>
     /// Closes the focus-restore modal the way an app's OK handler does: the post-close action takes

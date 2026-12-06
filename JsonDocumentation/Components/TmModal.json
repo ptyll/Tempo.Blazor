@@ -218,7 +218,8 @@
     {
       "name": "Class",
       "type": "string?",
-      "isRequired": false
+      "isRequired": false,
+      "description": "Additional CSS classes on the overlay (.tm-modal-overlay). A class on the dialog root goes through DialogAttributes[\"class\"]."
     },
     {
       "name": "DialogRole",
@@ -228,9 +229,21 @@
     },
     {
       "name": "AriaDescribedBy",
-      "type": "string",
+      "type": "string?",
       "isRequired": false,
-      "description": "The id of the element that describes the modal, wired to the scope's aria-describedby — used by an alertdialog, whose body text is the description."
+      "description": "The id of the element that describes the modal, wired to the TmFocusScope aria-describedby. Joined with the subtitle id when both are present (host id first). Null or whitespace contributes nothing."
+    },
+    {
+      "name": "AriaLabelledBy",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The id of the element that names the modal, wired to the TmFocusScope aria-labelledby. Null or whitespace keeps the generated title id. The scroll-region label still uses the generated title id."
+    },
+    {
+      "name": "DialogAttributes",
+      "type": "IReadOnlyDictionary<string, object>?",
+      "isRequired": false,
+      "description": "Extra HTML attributes splatted onto the TmFocusScope root (role=dialog after promote). Reserved keys are dropped case-insensitively and a warning is logged (role, aria-modal, tabindex, aria-labelledby, aria-describedby, data-restore-target, data-restore-focus, data-initial-focus, data-initial-focus-selector, data-tm-focus-trap-active). A host class is appended; id and data-testid override. Unmatched AdditionalAttributes stay on the overlay."
     },
     {
       "name": "RestoreFocus",

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added - `TmDialog` / `TmModal` ARIA parity and `DialogAttributes` (2.17.0, N1)
+
+- **API (additive).** `TmDialog.AriaDescribedBy` (verbatim on the `TmFocusScope` root; `Message` is never auto-described), `AriaLabelledBy` on **both** `TmDialog` and `TmModal` (null/whitespace keeps the generated title id; the `TmModal` scroll-region label still uses `_titleId`), and `DialogAttributes` (`IReadOnlyDictionary<string, object>?`) on both. Default unused values leave the 2.16 DOM byte-identical.
+- **Where attributes land.** Unmatched `AdditionalAttributes` stay on the overlay (`.tm-modal-overlay`). `Class` also lands on the overlay; a class on the dialog root goes through `DialogAttributes["class"]`. `DialogAttributes` splat onto the `TmFocusScope` root (`role=dialog` after promote). Reserved keys are dropped case-insensitively and a warning is logged (`role`, `aria-modal`, `tabindex`, `aria-labelledby`, `aria-describedby`, `data-restore-target`, `data-restore-focus`, `data-initial-focus`, `data-initial-focus-selector`, `data-tm-focus-trap-active`). A host `class` is appended; `id` and `data-testid` override. Shared filter: `DialogRootAttributes`. Decision `BF-2.17-UPSTREAM-API`.
+- **Not in this pass.** Activate-after-promote stays a focus gate (`role` / `aria-modal` still appear after `ScopeActive`, not on the first render). `TmDialog` does not gain `InitialFocusTargetId`, `InitialFocusSelector`, `RestoreFocus` or `DialogRole` (not in the 2.17 approved API). `OnFocusRestored` is Fáze 3. `CloseOnOverlayClick` defaults are unchanged (dialog `false`, modal `true`).
+- **Migration.** Unmatched attributes stay on the overlay. A host that put a test id on the dialog itself must splat it through `DialogAttributes`:
+  - Before: `<TmDialog data-testid="x">` (overlay)
+  - After: `DialogAttributes="@(new Dictionary<string, object>{ ["data-testid"]="x" })"` (`role=dialog`)
+- **Tests, docs, demo.** bUnit `TmDialogAriaDescribedByTests` (unskipped), `TmModalAriaTests`, `DialogRootAttributesTests`; Playwright `DialogAriaE2ETests` (WASM + Server + InteractiveAuto smoke) on `/modal-dialog`; [docs/overlays.md](docs/overlays.md) “Where attributes land” + parity table; `COMPONENTS.md`; JSON overlays regenerated. Wireframe stencil unchanged.
+
 ### Fixed - `Tempo.ReportServer.Web` publish (and the container image build) failed with NETSDK1152
 
 - **Root cause.** `Tempo.ReportServer.Web` references the `Tempo.ReportServer.Api` web exe for its code only, but the MSBuild reference protocol also handed Web the Api's `appsettings.json` / `appsettings.Development.json` (and the referenced exe's deps/runtimeconfig/apphost). `dotnet publish` of Web stopped with NETSDK1152 (two `appsettings.json` with the same relative path), so the Report Server container smoke workflow could not build its image; in the build output the Api's Development settings leaked next to Web's own.

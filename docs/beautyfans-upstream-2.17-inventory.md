@@ -45,7 +45,7 @@
 | Položka | Kód handoffu | Tempo soubor:řádek | BeautyFans shim soubor:řádek | Stav | Cílová fáze | Plan vs decision |
 |---|---|---|---|---|---|---|
 | `TmDialog` nemá `AriaDescribedBy`; `TmModal` ho má a posílá ho na `TmFocusScope` | N1 | `TmDialog.razor` — žádný param (FocusScope jen `AriaLabelledBy="@_titleId"` `:38`); `TmModal.razor:39` `AriaDescribedBy="@EffectiveAriaDescribedBy"`, param `:289` | `StudioDialog.razor:13` `aria-describedby="@DescribedBy"`, param `:43` | otevřená | 2 | Decision §1: `TmDialog.AriaDescribedBy` verbatim na scope, žádný auto-describe `Message`. Breaking auto-id zamítnuto. |
-| Unmatched `AdditionalAttributes` padají na overlay (`popover=manual`), ne na `role=dialog` (ten je na `TmFocusScope` až po promote) | N1 | `TmDialog.razor:27`, `TmModal.razor:25`, CaptureUnmatched `TmDialog.razor:218` / `TmModal.razor:240` | `dom.js` `labelDialog` `:422` (+ komentář `:416-420`: label overlay + focus-scope + `[role=dialog]`, retry po promote) | otevřená | 2 | Decision §3: unmatched **zůstávají na overlay** (žádný routing `aria-*`). `DialogAttributes` splat na scope; reserved keys drop. Breaking přesun AdditionalAttributes zamítnut. |
+| Unmatched `AdditionalAttributes` padají na overlay (`popover=manual`), ne na `role=dialog` (ten je na `TmFocusScope` až po promote) | N1 | `TmDialog.razor:27`, `TmModal.razor:25`, CaptureUnmatched `TmDialog.razor:218` / `TmModal.razor:240` | `dom.js` `labelDialog` `:422` (+ komentář `:416-420`: label overlay + focus-scope + `[role=dialog]`, retry po promote) | otevřená | 2 | Decision §3: unmatched **zůstávají na overlay** (žádný routing `aria-*`). `DialogAttributes` splat na scope; reserved keys drop **and a warning is logged**. Breaking přesun AdditionalAttributes zamítnut. **Gap (not in 2.17 approved API):** `role`/`aria-modal` remain after promote, not on the first render. `TmDialog` does not gain `InitialFocusTargetId` / `InitialFocusSelector` / `RestoreFocus` / `DialogRole`. |
 | Host nemůže přepsat `aria-labelledby` (natvrdo `_titleId`) | N1 / `labelDialog` | `TmDialog.razor:38`, `TmModal.razor:38` | `dom.js:416-422`; `StudioDialog.razor:13` `aria-labelledby="@DialogTitleId"` | otevřená | 2 | Decision §2: `AriaLabelledBy` na TmDialog **i TmModal**; null/whitespace = generované `_titleId`. TmModal scroll-region label drží `_titleId`. Breaking „vyžadovat host label“ zamítnuto. |
 
 ### Fáze 3 — Focus trap, Escape, overlay click, obnova fokusu (N2)
@@ -167,9 +167,10 @@ Architect decision vyhrává nad pozdějším textem fáze. Vše aditivní (mino
 
 ### 3. `DialogAttributes` (`IReadOnlyDictionary<string, object>?`) na TmDialog i TmModal
 
-- Splat na `TmFocusScope` (`role=dialog`). Reserved keys drop: `role`, `aria-modal`, `aria-labelledby`, `aria-describedby`, `tabindex`.
+- Splat na `TmFocusScope` (`role=dialog`). Reserved keys drop **and a warning is logged**: `role`, `aria-modal`, `aria-labelledby`, `aria-describedby`, `tabindex`.
 - **Unmatched `AdditionalAttributes` zůstávají na overlay.** Žádný routing `aria-*` z overlaye na scope.
 - Breaking přesun `AdditionalAttributes` na scope **zamítnut**.
+- **Gaps vs original Fáze 2 plan (not in 2.17 approved API, do not add):** `TmDialog` does not gain `InitialFocusTargetId`, `InitialFocusSelector`, `RestoreFocus` or `DialogRole`. `role` / `aria-modal` stay a focus gate (after promote), not first-render ARIA.
 
 ### 4. `OnFocusRestored` (`EventCallback`) na TmDialog i TmModal
 

@@ -33,10 +33,11 @@
             <TmFocusScope @ref="_scope"
                           Active="@(_gate?.ScopeActive == true)"
                           NoteOpenerOnMount="true"
-                          Class="@ScopeClass"
+                          Class="@EffectiveScopeClass"
                           DialogRole="@DialogRole"
-                          AriaLabelledBy="@_titleId"
+                          AriaLabelledBy="@EffectiveAriaLabelledBy"
                           AriaDescribedBy="@EffectiveAriaDescribedBy"
+                          AdditionalAttributes="@FilteredDialogAttributes"
                           CloseOnEscape="CloseOnEscape"
                           OnEscape="HandleEscape"
                           RestoreFocus="@RestoreFocus"
@@ -236,7 +237,17 @@
     [Parameter] public EventCallback OnOk { get; set; }
     [Parameter] public EventCallback OnOpen { get; set; }
 
+    /// <summary>
+    /// Additional CSS classes on the overlay (<c>.tm-modal-overlay</c>). A class on the dialog
+    /// root goes through <c>DialogAttributes["class"]</c>.
+    /// </summary>
     [Parameter] public string? Class { get; set; }
+
+    /// <summary>
+    /// Extra HTML attributes splatted onto the overlay (<c>.tm-modal-overlay</c>), not onto the
+    /// <c>role=dialog</c> root. A host that needs attributes on the dialog itself uses
+    /// <see cref="DialogAttributes"/>.
+    /// </summary>
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
     
     /// <summary>
@@ -285,8 +296,28 @@
     /// <summary>
     /// The id of the element that describes the modal, wired to the scope's
     /// <c>aria-describedby</c> — used by an <c>alertdialog</c>, whose body text is the description.
+    /// Joined with the subtitle id when both are present (host id first). Null or whitespace
+    /// contributes nothing.
     /// </summary>
     [Parameter] public string? AriaDescribedBy { get; set; }
+
+    /// <summary>
+    /// The id of the element that names the modal, wired to the scope's <c>aria-labelledby</c>.
+    /// Null or whitespace keeps the generated title id. The scroll-region label still uses the
+    /// generated title id.
+    /// </summary>
+    [Parameter] public string? AriaLabelledBy { get; set; }
+
+    /// <summary>
+    /// Extra HTML attributes splatted onto the <c>TmFocusScope</c> root (<c>role=dialog</c> after
+    /// promote). Reserved keys are dropped case-insensitively and a warning is logged once per
+    /// dictionary instance: <c>role</c>, <c>aria-modal</c>, <c>tabindex</c>,
+    /// <c>aria-labelledby</c>, <c>aria-describedby</c>, <c>data-restore-target</c>,
+    /// <c>data-restore-focus</c>, <c>data-initial-focus</c>, <c>data-initial-focus-selector</c>,
+    /// <c>data-tm-focus-trap-active</c>. A host <c>class</c> is appended; <c>id</c> and
+    /// <c>data-testid</c> override. Null keeps the 2.16 DOM.
+    /// </summary>
+    [Parameter] public IReadOnlyDictionary<string, object>? DialogAttributes { get; set; }
 
     /// <summary>The viewport's layout. A modal is positioned against the viewport, not its container.</summary>
     [CascadingParameter(Name = TmLayoutScopes.Viewport)] public TmLayoutContext? Viewport { get; set; }
@@ -324,10 +355,22 @@
         get
         {
             var subtitle = string.IsNullOrEmpty(Subtitle) ? null : _subtitleId;
-            if (string.IsNullOrEmpty(AriaDescribedBy)) return subtitle;
+            if (string.IsNullOrWhiteSpace(AriaDescribedBy)) return subtitle;
             return subtitle is null ? AriaDescribedBy : $"{AriaDescribedBy} {subtitle}";
         }
     }
+
+    private string EffectiveAriaLabelledBy =>
+        string.IsNullOrWhiteSpace(AriaLabelledBy) ? _titleId : AriaLabelledBy;
+
+    private string EffectiveScopeClass => DialogRootAttributes.AppendClass(ScopeClass, _dialogExtraClass);
+
+    private Dictionary<string, object>? FilteredDialogAttributes { get; set; }
+
+    private string? _dialogExtraClass;
+
+    private IReadOnlyDictionary<string, object>? _lastWarnedDialogAttributes;
+
     private bool _wasShown;
     private bool _gestureAttached;
     private bool _disposed;
@@ -375,6 +418,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        FilteredDialogAttributes = DialogRootAttributes.Filter(DialogAttributes, out _dialogExtraClass, out var dropped);
+        WarnDroppedDialogAttributes(dropped);
         await ReportResolved();
 
         if (Show && !_wasShown)
@@ -386,6 +431,25 @@
         {
             _wasShown = false;
         }
+    }
+
+    private void WarnDroppedDialogAttributes(List<string>? dropped)
+    {
+        if (dropped is not { Count: > 0 })
+        {
+            return;
+        }
+
+        if (ReferenceEquals(DialogAttributes, _lastWarnedDialogAttributes))
+        {
+            return;
+        }
+
+        _lastWarnedDialogAttributes = DialogAttributes;
+        Logger.LogWarning(
+            "{Component}: DialogAttributes key(s) {Keys} are reserved by the dialog root and were ignored.",
+            nameof(TmModal),
+            string.Join(", ", dropped));
     }
 
     private Task ReportResolved() => _layout.ReportAsync(
