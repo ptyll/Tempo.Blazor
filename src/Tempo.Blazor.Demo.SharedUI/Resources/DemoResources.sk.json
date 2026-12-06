@@ -1514,5 +1514,13 @@
   "TmFormsDemo_TextAreaExpandControlled": "Riadené (bind-Expanded)",
   "TmFormsDemo_TextAreaExpandControlledHint": "Stav otvorenia vlastní hostiteľ: tlačidlo len žiada o zmenu.",
   "TmFormsDemo_TextAreaExpandControlledOpen": "Otvoriť zvonka",
-  "TmFormsDemo_TextAreaExpandState": "Rozbalené: {0}"
+  "TmFormsDemo_TextAreaExpandState": "Rozbalené: {0}",
+  "TmDemo_OverlayOpenDialog": "Otvoriť dialóg s MultiSelect",
+  "TmDemo_OverlayDialogTitle": "Vstupy v dialógu",
+  "TmDemo_OverlayDialogBody": "MultiSelect vo vlastnom TmDialog.",
+  "TmDemo_OverlayDialogMultiSelectPlaceholder": "Vyberte položky v dialógu...",
+  "TmDemo_OverlayModalTimeLabel": "Čas v modálnom okne",
+  "TmDemo_OverlayModalFilterPlaceholder": "Vyberte možnosť v modálnom okne...",
+  "TmDemo_OverlayModalEntityLabel": "Osoba v modálnom okne",
+  "TmDemo_OverlayModalEntityPlaceholder": "Hľadať osobu..."
 }

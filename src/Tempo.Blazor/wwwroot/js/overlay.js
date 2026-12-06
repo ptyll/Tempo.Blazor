@@ -471,6 +471,86 @@ function suppressEscapeKeyUp() {
     window.addEventListener('blur', disarm, { once: true });
 }
 
+// The click half of an outside pointerdown that just dismissed a panel must not reach the
+// host overlay: TmModal (and a TmDialog with CloseOnOverlayClick) close on the bubbling
+// `click` of `.tm-modal-overlay`. Capture-phase pointerdown already closed the popup; the
+// same gesture's click would otherwise close the modal too. Tied to THAT gesture (primary
+// button, remembered pointerId): one-shot click (eats only a dimmed-overlay hit, not a
+// click inside `.tm-modal-container`), pointercancel for this pointer, the next capture
+// pointerdown (a new gesture), and one task after pointerup (the click of this gesture
+// dispatches first). A timeout is only a backstop if those never arrive, long enough that
+// a long-press still delivers its click through the pointerup path. Re-arming a later
+// dismissing gesture resets that window — it must not keep the previous timer.
+let overlayClickSuppressor = null;
+
+function suppressNextOverlayClick(e) {
+    if (e.button !== 0) {
+        return;
+    }
+    overlayClickSuppressor?.();
+    const pointerId = e.pointerId;
+    const capture = { capture: true };
+    let timeoutId;
+    let afterUpId;
+    let disarmed = false;
+    const disarm = () => {
+        if (disarmed) {
+            return;
+        }
+        disarmed = true;
+        window.removeEventListener('click', onClick, capture);
+        document.removeEventListener('pointerdown', onNextPointerDown, capture);
+        document.removeEventListener('pointercancel', onPointerCancel, capture);
+        document.removeEventListener('pointerup', onPointerUp, capture);
+        clearTimeout(timeoutId);
+        clearTimeout(afterUpId);
+        if (overlayClickSuppressor === disarm) {
+            overlayClickSuppressor = null;
+        }
+    };
+    const onClick = ev => {
+        const target = ev.target;
+        const overlay = target && typeof target.closest === 'function'
+            ? target.closest('.tm-modal-overlay')
+            : null;
+        const insidePanel = target && typeof target.closest === 'function'
+            && target.closest('.tm-modal-container');
+        if (overlay && !insidePanel) {
+            ev.stopImmediatePropagation();
+            ev.preventDefault();
+        }
+        disarm();
+    };
+    const onNextPointerDown = ev => {
+        // Added during the arming capture pointerdown; skip that same event so we only
+        // disarm on a later gesture.
+        if (ev === e) {
+            return;
+        }
+        disarm();
+    };
+    const onPointerCancel = ev => {
+        if (ev.pointerId !== pointerId) {
+            return;
+        }
+        disarm();
+    };
+    const onPointerUp = ev => {
+        if (ev.pointerId !== pointerId) {
+            return;
+        }
+        afterUpId = setTimeout(disarm, 0);
+    };
+    // Backstop only: a lost pointer (no up/cancel/click) must not stay armed. A long-press
+    // still gets its click through pointerup+task, which runs well before this fires.
+    timeoutId = setTimeout(disarm, 1000);
+    overlayClickSuppressor = disarm;
+    window.addEventListener('click', onClick, capture);
+    document.addEventListener('pointerdown', onNextPointerDown, capture);
+    document.addEventListener('pointercancel', onPointerCancel, capture);
+    document.addEventListener('pointerup', onPointerUp, capture);
+}
+
 // Focus "went nowhere" when it sits on nothing the user can act on: no element at all, the
 // page roots the browser falls back to, a detached node the closing panel just destroyed, or
 // still inside the doomed panel itself. Both dismiss paths (Escape and outside pointerdown)
@@ -599,6 +679,7 @@ function onKeyDown(e) {
 
 function onPointerDown(e) {
     const target = e.target;
+    let dismissed = false;
     for (const entry of [...tracked.values()].reverse()) {
         if (!entry.options.closeOnOutsidePointerDown) {
             continue;
@@ -614,7 +695,12 @@ function onPointerDown(e) {
         }
         // Close every panel the pointer landed outside. Do not restore the anchor: the user
         // clicked somewhere else, and pulling focus back would undo that click.
-        dismiss(entry, 'outside');
+        if (dismiss(entry, 'outside')) {
+            dismissed = true;
+        }
+    }
+    if (dismissed) {
+        suppressNextOverlayClick(e);
     }
 }
 

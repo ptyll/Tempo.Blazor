@@ -1,4 +1,5 @@
 @page "/overlay"
+@inject ITmLocalizer Loc
 <PageTitle>Overlay Panel – Tempo.Blazor</PageTitle>
 
 <div class="mb-8">
@@ -90,8 +91,11 @@
         <TmButton Variant="ButtonVariant.Primary" OnClick="() => _modalOpen = true" data-testid="overlay-open-modal">
             Open modal
         </TmButton>
+        <TmButton Variant="ButtonVariant.Secondary" OnClick="() => _dialogOpen = true" data-testid="overlay-open-dialog">
+            @Loc["TmDemo_OverlayOpenDialog"]
+        </TmButton>
         <TmModal Show="_modalOpen" Title="Overlay inside modal" OnClose="() => _modalOpen = false">
-            <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">
+            <p class="text-sm text-slate-600 dark:text-slate-400 mb-3" data-testid="overlay-modal-body">
                 The modal animates in with a transform — a containing block for fixed descendants.
                 The popover panel escapes it entirely through the top layer.
             </p>
@@ -107,6 +111,34 @@
                             DataTestId="overlay-panel-modal">
                 <div class="p-3 text-sm">Panel above the modal chrome</div>
             </TmOverlayPanel>
+
+            <div class="mb-3">
+                <TmTimePicker @bind-Value="_modalTime"
+                              Presentation="TimePickerPresentation.Popup"
+                              Label="@Loc["TmDemo_OverlayModalTimeLabel"]"
+                              data-testid="overlay-modal-timepicker" />
+            </div>
+            <div class="mb-3">
+                <TmFilterableDropdown TItem="SelectOption<string>" TValue="string"
+                                      Items="_focusOptions"
+                                      @bind-Value="_modalFilterValue"
+                                      DisplayField="@(o => o.Label)"
+                                      IdField="@(o => o.Value)"
+                                      Placeholder="@Loc["TmDemo_OverlayModalFilterPlaceholder"]"
+                                      data-testid="overlay-modal-filterable" />
+            </div>
+            <div class="mb-3">
+                <TmEntityPicker TItem="OverlayDemoUser" TValue="int"
+                                SearchProvider="SearchOverlayUsers"
+                                ValueSelector="@(u => u.Id)"
+                                DisplaySelector="@(u => u.Name)"
+                                @bind-Value="_modalPersonId"
+                                MinSearchLength="1"
+                                Debounce="0"
+                                Label="@Loc["TmDemo_OverlayModalEntityLabel"]"
+                                Placeholder="@Loc["TmDemo_OverlayModalEntityPlaceholder"]"
+                                data-testid="overlay-modal-entity" />
+            </div>
 
             @* The original defect: a date field near the end of a scrolling modal body opened its
                calendar below the fold (the absolute popup was clipped by the modal's overflow and
@@ -128,6 +160,22 @@
                            Placeholder="Pick items inside the modal..."
                            data-testid="overlay-modal-multiselect" />
         </TmModal>
+        <TmDialog Show="_dialogOpen"
+                  Type="DialogType.Custom"
+                  Title="@Loc["TmDemo_OverlayDialogTitle"]"
+                  OnResult="_ => _dialogOpen = false"
+                  data-testid="overlay-custom-dialog">
+            <p class="text-sm text-slate-600 dark:text-slate-400 mb-3" data-testid="overlay-dialog-body">
+                @Loc["TmDemo_OverlayDialogBody"]
+            </p>
+            <TmMultiSelect TItem="SelectOption<string>" TValue="string"
+                           Items="_focusOptions"
+                           DisplayField="@(o => o.Label)"
+                           ValueField="@(o => o.Value)"
+                           @bind-Values="_dialogMultiSelectValues"
+                           Placeholder="@Loc["TmDemo_OverlayDialogMultiSelectPlaceholder"]"
+                           data-testid="overlay-dialog-multiselect" />
+        </TmDialog>
     </div>
 </section>
 
@@ -289,6 +337,7 @@
     private bool _scrollOpen;
     private bool _modalOpen;
     private bool _modalPanelOpen;
+    private bool _dialogOpen;
     private bool _edgeOpen;
     private bool _confirmDialogOpen;
 
@@ -301,8 +350,26 @@
         _confirmDialogOpen = true;
     }
     private DateOnly? _modalDate;
+    private TimeOnly? _modalTime = new(9, 0);
+    private SelectOption<string>? _modalFilterValue;
+    private int _modalPersonId;
     private IReadOnlyList<string> _focusValues = [];
     private IReadOnlyList<string> _modalMultiSelectValues = [];
+    private IReadOnlyList<string> _dialogMultiSelectValues = [];
+
+    private sealed record OverlayDemoUser(int Id, string Name);
+
+    private static readonly List<OverlayDemoUser> _overlayUsers =
+    [
+        new(1, "Ada Lovelace"),
+        new(2, "Alan Turing"),
+        new(3, "Grace Hopper"),
+        new(4, "Linus Torvalds"),
+        new(5, "Margaret Hamilton"),
+    ];
+
+    private static Task<IEnumerable<OverlayDemoUser>> SearchOverlayUsers(string query) =>
+        Task.FromResult(_overlayUsers.Where(u => u.Name.Contains(query, StringComparison.OrdinalIgnoreCase)));
 
     private static readonly List<SelectOption<string>> _focusOptions =
     [

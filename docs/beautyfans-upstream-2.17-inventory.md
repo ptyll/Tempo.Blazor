@@ -63,7 +63,11 @@
 
 | Položka | Kód handoffu | Tempo soubor:řádek | BeautyFans shim soubor:řádek | Stav | Cílová fáze |
 |---|---|---|---|---|---|
-| `TmMultiSelect` popup je `TmOverlayPanel` `popover=manual`; vnořený pod TmModal nedosáhne `:popover-open` / fokus filtru | N8 | `TmMultiSelect.razor:133-153`. Tempo demo `/overlay` `overlay-modal-multiselect` uvnitř TmModal **dosáhne** `:popover-open`, filtr bere fokus, chip Alpha (E2E green). | BeautyFans create-modaly používají native `<fieldset>` + `TmCheckbox` (handoff `:257`); `ownedPopovers` `dom.js:339` | už opravená v Tempo demo; BeautyFans create-modaly pořád fieldset | 4 |
+| `TmMultiSelect` popup je `TmOverlayPanel` `popover=manual`; vnořený pod TmModal nedosáhne `:popover-open` / fokus filtru | N8 | `TmMultiSelect.razor:133-153`. Tempo demo `/overlay` `overlay-modal-multiselect` uvnitř TmModal **dosáhne** `:popover-open`, filtr bere fokus, chip Alpha, popup **zůstává descendant** `.tm-modal-overlay` (E2E green). | BeautyFans create-modaly používají native `<fieldset>` + `TmCheckbox` (handoff `:257`); `ownedPopovers` `dom.js:339` | už opravená v Tempo demo; BeautyFans create-modaly pořád fieldset | 4 |
+| Nested `showPopover()` pod `TmModal` `popover=manual` → `InvalidStateError` / žádné `:popover-open` | N8 | `tm-top-layer.js` `promote()`/`show()` catch `InvalidStateError`; DOM **se nereparentuje** (`The DOM stays in place`, `tm-top-layer.js:397`). Node: `promote shows a nested popover without reparenting it`, `promoteOpenPanel does not reparent a nested panel`. | BeautyFans fieldset host | už opravená v Tempo (promote catch + descendant topology) | 4 |
+| Top-layer popup mimo `element.contains` → Tab/inert leak z modal trapu (`ownedPopovers`) | Fáze 3 leftover (d) | `tm-focus-trap.js` Tab/`focusWithin`/inert walk používají `contains()`. Tempo panel **zůstává child** modal tree, takže filter/list už je inside. Node guard: `a descendant overlay popover is inside the modal trap`. **Žádný** `data-tm-owner` / `ownedPopovers` (decision: no new public API without RED reparent). | `ownedPopovers` / `dialogContains` `dom.js:339-357` | Tempo green bez helperu; BeautyFans shim zůstává (jejich DOM reparent/fieldset) | 4 |
+| `aria-busy` Escape guard na dialogu | Fáze 3 leftover (c) | `TmModal`/`TmDialog` **nikdy** nenesou `aria-busy`. Trap JS ho nečte. Není Tempo mezera — BeautyFans busy/verifying lock. | `installDialogEscape` `dom.js:761-762`; `shell.js:262` | nerealizovat v Tempo (žádný `aria-busy` na dialog rootu) | 4 |
+| Další OverlayPanel vstupy v modalu (DatePicker, TimePicker, FilterableDropdown, EntityPicker, Dropdown, TagPicker, MultiColumnCombo, ContextMenu) | N8 matrix | DatePicker `/overlay` `overlay-datepicker`: flip, scroll track, Escape one-layer, Enter-open focus, 390 nested sheet — E2E green (390 spec waits for modal-sheet animations, not a fixed timeout). TimePicker Popup `overlay-modal-timepicker`, FilterableDropdown `overlay-modal-filterable`, EntityPicker `overlay-modal-entity` + Custom TmDialog MultiSelect `overlay-dialog-multiselect`: matrix E2E (Escape / Tab-inside-overlay / body click / dimmed `(8,8)` / commit) WASM; Server MultiSelect+DatePicker. Dual-close on dimmed click **was RED** — `overlay.js` `suppressNextOverlayClick`. Overlay panel `overlay-panel-modal` paints above + stays descendant. **Inferred (same promote path, no in-modal matrix fixture):** Dropdown, TagPicker, MultiColumnCombo, ContextMenu. `TmSelect` je native `<select>`, ne OverlayPanel. | BeautyFans native `<select>` replacement očekáván | Tempo OverlayPanel-in-modal green for the matrix inputs; inferred rows remain inferred; TmSelect replacement je host | 4 |
 
 ### Fáze 5 — TmChip, TmAvatar, TmIcon
 
@@ -118,7 +122,7 @@ Všechny níže citované funkce/soubory v BeautyFans **stále existují** na uv
 | Shim | Soubor:řádek | Po 2.17 |
 |---|---|---|
 | `StudioDialog` | `Components/Studio/StudioDialog.razor` (panel `:13`, `DescribedBy` `:43`) | Fáze 2+3 — nahradit TmDialog/TmModal |
-| `ownedPopovers` | `wwwroot/js/dom.js:339` | Fáze 4 (N8) + 3 (trap vs top-layer popup) |
+| `ownedPopovers` | `wwwroot/js/dom.js:339` | Fáze 4 measured: Tempo does not reparent — shim stays BeautyFans-only |
 | `installDialogMoveTracking` | `dom.js:377` | Fáze 3 |
 | `focusByIdAfterTrap` / `focusByIdIntoViewAfterTrap` / `focusSelectorAfterTrap` | `dom.js:407`, `:412`, `:567` | Fáze 3 (`OnFocusRestored`) |
 | `labelDialog` | `dom.js:422` | Fáze 2 (`AriaLabelledBy` + `DialogAttributes`) |
@@ -176,7 +180,7 @@ Architect decision vyhrává nad pozdějším textem fáze. Vše aditivní (mino
 
 - Jednou po close, **po** restore fokusu. Not raised when trap never activated.
 - **PREREQ done:** `TmFocusScope.DisposeAsync` restores (`_trap.DisposeAsync`) **then** raises `OnDeactivated`. Breaking rename `OnDeactivated` zamítnut.
-- Nested `RestoreFocus=false` → underlying layer, and `RestoreFocusTargetId` after the target unmounts, are **not** implemented (carry-forward). `aria-busy` Escape guard and an owned popover inside a trap → Fáze 4.
+- Nested `RestoreFocus=false` → underlying layer, and `RestoreFocusTargetId` after the target unmounts, are **not** implemented (carry-forward). Fáze 4 measured: Tempo does not reparent nested OverlayPanel (no `ownedPopovers` helper); `TmModal`/`TmDialog` never set `aria-busy` (BeautyFans Escape lock stays a host shim).
 - **Fáze 3:** `ShowChanged`, JS trap overlay-pointer changes and SubscribeModal C# fix rejected/deferred — Tempo green, no separate decision codes.
 
 ### 5. `TmAvatar.OnImageError` / `ImageErrorFallback`

@@ -1514,5 +1514,13 @@
   "TmFormsDemo_TextAreaExpandControlled": "Contrôlé (bind-Expanded)",
   "TmFormsDemo_TextAreaExpandControlledHint": "L'hôte possède l'état d'ouverture : le bouton ne fait que le demander.",
   "TmFormsDemo_TextAreaExpandControlledOpen": "Ouvrir de l'extérieur",
-  "TmFormsDemo_TextAreaExpandState": "Agrandi : {0}"
+  "TmFormsDemo_TextAreaExpandState": "Agrandi : {0}",
+  "TmDemo_OverlayOpenDialog": "Ouvrir le dialogue avec MultiSelect",
+  "TmDemo_OverlayDialogTitle": "Saisies dans un dialogue",
+  "TmDemo_OverlayDialogBody": "Un MultiSelect dans un TmDialog personnalisé.",
+  "TmDemo_OverlayDialogMultiSelectPlaceholder": "Choisir des éléments dans le dialogue...",
+  "TmDemo_OverlayModalTimeLabel": "Heure dans la fenêtre modale",
+  "TmDemo_OverlayModalFilterPlaceholder": "Choisir une option dans la fenêtre modale...",
+  "TmDemo_OverlayModalEntityLabel": "Personne dans la fenêtre modale",
+  "TmDemo_OverlayModalEntityPlaceholder": "Rechercher une personne..."
 }

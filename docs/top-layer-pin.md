@@ -115,6 +115,9 @@ The node tests pin the current rules:
   [508–514](../src/Tempo.Blazor/wwwroot/js/tm-focus-trap.js#L508-L514)).
 - The exemption works only on a sibling the walk VISITS. A pinned element nested inside a `@Body` wrapper is
   inerted together with the wrapper (see the placement rule in [overlays.md](overlays.md), rule 8).
+  A nested `TmOverlayPanel` inside a modal is **not** a sibling: `promote()` / `showPopover()`
+  leave it in the modal tree, so the inert walk never visits it and `element.contains` already
+  treats focus in that popup as inside the trap ([overlays.md — Overlay inside a modal](overlays.md)).
 - `exemptFocus` ([71–88](../src/Tempo.Blazor/wwwroot/js/tm-focus-trap.js#L71-L88)) records focus that entered an exempt
   surface, so `restoreTrapFocusIfLost` can recover focus after a toast card is removed.
 - Node test: [`tm-focus-trap.test.mjs:472`](../src/Tempo.Blazor/wwwroot/js/__tests__/tm-focus-trap.test.mjs#L472).

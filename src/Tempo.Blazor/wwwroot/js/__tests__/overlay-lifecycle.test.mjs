@@ -718,3 +718,234 @@ test('a degenerate viewport pass is a no-op — no park, no anchor-hidden dismis
 
     close('degenerate-viewport');
 });
+
+function closestFor(overlayHit, containerHit) {
+    return {
+        closest(sel) {
+            if (sel === '.tm-modal-overlay') return overlayHit;
+            if (sel === '.tm-modal-container') return containerHit;
+            return null;
+        },
+    };
+}
+
+function installClickSuppressorDom() {
+    installDomStubs();
+    const doc = {};
+    const win = {};
+    const removed = [];
+    const listen = (bucket, type, fn, opts) => {
+        if (!bucket[type]) {
+            bucket[type] = [];
+        }
+        bucket[type].push({ fn, opts });
+    };
+    const unlisten = (target, bucket, type, fn, opts) => {
+        removed.push({ target, type, opts });
+        if (!bucket[type]) {
+            return;
+        }
+        bucket[type] = bucket[type].filter(l => l.fn !== fn);
+    };
+    globalThis.document.addEventListener = (type, fn, opts) => listen(doc, type, fn, opts);
+    globalThis.document.removeEventListener = (type, fn, opts) => unlisten('document', doc, type, fn, opts);
+    globalThis.window.addEventListener = (type, fn, opts) => listen(win, type, fn, opts);
+    globalThis.window.removeEventListener = (type, fn, opts) => unlisten('window', win, type, fn, opts);
+    return { doc, win, removed };
+}
+
+function openClickSuppressorFixture(key = 'n8-click-suppress') {
+    const { doc, win, removed } = installClickSuppressorDom();
+    const overlay = {};
+    const dimmed = closestFor(overlay, null);
+    const inside = closestFor(overlay, {});
+    const outside = closestFor(null, null);
+    const panel = { ...stubPanel(), contains() { return false; } };
+    const anchor = stubAnchor();
+    anchor.contains = () => false;
+    const dismissed = [];
+    const ref = {
+        invokeMethodAsync: async (_method, reason) => {
+            dismissed.push(reason);
+            return true;
+        },
+    };
+    open(key, panel, anchor, ref, {});
+    const onPointerDown = doc.pointerdown?.[0]?.fn;
+    assert.equal(typeof onPointerDown, 'function', 'open() must bind capture pointerdown');
+    const clickCount = () => win.click?.length ?? 0;
+    const fireClick = (target) => {
+        let stopped = 0;
+        let prevented = 0;
+        const handlers = [...(win.click ?? [])];
+        for (const { fn } of handlers) {
+            fn({
+                target,
+                stopImmediatePropagation() { stopped++; },
+                preventDefault() { prevented++; },
+            });
+        }
+        return { stopped, prevented, handlers: handlers.length };
+    };
+    return {
+        key, doc, win, removed, dimmed, inside, outside, panel, anchor, dismissed,
+        onPointerDown, clickCount, fireClick, overlay, ref,
+        primary(target, pointerId = 1) {
+            return { target, button: 0, pointerId };
+        },
+    };
+}
+
+test('an outside pointerdown that dismisses a nested panel suppresses the following click on the dimmed overlay', async () => {
+    // Dual-close RED: capture pointerdown dismisses the popup; the same gesture's bubbling
+    // click then hits .tm-modal-overlay (TmModal CloseOnOverlayClick) and would close the
+    // host too. suppressNextOverlayClick() must eat that one click on the dimmed overlay
+    // and leave a click inside .tm-modal-container alone.
+    const fx = openClickSuppressorFixture();
+    fx.onPointerDown(fx.primary(fx.dimmed));
+    await new Promise(r => setTimeout(r, 0));
+    assert.deepEqual(fx.dismissed, ['outside']);
+    assert.equal(fx.clickCount(), 1, 'dismissing outside must arm suppressNextOverlayClick');
+
+    const eaten = fx.fireClick(fx.dimmed);
+    assert.equal(eaten.stopped, 1, 'the dimmed-overlay click of the same gesture must be eaten');
+    assert.equal(eaten.prevented, 1);
+
+    close(fx.key);
+    fx.dismissed.length = 0;
+    open(fx.key, fx.panel, fx.anchor, fx.ref, {});
+    fx.onPointerDown(fx.primary(fx.dimmed, 2));
+    await new Promise(r => setTimeout(r, 0));
+    assert.equal(fx.clickCount(), 1);
+
+    const inside = fx.fireClick(fx.inside);
+    assert.equal(inside.stopped, 0, 'a click inside .tm-modal-container must reach the host');
+
+    close(fx.key);
+});
+
+test('pointerdown inside the panel or the anchor arms nothing', async () => {
+    const fx = openClickSuppressorFixture('n8-inside-panel');
+    fx.panel.contains = target => target === fx.panel;
+    fx.onPointerDown(fx.primary(fx.panel));
+    await new Promise(r => setTimeout(r, 0));
+    assert.deepEqual(fx.dismissed, []);
+    assert.equal(fx.clickCount(), 0, 'a pointerdown inside the panel must not arm the suppressor');
+
+    fx.panel.contains = () => false;
+    fx.anchor.contains = target => target === fx.anchor;
+    fx.onPointerDown(fx.primary(fx.anchor));
+    await new Promise(r => setTimeout(r, 0));
+    assert.deepEqual(fx.dismissed, []);
+    assert.equal(fx.clickCount(), 0, 'a pointerdown on the anchor must not arm the suppressor');
+    close(fx.key);
+});
+
+test('a click without a .tm-modal-overlay ancestor is not eaten and disarms (one-shot)', async () => {
+    const fx = openClickSuppressorFixture('n8-one-shot');
+    fx.onPointerDown(fx.primary(fx.dimmed));
+    await new Promise(r => setTimeout(r, 0));
+    assert.equal(fx.clickCount(), 1);
+
+    const first = fx.fireClick(fx.outside);
+    assert.equal(first.stopped, 0, 'a click with no .tm-modal-overlay ancestor must not be eaten');
+    assert.equal(fx.clickCount(), 0, 'that miss still disarms the one-shot suppressor');
+
+    const second = fx.fireClick(fx.dimmed);
+    assert.equal(second.handlers, 0, 'a second dimmed click must not be eaten — the suppressor is one-shot');
+    assert.equal(second.stopped, 0);
+    close(fx.key);
+});
+
+test('the overlay click suppressor timeout and pointercancel disarm', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const fx = openClickSuppressorFixture('n8-timeout');
+        fx.onPointerDown(fx.primary(fx.dimmed));
+        assert.equal(fx.clickCount(), 1);
+
+        t.mock.timers.tick(999);
+        assert.equal(fx.clickCount(), 1, 'the 1 s backstop must not fire early');
+        t.mock.timers.tick(1);
+        assert.equal(fx.clickCount(), 0, 'the 1 s backstop disarms when no click/up/cancel arrives');
+
+        close(fx.key);
+        const fx2 = openClickSuppressorFixture('n8-cancel');
+        fx2.onPointerDown(fx2.primary(fx2.dimmed, 7));
+        assert.equal(fx2.clickCount(), 1);
+        const cancel = fx2.doc.pointercancel[0].fn;
+        cancel({ pointerId: 8 });
+        assert.equal(fx2.clickCount(), 1, 'pointercancel for a different pointer must leave the suppressor armed');
+        cancel({ pointerId: 7 });
+        assert.equal(fx2.clickCount(), 0, 'pointercancel for the armed pointer disarms');
+        const late = fx2.fireClick(fx2.dimmed);
+        assert.equal(late.stopped, 0);
+        close(fx2.key);
+    }
+    finally {
+        t.mock.timers.reset();
+    }
+});
+
+test('re-arming a dismissing gesture resets the suppressor window', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const fx = openClickSuppressorFixture('n8-rearm');
+        fx.onPointerDown(fx.primary(fx.dimmed, 1));
+        assert.equal(fx.clickCount(), 1);
+        t.mock.timers.tick(600);
+
+        close(fx.key);
+        open(fx.key, fx.panel, fx.anchor, fx.ref, {});
+        fx.dismissed.length = 0;
+        fx.onPointerDown(fx.primary(fx.dimmed, 2));
+        assert.equal(fx.clickCount(), 1, 're-arm replaces the previous click listener');
+
+        t.mock.timers.tick(600);
+        assert.equal(fx.clickCount(), 1,
+            'the first gesture\'s remaining 400 ms must not disarm the reset window');
+
+        const eaten = fx.fireClick(fx.dimmed);
+        assert.equal(eaten.stopped, 1, 'the second gesture still owns a live suppressor');
+        close(fx.key);
+    }
+    finally {
+        t.mock.timers.reset();
+    }
+});
+
+test('pointerup plus one task disarms the overlay click suppressor', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const fx = openClickSuppressorFixture('n8-pointerup');
+        fx.onPointerDown(fx.primary(fx.dimmed, 3));
+        assert.equal(fx.clickCount(), 1);
+        const onUp = fx.doc.pointerup[0].fn;
+        onUp({ pointerId: 9 });
+        assert.equal(fx.clickCount(), 1, 'pointerup for a different pointer must not schedule disarm');
+        onUp({ pointerId: 3 });
+        assert.equal(fx.clickCount(), 1, 'the click of this gesture still runs before the pointerup task');
+        t.mock.timers.tick(0);
+        assert.equal(fx.clickCount(), 0, 'one task after pointerup disarms');
+        const late = fx.fireClick(fx.dimmed);
+        assert.equal(late.stopped, 0);
+        close(fx.key);
+    }
+    finally {
+        t.mock.timers.reset();
+    }
+});
+
+test('disarm removes the capture click listener with {capture:true}', async () => {
+    const fx = openClickSuppressorFixture('n8-remove-opts');
+    fx.onPointerDown(fx.primary(fx.dimmed));
+    await new Promise(r => setTimeout(r, 0));
+    assert.equal(fx.clickCount(), 1);
+    fx.fireClick(fx.dimmed);
+    const clickRemoves = fx.removed.filter(r => r.target === 'window' && r.type === 'click');
+    assert.ok(clickRemoves.length >= 1, 'disarm must call window.removeEventListener for click');
+    assert.ok(
+        clickRemoves.every(r => r.opts && r.opts.capture === true),
+        'removeEventListener must be called with {capture:true} (the same capture flag add used)');
+    close(fx.key);
+});

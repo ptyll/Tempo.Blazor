@@ -344,6 +344,10 @@ export function activate(element, id, escapeHandler, closeOnEscape, restoreTarge
         const first = list[0];
         const last = list[list.length - 1];
         const active = document.activeElement;
+        // Nested TmOverlayPanel popovers stay DOM descendants (promote paints in the top
+        // layer; it does not reparent). contains(active) already treats their filter/list
+        // as inside this trap — do not add an aria-controls ownership walk without a RED
+        // where a Tempo panel actually left the tree (BeautyFans ownedPopovers).
         // Focus can sit on a -1 item the cycle list excludes (a roving item focused by the arrows
         // before the menu re-roved its tab stop). The browser's native Tab would skip the -1 items
         // and, the page being inert, drop focus to <body> — so walk the next/previous TAB STOP in

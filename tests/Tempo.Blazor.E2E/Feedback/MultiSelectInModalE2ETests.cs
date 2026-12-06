@@ -33,9 +33,24 @@ public sealed class MultiSelectInModalE2ETests : WasmTestBase
             await popup.EvaluateAsync<bool>("el => el.matches(':popover-open') || !!el.closest('[popover]:popover-open')"),
             "nested MultiSelect popup under TmModal must reach :popover-open (N8).");
 
+        Assert.IsTrue(
+            await popup.EvaluateAsync<bool>("el => !!el.closest('.tm-modal-overlay')"),
+            "promote paints in the top layer without reparenting the popup out of the modal trap.");
+
         var filter = popup.Locator(".tm-multiselect__filter-input");
         await filter.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
         await Assertions.Expect(filter).ToBeFocusedAsync();
+
+        var filterInsideTrap = await page.EvaluateAsync<bool>(
+            """
+            () => {
+                const filter = document.querySelector('.tm-multiselect__filter-input');
+                const trap = document.querySelector('.tm-modal-overlay [data-tm-focus-trap-active], .tm-modal-overlay .tm-focus-scope');
+                return !!(filter && trap && trap.contains(filter));
+            }
+            """);
+        Assert.IsTrue(filterInsideTrap,
+            "the focused MultiSelect filter stays inside the modal trap tree (no ownedPopovers helper).");
 
         await popup.GetByRole(AriaRole.Option, new() { Name = "Alpha" }).ClickAsync();
         await Assertions.Expect(dialog.Locator(".tm-multiselect__chip")).ToContainTextAsync("Alpha");

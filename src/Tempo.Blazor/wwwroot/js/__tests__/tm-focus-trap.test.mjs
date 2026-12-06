@@ -2395,3 +2395,52 @@ test('a pointerdown outside the exempt surfaces clears the recorded exempt focus
         'the click already explained the lost focus — the timed removal must not move it');
     assert.equal(input.focusCalls, 1, 'the initial move only — the stale record must not recover');
 });
+
+// ── Fáze 4 / N8: a nested overlay popover stays a DOM descendant ──────────────
+// Tempo promote() lifts the panel into the browser top layer for PAINT, but does
+// not reparent it. BeautyFans ownedPopovers (aria-controls / popovertarget) exists
+// because that host assumed a top-layer popover left the modal's tree — it does
+// not, so element.contains(active) already treats the filter/list as inside the
+// trap. These guards pin that topology: do not add an ownership helper without a
+// RED where a Tempo panel is actually reparented.
+
+test('a descendant overlay popover is inside the modal trap: Tab wraps, the popover is not inerted', () => {
+    const body = element();
+    const page = element(body);
+    const overlay = element(body);
+    const scope = element(overlay);
+    const trigger = element(scope);
+    const popup = element(scope);
+    popup.toggleAttribute('popover', true);
+    const filter = element(popup);
+    scope.querySelectorAll = () => [trigger, filter];
+    installDom(body);
+
+    activate(scope, 'modal', null, false, null, true);
+
+    assert.equal(page.hasAttribute('inert'), true, 'the page behind the modal is inert');
+    assert.equal(popup.hasAttribute('inert'), false,
+        'the nested popover is a descendant of the trap, not a sibling the inert walk visits');
+    assert.equal(scope.contains(filter), true,
+        'promote does not reparent: the filter stays a descendant the trap already owns');
+
+    trigger.focusCalls = 0;
+    document.activeElement = filter;
+    const tab = { key: 'Tab', shiftKey: false, preventDefault() { tab.prevented = true; } };
+    scope.dispatch('keydown', tab);
+
+    assert.equal(tab.prevented, true, 'Tab on the last stop inside the nested popover cycles inside the modal');
+    assert.equal(trigger.focusCalls, 1, 'the wrap lands on the first modal tab stop, not on the inert page');
+});
+
+test('focusWithin a modal trap is true while focus sits in a descendant overlay popover', () => {
+    const body = element();
+    const scope = element(body);
+    const popup = element(scope);
+    const filter = element(popup);
+    installDom(body);
+
+    document.activeElement = filter;
+    assert.equal(focusWithin(scope), true,
+        'a nested TmOverlayPanel that stayed in the modal tree counts as inside the trap');
+});

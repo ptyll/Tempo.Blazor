@@ -1514,5 +1514,13 @@
   "TmFormsDemo_TextAreaExpandControlled": "Controlled (bind-Expanded)",
   "TmFormsDemo_TextAreaExpandControlledHint": "The host owns the open state: the button only requests it.",
   "TmFormsDemo_TextAreaExpandControlledOpen": "Open from outside",
-  "TmFormsDemo_TextAreaExpandState": "Expanded: {0}"
+  "TmFormsDemo_TextAreaExpandState": "Expanded: {0}",
+  "TmDemo_OverlayOpenDialog": "Open dialog with MultiSelect",
+  "TmDemo_OverlayDialogTitle": "Inputs in a dialog",
+  "TmDemo_OverlayDialogBody": "A MultiSelect inside a Custom TmDialog.",
+  "TmDemo_OverlayDialogMultiSelectPlaceholder": "Pick items inside the dialog...",
+  "TmDemo_OverlayModalTimeLabel": "Time inside the modal",
+  "TmDemo_OverlayModalFilterPlaceholder": "Pick an option inside the modal...",
+  "TmDemo_OverlayModalEntityLabel": "Person inside the modal",
+  "TmDemo_OverlayModalEntityPlaceholder": "Search a person..."
 }

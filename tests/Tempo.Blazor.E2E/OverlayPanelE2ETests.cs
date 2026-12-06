@@ -181,6 +181,19 @@ public class OverlayPanelE2ETests : WasmTestBase
             """);
         Assert.AreEqual("hit", hit,
             "elementFromPoint over the panel should hit the panel itself (top layer above modal)");
+
+        // Fáze 4 / N8: top-layer paint must not reparent the panel. Native
+        // element.contains() on the modal trap then already owns Tab/Escape.
+        var stillInsideModal = await page.EvaluateAsync<bool>(
+            """
+            () => {
+                const panel = document.querySelector('[data-testid="overlay-panel-modal"]');
+                const modal = document.querySelector('.tm-modal-overlay');
+                return !!(panel && modal && modal.contains(panel));
+            }
+            """);
+        Assert.IsTrue(stillInsideModal,
+            "nested overlay popover under TmModal stays a DOM descendant (promote does not reparent)");
     }
 
     [TestMethod]
