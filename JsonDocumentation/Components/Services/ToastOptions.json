@@ -5,6 +5,14 @@
   "description": "Configuration for a toast shown through Show. Purely additive over the classic ShowSuccess/ShowInfo/ShowWarning/ShowError helpers: every property is optional and the defaults reproduce a classic info toast.",
   "packageId": "Tempo.Blazor",
   "sourcePath": "src/Tempo.Blazor/Services/ToastOptions.cs",
-  "documentationStatus": "generated",
+  "documentationStatus": "authored",
+  "members": [
+    {
+      "name": "TestId",
+      "kind": "Property",
+      "type": "string?",
+      "description": "Optional host test id. When set, the visible .tm-toast card root gets data-testid=\"{TestId}\" and .tm-toast-message gets data-testid=\"{TestId}-message\". Live regions stay untagged. Defaults to null."
+    }
+  ],
   "itemName": "ToastOptions"
 }

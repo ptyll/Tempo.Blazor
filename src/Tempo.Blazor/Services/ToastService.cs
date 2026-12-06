@@ -51,6 +51,13 @@ public sealed record ToastInstance
     /// removed. Defaults to <c>false</c>.
     /// </summary>
     public bool IsLoading { get; init; }
+
+    /// <summary>
+    /// Optional host test id copied from <see cref="ToastOptions.TestId"/> /
+    /// <see cref="ToastPromiseOptions.TestId"/>. The container paints it on the card root and
+    /// the message node; live regions stay untagged.
+    /// </summary>
+    public string? TestId { get; init; }
 }
 
 /// <summary>
@@ -257,6 +264,7 @@ public sealed class ToastService : IDisposable
             IsLoading = true,
             Key = options.Key,
             Politeness = options.Politeness,
+            TestId = options.TestId,
         });
         var owner = GetRevision(id);
         T result;
@@ -575,6 +583,7 @@ public sealed class ToastService : IDisposable
             Politeness = options.Politeness ?? (options.Severity is ToastSeverity.Warning or ToastSeverity.Error
                 ? ToastPoliteness.Assertive
                 : ToastPoliteness.Polite),
+            TestId = options.TestId,
         };
 
     /// <summary>

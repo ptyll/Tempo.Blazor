@@ -18456,7 +18456,7 @@
           "kind": "Component",
           "category": "Feedback",
           "namespace": "Tempo.Blazor.Components.Feedback",
-          "description": "Fixed-position container that renders toast notifications from the injected ToastService. Supports six screen positions, auto-dismiss with animated progress bars, an optional collapsed-deck presentation and swipe-to-dismiss (touch/pen).",
+          "description": "Fixed-position container that renders toast notifications from the injected ToastService. Supports six screen positions, auto-dismiss with animated progress bars, an optional collapsed-deck presentation and swipe-to-dismiss (touch/pen). ToastOptions.TestId tags the visible card and message; the persistent live regions stay untagged.",
           "packageId": "Tempo.Blazor",
           "sourcePath": "src/Tempo.Blazor/Components/Feedback/TmToastContainer.razor",
           "documentationStatus": "merged",
@@ -18545,7 +18545,7 @@
             },
             {
               "title": "Promise toast: loading in place, success or error update",
-              "code": "await ToastService.PromiseAsync(ct => SaveAsync(ct), new ToastPromiseOptions { LoadingMessage = \"Saving…\", SuccessMessage = _ => \"Saved\", ErrorMessage = ex => $\"Save failed: {ex.Message}\" });"
+              "code": "await ToastService.PromiseAsync(ct => SaveAsync(ct), new ToastPromiseOptions { LoadingMessage = \"Saving…\", SuccessMessage = _ => \"Saved\", ErrorMessage = ex => $\"Save failed: {ex.Message}\", TestId = \"save-flow\" });"
             },
             {
               "title": "Collapsed deck at the top center",
@@ -29522,7 +29522,7 @@
           "kind": "Component",
           "category": "Notifications",
           "namespace": "Tempo.Blazor.Components.Notifications",
-          "description": "Notification bell icon button backed by ITmNotificationService. It shows unread count, loads recipient notifications on demand, supports unread filtering, and marks individual or all notifications as read through the shared service. The panel stays the anchored popover at every width unless the host opts into the shared mobile bottom sheet through MobilePresentation.",
+          "description": "Notification bell icon button backed by ITmNotificationService. The badge is GetUnreadCountAsync (global unread), not the unread count of the 50-item dropdown window. Opening the panel, marking one item read, or marking all read re-queries the global count. The panel stays the anchored popover at every width unless the host opts into the shared mobile bottom sheet through MobilePresentation.",
           "packageId": "Tempo.Blazor",
           "sourcePath": "src/Tempo.Blazor/Components/Notifications/TmNotificationBell.razor",
           "documentationStatus": "merged",
@@ -36633,7 +36633,15 @@
           "description": "Describes a single toast notification instance.",
           "packageId": "Tempo.Blazor",
           "sourcePath": "src/Tempo.Blazor/Services/ToastService.cs",
-          "documentationStatus": "merged"
+          "documentationStatus": "merged",
+          "members": [
+            {
+              "name": "TestId",
+              "kind": "Property",
+              "type": "string?",
+              "description": "Optional host test id copied from ToastOptions.TestId / ToastPromiseOptions.TestId. The container paints it on the card root and the message node; live regions stay untagged."
+            }
+          ]
         },
         {
           "itemName": "ToastOptions",
@@ -36643,7 +36651,15 @@
           "description": "Configuration for a toast shown through Show. Purely additive over the classic ShowSuccess/ShowInfo/ShowWarning/ShowError helpers: every property is optional and the defaults reproduce a classic info toast.",
           "packageId": "Tempo.Blazor",
           "sourcePath": "src/Tempo.Blazor/Services/ToastOptions.cs",
-          "documentationStatus": "merged"
+          "documentationStatus": "merged",
+          "members": [
+            {
+              "name": "TestId",
+              "kind": "Property",
+              "type": "string?",
+              "description": "Optional host test id. When set, the visible .tm-toast card root gets data-testid=\"{TestId}\" and .tm-toast-message gets data-testid=\"{TestId}-message\". Live regions stay untagged. Defaults to null."
+            }
+          ]
         },
         {
           "itemName": "ToastPromiseOptions",
@@ -36653,7 +36669,15 @@
           "description": "Configuration for ToastService.PromiseAsync: the three phases of a long-running operation surfaced through ONE toast — a sticky loading state, an in-place update to Success (or Error) when the operation settles. The service stays localization-free: the caller supplies every message.",
           "packageId": "Tempo.Blazor",
           "sourcePath": "src/Tempo.Blazor/Services/ToastOptions.cs",
-          "documentationStatus": "merged"
+          "documentationStatus": "merged",
+          "members": [
+            {
+              "name": "TestId",
+              "kind": "Property",
+              "type": "string?",
+              "description": "Optional host test id applied to every phase of the promise toast (loading, success and error). Same contract as ToastOptions.TestId. Defaults to null."
+            }
+          ]
         },
         {
           "itemName": "ToastService",

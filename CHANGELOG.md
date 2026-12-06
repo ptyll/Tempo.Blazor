@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Added — ToastOptions.TestId (2.17.0, Fáze 7)
+
+- **`ToastOptions.TestId` / `ToastPromiseOptions.TestId` (`string?`, default `null`).** When set, the visible `.tm-toast` card root gets `data-testid="{TestId}"` and `.tm-toast-message` gets `data-testid="{TestId}-message"`. Null/empty omits both. Copied onto `ToastInstance` and kept through in-place `Update` / `PromiseAsync` settle. Live regions (`[data-toast-live]`) stay untagged. Decision `BF-2.17-UPSTREAM-API` §8.
+- **Duplicate toast text is by design.** The card and the persistent polite/assertive live region both carry the announcement (`F10-OVERLAY-TOAST-RERAISE`). Emptying the live region was rejected. Playwright `getByText` / `getByRole('status')` match twice in strict mode — use `page.getByTestId(testId + "-message")`.
+- **Docs.** [toast.md](docs/toast.md) “Testing toasts”; [data-testid-convention.md](docs/data-testid-convention.md); [beautyfans-upstream-2.17-inventory.md](docs/beautyfans-upstream-2.17-inventory.md) Fáze 7.
+
+### Fixed — TmNotificationBell badge used the 50-item window (2.17.0, Fáze 7)
+
+- **`LoadNotificationsAsync` no longer overwrites `_serviceUnreadCount`.** The dropdown still loads `Take = 50`, but the badge relies only on `GetUnreadCountAsync`. Opening the panel with more than 50 unread no longer badges `"50"`. After mark-read and mark-all the bell re-queries `GetUnreadCountAsync`. A slower older count response cannot overwrite a newer one (`LoadUnreadCountAsync` sequence). No new parameter. Decision `BF-2.17-UPSTREAM-API` §11.
+
+### Docs — TmContextMenuItem Enter in WASM (2.17.0, Fáze 7)
+
+- **No product change.** `TmContextMenuItem` remains a native `<button role="menuitem">` with `@onclick` only (N319 close-before-handler). Tempo demo `/feedback` `context-menu-as-child-trigger` + menu-scoped Enter is green (`ContextMenuItemEnterWasmE2ETests`). The original “repro” was a bad test (wrapper click, unscoping menuitem) — BeautyFans-side. Guard kept.
+
 ### Added — sidebar / dropdown / dashboard theming hooks, validation-summary tokens, TmAlert actions wrap (2.17.0, Fáze 6)
 
 - **`--tm-sidebar-item-active-bg` / `--tm-sidebar-item-active-color`.** Defaults `var(--tm-color-primary-subtle)` / `var(--tm-color-primary)` — today's active wash. `.tm-sidebar-nav-item-active` reads the hooks. Re-declared on both dark roots in `tokens-dark.css` so a nested dark region recomputes against the themed primary. Decision `BF-2.17-UPSTREAM-API` §9.

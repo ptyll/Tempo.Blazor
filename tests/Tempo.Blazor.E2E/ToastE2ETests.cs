@@ -504,4 +504,65 @@ public class ToastE2ETests : WasmTestBase
         Assert.AreEqual(0, violations.Length,
             $"the toast container must have no critical/serious a11y violations: {string.Join(" | ", violations)}");
     }
+
+    [TestMethod]
+    [Description("2.17 Fáze 7: ToastOptions.TestId lands on the card and message; live regions stay untagged")]
+    public async Task Toast_TestId_LandsOnCardAndMessage_NotOnLiveRegions()
+    {
+        var page = await OpenPageAsync();
+        await page.GetByTestId("toast-testid-hook").ClickAsync();
+
+        var card = page.GetByTestId("save-toast");
+        await card.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = LongTimeout });
+        Assert.AreEqual(1, await card.CountAsync(), "the card root is uniquely tagged");
+        Assert.IsTrue(await card.EvaluateAsync<bool>("el => el.classList.contains('tm-toast')"));
+
+        var message = page.GetByTestId("save-toast-message");
+        Assert.AreEqual(1, await message.CountAsync(),
+            "getByTestId(testId + \"-message\") is the unique locator — getByText would match the live region too");
+        StringAssert.Contains(await message.InnerTextAsync(), "Saved with a test id");
+
+        Assert.IsNull(await page.Locator("[data-toast-live='polite']").GetAttributeAsync("data-testid"));
+        Assert.IsNull(await page.Locator("[data-toast-live='assertive']").GetAttributeAsync("data-testid"));
+        Assert.AreEqual("Saved with a test id",
+            (await page.Locator("[data-toast-live='polite']").InnerTextAsync()).Trim(),
+            "duplicate text in the live region is by design");
+
+        var violations = await AxeScan.RunAsync(page, ".tm-toast-container");
+        Assert.AreEqual(0, violations.Length,
+            $"TestId toast must have no critical/serious a11y violations: {string.Join(" | ", violations)}");
+        await AssertNoBlazorErrorUiAsync(page);
+    }
+
+    [TestMethod]
+    [Description("2.17 Fáze 7: diagnostic 1440/390 light/dark captures of the TestId toast (gitignored TestResults)")]
+    public async Task Toast_TestId_Screenshots_1440And390_LightAndDark()
+    {
+        var shotDir = Path.Combine(TestContextHelper.RepositoryRoot, "tests", "Tempo.Blazor.E2E", "TestResults", "toast-testid");
+        Directory.CreateDirectory(shotDir);
+
+        foreach (var (width, height, size) in new[] { (1440, 900, "1440"), (390, 844, "390") })
+        {
+            foreach (var dark in new[] { false, true })
+            {
+                var page = await OpenPageAsync(width, height, dark: dark);
+                await page.GetByTestId("toast-testid-hook").ClickAsync();
+                var card = page.GetByTestId("save-toast");
+                await card.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = LongTimeout });
+                await WaitAnimationsAsync(card);
+
+                var theme = dark ? "dark" : "light";
+                var path = Path.Combine(shotDir, $"toast-testid-{size}-{theme}.png");
+                await page.ScreenshotAsync(new PageScreenshotOptions
+                {
+                    Path = path,
+                    Type = ScreenshotType.Png,
+                    FullPage = false,
+                    Timeout = 60_000
+                });
+                Assert.IsTrue(new FileInfo(path).Length > 2 * 1024);
+                await AssertNoBlazorErrorUiAsync(page);
+            }
+        }
+    }
 }

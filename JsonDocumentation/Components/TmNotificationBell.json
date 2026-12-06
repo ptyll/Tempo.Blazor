@@ -2,7 +2,7 @@
   "itemName": "TmNotificationBell",
   "kind": "Component",
   "category": "Notifications",
-  "description": "Notification bell icon button backed by ITmNotificationService. It shows unread count, loads recipient notifications on demand, supports unread filtering, and marks individual or all notifications as read through the shared service. The panel stays the anchored popover at every width unless the host opts into the shared mobile bottom sheet through MobilePresentation.",
+  "description": "Notification bell icon button backed by ITmNotificationService. The badge is GetUnreadCountAsync (global unread), not the unread count of the 50-item dropdown window. Opening the panel, marking one item read, or marking all read re-queries the global count. The panel stays the anchored popover at every width unless the host opts into the shared mobile bottom sheet through MobilePresentation.",
   "requiredImports": [
     "@using Tempo.Blazor.Abstractions.Shared",
     "@using Tempo.Blazor.Components.Notifications"

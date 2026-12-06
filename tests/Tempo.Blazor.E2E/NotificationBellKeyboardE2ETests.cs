@@ -55,5 +55,9 @@ public class NotificationBellKeyboardE2ETests : WasmTestBase
             .Locator(".tm-notification-bell__item--unread").CountAsync();
         Assert.AreEqual(unreadBefore - 1, unreadAfter,
             "one Enter marks exactly the focused entry read — no double fire, no dead key");
+
+        var violations = await AxeScan.RunAsync(page, "[data-testid='feedback-bell-mobile']");
+        Assert.AreEqual(0, violations.Length,
+            $"open TmNotificationBell must have no critical/serious a11y violations: {string.Join(" | ", violations)}");
     }
 }

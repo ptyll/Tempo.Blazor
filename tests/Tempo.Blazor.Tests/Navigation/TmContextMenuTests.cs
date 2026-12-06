@@ -200,6 +200,47 @@ public class TmContextMenuTests : LocalizationTestBase
 
         var item = cut.Find("[role='menuitem']");
         item.ClassList.Should().Contain("tm-context-menu__item--disabled");
+        item.HasAttribute("disabled").Should().BeTrue();
+    }
+
+    [Fact]
+    public void ContextMenuItem_Disabled_Click_DoesNotFireOnClick()
+    {
+        var clicked = 0;
+        var cut = Render<TmContextMenu>(p => p
+            .Add(x => x.Trigger, (RenderFragment)(b => b.AddMarkupContent(0, "<button>Menu</button>")))
+            .AddChildContent<TmContextMenuItem>(mi => mi
+                .Add(x => x.Label, "Locked")
+                .Add(x => x.Disabled, true)
+                .Add(x => x.OnClick, EventCallback.Factory.Create(this, () => clicked++))));
+
+        cut.Find(".tm-context-menu__trigger").Click();
+        cut.Find("[role='menuitem']").Click();
+
+        clicked.Should().Be(0, "a disabled menuitem must not invoke OnClick");
+        cut.FindAll("[role='menu']").Should().NotBeEmpty("the menu stays open when the item is disabled");
+    }
+
+    [Fact]
+    public void ContextMenuItem_IsANativeButton_WithoutEnterOrSpaceEmulation()
+    {
+        // Fáze 7: Enter/Space on TmContextMenuItem is the browser's native <button> activation
+        // (no @onkeydown). bUnit cannot synthesize that click; the WASM proof is
+        // ContextMenuItemEnterWasmE2ETests (green on Tempo HEAD — BeautyFans-side cause).
+        var cut = Render<TmContextMenu>(p => p
+            .Add(x => x.Trigger, (RenderFragment)(b => b.AddMarkupContent(0, "<button>Menu</button>")))
+            .AddChildContent<TmContextMenuItem>(mi => mi
+                .Add(x => x.Label, "Edit")));
+
+        cut.Find(".tm-context-menu__trigger").Click();
+        var item = cut.Find("[role='menuitem']");
+        item.TagName.Should().Be("BUTTON");
+        item.Invoking(i => i.KeyDown(new KeyboardEventArgs { Key = "Enter" }))
+            .Should().Throw<MissingEventHandlerException>(
+                "Enter must not be emulated — the native button delivers the click");
+        item.Invoking(i => i.KeyDown(new KeyboardEventArgs { Key = " " }))
+            .Should().Throw<MissingEventHandlerException>(
+                "Space must not be emulated — the native button delivers the click");
     }
 
     [Fact]

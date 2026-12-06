@@ -41,7 +41,15 @@
             <TmButton Variant="ButtonVariant.Danger" Size="ButtonSize.Sm" OnClick="@(() => Toast.ShowError("Error toast!", "Error"))">Show Error</TmButton>
             <TmButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Sm" OnClick="@(() => Toast.ShowWarning("Warning toast!"))">Show Warning</TmButton>
             <TmButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Sm" OnClick="@(() => Toast.ShowInfo("Info toast!"))">Show Info</TmButton>
+            <TmButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Sm"
+                      data-testid="toast-testid-hook"
+                      OnClick="@(() => Toast.Show(new ToastOptions { Message = Loc["TmDemo_ToastTestIdMessage"], TestId = "save-toast", Duration = 0 }))">
+                @Loc["TmDemo_ToastTestIdButton"]
+            </TmButton>
         </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-3">
+            @Loc["TmDemo_ToastTestIdHint"]
+        </p>
     </div>
 </section>
 

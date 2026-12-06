@@ -35,6 +35,7 @@ Toast.Show(new ToastOptions
     Duration = 10_000,
     Action = new ToastAction { Label = "Undo", OnClick = OnUndoAsync },
     Content = builder => { /* RenderFragment below the message */ },
+    TestId = "save-toast", // .tm-toast + .tm-toast-message data-testid
 });
 
 // Built-in Undo action (10 s default, label via the TmToast_Undo localization key).
@@ -63,6 +64,7 @@ try
             SuccessTitle = "Done",
             ErrorMessage = ex => $"Save failed: {ex.Message}",
             Key = "save-flow",          // a re-run replaces the pending toast
+            TestId = "save-flow",       // card + message stay locatable through loading → settle
         });
 }
 catch (SaveException)
@@ -85,6 +87,7 @@ catch (SaveException)
 | `ErrorDuration` | `int` (ms) | `8000` | Duration of the error phase; `<= 0` makes it sticky. |
 | `Key` | `string?` | `null` | Dedupe key of the whole flow — a re-run with the same key replaces the pending toast in place instead of stacking a second one. |
 | `Politeness` | `ToastPoliteness?` | `null` (derives from severity per phase — the error phase is assertive) | Live-region politeness applied to every phase. |
+| `TestId` | `string?` | `null` | Host test id applied to every phase. Same contract as `ToastOptions.TestId`. |
 
 ### Updating a toast in place
 
@@ -125,6 +128,29 @@ in place, so the toast never jumps in the stack.
   a horizontal drag past 40 % of the card width (or a fast flick) dismisses; below the threshold
   the card animates back. Vertical intent is vetoed so `touch-action: pan-y` scrolling stays
   native. The close button and Escape remain the always-available alternative (WCAG 2.5.7).
+
+## Testing toasts
+
+`ToastOptions.TestId` / `ToastPromiseOptions.TestId` (`string?`, default `null`) is the host
+hook for Playwright. When set, the visible `.tm-toast` card root gets
+`data-testid="{TestId}"` and `.tm-toast-message` gets `data-testid="{TestId}-message"`.
+Null or empty omits both attributes. The two persistent live regions
+(`[data-toast-live]`) are **never** tagged — they stay the 2.16 announcement surface.
+
+The same message text is duplicated by design: once on the card, once in the polite or
+assertive live region (`F10-OVERLAY-TOAST-RERAISE`). Emptying the live region after the
+announcement was rejected. In Playwright strict mode `getByText` / `getByRole('status')`
+therefore match twice. Use the unique message hook:
+
+```ts
+await page.getByTestId('save-toast-message').waitFor();
+// BeautyFans helper shape:
+// toastMessage(page, testId) => page.getByTestId(`${testId}-message`)
+```
+
+`TmToastContainer` does not inherit `TmComponentBase`; there is no component-level
+`DataTestId`. The test id is per toast, copied onto `ToastInstance` and kept through
+in-place `Update` / promise settle.
 
 ## Live regions & politeness
 

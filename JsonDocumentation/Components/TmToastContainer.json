@@ -2,7 +2,7 @@
   "itemName": "TmToastContainer",
   "kind": "Component",
   "category": "Feedback",
-  "description": "Fixed-position container that renders toast notifications from the injected ToastService. Supports six screen positions, auto-dismiss with animated progress bars, an optional collapsed-deck presentation and swipe-to-dismiss (touch/pen).",
+  "description": "Fixed-position container that renders toast notifications from the injected ToastService. Supports six screen positions, auto-dismiss with animated progress bars, an optional collapsed-deck presentation and swipe-to-dismiss (touch/pen). ToastOptions.TestId tags the visible card and message; the persistent live regions stay untagged.",
   "requiredImports": [
     "@using Tempo.Blazor.Components.Feedback"
   ],
@@ -88,7 +88,7 @@
     },
     {
       "title": "Promise toast: loading in place, success or error update",
-      "code": "await ToastService.PromiseAsync(ct => SaveAsync(ct), new ToastPromiseOptions { LoadingMessage = \"Saving…\", SuccessMessage = _ => \"Saved\", ErrorMessage = ex => $\"Save failed: {ex.Message}\" });"
+      "code": "await ToastService.PromiseAsync(ct => SaveAsync(ct), new ToastPromiseOptions { LoadingMessage = \"Saving…\", SuccessMessage = _ => \"Saved\", ErrorMessage = ex => $\"Save failed: {ex.Message}\", TestId = \"save-flow\" });"
     },
     {
       "title": "Collapsed deck at the top center",

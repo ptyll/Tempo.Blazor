@@ -29,6 +29,10 @@ second invocation landed on the re-focused trigger and re-opened the panel the k
 `tabindex="0"` element that answers only to the mouse is a keyboard trap. They keep their
 `@onkeydown` Enter/Space → action handlers (e.g. `TmDataTable`/`TmMultiViewList` rows, the
 `TmContextMenu` trigger, the `TmMultiSelect` combobox trigger when it carries no filter input).
+`TmContextMenuItem` is a native `<button role="menuitem">` with `@onclick` only — Enter/Space
+are the browser's click (no `@onkeydown`). The WASM proof is `ContextMenuItemEnterWasmE2ETests`
+on `/feedback` (`context-menu-as-child-trigger`); a wrapper-click / unscoping-menuitem test is
+not a product bug. N319 still closes the menu before `OnClick`.
 
 **Space fires on keyup, Enter on keydown — match the native split, and guard Enter's repeat.**
 A `div[role="button"]`'s keydown handler must not react to Space (the browser's default action

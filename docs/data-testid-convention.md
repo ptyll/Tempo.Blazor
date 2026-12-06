@@ -65,3 +65,16 @@ can disambiguate their internal ids:
 sweep over every library `.razor`: any `data-testid` whose value does not start with `@`
 (a literal, or a mixed `foo-@bar` value that would not be prefixable) fails the build.
 Demo/app projects (`*.Demo*`, `ReportServer.Web`) are out of scope.
+
+## Exception: per-toast `ToastOptions.TestId`
+
+`TmToastContainer` does **not** inherit `TmComponentBase`. Hosts do not set `DataTestId` on
+the container. The test id is per toast:
+
+- `ToastOptions.TestId` / `ToastPromiseOptions.TestId` → `.tm-toast` `data-testid="{TestId}"`
+- `.tm-toast-message` → `data-testid="{TestId}-message"`
+- live regions stay untagged (the announcement text is duplicated there — see
+  [toast.md](toast.md) “Testing toasts”)
+
+The markup still `@`-binds those values (`data-testid="@toast.TestId"`), so the K9 guard
+passes. Use `page.getByTestId(testId + "-message")`, never `getByText`, in Playwright.

@@ -279,6 +279,78 @@ public class TmToastTests : LocalizationTestBase
         cut.Find("[data-toast-live='assertive']").TextContent.Trim().Should().BeEmpty();
     }
 
+    // ── 2.17 TestId hook (BF-2.17-UPSTREAM-API §8) ──
+
+    [Fact]
+    public void Container_TestId_LandsOnCardRootAndMessage_NotOnLiveRegions()
+    {
+        var cut = Render<TmToastContainer>();
+        var svc = Services.GetRequiredService<ToastService>();
+
+        svc.Show(new ToastOptions
+        {
+            Message = "Saved with a test id",
+            TestId = "save-toast",
+            Duration = 0,
+        });
+        cut.Render();
+
+        var card = cut.Find(".tm-toast");
+        card.GetAttribute("data-testid").Should().Be("save-toast",
+            "ToastOptions.TestId lands on the visible .tm-toast card root");
+        var message = cut.Find(".tm-toast-message");
+        message.GetAttribute("data-testid").Should().Be("save-toast-message",
+            "the visible .tm-toast-message is namespaced as {TestId}-message");
+        message.TextContent.Trim().Should().Be("Saved with a test id");
+
+        cut.FindAll("[data-testid='save-toast']").Should().HaveCount(1);
+        cut.FindAll("[data-testid='save-toast-message']").Should().HaveCount(1,
+            "the recommended Playwright locator page.getByTestId(testId + \"-message\") is unique");
+
+        cut.Find("[data-toast-live='polite']").GetAttribute("data-testid")
+            .Should().BeNull("live regions stay untagged — 2.16 persistent live region is unchanged");
+        cut.Find("[data-toast-live='assertive']").GetAttribute("data-testid")
+            .Should().BeNull();
+    }
+
+    [Fact]
+    public void Container_TestId_MessageTextIsDuplicatedInTheLiveRegion_ByDesign()
+    {
+        var cut = Render<TmToastContainer>();
+        var svc = Services.GetRequiredService<ToastService>();
+
+        svc.Show(new ToastOptions
+        {
+            Message = "Saved with a test id",
+            TestId = "save-toast",
+            Duration = 0,
+        });
+        cut.Render();
+
+        cut.WaitForAssertion(() =>
+            cut.Find("[data-toast-live='polite']").TextContent.Trim()
+                .Should().Be("Saved with a test id"));
+
+        cut.FindAll("div").Count(n => n.TextContent.Trim() == "Saved with a test id")
+            .Should().BeGreaterThanOrEqualTo(2,
+                "getByText matches the card AND the sr-only live region — use data-testid, not getByText");
+        cut.Find(".tm-toast-message").TextContent.Trim().Should().Be("Saved with a test id");
+        cut.Find("[data-toast-live='polite']").TextContent.Trim().Should().Be("Saved with a test id");
+    }
+
+    [Fact]
+    public void Container_WithoutTestId_EmitsNoDataTestIdOnCardOrMessage()
+    {
+        var cut = Render<TmToastContainer>();
+        var svc = Services.GetRequiredService<ToastService>();
+
+        svc.ShowInfo("FYI");
+        cut.Render();
+
+        cut.Find(".tm-toast").GetAttribute("data-testid").Should().BeNull();
+        cut.Find(".tm-toast-message").GetAttribute("data-testid").Should().BeNull();
+    }
+
     [Fact]
     public void Container_Error_AnnouncesInTheAssertiveRegion()
     {

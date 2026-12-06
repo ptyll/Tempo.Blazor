@@ -139,6 +139,8 @@
     private bool _hasNew;
     private bool _showOnlyUnread;
     private int _serviceUnreadCount;
+    /// <summary>Monotonic load id so a slower older GetUnreadCountAsync cannot overwrite a newer one.</summary>
+    private int _unreadCountLoadSeq;
     private List<TmNotification> _notifications = new();
     private ElementReference _rootRef;
     private ElementReference _buttonRef;
@@ -238,18 +240,24 @@
             RecipientUserId = CurrentUserId,
             Take = 50
         })).ToList();
-        _serviceUnreadCount = _notifications.Count(n => !n.IsRead);
+        // The 50-item window is the list, not the badge. UnreadCount stays the global
+        // GetUnreadCountAsync value (BF-2.17-UPSTREAM-API §11).
     }
 
     private async Task LoadUnreadCountAsync()
     {
-        _serviceUnreadCount = await NotificationService.GetUnreadCountAsync(CurrentUserId);
+        var seq = ++_unreadCountLoadSeq;
+        var count = await NotificationService.GetUnreadCountAsync(CurrentUserId);
+        if (seq != _unreadCountLoadSeq)
+            return;
+        _serviceUnreadCount = count;
     }
 
     private async Task MarkAllReadAsync()
     {
         await NotificationService.MarkAllAsReadAsync(CurrentUserId);
         await LoadNotificationsAsync();
+        await LoadUnreadCountAsync();
     }
 
     private async Task OnItemClickAsync(TmNotification notification)
@@ -261,6 +269,7 @@
             Navigation.NavigateTo(notification.ActionUrl);
 
         await LoadNotificationsAsync();
+        await LoadUnreadCountAsync();
     }
 
     [Inject] private IServiceProvider Services { get; set; } = default!;

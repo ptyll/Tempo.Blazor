@@ -37,6 +37,7 @@
         <div @key="toast.Id"
              class="tm-toast tm-toast--@sev @(paused ? "tm-toast--paused" : null) @(toast.IsLoading ? "tm-toast--loading" : null) @(deckCollapsed ? "tm-toast--deck-collapsed" : null)"
              data-toast-id="@toast.Id"
+             data-testid="@(string.IsNullOrEmpty(toast.TestId) ? null : toast.TestId)"
              @onmouseenter="() => Pause(toast)"
              @onmouseleave="() => Resume(toast)"
              @onfocusin="() => Pause(toast)"
@@ -59,7 +60,7 @@
                     {
                         <div class="tm-toast-title">@toast.Title</div>
                     }
-                    <div class="tm-toast-message">@toast.Message</div>
+                    <div class="tm-toast-message" data-testid="@ToastMessageTestId(toast)">@toast.Message</div>
                     @if (toast.Content is not null)
                     {
                         <div class="tm-toast-custom">@toast.Content</div>
@@ -135,6 +136,9 @@
             .Take(MaxVisible)
             .Reverse()
             .ToList();
+
+    private static string? ToastMessageTestId(ToastInstance toast)
+        => string.IsNullOrEmpty(toast.TestId) ? null : $"{toast.TestId}-message";
 
     private string PositionClass => Position switch
     {

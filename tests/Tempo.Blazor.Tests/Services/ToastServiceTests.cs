@@ -89,6 +89,35 @@ public class ToastServiceTests
     }
 
     [Fact]
+    public void Show_CopiesTestIdOntoTheInstance()
+    {
+        var svc = new ToastService();
+        svc.Show(new ToastOptions { Message = "Hooked", TestId = "save-toast" });
+
+        svc.Toasts.Should().HaveCount(1);
+        svc.Toasts[0].TestId.Should().Be("save-toast");
+    }
+
+    [Fact]
+    public async Task PromiseAsync_CopiesTestIdOntoTheLoadingAndSettledToast()
+    {
+        var svc = new ToastService();
+        await svc.PromiseAsync(
+            _ => Task.FromResult(1),
+            new ToastPromiseOptions
+            {
+                LoadingMessage = "Saving…",
+                SuccessMessage = _ => "Saved",
+                TestId = "save-flow",
+            });
+
+        svc.Toasts.Should().HaveCount(1);
+        svc.Toasts[0].TestId.Should().Be("save-flow",
+            "ToastPromiseOptions.TestId is the same hook through loading and the in-place settle");
+        svc.Toasts[0].Message.Should().Be("Saved");
+    }
+
+    [Fact]
     public void OnChange_FiresOnRemove()
     {
         var svc = new ToastService();

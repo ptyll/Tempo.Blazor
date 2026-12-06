@@ -51,6 +51,15 @@ public sealed record ToastOptions
     /// <see cref="Duration"/> — it stays until updated or removed. Defaults to <c>false</c>.
     /// </summary>
     public bool IsLoading { get; init; }
+
+    /// <summary>
+    /// Optional host test id. When set, the visible <c>.tm-toast</c> card root gets
+    /// <c>data-testid="{TestId}"</c> and <c>.tm-toast-message</c> gets
+    /// <c>data-testid="{TestId}-message"</c>. The persistent live regions are never tagged
+    /// (the announcement text is duplicated there by design — use the message test id, not
+    /// <c>getByText</c>). Defaults to <c>null</c>.
+    /// </summary>
+    public string? TestId { get; init; }
 }
 
 /// <summary>
@@ -108,6 +117,13 @@ public sealed record ToastPromiseOptions
     /// (the error phase is announced assertively).
     /// </summary>
     public ToastPoliteness? Politeness { get; init; }
+
+    /// <summary>
+    /// Optional host test id applied to every phase of the promise toast (loading, success and
+    /// error). Same contract as <see cref="ToastOptions.TestId"/>: the card root and
+    /// <c>.tm-toast-message</c> are tagged; live regions are not. Defaults to <c>null</c>.
+    /// </summary>
+    public string? TestId { get; init; }
 }
 
 /// <summary>

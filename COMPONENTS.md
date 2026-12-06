@@ -2364,6 +2364,8 @@ Kontejner pro toast notifikace (umístěte jednou v layoutu).
 | `tm-toast-body` / `-icon` / `-content` / `-title` / `-message` | Části |
 | `tm-toast-dismiss` / `tm-toast-progress` / `tm-toast-progress-bar` | Ovládání |
 
+`ToastOptions.TestId` / `ToastPromiseOptions.TestId` (`string?`) namaluje `data-testid` na kořen `.tm-toast` a `{TestId}-message` na `.tm-toast-message`. Persistentní live regiony (`data-toast-live`) se netagují — text je tam duplicitní záměrně, v Playwright používejte `getByTestId`, ne `getByText`. Kontejner nedědí `TmComponentBase`.
+
 #### Parametry
 
 | Parametr | Typ | Výchozí | Popis |
@@ -2388,7 +2390,7 @@ Kontejner pro toast notifikace (umístěte jednou v layoutu).
 
 ### TmNotificationBell
 
-Ikona zvonečku s počtem notifikací a rozbalovacím seznamem.
+Ikona zvonečku s počtem notifikací a rozbalovacím seznamem. Badge čte globální `ITmNotificationService.GetUnreadCountAsync`, ne počet unread v 50-položkovém okně dropdownu. Po označení jedné / všech se count znovu dotáže služby. Žádný parametr `UnreadCount`.
 
 #### CSS třídy
 
@@ -2415,23 +2417,17 @@ Ikona zvonečku s počtem notifikací a rozbalovacím seznamem.
 
 | Parametr | Typ | Výchozí | Popis |
 |----------|-----|---------|-------|
-| `Notifications` | `IReadOnlyList<INotificationItem>` | `[]` | Seznam notifikací |
-| `OnMarkAsRead` | `EventCallback<string>` | — | Označit jako přečtené |
-| `OnMarkAllRead` | `EventCallback` | — | Označit vše jako přečtené |
-| `MaxVisible` | `int` | `10` | Max. viditelných |
-| `OnNotificationClick` | `EventCallback<INotificationItem>` | — | Klik na notifikaci |
-| `Disabled` | `bool` | `false` | Zakáže zvoneček |
+| `CurrentUserId` | `string` | `"demo"` | Recipient id pro `ITmNotificationService` |
+| `OnDropdownOpenChanged` | `EventCallback<bool>` | — | Otevření / zavření panelu |
+| `MobilePresentation` | `PanelPresentation` | `Popover` | `Auto` = bottom sheet na mobilu |
+| `SheetTitle` | `string?` | `null` | Titulek sheetu (jinak lokalizovaný default) |
 | `Class` | `string?` | `null` | Další CSS třídy |
 | `AdditionalAttributes` | `Dictionary<string, object>?` | `null` | Další HTML atributy |
 
 #### Příklady
 
 ```razor
-<TmNotificationBell Notifications="_notifications"
-    OnMarkAsRead="MarkRead"
-    OnMarkAllRead="MarkAllRead"
-    OnNotificationClick="OpenNotification"
-    MaxVisible="10" />
+<TmNotificationBell CurrentUserId="@_currentUserId" />
 ```
 
 ### TmProgressBar
@@ -2714,7 +2710,7 @@ Záložky s obsahem.
 
 ### TmContextMenu + TmContextMenuItem
 
-Kontextové menu (pravé kliknutí).
+Kontextové menu. `TmContextMenuItem` je native `<button role="menuitem">` — Enter/Space doručí prohlížeč (žádné `@onkeydown`). N319: menu se zavře **před** `OnClick`. WASM Enter na položce je green (`ContextMenuItemEnterWasmE2ETests` na `/feedback`).
 
 #### CSS třídy
 

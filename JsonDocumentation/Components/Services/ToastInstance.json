@@ -5,6 +5,14 @@
   "description": "Describes a single toast notification instance.",
   "packageId": "Tempo.Blazor",
   "sourcePath": "src/Tempo.Blazor/Services/ToastService.cs",
-  "documentationStatus": "generated",
+  "documentationStatus": "authored",
+  "members": [
+    {
+      "name": "TestId",
+      "kind": "Property",
+      "type": "string?",
+      "description": "Optional host test id copied from ToastOptions.TestId / ToastPromiseOptions.TestId. The container paints it on the card root and the message node; live regions stay untagged."
+    }
+  ],
   "itemName": "ToastInstance"
 }

@@ -91,9 +91,9 @@
 
 | Položka | Kód handoffu | Tempo soubor:řádek | BeautyFans shim soubor:řádek | Stav | Cílová fáze |
 |---|---|---|---|---|---|
-| Toast kopíruje text do live regionu i `.tm-toast-message`; `ToastOptions` nemá `TestId` | tempo.ts | `TmToastContainer.razor:19-20`; `ToastOptions.cs` (žádný `TestId`, končí `:53`) | `tests/BeautyFans.E2E/support/tempo.ts:8-18` `toastMessage` | otevřená (`TestId`); live region je záměr 2.16 — helper je jen dokumentace selektoru | 7 |
+| Toast kopíruje text do live regionu i `.tm-toast-message`; `ToastOptions` nemá `TestId` | tempo.ts | `ToastOptions.TestId` / `ToastPromiseOptions.TestId` → `.tm-toast` `data-testid` + `.tm-toast-message` `{TestId}-message`. Live region 2.16 beze změny. | `tests/BeautyFans.E2E/support/tempo.ts:8-18` `toastMessage` | **hotovo** (`TestId`); live region záměr 2.16 — helper je dokumentace selektoru | 7 |
 | `TmContextMenuItem` je native `<button>` (`@onclick` only); Enter ve WASM u položky selhává (repro) | fáze 7 | `TmContextMenuItem.razor:10-15`. Tempo demo `/feedback` keyboard-open `context-menu-as-child-trigger` + Enter na menu-scoped „Edit“ **spustí** toast (E2E green). Původní „repro“ byl špatný test (klik na wrapper, nescopovaný menuitem). | — | už opravená v Tempo demo | 7 |
-| `TmNotificationBell` badge = počet v načteném okně, ne globální unread | extra | **Bug, ne nový parametr:** `LoadNotificationsAsync` (`TmNotificationBell.razor:241`) přepíše `_serviceUnreadCount` počtem unread v 50-item okně (`Take = 50`); `LoadUnreadCountAsync` `:246` bere globální count, ale po otevření dropdownu ho window přepíše. `UnreadCount => _serviceUnreadCount` `:148`. | `AuthoritativeNotificationBell.razor:12-16, 30-33` | otevřená | 7 |
+| `TmNotificationBell` badge = počet v načteném okně, ne globální unread | extra | **Bug, ne nový parametr:** `LoadNotificationsAsync` už nepřepisuje `_serviceUnreadCount`. Badge = `GetUnreadCountAsync`. Po mark-read / mark-all se count znovu dotáže. Seznam dál `Take = 50`. | `AuthoritativeNotificationBell.razor:12-16, 30-33` | **hotovo** | 7 |
 | `tempoDialog` helper (role po promote) | tempo.ts | `TmFocusScope` `role` až po promote | `tempo.ts:25-37` | jen dokumentace | — |
 
 ### Fáze 8 — TmScheduler
@@ -151,7 +151,7 @@ Všechny níže citované funkce/soubory v BeautyFans **stále existují** na uv
 | TmDialog Escape dokud `Show=true` (`ReferenceGallery.razor:214`) | **Příčina je trap, ne overlay.js.** Fáze 3: pending Escape v `noteReturnTarget(id, handler)` na mount note, sticky confirm Escape v okně overlay present AND trap-active absent **dorazí** `OnResult(false)` (WASM + Server). | Fáze 3; Tempo demo green |
 | Validation summary hex | **POTVRZENO** `_validation-summary.css` | Fáze 6 |
 | TmAlert Actions bez `align-items` | **POTVRZENO** `_alert.css:43-47` | Fáze 6 |
-| TmNotificationBell bez override unread | **POTVRZENO jako bug, ne parametr:** `LoadNotificationsAsync` `:241` přepíše unread 50-item oknem | Fáze 7 |
+| TmNotificationBell bez override unread | **POTVRZENO jako bug, ne parametr — opraveno ve Fázi 7:** badge drží `GetUnreadCountAsync` | Fáze 7 |
 
 Nic z extra nálezů nepadá do backlogu — všechny sedí do fází 3, 6, 7.
 
@@ -202,8 +202,8 @@ Architect decision vyhrává nad pozdějším textem fáze. Vše aditivní (mino
 
 ### 8. `ToastOptions.TestId` (`string?`)
 
-- `data-testid` na viditelném `.tm-toast-message` (ne na live regionu). Live region 2.16 zůstává.
-- Breaking drop live regionu zamítnut.
+- `data-testid` na viditelném `.tm-toast` kořeni **a** `{TestId}-message` na `.tm-toast-message` (ne na live regionu). Live region 2.16 zůstává.
+- Breaking drop live regionu zamítnut. Playwright locator: `getByTestId(testId + "-message")`.
 
 ### 9. CSS hooky sidebaru a dropdownu
 
@@ -217,7 +217,7 @@ Architect decision vyhrává nad pozdějším textem fáze. Vše aditivní (mino
 
 ### 11. Notification bell
 
-- **Bug fix, ne parametr.** `LoadNotificationsAsync` (`TmNotificationBell.razor:241`) přepíše unread počtem v 50-item okně.
+- **Bug fix, ne parametr.** `LoadNotificationsAsync` už nepřepisuje unread 50-item oknem; po mark-read / mark-all se znovu volá `GetUnreadCountAsync`.
 
 ### 12. Neměnit
 
@@ -260,4 +260,4 @@ Fáze 3 release-contract (knowingly red until Fáze 9 2.17.0 bump — **do not b
 
 Fáze 6 red-test note: dashboard fine-pointer computed block size (`_dashboard.css:108` `height: var(--tm-input-height-md)`); token `--tm-dashboard-control-min-height`.
 
-Fáze 7 red-test note: bell unread overwrite v `LoadNotificationsAsync` (`TmNotificationBell.razor:241`, `Take = 50`).
+Fáze 7 red-test note: bell unread overwrite v `LoadNotificationsAsync` (`Take = 50`) — **opraveno** (badge drží `GetUnreadCountAsync`; bUnit `Bell_OpenDropdown_DoesNotOverwriteGlobalUnreadCount_WithTheFiftyItemWindow`). Toast `TestId` na kartě + `{TestId}-message`. Context menu Enter WASM: guard green, žádný product fix.

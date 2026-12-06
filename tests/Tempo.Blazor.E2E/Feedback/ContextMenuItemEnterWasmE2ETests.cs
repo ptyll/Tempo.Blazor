@@ -35,5 +35,9 @@ public sealed class ContextMenuItemEnterWasmE2ETests : WasmTestBase
 
         var toast = page.Locator(".tm-toast-message").Filter(new() { HasText = "Edit clicked" });
         await toast.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+
+        var violations = await AxeScan.RunAsync(page, ".tm-toast-container");
+        Assert.AreEqual(0, violations.Length,
+            $"context-menu Enter toast must have no critical/serious a11y violations: {string.Join(" | ", violations)}");
     }
 }
