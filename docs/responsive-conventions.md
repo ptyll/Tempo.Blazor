@@ -178,7 +178,9 @@ title row) and mobile (title row, switcher + Edit row) whenever a visible headin
 C#-emitted `tm-dashboard-toolbar--with-heading` / `--with-actions` modifier classes decide; the
 sr-only heading and `ShowTitle=false` keep the single row. The root is a named `role="region"`.
 Drag and resize are desktop only. On a mobile layout the header controls meet `--tm-touch-target`
-regardless of the pointer hardware. The placement variables (`--tm-w-x`, `--tm-w-span`,
+regardless of the pointer hardware. At every pointer the switcher, toolbar buttons and empty-state
+buttons also read `--tm-dashboard-control-min-height` (default `auto`) as `min-block-size`, so a
+fine pointer keeps today's `height: var(--tm-input-height-md)`. The placement variables (`--tm-w-x`, `--tm-w-span`,
 `--tm-w-span-md`, `--tm-w-y`, `--tm-w-rows`, `--tm-w-order`, `--tm-w-min-block`) are scoped to
 `TmDashboard`; another component does not read them.
 

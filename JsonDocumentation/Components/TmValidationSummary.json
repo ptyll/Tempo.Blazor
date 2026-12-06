@@ -2,7 +2,7 @@
   "itemName": "TmValidationSummary",
   "kind": "Component",
   "category": "Forms",
-  "description": "Displays a summary of validation errors from a cascading EditContext. Supports automatic visibility based on error state or manual mode with explicit Show control.",
+  "description": "Displays a summary of validation errors from a cascading EditContext. Supports automatic visibility based on error state or manual mode with explicit Show control. Fill, border and ink read --tm-color-danger-subtle / --tm-color-danger-soft-border / --tm-color-danger-text (dark inherits the themed tokens; there is no component-dark hex block).",
   "requiredImports": [
     "@using Tempo.Blazor.Components.Forms"
   ],

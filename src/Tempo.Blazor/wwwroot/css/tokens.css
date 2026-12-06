@@ -533,9 +533,21 @@
   --tm-sidebar-width:    16rem;
   --tm-sidebar-collapsed: 3.5rem;
   --tm-topbar-height:    3.5rem;
+  /* Active TmSidebar wash (2.17 Fáze 6). Defaults equal today's primary-subtle / primary so
+     a host can retheme the current-page item without touching component CSS. Aliases of
+     themed tokens — re-declared on the dark roots in tokens-dark.css. */
+  --tm-sidebar-item-active-bg:    var(--tm-color-primary-subtle);
+  --tm-sidebar-item-active-color: var(--tm-color-primary);
+  /* TmDropdown item floor (2.17 Fáze 6). auto keeps today's content height on a fine pointer;
+     (pointer: coarse) and the sheet presentation still apply --tm-touch-target. */
+  --tm-dropdown-item-min-height:  auto;
   /* Minimum height of the TmDashboard workspace (G-6, F7b): the old literal 600px floor,
      expressed once here so hosts can raise or drop it. */
   --tm-dashboard-min-height: 37.5rem;
+  /* TmDashboard switcher / toolbar / empty buttons (2.17 Fáze 6). auto keeps today's
+     fine-pointer block size (height: --tm-input-height-md); mobile and coarse still
+     raise min-block-size to --tm-touch-target. Does not change global .tm-btn. */
+  --tm-dashboard-control-min-height: auto;
 
   /* ── Charts ── */
   --tm-chart-area-fill-opacity: 0.25;

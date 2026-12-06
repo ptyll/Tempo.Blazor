@@ -36,7 +36,9 @@ and `TmSidebar` nav items are re-metered the same way.
 ## What does NOT change
 
 - **Touch layouts.** `--tm-touch-target` (44 px) and every `(pointer: coarse)` rule keep their
-  targets; compact is a desktop data-density opt-in.
+  targets; compact is a desktop data-density opt-in. `--tm-dropdown-item-min-height` and
+  `--tm-dashboard-control-min-height` default to `auto` so a fine pointer keeps today's content /
+  input-md height; they are not density tokens.
 - **The pre-existing per-component `--compact` modifiers** (`tm-usage-meter--compact`,
   `tm-approval-card--compact`, `tm-calendar-view--compact`, …). They stay local overrides and can
   be combined with the global scope.

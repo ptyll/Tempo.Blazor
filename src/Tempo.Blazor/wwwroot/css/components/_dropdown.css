@@ -42,6 +42,9 @@
   text-align: left;
   transition: background-color var(--tm-transition-fast);
   text-decoration: none;
+  /* auto by default (2.17 Fáze 6): fine-pointer popover rows stay content-height.
+     (pointer: coarse) and the sheet presentation still apply --tm-touch-target. */
+  min-height: var(--tm-dropdown-item-min-height);
 }
 /* An aria-disabled item is unavailable: it must not light up like an active choice on hover. */
 .tm-dropdown-item[aria-disabled="true"]:hover { background-color: transparent; }

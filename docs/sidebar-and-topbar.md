@@ -75,7 +75,10 @@ resolves the page from the `NavigationManager`:
   repaints the marker and the default renders no subscription.
 
 The marker is on the `<a>` (not the `<li>`), and the `tm-sidebar-nav-item-active` class follows it for
-the visual wash.
+the visual wash. The wash reads `--tm-sidebar-item-active-bg` / `--tm-sidebar-item-active-color`
+(default `var(--tm-color-primary-subtle)` / `var(--tm-color-primary)`), so a host can retheme the
+current-page item without touching `_sidebar-nav.css`. The aliases are re-declared on both dark
+roots in `tokens-dark.css`.
 
 ### The icon-only rail
 

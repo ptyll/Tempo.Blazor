@@ -343,3 +343,11 @@ The F7 E2E lanes write diagnostic shots under `tests/Tempo.Blazor.E2E/TestResult
 evidence and a fresh clone does not contain them. They are not a baseline. A
 baseline that must survive a clone belongs under `__screenshots__/`, which these lanes deliberately
 do not use.
+
+## CSS min-height hooks (2.17 Fáze 6)
+
+`--tm-dropdown-item-min-height` and `--tm-dashboard-control-min-height` default to `auto` so a
+fine pointer keeps today's content / input-md height. `(pointer: coarse)` and the dashboard
+mobile layout still raise those controls to `--tm-touch-target` (44 px). The dropdown sheet
+presentation already always applies the 44 px floor. There is no `--tm-overlay-item-min-height`
+and no global `.tm-btn--touch`; global `.tm-btn { height }` is unchanged.

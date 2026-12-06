@@ -2,7 +2,7 @@
   "itemName": "TmDropdownItem",
   "kind": "Component",
   "category": "Dropdowns",
-  "description": "Individual menu item for TmDropdown. Supports an optional icon, disabled state, and passes its Value to the parent dropdown on click.",
+  "description": "Individual menu item for TmDropdown. Supports an optional icon, disabled state, and passes its Value to the parent dropdown on click. Min-height is var(--tm-dropdown-item-min-height) (default auto); a coarse pointer and the sheet presentation still apply --tm-touch-target.",
   "requiredImports": [
     "@using Tempo.Blazor.Components.Dropdowns"
   ],

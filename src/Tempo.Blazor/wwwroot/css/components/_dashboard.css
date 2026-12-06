@@ -106,6 +106,9 @@
   align-items: center;
   gap: var(--tm-space-2);
   height: var(--tm-input-height-md);
+  /* auto by default (2.17 Fáze 6): fine pointer keeps the input-md height above.
+     Hosts raise the floor; mobile / coarse still apply --tm-touch-target. */
+  min-block-size: var(--tm-dashboard-control-min-height);
   padding: 0 var(--tm-space-3);
   background: var(--tm-bg-surface);
   border: 1px solid var(--tm-border-color);
@@ -119,6 +122,13 @@
      keeps long names ellipsised and short dashboards from collapsing to the icon. */
   min-inline-size: 14rem;
   max-inline-size: 20rem;
+}
+
+/* Same min-block-size token as the switcher, at every pointer. auto does not grow
+   the medium .tm-btn box; mobile / coarse still raise it to --tm-touch-target. */
+.tm-dashboard-toolbar .tm-btn,
+.tm-dashboard-empty .tm-btn {
+  min-block-size: var(--tm-dashboard-control-min-height);
 }
 
 .tm-dashboard-switcher:hover {

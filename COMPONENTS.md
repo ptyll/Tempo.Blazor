@@ -1967,7 +1967,7 @@ Notifikační zpráva s různými úrovněmi závažnosti.
 | `tm-alert--info` / `--success` / `--warning` / `--error` | Severity |
 | `tm-alert--filled` / `--outlined` / `--soft` | Varianta |
 | `tm-alert__icon` / `__body` / `__title` / `__description` | Části |
-| `tm-alert__actions` / `__dismiss` | Akce |
+| `tm-alert__actions` / `__dismiss` | Akce (actions wrap + `align-items: center`; žádný parametr `ActionsAlignment`) |
 
 #### Parametry
 
@@ -1980,7 +1980,7 @@ Notifikační zpráva s různými úrovněmi závažnosti.
 | `Dismissable` | `bool` | `false` | Zavírací tlačítko |
 | `OnDismiss` | `EventCallback` | — | Událost zavření |
 | `Icon` | `string?` | `null` | Vlastní ikona |
-| `Actions` | `RenderFragment?` | `null` | Akční tlačítka |
+| `Actions` | `RenderFragment?` | `null` | Akční tlačítka (slot wrapuje a vertikálně centruje; CSS only) |
 | `Class` | `string?` | `null` | Další CSS třídy |
 | `AdditionalAttributes` | `Dictionary<string, object>?` | `null` | Další HTML atributy |
 
@@ -4806,7 +4806,7 @@ Boční navigace s vnořenými položkami a sbalením.
 | `tm-sidebar-nav` | Navigace |
 | `tm-sidebar-nav-list` | Seznam položek |
 | `tm-sidebar-nav-item` | Položka navigace |
-| `tm-sidebar-nav-item-active` | Aktivní položka |
+| `tm-sidebar-nav-item-active` | Aktivní položka (wash `--tm-sidebar-item-active-bg` / `--tm-sidebar-item-active-color`) |
 | `tm-sidebar-nav-link` | Odkaz položky |
 | `tm-sidebar-nav-label` | Label položky |
 | `tm-sidebar-badge` | Badge |

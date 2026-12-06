@@ -2,7 +2,7 @@
   "itemName": "TmAlert",
   "kind": "Component",
   "category": "Feedback",
-  "description": "Inline alert banner with severity levels (Info, Success, Warning, Error) and visual variants (Soft, Filled, Outlined). Supports title, description, actions slot, custom icon, and dismissable behavior.",
+  "description": "Inline alert banner with severity levels (Info, Success, Warning, Error) and visual variants (Soft, Filled, Outlined). Supports title, description, an actions slot whose buttons wrap and stay vertically centred (.tm-alert__actions), custom icon, and dismissable behavior. There is no ActionsAlignment parameter — alignment is CSS-only.",
   "requiredImports": [
     "@using Tempo.Blazor.Components.Feedback"
   ],
@@ -62,7 +62,7 @@
       "name": "Actions",
       "type": "RenderFragment?",
       "isRequired": false,
-      "description": "Optional actions slot (e.g. buttons)."
+      "description": "Optional actions slot (e.g. buttons). The slot wraps and centres items; there is no ActionsAlignment parameter."
     },
     {
       "name": "Class",

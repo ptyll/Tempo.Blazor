@@ -351,6 +351,13 @@
   --tm-radius-control:         var(--tm-radius-md);
   --tm-shadow-card:            var(--tm-shadow-md);
   --tm-shadow-popover:         var(--tm-shadow-lg);
+  /* 2.17 Fáze 6: re-declared so a nested dark region recomputes the sidebar wash against
+     the dark primary-subtle / primary, and so the min-height literals are present on the
+     same roots the light island resets. */
+  --tm-sidebar-item-active-bg:    var(--tm-color-primary-subtle);
+  --tm-sidebar-item-active-color: var(--tm-color-primary);
+  --tm-dropdown-item-min-height:  auto;
+  --tm-dashboard-control-min-height: auto;
   --tm-focus-ring:             0 0 0 2px var(--tm-bg-surface), 0 0 0 4px var(--tm-color-primary);
   /* gray-400 is inverted to #94a3b8 here, which holds 5.7:1 on the dark surface. */
   --tm-border-color-strong:    var(--tm-color-gray-400);
@@ -686,6 +693,10 @@
   --tm-radius-control:              var(--tm-radius-md);
   --tm-shadow-card:                 var(--tm-shadow-md);
   --tm-shadow-popover:              var(--tm-shadow-lg);
+  --tm-sidebar-item-active-bg:      var(--tm-color-primary-subtle);
+  --tm-sidebar-item-active-color:   var(--tm-color-primary);
+  --tm-dropdown-item-min-height:    auto;
+  --tm-dashboard-control-min-height: auto;
   --tm-focus-ring:                  0 0 0 2px var(--tm-bg-surface), 0 0 0 4px var(--tm-color-primary);
   --tm-border-color-strong:         var(--tm-color-gray-500);
   --tm-status-open-bg:              var(--tm-color-gray-100);

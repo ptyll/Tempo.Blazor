@@ -2,7 +2,7 @@
   "itemName": "TmDropdown",
   "kind": "Component",
   "category": "Dropdowns",
-  "description": "Action dropdown menu triggered by a button, supporting icons and keyboard navigation. Items are rendered via TmDropdownItem children. The menu is a top-layer TmOverlayPanel; SelectItemAsync closes it (and yields a render) BEFORE invoking OnSelect, so a dialog opened by the handler never renders under the still-open menu and the first Escape reaches the dialog.",
+  "description": "Action dropdown menu triggered by a button, supporting icons and keyboard navigation. Items are rendered via TmDropdownItem children. The menu is a top-layer TmOverlayPanel; SelectItemAsync closes it (and yields a render) BEFORE invoking OnSelect, so a dialog opened by the handler never renders under the still-open menu and the first Escape reaches the dialog. Item min-height reads --tm-dropdown-item-min-height (default auto) so a fine-pointer popover stays content-height; (pointer: coarse) and the sheet presentation still apply --tm-touch-target. There is no --tm-overlay-item-min-height.",
   "requiredImports": [
     "@using Tempo.Blazor.Components.Dropdowns"
   ],

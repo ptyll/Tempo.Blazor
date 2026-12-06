@@ -301,6 +301,57 @@ public sealed class ContrastAuditE2ETests : WasmTestBase
         await page.CloseAsync();
     }
 
+    // ── TmValidationSummary (2.17 Fáze 6 theming hooks) ───────────────────────
+
+    [TestMethod]
+    public async Task ValidationSummary_Title_List_And_ItemLink_HoldAa_In_BothThemes_And_Viewports()
+    {
+        foreach (var (width, height, viewport) in new[] { (1440, 1000, "desktop"), (390, 844, "phone") })
+        {
+            var page = await OpenAsync("/forms", width, height);
+            await page.Locator("main, .demo-section").First.WaitForAsync();
+            await page.EvaluateAsync(
+                """
+                () => {
+                  if (document.getElementById('tm-contrast-summary-probe')) return;
+                  const host = document.querySelector('[data-theme]') || document.body;
+                  const el = document.createElement('div');
+                  el.id = 'tm-contrast-summary-probe';
+                  el.className = 'tm-validation-summary';
+                  el.innerHTML = '<div class="tm-validation-summary-header">'
+                    + '<h3 class="tm-validation-summary-title">Please fix the following</h3></div>'
+                    + '<div class="tm-validation-summary-body">'
+                    + '<ul class="tm-validation-summary-list">'
+                    + '<li>Name is required</li>'
+                    + '<li><button type="button" class="tm-validation-summary-item">Email is invalid</button></li>'
+                    + '</ul></div>';
+                  host.appendChild(el);
+                }
+                """);
+            var probe = page.Locator("#tm-contrast-summary-probe");
+            await probe.WaitForAsync();
+
+            foreach (var dark in new[] { false, true })
+            {
+                if (dark)
+                {
+                    await ToggleDarkAsync(page);
+                }
+
+                var theme = dark ? "dark" : "light";
+                await RatioAsync(probe.Locator(".tm-validation-summary-title"),
+                    $"validation summary title ({viewport}, {theme})");
+                await RatioAsync(probe.Locator(".tm-validation-summary-list li").First,
+                    $"validation summary list item ({viewport}, {theme})");
+                await RatioAsync(probe.Locator(".tm-validation-summary-item"),
+                    $"validation summary item link ({viewport}, {theme})");
+                await ShotAsync(page, probe, $"validation-summary-{theme}-{viewport}");
+            }
+
+            await page.CloseAsync();
+        }
+    }
+
     // ── TmTopBar search hint ─────────────────────────────────────────────────
 
     [TestMethod]

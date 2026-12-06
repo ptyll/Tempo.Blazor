@@ -68,6 +68,10 @@ again in the dark file.
 | `--tm-shadow-card` | `--tm-shadow-md` | Resting card elevation. |
 | `--tm-shadow-popover` | `--tm-shadow-lg` | Popovers, menus, sheets. |
 | `--tm-touch-target` | `2.75rem` (44px) | Minimum target size (WCAG 2.5.5). |
+| `--tm-sidebar-item-active-bg` | `var(--tm-color-primary-subtle)` | Active TmSidebar wash. Re-declared on both dark roots. |
+| `--tm-sidebar-item-active-color` | `var(--tm-color-primary)` | Active TmSidebar ink. Re-declared on both dark roots. |
+| `--tm-dropdown-item-min-height` | `auto` | Base `.tm-dropdown-item` min-height. Coarse + sheet still apply `--tm-touch-target`. |
+| `--tm-dashboard-control-min-height` | `auto` | `min-block-size` of the dashboard switcher / toolbar / empty buttons. Does not change global `.tm-btn`. |
 | `--tm-focus-ring` | `0 0 0 2px var(--tm-bg-surface), 0 0 0 4px var(--tm-color-primary)` | A whole `box-shadow` value: a surface gap, then a primary ring. |
 | `--tm-border-color-strong` | `--tm-color-gray-500` (dark: `--tm-color-gray-400`) | A separator that holds 3:1. gray-400 is 2.54:1 in light. |
 | `--tm-status-{open,inprogress,done,closed}-{bg,fg}` | see `tokens.css` | Task status chips. The suffix is the lower-cased `TmWorkItemStatus`. Text on the fill holds 4.5:1. |

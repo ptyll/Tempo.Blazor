@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Added — sidebar / dropdown / dashboard theming hooks, validation-summary tokens, TmAlert actions wrap (2.17.0, Fáze 6)
+
+- **`--tm-sidebar-item-active-bg` / `--tm-sidebar-item-active-color`.** Defaults `var(--tm-color-primary-subtle)` / `var(--tm-color-primary)` — today's active wash. `.tm-sidebar-nav-item-active` reads the hooks. Re-declared on both dark roots in `tokens-dark.css` so a nested dark region recomputes against the themed primary. Decision `BF-2.17-UPSTREAM-API` §9.
+- **`--tm-dropdown-item-min-height` (default `auto`).** Base `.tm-dropdown-item` min-height. `(pointer: coarse)` still applies `var(--tm-touch-target)`; the sheet presentation already always does. Desktop always-44 px (BeautyFans `theme.css`) is breaking and is **not** the default. No `--tm-overlay-item-min-height`.
+- **`--tm-dashboard-control-min-height` (default `auto`).** `min-block-size` on `.tm-dashboard-switcher`, `.tm-dashboard-toolbar .tm-btn` and `.tm-dashboard-empty .tm-btn` at every pointer. Fine pointer keeps today's `height: var(--tm-input-height-md)` (38 px). Mobile/coarse still raise the floor to `--tm-touch-target`. **Does not** change global `.tm-btn { height }` and there is no `.tm-btn--touch`. Decision §10.
+- **TmValidationSummary.** Hex `#fef2f2` / `#fecaca` / `#991b1b` / `#b91c1c` / `#dc2626` replaced with `--tm-color-danger-subtle` / `--tm-color-danger-soft-border` / `--tm-color-danger-text` / `--tm-color-danger`. Component-dark hex/rgba blocks removed so dark inherits the tokens.
+- **`.tm-alert__actions`.** `align-items: center` + `flex-wrap: wrap`. CSS only — **no** `TmAlert.ActionsAlignment` parameter.
+- **Docs.** [COMPONENTS.md](COMPONENTS.md) TmAlert / TmSidebar; [sidebar-and-topbar.md](docs/sidebar-and-topbar.md); [density.md](docs/density.md); [touch-interaction.md](docs/touch-interaction.md); [css-token-aliases.md](docs/css-token-aliases.md); [beautyfans-upstream-2.17-inventory.md](docs/beautyfans-upstream-2.17-inventory.md) Fáze 6.
+
+### Breaking / Migration — TmValidationSummary dark colours (2.17.0)
+
+- **Dark fill and ink now follow `--tm-color-danger-*`.** Previously the summary overrode dark with `#fca5a5` / `rgba(220, 38, 38, 0.15)` / `rgba(248, 113, 113, 0.3)` / `#f87171` regardless of the tokens. Hosts that matched those hexes should retheme `--tm-color-danger-subtle` / `--tm-color-danger-soft-border` / `--tm-color-danger-text` instead. Light appearance is unchanged (the tokens already equalled those hexes).
+
 ### Added — TmChip.RemoveHitArea, TmAvatar image-error fallback, BeautyFans IconNames (2.17.0, Fáze 5)
 
 - **`TmChip.RemoveHitArea` (additive, default `false`).** Opt-in 44 px hit overlay on the glyph-sized remove button: root modifier `tm-chip--remove-hit`, `.tm-chip__remove { position: relative }` plus a centred `::after` square of `var(--tm-touch-target)`. Sm/Md chip height does not grow. No automatic `(pointer: coarse)` variant and no `--tm-chip-remove-hit-size` hook — hosts that want the overlay set the bool. Pressed + removable puts the modifier on the shell as well (the remove button is a sibling of the toggle); the toggle wins its own pressed area (`.tm-chip__shell.tm-chip--remove-hit > .tm-chip--pressed { position: relative; z-index: 1 }`). Clickable span chips anchor the overlay at `inset-inline-start: 0` of the remove button and reserve trailing reach with `margin-inline-end`. Groups that contain a hit-area chip widen both gaps to `max(0.375rem, calc(var(--tm-touch-target) - 1.5rem))`. Disabled chips hide the `::after`. `aria-label` stays `TmChip_Remove`. Decision `BF-2.17-UPSTREAM-API` §6; breaking “always 44 px” rejected.

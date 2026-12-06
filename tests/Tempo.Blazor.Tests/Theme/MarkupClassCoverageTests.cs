@@ -96,7 +96,6 @@ public sealed class MarkupClassCoverageTests
         "tm-autosave",
         "tm-autosave__dot",
         "tm-autosave__text",
-        "tm-avatar-image",
         "tm-avatar-overflow",
         "tm-cal-next",
         "tm-cal-prev",

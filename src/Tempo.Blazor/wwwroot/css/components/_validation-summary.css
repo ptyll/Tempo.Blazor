@@ -1,8 +1,8 @@
 /* ─── TmValidationSummary ────────────────────────────────────────────────── */
 
 .tm-validation-summary {
-    background: #fef2f2;
-    border: 1px solid #fecaca;
+    background: var(--tm-color-danger-subtle);
+    border: 1px solid var(--tm-color-danger-soft-border);
     border-radius: var(--tm-radius-lg, 0.5rem);
     padding: 1rem 1.25rem;
     margin-bottom: 1.5rem;
@@ -19,7 +19,7 @@
     flex-shrink: 0;
     width: 1.25rem;
     height: 1.25rem;
-    color: #dc2626;
+    color: var(--tm-color-danger);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -28,7 +28,7 @@
 .tm-validation-summary-title {
     font-size: 0.9375rem;
     font-weight: 600;
-    color: #991b1b;
+    color: var(--tm-color-danger-text);
     margin: 0;
     line-height: 1.4;
 }
@@ -43,7 +43,11 @@
     padding: 0;
     margin: 0;
     font-size: 0.875rem;
-    color: #b91c1c;
+    /* List ink is --tm-color-danger-hover (light #b91c1c, dark #fca5a5), the
+       pre-Fáze-6 values. --tm-color-danger-text is the title (#991b1b light);
+       collapsing both onto danger-text would darken the messages relative to
+       the published look. */
+    color: var(--tm-color-danger-hover);
 }
 
 .tm-validation-summary-list li {
@@ -59,7 +63,7 @@
     top: 0.65rem;
     width: 5px;
     height: 5px;
-    background: #dc2626;
+    background: var(--tm-color-danger);
     border-radius: 50%;
 }
 
@@ -99,28 +103,6 @@
     border-radius: var(--tm-radius-sm);
 }
 
-/* Dark mode */
-[data-theme="dark"] .tm-validation-summary,
-.dark .tm-validation-summary,
-.tm-dark .tm-validation-summary {
-    background: rgba(220, 38, 38, 0.15);
-    border-color: rgba(248, 113, 113, 0.3);
-}
-
-[data-theme="dark"] .tm-validation-summary-title,
-.dark .tm-validation-summary-title,
-.tm-dark .tm-validation-summary-title {
-    color: #fca5a5;
-}
-
-[data-theme="dark"] .tm-validation-summary-list,
-.dark .tm-validation-summary-list,
-.tm-dark .tm-validation-summary-list {
-    color: #fca5a5;
-}
-
-[data-theme="dark"] .tm-validation-summary-list li::before,
-.dark .tm-validation-summary-list li::before,
-.tm-dark .tm-validation-summary-list li::before {
-    background: #f87171;
-}
+/* Dark inherits --tm-color-danger-* from tokens-dark.css (2.17 Fáze 6). The old
+   component-dark hex/rgba blocks are gone so a host retheme of those tokens reaches
+   the summary. */

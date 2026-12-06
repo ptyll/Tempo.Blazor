@@ -521,8 +521,12 @@
               "--tm-input-height-lg": "2.75rem",
               "--tm-sidebar-width": "16rem",
               "--tm-sidebar-collapsed": "3.5rem",
+              "--tm-sidebar-item-active-bg": "var(--tm-color-primary-subtle)",
+              "--tm-sidebar-item-active-color": "var(--tm-color-primary)",
+              "--tm-dropdown-item-min-height": "auto",
               "--tm-topbar-height": "3.5rem",
-              "--tm-app-shell-main-bg": "var(--tm-bg-surface)"
+              "--tm-app-shell-main-bg": "var(--tm-bg-surface)",
+              "--tm-dashboard-control-min-height": "auto"
             }
           },
           "density": {
@@ -11966,7 +11970,7 @@
       "kind": "Component",
       "category": "Dashboard",
       "namespace": "Tempo.Blazor.Components.Dashboard",
-      "description": "Configurable dashboard with a CSS grid layout, drag-and-drop widget positioning, resize handles, edit mode, widget selector modal, multiple saved dashboards via IDashboardProvider, and JS interop for grid interactions. Renders directly on the workspace (Appearance=Plain) with a select-like dashboard switcher, optional Title/Subtitle and host HeaderActions; each widget card carries a 40px category icon tile with an optional description and a host WidgetHeaderActions slot. The WidgetChrome parameter (TG-009) can strip the widget header chrome outside edit mode (EditOnly) or entirely (Never) — chromeless widgets stay regions named by a visually hidden title, and Never keeps a minimal functional edit strip so widgets stay movable.",
+      "description": "Configurable dashboard with a CSS grid layout, drag-and-drop widget positioning, resize handles, edit mode, widget selector modal, multiple saved dashboards via IDashboardProvider, and JS interop for grid interactions. Renders directly on the workspace (Appearance=Plain) with a select-like dashboard switcher, optional Title/Subtitle and host HeaderActions; each widget card carries a 40px category icon tile with an optional description and a host WidgetHeaderActions slot. The WidgetChrome parameter (TG-009) can strip the widget header chrome outside edit mode (EditOnly) or entirely (Never) — chromeless widgets stay regions named by a visually hidden title, and Never keeps a minimal functional edit strip so widgets stay movable. The switcher, toolbar buttons and empty-state buttons read --tm-dashboard-control-min-height (default auto) as min-block-size at every pointer so a fine pointer keeps today's input-md height; mobile/coarse still raise the floor to --tm-touch-target. Global .tm-btn height is unchanged.",
       "packageId": "Tempo.Blazor",
       "sourcePath": "src/Tempo.Blazor/Components/Dashboard/TmDashboard.razor",
       "documentationStatus": "merged",
@@ -16665,7 +16669,7 @@
       "kind": "Component",
       "category": "Dropdowns",
       "namespace": "Tempo.Blazor.Components.Dropdowns",
-      "description": "Action dropdown menu triggered by a button, supporting icons and keyboard navigation. Items are rendered via TmDropdownItem children. The menu is a top-layer TmOverlayPanel; SelectItemAsync closes it (and yields a render) BEFORE invoking OnSelect, so a dialog opened by the handler never renders under the still-open menu and the first Escape reaches the dialog.",
+      "description": "Action dropdown menu triggered by a button, supporting icons and keyboard navigation. Items are rendered via TmDropdownItem children. The menu is a top-layer TmOverlayPanel; SelectItemAsync closes it (and yields a render) BEFORE invoking OnSelect, so a dialog opened by the handler never renders under the still-open menu and the first Escape reaches the dialog. Item min-height reads --tm-dropdown-item-min-height (default auto) so a fine-pointer popover stays content-height; (pointer: coarse) and the sheet presentation still apply --tm-touch-target. There is no --tm-overlay-item-min-height.",
       "packageId": "Tempo.Blazor",
       "sourcePath": "src/Tempo.Blazor/Components/Dropdowns/TmDropdown.razor",
       "documentationStatus": "merged",
@@ -16801,7 +16805,7 @@
       "kind": "Component",
       "category": "Dropdowns",
       "namespace": "Tempo.Blazor.Components.Dropdowns",
-      "description": "Individual menu item for TmDropdown. Supports an optional icon, disabled state, and passes its Value to the parent dropdown on click.",
+      "description": "Individual menu item for TmDropdown. Supports an optional icon, disabled state, and passes its Value to the parent dropdown on click. Min-height is var(--tm-dropdown-item-min-height) (default auto); a coarse pointer and the sheet presentation still apply --tm-touch-target.",
       "packageId": "Tempo.Blazor",
       "sourcePath": "src/Tempo.Blazor/Components/Dropdowns/TmDropdownItem.razor",
       "documentationStatus": "merged",
@@ -17073,7 +17077,7 @@
       "kind": "Component",
       "category": "Feedback",
       "namespace": "Tempo.Blazor.Components.Feedback",
-      "description": "Inline alert banner with severity levels (Info, Success, Warning, Error) and visual variants (Soft, Filled, Outlined). Supports title, description, actions slot, custom icon, and dismissable behavior.",
+      "description": "Inline alert banner with severity levels (Info, Success, Warning, Error) and visual variants (Soft, Filled, Outlined). Supports title, description, an actions slot whose buttons wrap and stay vertically centred (.tm-alert__actions), custom icon, and dismissable behavior. There is no ActionsAlignment parameter — alignment is CSS-only.",
       "packageId": "Tempo.Blazor",
       "sourcePath": "src/Tempo.Blazor/Components/Feedback/TmAlert.razor",
       "documentationStatus": "merged",
@@ -17085,7 +17089,7 @@
           "name": "Actions",
           "type": "RenderFragment?",
           "isRequired": false,
-          "description": "Optional actions slot (e.g. buttons)."
+          "description": "Optional actions slot (e.g. buttons). The slot wraps and centres items; there is no ActionsAlignment parameter."
         },
         {
           "name": "ChildContent",
@@ -20430,7 +20434,7 @@
       "kind": "Component",
       "category": "Forms",
       "namespace": "Tempo.Blazor.Components.Forms",
-      "description": "Displays a summary of validation errors from a cascading EditContext. Supports automatic visibility based on error state or manual mode with explicit Show control.",
+      "description": "Displays a summary of validation errors from a cascading EditContext. Supports automatic visibility based on error state or manual mode with explicit Show control. Fill, border and ink read --tm-color-danger-subtle / --tm-color-danger-soft-border / --tm-color-danger-text (dark inherits the themed tokens; there is no component-dark hex block).",
       "packageId": "Tempo.Blazor",
       "sourcePath": "src/Tempo.Blazor/Components/Forms/TmValidationSummary.razor",
       "documentationStatus": "merged",
@@ -27755,7 +27759,7 @@
       "kind": "Component",
       "category": "Layout",
       "namespace": "Tempo.Blazor.Components.Layout",
-      "description": "Collapsible sidebar navigation with icon-only collapsed state, optional named sections, nested child items, badge counts, a current-page marker, optional header/footer slots, an opt-out of the header collapse toggle (for a sidebar rendered inside an already-open drawer) and a selection callback a frame uses to close the surface the chosen entry was picked from. Since TG-007 (2.11.0) the nav items follow the interface density contract: item padding reads --tm-sidebar-item-padding, which the compact density tightens to space-1-5/space-3; the (pointer: coarse) 44 px minimum target keeps winning on touch layouts and comfortable (no attribute) is unchanged.",
+      "description": "Collapsible sidebar navigation with icon-only collapsed state, optional named sections, nested child items, badge counts, a current-page marker, optional header/footer slots, an opt-out of the header collapse toggle (for a sidebar rendered inside an already-open drawer) and a selection callback a frame uses to close the surface the chosen entry was picked from. Since TG-007 (2.11.0) the nav items follow the interface density contract: item padding reads --tm-sidebar-item-padding, which the compact density tightens to space-1-5/space-3; the (pointer: coarse) 44 px minimum target keeps winning on touch layouts and comfortable (no attribute) is unchanged. The current-page wash reads --tm-sidebar-item-active-bg / --tm-sidebar-item-active-color (default primary-subtle / primary).",
       "packageId": "Tempo.Blazor",
       "sourcePath": "src/Tempo.Blazor/Components/Layout/TmSidebar.razor",
       "documentationStatus": "merged",

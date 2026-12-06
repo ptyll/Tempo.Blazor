@@ -177,8 +177,8 @@
    branch reaches the link through the tooltip wrapper. */
 .tm-sidebar-nav-item-active > .tm-sidebar-nav-link,
 .tm-sidebar-nav-item-active > .tm-tooltip .tm-sidebar-nav-link {
-  background-color: var(--tm-color-primary-subtle);
-  color: var(--tm-color-primary);
+  background-color: var(--tm-sidebar-item-active-bg);
+  color: var(--tm-sidebar-item-active-color);
 }
 
 /* A forced-colours theme drops the subtle wash, so the current page gets a system Highlight ring. */

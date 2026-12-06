@@ -57,6 +57,20 @@ public class TmAlertDocumentationTests
             .Contain("status", "the overlay names the polite value a host can opt into");
     }
 
+    [Fact]
+    public void Overlay_DoesNotDocument_ActionsAlignment()
+    {
+        var overlay = LoadRepoJson(OverlayPath);
+        overlay.GetProperty("parameters").EnumerateArray()
+            .Select(parameter => parameter.GetProperty("name").GetString())
+            .Should().NotContain("ActionsAlignment",
+                "decision BF-2.17-UPSTREAM-API is CSS-only wrap + align-items:center on .tm-alert__actions");
+
+        var description = overlay.GetProperty("description").GetString() ?? string.Empty;
+        description.Should().Contain("wrap",
+            "the overlay must tell hosts that action buttons wrap and stay vertically centred");
+    }
+
     [Theory]
     [InlineData("tempo-blazor.json")]
     [InlineData("tempo-blazor-documentation.json")]
