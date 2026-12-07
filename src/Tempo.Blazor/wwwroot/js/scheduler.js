@@ -150,6 +150,127 @@
         },
 
         /**
+         * Whether the USER scrolled the grid's own scroller since the last reset, and consumes the
+         * marker. RescrollOnEventsLoaded re-applies ScrollToTime after a delayed load; that re-apply
+         * must not override a scroll the user made while the load was pending. The marker is set on
+         * wheel / touchmove / a pointerdown in the scrollbar track / the scrolling keys inside the
+         * scroller — a programmatic scrollTo fires none of those. No scroller (Month, Agenda) reads
+         * as "not scrolled". The marker is a data attribute so a test can assert it directly.
+         */
+        userScrolled: function (root) {
+            var scroller = this._scrollerOfRoot(root);
+            if (!scroller) return false;
+            this._attachUserScrollMarker(scroller);
+            if (scroller.getAttribute('data-tm-user-scrolled') !== 'true') return false;
+            scroller.removeAttribute('data-tm-user-scrolled');
+            return true;
+        },
+
+        /** Clears the user-scroll marker. A fresh (view, range) key resets it before reading. */
+        resetUserScroll: function (root) {
+            var scroller = this._scrollerOfRoot(root);
+            if (!scroller) return;
+            this._attachUserScrollMarker(scroller);
+            scroller.removeAttribute('data-tm-user-scrolled');
+        },
+
+        /** The view's scroll container, resolved exactly like scrollToTime resolves it. */
+        _scrollerOfRoot: function (root) {
+            if (!root || typeof root.querySelector !== 'function') return null;
+            return root.matches && root.matches('[data-tm-scroll]')
+                ? root
+                : root.querySelector('[data-tm-scroll]');
+        },
+
+        /**
+         * The user-scroll marker listeners, idempotent per scroller. keydown marks only the keys a
+         * scroll container answers to — never a modifier chord (Alt+arrows move events, Ctrl/⌘+arrows
+         * leave the grid) and never a key typed into an editable child; Space counts only when the
+         * scroller itself is focused, because on a child control it activates that control. A
+         * pointerdown marks only when it lands in a scrollbar track, so clicking a slot or an event
+         * does not read as a scroll.
+         */
+        _attachUserScrollMarker: function (scroller) {
+            if (!scroller || scroller.__tmUserScrollMarker) return;
+            if (typeof scroller.addEventListener !== 'function') return;
+
+            // A remounted grid attaches on a fresh scroller while the previous grid's scrollers sit
+            // disconnected in the tracked list — drop those so the registry cannot grow unbounded.
+            var tracked = this._userScrollScrollers = (this._userScrollScrollers || [])
+                .filter(function (s) { return s === scroller || s.isConnected !== false; });
+
+            var mark = function () { scroller.setAttribute('data-tm-user-scrolled', 'true'); };
+            var onKeyDown = function (event) {
+                if (event.altKey || event.ctrlKey || event.metaKey) return;
+                var target = event.target;
+                if (target && typeof target.closest === 'function'
+                    && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+                var key = event.key;
+                var scrollKey = key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight'
+                    || key === 'PageUp' || key === 'PageDown' || key === 'Home' || key === 'End';
+                // Space scrolls the container only when the container itself is focused; on a child
+                // control (an event button, an editable chip) it activates that control instead.
+                if (scrollKey || (key === ' ' && target === scroller)) mark();
+            };
+            var onPointerDown = function (event) {
+                if (typeof scroller.getBoundingClientRect !== 'function') return;
+                var rect = scroller.getBoundingClientRect();
+                // The track is the strip between the client box and the padding-box edge: the
+                // offset/client delta counts the scrollbar AND the borders, so the border widths
+                // come from computed style and are subtracted to leave the bare track.
+                var style = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+                    ? window.getComputedStyle(scroller) : null;
+                var borderLeft = style ? parseFloat(style.borderLeftWidth) || 0 : 0;
+                var borderRight = style ? parseFloat(style.borderRightWidth) || 0 : 0;
+                var borderBottom = style ? parseFloat(style.borderBottomWidth) || 0 : 0;
+                var trackX = (scroller.offsetWidth || 0) - (scroller.clientWidth || 0)
+                    - ((scroller.clientLeft || 0) + borderRight);
+                var trackY = (scroller.offsetHeight || 0) - (scroller.clientHeight || 0)
+                    - ((scroller.clientTop || 0) + borderBottom);
+                var direction = style ? style.direction : '';
+                // The vertical track sits at the right edge in LTR and at the left edge in RTL;
+                // the horizontal track sits at the bottom. The top and the LTR-left strips belong
+                // to the grid, so a click there must not read as a scroll.
+                var inVerticalTrack = trackX > 0
+                    && (event.clientX >= rect.right - trackX
+                        || (direction === 'rtl' && event.clientX <= rect.left + trackX));
+                var inHorizontalTrack = trackY > 0 && event.clientY >= rect.bottom - trackY;
+                if (inVerticalTrack || inHorizontalTrack) mark();
+            };
+            scroller.addEventListener('wheel', mark, { passive: true });
+            scroller.addEventListener('touchmove', mark, { passive: true });
+            scroller.addEventListener('pointerdown', onPointerDown, true);
+            scroller.addEventListener('keydown', onKeyDown);
+            scroller.__tmUserScrollMarker = { mark: mark, onKeyDown: onKeyDown, onPointerDown: onPointerDown };
+            tracked.push(scroller);
+        },
+
+        _detachUserScrollMarker: function (scroller) {
+            var marker = scroller && scroller.__tmUserScrollMarker;
+            if (!marker) return;
+            if (typeof scroller.removeEventListener === 'function') {
+                scroller.removeEventListener('wheel', marker.mark);
+                scroller.removeEventListener('touchmove', marker.mark);
+                scroller.removeEventListener('pointerdown', marker.onPointerDown, true);
+                scroller.removeEventListener('keydown', marker.onKeyDown);
+            }
+            scroller.removeAttribute('data-tm-user-scrolled');
+            delete scroller.__tmUserScrollMarker;
+            var tracked = this._userScrollScrollers;
+            if (tracked) {
+                var at = tracked.indexOf(scroller);
+                if (at >= 0) tracked.splice(at, 1);
+            }
+        },
+
+        _detachAllUserScrollMarkers: function () {
+            var tracked = this._userScrollScrollers || [];
+            // Detach iterates a copy: _detachUserScrollMarker splices the tracked array.
+            tracked.slice().forEach(this._detachUserScrollMarker, this);
+            this._userScrollScrollers = [];
+        },
+
+        /**
          * Which edges of a horizontal scroller still hide content: `none` (everything fits),
          * `end` (more to the right), `start` (more to the left) or `both`. One pixel of slack
          * absorbs a fractional layout width. Pure, so the state is testable without a browser.
@@ -474,6 +595,10 @@
                 this._dotNetRefs.set(element, dotNetRef);
                 if (element.dataset && element.dataset.tmScroll === 'timeline-days')
                     this._attachScrollShadow(element);
+                // The user-scroll marker attaches with the grid, not lazily at the first pending
+                // pass: a wheel between the first paint and the delayed load's completion must
+                // already be caught.
+                this._attachUserScrollMarker(this._scrollerOfRoot(element));
             }
         },
 
@@ -484,6 +609,7 @@
         unregisterInstance: function (element) {
             if (element) {
                 this._detachScrollShadow(element);
+                this._detachUserScrollMarker(this._scrollerOfRoot(element));
                 this._dotNetRefs.delete(element);
             }
         },
@@ -1169,6 +1295,7 @@
         destroy: function () {
             this._generation++;
             this._detachDrag();
+            this._detachAllUserScrollMarkers();
             var scheduler = this;
             this._dotNetRefs.forEach(function (_, element) { scheduler._detachScrollShadow(element); });
             this._dotNetRefs.clear();

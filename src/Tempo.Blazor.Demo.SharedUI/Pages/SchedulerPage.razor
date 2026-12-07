@@ -9,6 +9,7 @@
 @inject HttpClient Http
 @inject Microsoft.JSInterop.IJSRuntime JS
 @inject ITmLocalizer Loc
+@inject NavigationManager Nav
 @* The demo's clock, never DateTime.Today: a host pins it (?now= in the WASM demo, FakeTimeProvider in
    tests), so the sample week below is a fact a test can replay on any day of the week. *@
 @inject TimeProvider Clock
@@ -261,7 +262,15 @@
                      @bind-SelectedEvent="_agendaSelected"
                      Events="_agendaEvents"
                      LayoutMode="TmLayoutMode.Desktop"
-                     OnEventClick="HandleEventClick" />
+                     OnEventClick="HandleEventClick">
+            @* The agenda row is a native button: the template is phrasing content only, never a
+               nested interactive, so axe nested-interactive / button-name stay clean. The title
+               class keeps the primary-ink token — a bare span would inherit the button's muted
+               secondary ink and fail dark-mode contrast. *@
+            <EventTemplate Context="evt">
+                <span class="tm-scheduler-agenda-event-title" data-testid="scheduler-agenda-template-event">@evt.Title@(string.IsNullOrWhiteSpace(evt.Description) ? null : $" — {evt.Description}")</span>
+            </EventTemplate>
+        </TmScheduler>
     </div>
 </section>
 
@@ -362,11 +371,28 @@
         </div>
     </div>
     <div class="showcase-card" style="height: 600px; position: relative; overflow: hidden;" data-testid="scheduler-delayed-provider">
-        <TmScheduler View="TmScheduleViewType.Week"
+        <TmScheduler @bind-View="_delayedView"
                      CurrentDate="_weekDate"
                      DataProvider="_delayedProvider"
                      ScrollToTime="@_scrollToEight"
                      RescrollOnEventsLoaded="true"
+                     SlotDuration="30" />
+    </div>
+    <div class="showcase-card mt-4" style="height: 600px; position: relative; overflow: hidden;" data-testid="scheduler-delayed-provider-day">
+        <p class="text-sm text-slate-500 dark:text-slate-400 mb-3">@Loc["TmSchedulerDemo_DelayedDayHint"]</p>
+        <TmScheduler View="TmScheduleViewType.Day"
+                     CurrentDate="_weekDate"
+                     DataProvider="_delayedProvider"
+                     ScrollToTime="@_scrollToEight"
+                     RescrollOnEventsLoaded="true"
+                     SlotDuration="30" />
+    </div>
+    <div class="showcase-card mt-4" style="height: 600px; position: relative; overflow: hidden;" data-testid="scheduler-delayed-provider-static">
+        <p class="text-sm text-slate-500 dark:text-slate-400 mb-3">@Loc["TmSchedulerDemo_DelayedStaticHint"]</p>
+        <TmScheduler View="TmScheduleViewType.Week"
+                     CurrentDate="_weekDate"
+                     DataProvider="_delayedProvider"
+                     ScrollToTime="@_scrollToEight"
                      SlotDuration="30" />
     </div>
 </section>
@@ -837,6 +863,9 @@
     /// <summary>Week events served after a short delay so RescrollOnEventsLoaded has a first paint to correct.</summary>
     private IScheduleDataProvider _delayedProvider = default!;
 
+    /// <summary>The delayed provider card's view. Bound so the E2E can walk Week → Day → Week.</summary>
+    private TmScheduleViewType _delayedView = TmScheduleViewType.Week;
+
     /// <summary>The day card's events. Filled from <see cref="_sampleDay"/> in <see cref="BuildSampleData"/>.</summary>
     private List<TmScheduleEvent> _dayEvents = [];
 
@@ -913,7 +942,9 @@
         _interactiveDate = _sampleDay;
         _weekDate = _sampleDay;
         BuildSampleData();
-        _delayedProvider = new DelayedScheduleDataProvider(() => _weekEvents);
+        // ?delayedMs= overrides the delayed-provider wait so an E2E can wheel the scroller while
+        // the load is provably still pending (the default must stay a short, human-perceptible delay).
+        _delayedProvider = new DelayedScheduleDataProvider(() => _weekEvents, DelayedProviderDelay());
 
         if (_toolbarSeeded) return;
         _toolbarSeeded = true;
@@ -1122,20 +1153,38 @@
     }
 
     /// <summary>
+    /// The delayed provider's wait: 1.5 s by default, or the <c>?delayedMs=</c> query override
+    /// (clamped to 100 ms – 30 s) an E2E uses to make the pending window deterministic.
+    /// </summary>
+    private int DelayedProviderDelay()
+    {
+        const int fallback = 1500;
+        var query = System.Web.HttpUtility.ParseQueryString(Nav.ToAbsoluteUri(Nav.Uri).Query);
+        var raw = query["delayedMs"];
+        if (string.IsNullOrWhiteSpace(raw) || !int.TryParse(raw, out var ms)) return fallback;
+        return Math.Clamp(ms, 100, 30_000);
+    }
+
+    /// <summary>
     /// Demo <see cref="IScheduleDataProvider"/> that waits before returning, so the grid paints
-    /// empty first and <c>RescrollOnEventsLoaded</c> re-applies <c>ScrollToTime</c>.
+    /// empty first and <c>RescrollOnEventsLoaded</c> re-applies <c>ScrollToTime</c>. The delay is
+    /// long enough for the E2E to wheel the scroller while the load is still pending.
     /// </summary>
     private sealed class DelayedScheduleDataProvider : IScheduleDataProvider
     {
         private readonly Func<IReadOnlyList<TmScheduleEvent>> _events;
+        private readonly int _delayMs;
 
-        public DelayedScheduleDataProvider(Func<IReadOnlyList<TmScheduleEvent>> events)
-            => _events = events;
+        public DelayedScheduleDataProvider(Func<IReadOnlyList<TmScheduleEvent>> events, int delayMs)
+        {
+            _events = events;
+            _delayMs = delayMs;
+        }
 
         public async Task<IReadOnlyList<TmScheduleEvent>> GetEventsAsync(
             TmScheduleQuery query, CancellationToken ct = default)
         {
-            await Task.Delay(400, ct);
+            await Task.Delay(_delayMs, ct);
             return _events()
                 .Where(e => e.Start < query.RangeEnd && e.End > query.RangeStart)
                 .ToList();

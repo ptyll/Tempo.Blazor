@@ -100,9 +100,9 @@
 
 | Položka | Kód handoffu | Tempo soubor:řádek | BeautyFans shim soubor:řádek | Stav | Cílová fáze |
 |---|---|---|---|---|---|
-| `ScrollToTime` se aplikuje jen při změně hodnoty po prvním renderu timegridu, ne po pozdějším načtení eventů | scheduler | `TmScheduler.razor:318`; `TmSchedulerTimeGrid.razor:386-389` (`ScrollToTime != _scrolledTo`); žádné `ScrollToTimeAsync` / `RescrollOnEventsLoaded` | `scrollSchedulerToTime` `dom.js:913-928` | otevřená | 8 |
-| Resource header vždy maluje avatar (`.tm-scheduler-resource-header-avatar`); žádné `ShowResourceAvatars` | scheduler | `SchedulerResourceHeader.cs:27`; CSS `_scheduler-timegrid.css:91-93` | `PostGroupReview.razor.css:214-216` `display:none` | otevřená | 8 |
-| Toolbar / agenda na 390: compact title ellipsis, agenda event nowrap | scheduler | `_scheduler.css:170-178` (toolbar `flex-wrap: wrap` už je); compact title ellipsis `:261-264`; compact nav `:237-245` | `Calendar.razor.css:100-133` wrap title + agenda event + `.calendar-event` na `max-width: 30rem` | otevřená (částečně wrap toolbaru upstream; zbývá title/agenda wrap na 390) | 8 |
+| `ScrollToTime` se aplikuje jen při změně hodnoty po prvním renderu timegridu, ne po pozdějším načtení eventů | scheduler | `TmScheduler.razor:318`; `TmSchedulerTimeGrid.razor:386-389` (`ScrollToTime != _scrolledTo`); žádné `ScrollToTimeAsync` / `RescrollOnEventsLoaded` | `scrollSchedulerToTime` `dom.js:913-928` | **hotovo** (`ScrollToTimeAsync` + `RescrollOnEventsLoaded`, Fáze 8; user-scroll guard Fáze 12) | 8 |
+| Resource header vždy maluje avatar (`.tm-scheduler-resource-header-avatar`); žádné `ShowResourceAvatars` | scheduler | `SchedulerResourceHeader.cs:27`; CSS `_scheduler-timegrid.css:91-93` | `PostGroupReview.razor.css:214-216` `display:none` | **hotovo** (`ShowResourceAvatars`, Fáze 8) | 8 |
+| Toolbar / agenda na 390: compact title ellipsis, agenda event nowrap | scheduler | `_scheduler.css:170-178` (toolbar `flex-wrap: wrap` už je); compact title ellipsis `:261-264`; compact nav `:237-245` | `Calendar.razor.css:100-133` wrap title + agenda event + `.calendar-event` na `max-width: 30rem` | **hotovo** (compact toolbar 390 + title wrap, Fáze 8; agenda `EventTemplate` phrasing contract Fáze 12) | 8 |
 | Agenda `EventTemplate` | N7 | `TmSchedulerAgendaView.razor:39-42, 104` **už je** | handoff N7: shim smazán v BeautyFans po 2.16 | už opravená | — |
 
 ### Už opravené v 2.16.0 (N3–N7) — neotevírat znovu

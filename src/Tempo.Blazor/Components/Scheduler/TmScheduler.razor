@@ -325,11 +325,12 @@
 
     /// <summary>
     /// When true, Day, Week and Timeline re-apply <see cref="ScrollToTime"/> once after the first
-    /// completed <c>LoadEventsAsync</c> for each (view, visible-range) key. The re-apply is
-    /// unconditional and can override a user scroll made while the load is pending. Returning to a
-    /// seen key (Week → Day → Week) does not scroll again. Changing <see cref="ScrollToTime"/> or
-    /// <see cref="DataProvider"/> clears the seen-key set so the next completed load can re-apply.
-    /// Default false keeps the 2.16 once-per-grid contract.
+    /// completed <c>LoadEventsAsync</c> for each (view, visible-range) key — unless the user scrolled
+    /// the grid while that load was pending, in which case the user's scroll wins, the re-apply is
+    /// skipped and the key is treated as handled. Returning to a seen key (Week → Day → Week) does
+    /// not scroll again. Changing <see cref="ScrollToTime"/> or <see cref="DataProvider"/> clears the
+    /// seen-key set so the next completed load can re-apply. Default false keeps the 2.16
+    /// once-per-grid contract. An explicit <see cref="ScrollToTimeAsync"/> always applies.
     /// </summary>
     [Parameter] public bool RescrollOnEventsLoaded { get; set; }
 
@@ -411,6 +412,7 @@
     private TmSchedulerTimelineView? _timelineView;
     private readonly HashSet<(TmScheduleViewType View, DateTime Start, DateTime End)> _rescrolledKeys = [];
     private bool _rescrollPending;
+    private (TmScheduleViewType View, DateTime Start, DateTime End)? _lastSeenRescrollKey;
     private int _rescrollRetries;
     private int _loadSeq;
     private bool _rescrollInputsTracked;
@@ -489,7 +491,8 @@
 
     /// <summary>
     /// A new <see cref="ScrollToTime"/> or <see cref="DataProvider"/> instance drops the seen-key
-    /// set so the next completed load can re-apply the scroll.
+    /// set (and the seen-key marker, so the marker left by the old key is reset before the next
+    /// pending pass reads it) so the next completed load can re-apply the scroll.
     /// </summary>
     private void TrackRescrollInputs()
     {
@@ -505,6 +508,7 @@
             return;
 
         _rescrolledKeys.Clear();
+        _lastSeenRescrollKey = null;
         _trackedScrollToTime = ScrollToTime;
         _trackedDataProvider = DataProvider;
     }
@@ -575,11 +579,50 @@
             }
         }
 
+        // A new (view, visible-range) key drops the user-scroll marker left by the previous key, so
+        // a scroll made under the previous key cannot block this key's re-apply. The reset happens
+        // on the key CHANGE, not when the load queues: a scroll made while THIS key's load is still
+        // pending marks the scroller after this point and must win.
+        if (RescrollOnEventsLoaded && ScrollToTime is not null
+            && View is TmScheduleViewType.Day or TmScheduleViewType.Week or TmScheduleViewType.Timeline)
+        {
+            var (seenStart, seenEnd) = VisibleRange;
+            var seenKey = (View, seenStart, seenEnd);
+            if (_lastSeenRescrollKey != seenKey)
+            {
+                _lastSeenRescrollKey = seenKey;
+                try
+                {
+                    await JS.InvokeVoidAsync("TempoBlazor.Scheduler.resetUserScroll", _rootRef);
+                }
+                catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+                {
+                    // Without the script the read below answers false and the re-apply runs.
+                }
+            }
+        }
+
         if (_rescrollPending)
         {
+            var userScrolled = false;
+            try
+            {
+                userScrolled = await JS.InvokeAsync<bool>("TempoBlazor.Scheduler.userScrolled", _rootRef);
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+            {
+                // A dropped circuit cannot know; keep the 2.16 behaviour and re-apply.
+            }
+
             // Child grids register JS on their first render, which can run after this pass
             // when the view just switched. Keep the flag until a real scrollToTime lands.
-            if (await TryScrollToTimeAsync())
+            if (userScrolled)
+            {
+                // The user's scroll wins. The key is already in the seen set, so nothing retries.
+                _rescrollPending = false;
+                _rescrollRetries = 0;
+            }
+            else if (await TryScrollToTimeAsync())
             {
                 _rescrollPending = false;
                 _rescrollRetries = 0;

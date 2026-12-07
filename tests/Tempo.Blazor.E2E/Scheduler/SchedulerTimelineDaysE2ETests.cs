@@ -164,8 +164,9 @@ public sealed class SchedulerTimelineDaysE2ETests : WasmTestBase
             await SaveNamedAsync(week, $"times-week-{width}");
             await AssertTimesFitAsync(week, width, requireVisibleTime: width >= 1440);
 
-            // Four resource columns in one day: the narrow-column case with the room named.
-            var day = page.Locator("[data-testid='scheduler-resource-day-section'] .tm-scheduler");
+            // Four resource columns in one day: the narrow-column case with the room named. The
+            // section also hosts the ShowResourceAvatars=false card, so pin the first scheduler.
+            var day = page.Locator("[data-testid='scheduler-resource-day-section'] .tm-scheduler").First;
             await day.ScrollIntoViewIfNeededAsync();
             await page.WaitForTimeoutAsync(300);
             await SaveNamedAsync(day, $"times-day-{width}");
@@ -191,6 +192,82 @@ public sealed class SchedulerTimelineDaysE2ETests : WasmTestBase
 
             await AssertNoBlazorErrorsAsync(errors);
         }
+    }
+
+    /// <summary>
+    /// At 1440 the last (Sunday) column must be fully inside the board scroller — with the demo's
+    /// own <c>--tm-scheduler-timeline-day-width</c> and with a host override that pins exactly
+    /// seven day columns into its 1440-wide board (the BeautyFans setup). No day header text may
+    /// be text-overflow clipped in either case.
+    /// </summary>
+    [TestMethod]
+    public async Task Sunday_Column_And_The_Day_Header_Are_Not_Clipped_At_1440()
+    {
+        var (page, errors) = await OpenAsync(1440, 1100);
+        var board = page.Locator(Board);
+        await board.ScrollIntoViewIfNeededAsync();
+
+        foreach (var hostOverride in new[] { false, true })
+        {
+            if (hostOverride)
+            {
+                // A host pins seven day columns into its own board: the day width is whatever the
+                // client width minus the pinned channel column leaves per column.
+                await page.EvaluateAsync(
+                    """
+                    () => {
+                        const board = document.querySelector("[data-testid='scheduler-timeline-days-section'] [data-tm-scroll='timeline-days']");
+                        const label = board.querySelector('.tm-scheduler-timeline-resource-header');
+                        const available = board.clientWidth - label.offsetWidth;
+                        board.style.setProperty('--tm-scheduler-timeline-day-width', Math.floor(available / 7) + 'px');
+                    }
+                    """);
+                await page.WaitForTimeoutAsync(200);
+            }
+
+            var fit = await page.EvaluateAsync<SundayFit>(
+                """
+                async () => {
+                    const board = document.querySelector("[data-testid='scheduler-timeline-days-section'] [data-tm-scroll='timeline-days']");
+                    board.scrollLeft = board.scrollWidth;
+                    await new Promise(r => setTimeout(r, 300));
+                    const headers = [...board.querySelectorAll('.tm-scheduler-timeline-day-header')];
+                    const sunday = headers[headers.length - 1];
+                    const sundayBox = sunday.getBoundingClientRect();
+                    const boardBox = board.getBoundingClientRect();
+                    const clipped = headers.some(h =>
+                        [...h.querySelectorAll('.tm-scheduler-timeline-day-header-weekday, .tm-scheduler-timeline-day-header-date')]
+                            .some(s => s.scrollWidth > s.clientWidth + 1));
+                    return {
+                        sundayRight: sundayBox.right,
+                        boardRight: boardBox.right,
+                        sundayLeft: sundayBox.left,
+                        boardLeft: boardBox.left,
+                        headerClipped: clipped,
+                        columns: headers.length,
+                    };
+                }
+                """);
+
+            Assert.AreEqual(7, fit.Columns, "one column per day of the week");
+            Assert.IsTrue(
+                fit.SundayRight <= fit.BoardRight + 1 && fit.SundayLeft >= fit.BoardLeft - 1,
+                $"Sunday must be fully inside the board (Sunday {fit.SundayLeft:F1}–{fit.SundayRight:F1}, " +
+                $"board {fit.BoardLeft:F1}–{fit.BoardRight:F1}, host override: {hostOverride})");
+            Assert.IsFalse(fit.HeaderClipped, $"no day header text is clipped (host override: {hostOverride})");
+        }
+
+        await AssertNoBlazorErrorsAsync(errors);
+    }
+
+    public sealed class SundayFit
+    {
+        public double SundayRight { get; set; }
+        public double BoardRight { get; set; }
+        public double SundayLeft { get; set; }
+        public double BoardLeft { get; set; }
+        public bool HeaderClipped { get; set; }
+        public int Columns { get; set; }
     }
 
     /// <summary>

@@ -1594,5 +1594,7 @@
   "TmDemo_OverlayModalEntityPlaceholder": "Rechercher une personne...",
   "TmSchedulerDemo_NoAvatarsHint": "ShowResourceAvatars=false laisse le nom de la salle (et le type) sans avatar d'initiales.",
   "TmSchedulerDemo_DelayedTitle": "Fournisseur asynchrone et RescrollOnEventsLoaded",
-  "TmSchedulerDemo_DelayedHint": "La grille s'affiche d'abord ; une fois le DataProvider différé terminé, RescrollOnEventsLoaded réapplique ScrollToTime une seule fois."
+  "TmSchedulerDemo_DelayedHint": "La grille s'affiche d'abord ; une fois le DataProvider différé terminé, RescrollOnEventsLoaded réapplique ScrollToTime une seule fois.",
+  "TmSchedulerDemo_DelayedDayHint": "Le même fournisseur différé en vue Jour : la grille s'affiche vide, puis ScrollToTime est réappliqué.",
+  "TmSchedulerDemo_DelayedStaticHint": "Sans RescrollOnEventsLoaded, la grille conserve le défilement du premier affichage après le chargement."
 }

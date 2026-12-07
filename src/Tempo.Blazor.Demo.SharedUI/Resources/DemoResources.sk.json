@@ -1594,5 +1594,7 @@
   "TmDemo_OverlayModalEntityPlaceholder": "Hľadať osobu...",
   "TmSchedulerDemo_NoAvatarsHint": "ShowResourceAvatars=false nechá názov miestnosti (a typ) bez avatara s iniciálkami.",
   "TmSchedulerDemo_DelayedTitle": "Asynchrónny poskytovateľ a RescrollOnEventsLoaded",
-  "TmSchedulerDemo_DelayedHint": "Mriežka sa vykreslí najprv; po dokončení oneskoreného DataProvider RescrollOnEventsLoaded znova použije ScrollToTime raz."
+  "TmSchedulerDemo_DelayedHint": "Mriežka sa vykreslí najprv; po dokončení oneskoreného DataProvider RescrollOnEventsLoaded znova použije ScrollToTime raz.",
+  "TmSchedulerDemo_DelayedDayHint": "Rovnaký oneskorený poskytovateľ v zobrazení Deň: mriežka sa vykreslí prázdna a potom sa znova použije ScrollToTime.",
+  "TmSchedulerDemo_DelayedStaticHint": "Bez RescrollOnEventsLoaded mriežka po načítaní zostane na pozícii z prvého vykreslenia."
 }

@@ -143,11 +143,16 @@ selection hides nothing. An event with no resource stays visible.
   (`SCHEDULER-SCROLL-TO-TIME-MODE` is superseded by `BF-2.17-UPSTREAM-API` §7).
 - `RescrollOnEventsLoaded` (default `false`) re-applies `ScrollToTime` once after the first
   completed `LoadEventsAsync` for each `(view, visible-range)` key, so an async `DataProvider` that
-  paints after the first grid render still lands on the working hour. The re-apply is
-  **unconditional** and can override a user scroll made while the load is pending. Returning to a
-  seen key (Week → Day → Week) does not scroll again. Changing `ScrollToTime` or `DataProvider`
-  clears the seen-key set so the next completed load can re-apply. The default keeps the 2.16
-  once-per-grid contract. A provider task that has not finished does not block first paint.
+  paints after the first grid render still lands on the working hour. A scroll the **user** made
+  while the load was pending wins: the re-apply is skipped and the key is treated as handled, so
+  the grid never jumps out from under the user. Returning to a seen key (Week → Day → Week) does
+  not scroll again. Changing `ScrollToTime` or `DataProvider` clears the seen-key set so the next
+  completed load can re-apply. The default keeps the 2.16 once-per-grid contract. A provider task
+  that has not finished does not block first paint. The detection lives in `scheduler.js`: the
+  scroller carries a `data-tm-user-scrolled` marker set by wheel / touchmove / a pointerdown in
+  the scrollbar track / the scrolling keys — never by a programmatic `scrollTo` — and the pending
+  pass consumes it through the internal `TempoBlazor.Scheduler.userScrolled` interop (a fresh key
+  resets the marker first via `resetUserScroll`). An explicit `ScrollToTimeAsync` always applies.
 - `ShowResourceAvatars` (default `true`) paints an initials avatar in the default resource header
   of Day, Week and Timeline. `false` leaves the name (and type). With the default `true` the DOM is
   byte-identical to 2.16. Ignored when `ResourceHeaderTemplate` is set.

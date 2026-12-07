@@ -36,6 +36,13 @@ public sealed class SchedulerAccessibilityE2ETests : WasmTestBase
             var host = page.Locator($"[data-testid='scheduler-{section}-section'] .tm-scheduler");
             await host.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
             await host.ScrollIntoViewIfNeededAsync();
+            if (section == "agenda")
+            {
+                // The demo agenda rows render through EventTemplate: phrasing content inside the
+                // native row button, so nested-interactive / button-name must stay clean.
+                await host.Locator("[data-testid='scheduler-agenda-template-event']").First
+                    .WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
+            }
 
             var light = await AxeAsync(page, section);
             Assert.AreEqual(0, light.Length,
@@ -45,6 +52,75 @@ public sealed class SchedulerAccessibilityE2ETests : WasmTestBase
             var dark = await AxeAsync(page, section);
             Assert.AreEqual(0, dark.Length,
                 $"{section} DARK:{Environment.NewLine}{string.Join(Environment.NewLine, dark)}");
+            await SetLightAsync(page);
+        }
+    }
+
+    /// <summary>
+    /// The compact toolbar at 390 px (the new <c>.tm-scheduler-toolbar-compact-controls</c>
+    /// structure) scanned with axe in light and dark, scoped to the toolbar. The delayed-provider
+    /// card resolves its own layout, so 390 px gives it the compact row; the week card pins
+    /// Desktop and never compacts. No PNG.
+    /// </summary>
+    [TestMethod]
+    public async Task CompactToolbar_At_390_Axe_HasNoCriticalOrSeriousViolations()
+    {
+        var context = await CreateContextAsync();
+        await context.AddInitScriptAsync("localStorage.setItem('tm-demo-culture', 'en');");
+        var page = await context.NewPageAsync();
+        await page.SetViewportSizeAsync(390, 844);
+        await GotoAppReadyAsync(page, $"{BaseUrl}/scheduler");
+
+        const string toolbar = "[data-testid='scheduler-delayed-provider'] .tm-scheduler-toolbar";
+        var compact = page.Locator("[data-testid='scheduler-delayed-provider'] .tm-scheduler-toolbar-compact-controls");
+        await compact.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
+        await Assertions.Expect(compact.Locator("[data-tm-group='navigation']")).ToBeVisibleAsync();
+        await Assertions.Expect(compact.Locator("[data-tm-group='view']")).ToBeVisibleAsync();
+        await page.Locator(toolbar).ScrollIntoViewIfNeededAsync();
+
+        var light = await AxeScopeAsync(page, toolbar);
+        Assert.AreEqual(0, light.Length,
+            $"compact toolbar LIGHT:{Environment.NewLine}{string.Join(Environment.NewLine, light)}");
+
+        await SetDarkAsync(page);
+        var dark = await AxeScopeAsync(page, toolbar);
+        Assert.AreEqual(0, dark.Length,
+            $"compact toolbar DARK:{Environment.NewLine}{string.Join(Environment.NewLine, dark)}");
+    }
+
+    /// <summary>
+    /// Resource headers with avatars on (<c>scheduler-resource-day-section</c>) and off
+    /// (<c>scheduler-resource-no-avatars</c>), scanned with axe in light and dark, scoped to the
+    /// scheduler root. No PNG.
+    /// </summary>
+    [TestMethod]
+    public async Task ResourceHeaders_With_And_Without_Avatars_Axe_HasNoCriticalOrSeriousViolations()
+    {
+        var page = await OpenAsync();
+        // The section hosts the avatars card and the ShowResourceAvatars=false card; pin each scan.
+        foreach (var (selector, withAvatars) in new[]
+        {
+            ("[data-testid='scheduler-resource-day-section'] .tm-scheduler", true),
+            ("[data-testid='scheduler-resource-no-avatars'] .tm-scheduler", false),
+        })
+        {
+            var root = page.Locator(selector).First;
+            await root.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
+            await root.ScrollIntoViewIfNeededAsync();
+            var avatarCount = await root.Locator(".tm-scheduler-resource-header-avatar").CountAsync();
+            if (withAvatars)
+                Assert.IsTrue(avatarCount > 0, $"{selector} paints the avatars the axe scan covers");
+            else
+                Assert.AreEqual(0, avatarCount, $"{selector} paints no avatars");
+
+            var light = await AxeScopeAsync(page, selector);
+            Assert.AreEqual(0, light.Length,
+                $"{selector} LIGHT:{Environment.NewLine}{string.Join(Environment.NewLine, light)}");
+
+            await SetDarkAsync(page);
+            var dark = await AxeScopeAsync(page, selector);
+            Assert.AreEqual(0, dark.Length,
+                $"{selector} DARK:{Environment.NewLine}{string.Join(Environment.NewLine, dark)}");
             await SetLightAsync(page);
         }
     }
@@ -248,6 +324,31 @@ public sealed class SchedulerAccessibilityE2ETests : WasmTestBase
             }
             """,
             new object[] { section, CriticalOrSerious });
+    }
+
+    /// <summary>axe over an arbitrary CSS selector (the toolbar, a card root), light/dark caller's own.</summary>
+    private static async Task<string[]> AxeScopeAsync(IPage page, string selector)
+    {
+        await page.AddScriptTagAsync(new PageAddScriptTagOptions { Url = AxeCdn });
+        return await page.EvaluateAsync<string[]>(
+            """
+            async ([selector, impacts]) => {
+                const host = document.querySelector(selector);
+                if (!host) return ['host not found: ' + selector];
+                await Promise.all(document.getAnimations()
+                    .filter(a => a.effect && a.effect.getComputedTiming().iterations !== Infinity)
+                    .map(a => a.finished.catch(() => { })));
+                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                const result = await axe.run(host, {
+                    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
+                    resultTypes: ['violations']
+                });
+                return result.violations
+                    .filter(v => impacts.includes(v.impact))
+                    .map(v => `${v.impact}: ${v.id} - ${v.help} (${v.nodes.map(n => n.target.join(' ')).join('; ')})`);
+            }
+            """,
+            new object[] { selector, CriticalOrSerious });
     }
 
     private static Task SetDarkAsync(IPage page) => SetThemeAsync(page, "dark");

@@ -34043,7 +34043,7 @@
               "name": "RescrollOnEventsLoaded",
               "type": "bool",
               "isRequired": false,
-              "description": "When true, Day, Week and Timeline re-apply ScrollToTime once after the first completed LoadEventsAsync for each (view, visible-range) key. The re-apply is unconditional and can override a user scroll made while the load is pending. Returning to a seen key (Week → Day → Week) does not scroll again. Changing ScrollToTime or DataProvider clears the seen-key set so the next completed load can re-apply. Default false keeps the 2.16 once-per-grid contract.",
+              "description": "When true, Day, Week and Timeline re-apply ScrollToTime once after the first completed LoadEventsAsync for each (view, visible-range) key, unless the user scrolled the grid while that load was pending — the user's scroll wins, the re-apply is skipped and the key is treated as handled. Returning to a seen key (Week → Day → Week) does not scroll again. Changing ScrollToTime or DataProvider clears the seen-key set so the next completed load can re-apply. Default false keeps the 2.16 once-per-grid contract. An explicit ScrollToTimeAsync always applies.",
               "default": "false"
             },
             {
@@ -39931,6 +39931,10 @@
         },
         {
           "path": "src/Tempo.Blazor/wwwroot/js/__tests__/scheduler-timeline-days.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor/wwwroot/js/__tests__/scheduler-user-scroll.test.mjs",
           "kind": "JavaScript"
         },
         {
