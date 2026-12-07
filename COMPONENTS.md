@@ -2159,6 +2159,11 @@ Zjednodušený dialog (alert, confirm, prompt).
 | `OnResult` | `EventCallback<bool?>` | — | Výsledek Alert/Confirm |
 | `OnPromptResult` | `EventCallback<string?>` | — | Výsledek Prompt |
 | `OnFocusRestored` | `EventCallback` | — | Jednou po close, až po deaktivaci trapu a obnově fokusu. Nevyvolá se, pokud trap nikdy nebyl aktivní |
+| `InitialFocusTargetId` | `string?` | `null` | Id prvku, který dostane fokus při otevření. Null = interní volba podle typu (Prompt → vstup, Confirm → Cancel, Alert → OK). Stejné jméno a sémantika jako u `TmModal` (2.17.0, §13) |
+| `InitialFocusSelector` | `string?` | `null` | CSS selektor cíle počátečního fokusu uvnitř scope; při neshodě fallback na `InitialFocusTargetId` a pak na první fokusovatelný prvek (2.17.0, §13) |
+| `RestoreFocus` | `bool` | `true` | `false` → `data-restore-focus="false"`; zavření vnořeného dialogu vrátí fokus do zbývající horní modální vrstvy (2.17.0, §13) |
+| `DialogRole` | `string?` | `null` | Role dialogu; null = `IsDangerous ? "alertdialog" : "dialog"`, neprázdná hodnota přebije (2.17.0, §13) |
+| `RestoreFocusTargetId` | `string?` | `null` | Id cíle obnovy fokusu mimo dialog. Cíl odpojený v okamžiku zavření se dohledá ještě jednou v ohraničeném okně po odmontování |
 | `Class` | `string?` | `null` | Další CSS třídy na **overlay** (`.tm-modal-overlay`); třída na kořen dialogu přes `DialogAttributes["class"]` |
 | `AdditionalAttributes` | `Dictionary<string, object>?` | `null` | Další HTML atributy na **overlay** (`.tm-modal-overlay`), ne na `role=dialog` |
 | `AriaLabelledBy` | `string?` | `null` | Id prvku, který pojmenovává dialog (`aria-labelledby` na `TmFocusScope`). Null/whitespace = vygenerované id titulku |
@@ -2950,6 +2955,7 @@ Avatar uživatele (obrázek nebo iniciály).
 | `tm-avatar-square` | Čtvercový tvar |
 | `tm-avatar-image` | Obrázek uvnitř avataru |
 | `tm-avatar-fallback` | Fallback s iniciálami |
+| `tm-avatar-fallback--icon` | Fallback s dekorativní ikonou uživatele (rozbité `Src` bez `Name`; s neprázdným `Alt` nese `role="img"` + `aria-label`) |
 | `tm-avatar-{color}` | Dynamická barva pozadí (gray, blue, green, red, purple) |
 
 #### Parametry
@@ -2958,7 +2964,7 @@ Avatar uživatele (obrázek nebo iniciály).
 |----------|-----|---------|-------|
 | `Src` | `string?` | `null` | URL obrázku |
 | `OnImageError` | `EventCallback<string>` | — | Vadné `Src` (argument = URL). Čistý Blazor `@onerror`; při prerenderu se nechytí. |
-| `ImageErrorFallback` | `bool` | `true` | Schovat img a ukázat stejné iniciály jako bez `Src`. S neprázdným `Alt` má fallback `role="img"` + `aria-label` (no-Src DOM beze změny). Stale `@onerror` z předchozího `Src` se ignoruje. `false` nechá rozbitý img. Změna `Src` (ordinal) resetuje error stav — žádné `RefreshSrc`. |
+| `ImageErrorFallback` | `bool` | `true` | Schovat img a ukázat stejné iniciály jako bez `Src`. S neprázdným `Alt` má fallback `role="img"` + `aria-label` (no-Src DOM beze změny). Bez `Name` (nebo jen whitespace) se místo iniciál vykreslí dekorativní ikona `IconNames.User` (`tm-avatar-fallback--icon`), se jménem v `Alt`. Stale `@onerror` z předchozího `Src` se ignoruje. `false` nechá rozbitý img. Změna `Src` (ordinal) resetuje error stav — žádné `RefreshSrc`. |
 | `Alt` | `string?` | `null` | Alt text (na error path i `aria-label` fallbacku) |
 | `Name` | `string?` | `null` | Jméno (pro generování iniciál) |
 | `Size` | `AvatarSize` | `Md` | Velikost: `Xs`, `Sm`, `Md`, `Lg`, `Xl`, `Xxl` |

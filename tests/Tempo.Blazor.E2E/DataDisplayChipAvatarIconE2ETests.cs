@@ -141,6 +141,30 @@ public sealed class DataDisplayChipAvatarIconE2ETests : WasmTestBase
     }
 
     [TestMethod]
+    public async Task Avatar_BrokenSrc_NoName_KeepsAccessibleNameFromAlt()
+    {
+        // Fáze 10: a broken Src with an empty Name renders the decorative user icon; a non-empty
+        // Alt names it (role=img), so the accessible name survives the hidden img.
+        var page = await OpenAsync();
+        await page.GetByTestId("data-display-avatar-error").ScrollIntoViewIfNeededAsync();
+
+        var tile = page.GetByTestId("avatar-error-icon");
+        var img = tile.GetByRole(AriaRole.Img, new() { Name = "Profile photo" });
+        await Assertions.Expect(img).ToBeVisibleAsync();
+        await Assertions.Expect(img).ToHaveAttributeAsync("aria-label", "Profile photo");
+        await Assertions.Expect(img).ToHaveClassAsync(
+            new System.Text.RegularExpressions.Regex(".*tm-avatar-fallback--icon.*"));
+        Assert.AreEqual(0, await tile.Locator("img").CountAsync(),
+            "the broken img is hidden; the icon fallback carries the name");
+        await Assertions.Expect(img.Locator("svg.tm-icon[aria-hidden='true']")).ToBeVisibleAsync();
+
+        // axe scoped to the avatar: image-alt / role-img-alt are wcag2a rules.
+        var violations = await AxeScan.RunAsync(page, "[data-testid='avatar-error-icon']");
+        Assert.AreEqual(0, violations.Length,
+            $"the no-name avatar fallback must pass image-alt / role-img-alt: {string.Join(" | ", violations)}");
+    }
+
+    [TestMethod]
     public async Task BeautyFansIcons_RenderAsSvg_NotUnknown()
     {
         var page = await OpenAsync();

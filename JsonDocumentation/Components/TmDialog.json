@@ -168,7 +168,7 @@
       "name": "RestoreFocusTargetId",
       "type": "string?",
       "isRequired": false,
-      "description": "The id of the restore target, for a target rendered outside the dialog. Same skip rules as RestoreFocusTarget: a disconnected or inside-the-dialog target falls back to the opener."
+      "description": "Id of the restore target rendered outside the dialog. A target that is disconnected or not yet rendered at close is re-resolved once after the unmount inside a bounded settle window (~2 frames / 100 ms) and wins over the opener; otherwise the opener fallback applies."
     },
     {
       "name": "Class",
@@ -199,6 +199,31 @@
       "type": "EventCallback",
       "isRequired": false,
       "description": "Raised once after the dialog closes, after the focus trap has deactivated and restored focus. Not raised when the trap never activated (for example the overlay closed before promote completed)."
+    },
+    {
+      "name": "InitialFocusTargetId",
+      "type": "string?",
+      "isRequired": false,
+      "description": "Id of the element that receives focus when the dialog opens. Null keeps the per-DialogType internal choice (Prompt input / Confirm Cancel / Alert OK). Same name and semantics as TmModal.InitialFocusTargetId (2.17.0, BF-2.17-UPSTREAM-API §13)."
+    },
+    {
+      "name": "InitialFocusSelector",
+      "type": "string?",
+      "isRequired": false,
+      "description": "CSS selector for the initial-focus target resolved inside the focus scope; on a miss the scope falls back to InitialFocusTargetId (or the internal per-type choice) and then to its first-focusable path. Same name and semantics as TmModal.InitialFocusSelector (2.17.0, §13)."
+    },
+    {
+      "name": "RestoreFocus",
+      "type": "bool",
+      "isRequired": false,
+      "default": "true",
+      "description": "Whether the dialog restores focus on close. false renders data-restore-focus=\"false\": a nested close hands focus to the remaining top modal trap. Same name and semantics as TmModal.RestoreFocus (2.17.0, §13)."
+    },
+    {
+      "name": "DialogRole",
+      "type": "string?",
+      "isRequired": false,
+      "description": "Role of the trapped surface. Null keeps IsDangerous ? \"alertdialog\" : \"dialog\"; a non-empty, non-whitespace value overrides it. Same name and semantics as TmModal.DialogRole (2.17.0, §13)."
     }
   ],
   "cssClasses": [

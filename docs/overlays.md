@@ -38,12 +38,12 @@ gate, not an ARIA rewrite.
 | `AriaDescribedBy` | yes, verbatim (2.17.0) | yes, joined with subtitle id |
 | `DialogAttributes` | yes (2.17.0) | yes (2.17.0) |
 | `AdditionalAttributes` target | overlay | overlay |
-| `InitialFocusTargetId` | not in 2.17 approved API | yes |
-| `InitialFocusSelector` | not in 2.17 approved API | yes |
-| `RestoreFocus` | not in 2.17 approved API | yes (`true`) |
+| `InitialFocusTargetId` | yes (2.17.0, §13) | yes |
+| `InitialFocusSelector` | yes (2.17.0, §13) | yes |
+| `RestoreFocus` | yes (2.17.0, §13; `true`) | yes (`true`) |
 | `RestoreFocusTargetId` | yes | yes |
 | `OnFocusRestored` | yes (2.17.0) | yes (2.17.0) |
-| `DialogRole` | not in 2.17 approved API (`alertdialog` when `IsDangerous`) | yes (`dialog`) |
+| `DialogRole` | yes (2.17.0, §13; null keeps `IsDangerous ? alertdialog : dialog`) | yes (`dialog`) |
 | `CloseOnOverlayClick` default | `false` | `true` |
 
 `OnFocusRestored` fires **once per close**, after the trap has deactivated and restored
@@ -60,8 +60,30 @@ still has no `ShowChanged`; the host must set `Show=false`. Overlay-click defaul
 unchanged (dialog `false`, modal `true`). Overlay clicks land on `.tm-modal-overlay`
 because the container is `pointer-events: none` and the panel is `pointer-events: auto`;
 a fullscreen presentation has no dimmed backdrop (overlay `padding: 0`, panel fills the
-viewport). Nested `RestoreFocus=false` → underlying layer, and `RestoreFocusTargetId`
-after the target unmounts, are **not** implemented (carry-forward). Fáze 4 measured
+viewport).
+
+### Focus restore across layers (2.17.0, §13)
+
+Two layered-close behaviours live in `tm-focus-trap.js` `restoreFocus`/`deactivate`:
+
+- **Nested `RestoreFocus=false`.** A *modal* layer closed with `RestoreFocus=false` over a
+  modal (or a modal drawer) no longer strands focus on `<body>` (or on a dying element):
+  the close hands focus to the **remaining top modal trap** — its last-focused element,
+  else its first tab stop, else its root. The hand-off fires only when the CLOSING trap
+  is modal: a non-modal surface (an inline drawer/sheet) closed with `RestoreFocus=false`
+  keeps the old "nothing" behaviour even over a modal. A focus the app placed on a live
+  element outside the closing layer is never stolen (the same rule the plain restore
+  guard applies), and a close with no modal underneath keeps the old "nothing" behaviour.
+- **Late `RestoreFocusTargetId`.** When the named target is disconnected or not yet
+  rendered at `deactivate` (a context-menu row re-rendered only after the layer closes),
+  the module re-resolves it once after the unmount inside a **bounded settle window**
+  (a microtask, then at most ~2 animation frames, never longer than ~100 ms — no
+  unbounded polling). A target that appears wins over the opener; otherwise the opener →
+  body fallback applies. The late resolve never steals a focus that moved to a live
+  element during the window, and `deactivate()` returns the settle promise, so
+  `OnFocusRestored` / `OnDeactivated` fire only after the (late) restore completed.
+
+Fáze 4 measured
 that Tempo does **not** reparent a nested `TmOverlayPanel`: `showPopover()` paints
 it in the top layer while it stays a descendant of the modal trap, so
 `element.contains(active)` already treats the popup as inside. BeautyFans

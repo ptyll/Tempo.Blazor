@@ -647,6 +647,8 @@ function releaseBackground(id) {
 /** Drops every trap without touching the DOM. The node tests call it between cases. */
 export function __resetForTests() {
     for (const id of [...pendingEscapes.keys()]) dropPendingEscape(id);
+    for (const cancel of [...pendingLateRestores]) cancel();
+    pendingLateRestores.clear();
     traps.clear();
     openers.clear();
     pendingEscapes.clear();
@@ -698,7 +700,10 @@ export function deactivate(id) {
         }
     }
 
-    restoreFocus(trap);
+    const lateRestore = restoreFocus(trap);
+    // A late RestoreFocusTargetId resolve returns a promise: the caller (and through the
+    // interop the owner's OnDeactivated) waits for the settle window instead of racing it.
+    return lateRestore;
 }
 
 // A ref count, not a stack of snapshots. Two modal traps add the class once and the last one to
@@ -787,7 +792,16 @@ export function restoreTrapFocusIfLost() {
     if (active && active !== document.body && active.isConnected !== false) return false;
     const modal = Array.from(traps.values()).filter(t => t.modal);
     if (modal.length === 0) return false;
-    const top = modal[modal.length - 1];
+    return focusIntoTrap(modal[modal.length - 1]);
+}
+
+/**
+ * Moves focus INTO a trap: the element last focused inside it, else the first TAB STOP that
+ * accepts focus (then any focusable — a roving -1 item is the last resort), else the trap
+ * element itself. Shared by the toast recovery above and the layered close below.
+ * @returns {boolean} whether focus moved
+ */
+function focusIntoTrap(top) {
     if (top.lastFocused && top.lastFocused.isConnected !== false
         && top.element.contains(top.lastFocused) && focusOf(top.lastFocused)) return true;
     // Tab stops first; a focusable the Tab cycle excludes (a roving -1 item) only takes over
@@ -832,7 +846,21 @@ function restoreFocus(trap) {
     // the id recorded on the root; then the opener captured at activation; then body. Every
     // candidate passes restorable() — a disconnected or inside-the-surface target is skipped.
     const dataset = trap.element && trap.element.dataset;
-    if (dataset && dataset.restoreFocus === 'false') return;
+    if (dataset && dataset.restoreFocus === 'false') {
+        // A layered MODAL close (a dialog over a modal/drawer) vetoed the opener restore, but the
+        // focus is lost (the guard above already let a live outside focus through untouched): hand
+        // it to the REMAINING top modal trap — its last-focused element, else its first tab stop,
+        // else its root. With no modal underneath the close keeps the old "nothing" behaviour.
+        // deactivate() already removed this trap from the registry, so the remaining modal traps
+        // are exactly the layers underneath. Only a MODAL closing trap hands off: a non-modal
+        // surface (an inline drawer/sheet) closed with RestoreFocus=false must not pull focus
+        // into a modal it was never trapped by.
+        if (trap.modal) {
+            const remaining = Array.from(traps.values()).filter(t => t.modal);
+            if (remaining.length > 0) focusIntoTrap(remaining[remaining.length - 1]);
+        }
+        return;
+    }
 
     if (restorable(trap.restoreTarget, trap.element) && focusOf(trap.restoreTarget)) return;
 
@@ -844,8 +872,102 @@ function restoreFocus(trap) {
     if ((restorable(byId, trap.element) && focusOf(byId))
         || (restorable(byData, trap.element) && focusOf(byData))) return;
 
+    if (id) {
+        // The named target is not in the DOM (or still disconnected) at deactivate: a host
+        // re-renders the restore row only AFTER the layer closes (a context-menu row refreshed
+        // by the close). Re-resolve it once after the unmount inside a bounded settle window
+        // instead of falling back to the opener immediately — the late target wins over the
+        // opener when it appears, and the opener → body fallback applies when it never does.
+        return scheduleLateRestore(trap, id);
+    }
+
     if (restorable(trap.returnTarget, trap.element) && focusOf(trap.returnTarget)) return;
     focusOf(document.body);
+}
+
+// The settle window for a late RestoreFocusTargetId resolve: a microtask attempt, then at most
+// two animation frames, and never longer than ~100 ms — a bounded wait, not a poll.
+const LATE_RESTORE_MAX_FRAMES = 2;
+const LATE_RESTORE_MS = 100;
+
+// Cancel functions of the late restores still inside their settle window. __resetForTests runs
+// them so a pending timer from one test can never focus into the next test's DOM.
+const pendingLateRestores = new Set();
+
+/**
+ * Re-resolves a named restore target that was missing at deactivate. The returned promise
+ * settles when the window closes, so the caller (deactivate → the owner's OnDeactivated) can
+ * wait for the late restore instead of racing it. The window never steals: a focus that moved
+ * to a live element outside the closing surface during the wait ends the restore silently.
+ */
+function scheduleLateRestore(trap, id) {
+    let settled = false;
+    let frames = 0;
+    let backstop = null;
+    const started = Date.now();
+
+    let resolveSettled;
+    const promise = new Promise(resolve => { resolveSettled = resolve; });
+
+    const cancel = () => {
+        if (settled) return;
+        settled = true;
+        if (backstop !== null && typeof clearTimeout === 'function') clearTimeout(backstop);
+        pendingLateRestores.delete(cancel);
+        resolveSettled();
+    };
+
+    // Focus that sits on a connected element outside the closing surface is a decision the app
+    // (or the user) made during the window — the same rule the synchronous restore guard applies.
+    const focusHeldElsewhere = () => {
+        const current = document.activeElement;
+        return !!current && current !== document.body && current.isConnected !== false
+            && !(trap.element && typeof trap.element.contains === 'function'
+                && trap.element.contains(current));
+    };
+
+    // The window closed without the target: today's fallback (the opener captured at activation,
+    // else <body>) — unless the focus found a live home in the meantime.
+    const finish = () => {
+        if (settled) return;
+        if (!focusHeldElsewhere()) {
+            if (restorable(trap.returnTarget, trap.element) && focusOf(trap.returnTarget)) {
+                cancel();
+                return;
+            }
+            focusOf(document.body);
+        }
+        cancel();
+    };
+
+    const attempt = () => {
+        if (settled) return;
+        if (focusHeldElsewhere()) { cancel(); return; }
+        const byId = document.getElementById ? document.getElementById(id) : null;
+        const byData = !byId && document.querySelector
+            ? document.querySelector(`[data-tm-id="${escapeAttr(id)}"]`)
+            : null;
+        if ((restorable(byId, trap.element) && focusOf(byId))
+            || (restorable(byData, trap.element) && focusOf(byData))) {
+            cancel();
+            return;
+        }
+        frames++;
+        if (frames > LATE_RESTORE_MAX_FRAMES || Date.now() - started >= LATE_RESTORE_MS) {
+            finish();
+            return;
+        }
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(attempt);
+        else if (typeof setTimeout === 'function') setTimeout(attempt, 0);
+        else finish();
+    };
+
+    pendingLateRestores.add(cancel);
+    // A stalled frame (a background tab) must not hold the fallback forever: the window is also
+    // capped by wall clock. The timer is cleared the moment the restore settles.
+    if (typeof setTimeout === 'function') backstop = setTimeout(finish, LATE_RESTORE_MS);
+    Promise.resolve().then(attempt);
+    return promise;
 }
 
 // id -> { element, labelledBy, label, observer, mutations, apply, applyScheduled, applyHandle, stopped }

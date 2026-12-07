@@ -33,7 +33,7 @@
             <TmFocusScope @ref="_scope"
                           Active="@(_gate?.ScopeActive == true)"
                           NoteOpenerOnMount="true"
-                          DialogRole="@(IsDangerous ? "alertdialog" : "dialog")"
+                          DialogRole="@EffectiveDialogRole"
                           Class="@EffectiveScopeClass"
                           AriaLabelledBy="@EffectiveAriaLabelledBy"
                           AriaDescribedBy="@EffectiveAriaDescribedBy"
@@ -41,9 +41,11 @@
                           CloseOnEscape="CloseOnEscape"
                           OnEscape="HandleEscape"
                           OnDeactivated="OnFocusRestored"
+                          RestoreFocus="@RestoreFocus"
                           RestoreFocusTarget="RestoreFocusTarget"
                           RestoreFocusTargetId="@RestoreFocusTargetId"
-                          InitialFocusTargetId="@InitialFocusId">
+                          InitialFocusTargetId="@EffectiveInitialFocusTargetId"
+                          InitialFocusSelector="@InitialFocusSelector">
 
                 @if (IsSheet && CloseOnOverlayClick)
                 {
@@ -276,6 +278,41 @@
     /// </summary>
     [Parameter] public EventCallback OnFocusRestored { get; set; }
 
+    /// <summary>
+    /// The id of the element that receives focus when the dialog opens. Null (the default) keeps
+    /// the per-<see cref="DialogType"/> internal choice (a prompt focuses its input, a confirm
+    /// starts on Cancel, an alert on OK). Additive (2.17.0, decision <c>BF-2.17-UPSTREAM-API</c>
+    /// §13 — the same name and semantics as <see cref="TmModal.InitialFocusTargetId"/>).
+    /// </summary>
+    [Parameter] public string? InitialFocusTargetId { get; set; }
+
+    /// <summary>
+    /// A CSS selector for the element that receives focus when the dialog opens, resolved inside
+    /// the focus scope after the dialog is promoted. When it matches nothing the scope falls back
+    /// to <see cref="InitialFocusTargetId"/> (or the internal per-type choice) and then to its own
+    /// first-focusable path. Additive (2.17.0, <c>BF-2.17-UPSTREAM-API</c> §13).
+    /// </summary>
+    [Parameter] public string? InitialFocusSelector { get; set; }
+
+    /// <summary>
+    /// Whether the dialog's focus scope restores focus on close. Default <c>true</c> (the opener
+    /// is remembered at activation and focus returns there, or to an explicit restore target).
+    /// Set <c>false</c> when the HOST owns the restore, or when a layered dialog should hand focus
+    /// back to the modal underneath — the scope then renders <c>data-restore-focus="false"</c> and
+    /// the module returns focus to the remaining top modal trap. Additive (2.17.0,
+    /// <c>BF-2.17-UPSTREAM-API</c> §13 — the same name and semantics as
+    /// <see cref="TmModal.RestoreFocus"/>).
+    /// </summary>
+    [Parameter] public bool RestoreFocus { get; set; } = true;
+
+    /// <summary>
+    /// The role of the trapped surface. Null (the default) keeps today's
+    /// <c>IsDangerous ? "alertdialog" : "dialog"</c> logic; a non-empty, non-whitespace value
+    /// overrides it. Additive (2.17.0, <c>BF-2.17-UPSTREAM-API</c> §13 — the same name and
+    /// semantics as <see cref="TmModal.DialogRole"/>).
+    /// </summary>
+    [Parameter] public string? DialogRole { get; set; }
+
     /// <summary>The viewport's layout. A dialog is positioned against the viewport, not its container.</summary>
     [CascadingParameter(Name = TmLayoutScopes.Viewport)] public TmLayoutContext? Viewport { get; set; }
 
@@ -363,6 +400,13 @@
         DialogType.Alert => _okButtonId,
         _ => null,
     };
+
+    /// <summary>The host's <see cref="InitialFocusTargetId"/> wins; null keeps the per-type choice.</summary>
+    private string? EffectiveInitialFocusTargetId => InitialFocusTargetId ?? InitialFocusId;
+
+    /// <summary>A non-empty, non-whitespace <see cref="DialogRole"/> wins; null or whitespace keeps the IsDangerous logic.</summary>
+    private string EffectiveDialogRole =>
+        string.IsNullOrWhiteSpace(DialogRole) ? (IsDangerous ? "alertdialog" : "dialog") : DialogRole;
 
     /// <summary>A titled scroller is a named region once it overflows; without a title it stays nameless.</summary>
     private string? ContentLabelledBy => string.IsNullOrEmpty(Title) ? null : _titleId;

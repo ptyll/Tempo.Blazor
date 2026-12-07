@@ -3685,7 +3685,7 @@
           "name": "Alt",
           "type": "string?",
           "isRequired": false,
-          "description": "Alt text for the avatar image."
+          "description": "Alt text for the avatar image. On the image-error path a non-empty Alt also names the icon fallback (role=\"img\"), so the accessible name survives the hidden img."
         },
         {
           "name": "Color",
@@ -3705,7 +3705,7 @@
           "type": "bool",
           "isRequired": false,
           "default": "true",
-          "description": "When true (the default), a failed image is hidden and the same initials fallback as a missing Src is rendered. A non-blank Alt on the error path adds role=img and aria-label (no-Src DOM is unchanged). A stale onerror from a previous Src is ignored. Set false to keep the broken img while still raising OnImageError. There is no public RefreshSrc — change Src (ordinal) to retry."
+          "description": "When true (the default), a failed image is hidden and the same initials fallback as a missing Src is rendered. A non-blank Alt on the error path adds role=img and aria-label (no-Src DOM is unchanged). A stale onerror from a previous Src is ignored. Set false to keep the broken img while still raising OnImageError. There is no public RefreshSrc — change Src (ordinal) to retry. With an empty or whitespace Name the fallback paints a decorative user icon (tm-avatar-fallback--icon) instead of initials; a non-empty Alt names it (role=\"img\" + aria-label), otherwise it stays decorative."
         },
         {
           "name": "Name",
@@ -17331,6 +17331,12 @@
           "description": "Extra HTML attributes splatted onto the TmFocusScope root (role=dialog after promote). Reserved keys are dropped case-insensitively and a warning is logged (role, aria-modal, tabindex, aria-labelledby, aria-describedby, data-restore-target, data-restore-focus, data-initial-focus, data-initial-focus-selector, data-tm-focus-trap-active). A host class is appended; id and data-testid override. Unmatched AdditionalAttributes stay on the overlay."
         },
         {
+          "name": "DialogRole",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Role of the trapped surface. Null keeps IsDangerous ? \"alertdialog\" : \"dialog\"; a non-empty, non-whitespace value overrides it. Same name and semantics as TmModal.DialogRole (2.17.0, §13)."
+        },
+        {
           "name": "FooterContent",
           "type": "RenderFragment?",
           "isRequired": false
@@ -17347,6 +17353,18 @@
           "type": "string?",
           "isRequired": false,
           "description": "An icon name from the registry. Null keeps the icon the variant and type imply, so an existing dialog looks exactly as it did."
+        },
+        {
+          "name": "InitialFocusSelector",
+          "type": "string?",
+          "isRequired": false,
+          "description": "CSS selector for the initial-focus target resolved inside the focus scope; on a miss the scope falls back to InitialFocusTargetId (or the internal per-type choice) and then to its first-focusable path. Same name and semantics as TmModal.InitialFocusSelector (2.17.0, §13)."
+        },
+        {
+          "name": "InitialFocusTargetId",
+          "type": "string?",
+          "isRequired": false,
+          "description": "Id of the element that receives focus when the dialog opens. Null keeps the per-DialogType internal choice (Prompt input / Confirm Cancel / Alert OK). Same name and semantics as TmModal.InitialFocusTargetId (2.17.0, BF-2.17-UPSTREAM-API §13)."
         },
         {
           "name": "InitialMode",
@@ -17429,6 +17447,13 @@
           "description": "Raised when the rendered layout changes. The initial value is not a change. Never pair LayoutMode with this callback."
         },
         {
+          "name": "RestoreFocus",
+          "type": "bool",
+          "isRequired": false,
+          "default": "true",
+          "description": "Whether the dialog restores focus on close. false renders data-restore-focus=\"false\": a nested close hands focus to the remaining top modal trap. Same name and semantics as TmModal.RestoreFocus (2.17.0, §13)."
+        },
+        {
           "name": "RestoreFocusTarget",
           "type": "ElementReference?",
           "isRequired": false,
@@ -17438,7 +17463,7 @@
           "name": "RestoreFocusTargetId",
           "type": "string?",
           "isRequired": false,
-          "description": "The id of the restore target, for a target rendered outside the dialog. Same skip rules as RestoreFocusTarget: a disconnected or inside-the-dialog target falls back to the opener."
+          "description": "Id of the restore target rendered outside the dialog. A target that is disconnected or not yet rendered at close is re-resolved once after the unmount inside a bounded settle window (~2 frames / 100 ms) and wins over the opener; otherwise the opener fallback applies."
         },
         {
           "name": "Show",

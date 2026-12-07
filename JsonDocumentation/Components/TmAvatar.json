@@ -24,13 +24,13 @@
       "type": "bool",
       "isRequired": false,
       "default": "true",
-      "description": "When true (the default), a failed image is hidden and the same initials fallback as a missing Src is rendered. A non-blank Alt on the error path adds role=img and aria-label (no-Src DOM is unchanged). A stale onerror from a previous Src is ignored. Set false to keep the broken img while still raising OnImageError. There is no public RefreshSrc — change Src (ordinal) to retry."
+      "description": "When true (the default), a failed image is hidden and the same initials fallback as a missing Src is rendered. A non-blank Alt on the error path adds role=img and aria-label (no-Src DOM is unchanged). A stale onerror from a previous Src is ignored. Set false to keep the broken img while still raising OnImageError. There is no public RefreshSrc — change Src (ordinal) to retry. With an empty or whitespace Name the fallback paints a decorative user icon (tm-avatar-fallback--icon) instead of initials; a non-empty Alt names it (role=\"img\" + aria-label), otherwise it stays decorative."
     },
     {
       "name": "Alt",
       "type": "string?",
       "isRequired": false,
-      "description": "Alt text for the avatar image."
+      "description": "Alt text for the avatar image. On the image-error path a non-empty Alt also names the icon fallback (role=\"img\"), so the accessible name survives the hidden img."
     },
     {
       "name": "Name",

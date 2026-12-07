@@ -181,6 +181,46 @@ public class TmFocusRestoredTests : LocalizationTestBase
     }
 
     [Fact]
+    public void TmModal_OnFocusRestored_WaitsForAPendingDeactivate_TheLateRestoreWindow()
+    {
+        // Fáze 10: a RestoreFocusTargetId whose target is missing at deactivate is re-resolved
+        // inside a bounded settle window in JS, and deactivate() returns that promise. The C#
+        // callback must therefore wait for the interop to complete — here the deactivate task
+        // is held pending to stand in for the browser's settle window.
+        var top = JSInterop.SetupModule(TopLayerModule);
+        top.SetupVoid("promote", _ => true).SetVoidResult();
+        var trap = JSInterop.SetupModule(FocusTrapModule);
+        trap.SetupVoid("noteReturnTarget", _ => true).SetVoidResult();
+        trap.SetupVoid("activate", _ => true).SetVoidResult();
+        var deactivate = trap.SetupVoid("deactivate", _ => true); // pending until SetResult()
+
+        var restored = 0;
+        var cut = Render<TmModal>(p => p
+            .Add(m => m.Show, true)
+            .Add(m => m.Title, "Late restore")
+            .Add(m => m.LayoutMode, TmLayoutMode.Desktop)
+            .Add(m => m.RestoreFocusTargetId, "row-7")
+            .Add(m => m.OnFocusRestored, EventCallback.Factory.Create(this, () => restored++))
+            .AddChildContent("<p>content</p>"));
+        cut.WaitForAssertion(() => trap.Invocations.Should().Contain(i => i.Identifier == "activate"));
+
+        cut.Find(".tm-focus-scope").GetAttribute("data-restore-target").Should().Be("row-7",
+            "the named restore target is recorded for the module's late resolve");
+
+        var closeTask = cut.InvokeAsync(async () => await cut.Instance.SetParametersAsync(
+            ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(TmModal.Show)] = false })));
+        cut.WaitForAssertion(() => trap.Invocations.Should().Contain(i => i.Identifier == "deactivate"));
+
+        restored.Should().Be(0,
+            "OnFocusRestored waits for the deactivate interop — the late settle window — to finish");
+
+        deactivate.SetVoidResult();
+        closeTask.GetAwaiter().GetResult();
+        cut.WaitForAssertion(() => restored.Should().Be(1,
+            "exactly once, after the (late) restore completed"));
+    }
+
+    [Fact]
     public void TmModal_EscapeClose_HostShowBound_RaisesOnFocusRestored_Once()
     {
         SetupPromotedTrap(out var activate);

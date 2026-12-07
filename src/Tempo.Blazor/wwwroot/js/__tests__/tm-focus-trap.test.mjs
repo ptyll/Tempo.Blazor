@@ -2444,3 +2444,335 @@ test('focusWithin a modal trap is true while focus sits in a descendant overlay 
     assert.equal(focusWithin(scope), true,
         'a nested TmOverlayPanel that stayed in the modal tree counts as inside the trap');
 });
+
+// ── Fáze 10 (plan bcf58df8, decision BF-2.17-UPSTREAM-API §13) ───────────────
+// (1) A nested modal closed with RestoreFocus=false used to strand focus on <body>
+//     (or on a dying element): the restore was vetoed and nothing handed focus to
+//     the layer underneath. The close now hands focus to the remaining top MODAL
+//     trap — its last-focused element, else its first tab stop, else its root —
+//     while a focus the app placed on a live element outside is never stolen, and
+//     a close with no underlying modal keeps the old "nothing" behaviour.
+// (2) A RestoreFocusTargetId whose target is disconnected or not yet rendered at
+//     deactivate (a context-menu row re-rendered after the layer closes) is
+//     re-resolved once after the unmount inside a bounded settle window
+//     (microtask + at most ~2 frames / 100 ms, never an unbounded poll). A target
+//     that appears wins over the opener; otherwise the opener → body fallback
+//     applies. The late resolve never steals a focus that moved to a live element.
+
+/** Two stacked modal traps: an outer modal (a field inside it) and an inner dialog on top. */
+function layeredModals() {
+    const body = element();
+    body.focus = () => { body.focusCalls = (body.focusCalls ?? 0) + 1; };
+    const opener = element(body);
+    opener.focus = () => { opener.focusCalls++; };
+    const outerOverlay = element(body);
+    const outer = element(outerOverlay);
+    const outerField = element(outer);
+    outerField.focus = () => { outerField.focusCalls++; };
+    const innerOverlay = element(body);
+    const inner = element(innerOverlay);
+    const innerField = element(inner);
+    innerField.focus = () => { innerField.focusCalls++; };
+    installDom(body);
+    return { body, opener, outer, outerField, inner, innerField };
+}
+
+test('a nested RestoreFocus=false close hands focus to the last-focused element of the remaining modal', () => {
+    const { body, outer, outerField, inner, innerField } = layeredModals();
+    inner.dataset = { restoreFocus: 'false' };
+
+    document.activeElement = outerField;
+    activate(outer, 'outer', null, false, null, true);
+    activate(inner, 'inner', null, false, null, true);
+    // The user typed in the inner dialog; the outer trap recorded its field before that.
+    outer.dispatch('focusin', { target: outerField });
+    document.activeElement = innerField;
+
+    // The close render unmounted the inner surface: its field is gone, focus fell to <body>.
+    innerField.isConnected = false;
+    document.activeElement = body;
+    deactivate('inner');
+
+    assert.equal(outerField.focusCalls, 1,
+        'the remaining top modal trap takes focus back on its last-focused element');
+    assert.equal(body.focusCalls, 0, 'focus must not strand on <body> under an open modal');
+});
+
+test('a nested RestoreFocus=false close falls to the first tab stop of the remaining modal when nothing was focused there', () => {
+    const { body, outer, inner, innerField } = layeredModals();
+    const outerFirst = element(outer);
+    const outerLast = element(outer);
+    outer.querySelectorAll = () => [outerFirst, outerLast];
+    inner.dataset = { restoreFocus: 'false' };
+
+    activate(outer, 'outer', null, false, null, true);
+    activate(inner, 'inner', null, false, null, true);
+    // Activation moved initial focus; only what the CLOSE does may count below.
+    outerFirst.focusCalls = 0;
+    outerLast.focusCalls = 0;
+    // No focusin inside the outer trap: it has no last-focused element.
+    innerField.isConnected = false;
+    document.activeElement = body;
+    deactivate('inner');
+
+    assert.equal(outerFirst.focusCalls, 1, 'the first tab stop of the remaining trap takes focus');
+    assert.equal(outerLast.focusCalls, 0);
+    assert.equal(body.focusCalls, 0);
+});
+
+test('a nested RestoreFocus=false close falls to the remaining trap root when it has no focusable', () => {
+    const { body, outer, inner, innerField } = layeredModals();
+    outer.querySelectorAll = () => [];
+    outer.focus = () => { outer.focusCalls = (outer.focusCalls ?? 0) + 1; };
+    inner.dataset = { restoreFocus: 'false' };
+
+    activate(outer, 'outer', null, false, null, true);
+    activate(inner, 'inner', null, false, null, true);
+    // Activation focused the trap root (no focusable inside); reset so only the close counts.
+    outer.focusCalls = 0;
+    innerField.isConnected = false;
+    document.activeElement = body;
+    deactivate('inner');
+
+    assert.equal(outer.focusCalls, 1, 'the trap root is the last resort of the hand-off');
+    assert.equal(body.focusCalls, 0);
+});
+
+test('a nested RestoreFocus=false close never steals a focus the app placed on a live element outside', () => {
+    const { body, outer, outerField, inner, innerField } = layeredModals();
+    const postAction = element(body);
+    postAction.focus = () => { postAction.focusCalls++; };
+    inner.dataset = { restoreFocus: 'false' };
+
+    activate(outer, 'outer', null, false, null, true);
+    activate(inner, 'inner', null, false, null, true);
+    document.activeElement = innerField;
+
+    // The app's close handler settled focus on its own post-close action BEFORE the
+    // deactivate interop ran — the same rule the plain restoreFocus guard applies.
+    document.activeElement = postAction;
+    deactivate('inner');
+
+    assert.equal(outerField.focusCalls, 0, 'the underlying trap must not yank the app focus back');
+    assert.equal(postAction.focusCalls, 0, 'the app-placed focus is left alone');
+    assert.equal(body.focusCalls, 0);
+});
+
+test('a NON-modal RestoreFocus=false close does not hand focus to the modal underneath', () => {
+    const { body, outer, outerField, inner, innerField } = layeredModals();
+    inner.dataset = { restoreFocus: 'false' };
+
+    document.activeElement = outerField;
+    activate(outer, 'outer', null, false, null, true);
+    // The inner trap is NON-modal (an inline drawer/sheet over the modal): its close must not
+    // pull focus into the modal — only a MODAL layer closed with RestoreFocus=false hands off.
+    activate(inner, 'inner', null, false, null, false);
+    outer.dispatch('focusin', { target: outerField });
+    document.activeElement = innerField;
+
+    // The close render unmounted the inner surface: its field is gone, focus fell to <body>.
+    innerField.isConnected = false;
+    document.activeElement = body;
+    deactivate('inner');
+
+    assert.equal(outerField.focusCalls, 0,
+        'a non-modal close keeps the old "nothing" behaviour even with a modal underneath');
+    assert.equal(body.focusCalls, 0, 'RestoreFocus=false still vetoes every restore');
+});
+
+test('a RestoreFocus=false close without an underlying modal keeps the old behaviour: nothing is focused', () => {
+    const { body, opener, inner, innerField } = layeredModals();
+    inner.dataset = { restoreFocus: 'false' };
+
+    document.activeElement = opener;
+    activate(inner, 'inner', null, false, null, true);
+    innerField.isConnected = false;
+    document.activeElement = body;
+    deactivate('inner');
+
+    assert.equal(opener.focusCalls, 0, 'RestoreFocus=false still vetoes the opener restore');
+    assert.equal(body.focusCalls, 0, 'and with no modal underneath nothing is focused at all');
+});
+
+test('a restore target that appears after the close render is re-resolved and beats the opener', async () => {
+    const body = element();
+    body.focus = () => { body.focusCalls = (body.focusCalls ?? 0) + 1; };
+    const opener = element(body);
+    opener.focus = () => { opener.focusCalls++; };
+    const dialog = element(body);
+    dialog.dataset = { restoreTarget: 'row-7' };
+    installDom(body);
+    document.activeElement = opener;
+
+    const frames = [];
+    // The fake rAF is installed AFTER activate: the initial-focus retry also schedules frames,
+    // and only the late-restore window may draw from this queue.
+    activate(dialog, 'scope', null, false, null, true);
+    globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
+    try {
+        // The close render dropped the row (a context-menu row re-rendered after the
+        // layer closes): the id resolves to nothing at deactivate time.
+        document.getElementById = () => null;
+        const late = deactivate('scope');
+
+        assert.equal(opener.focusCalls, 0, 'the opener does not win while the named target is pending');
+        assert.equal(body.focusCalls, 0, 'and focus is not dropped to <body> yet');
+        assert.ok(late && typeof late.then === 'function',
+            'deactivate returns the settle promise so OnDeactivated can wait for the late restore');
+
+        // The microtask attempt still misses (the row is not back yet)…
+        await Promise.resolve();
+        assert.equal(opener.focusCalls, 0);
+
+        // …then the host re-renders the row before the next frame.
+        const row = element(body);
+        row.id = 'row-7';
+        row.focus = () => { row.focusCalls++; };
+        document.getElementById = (id) => (id === 'row-7' ? row : null);
+        assert.equal(frames.length, 1, 'the settle window scheduled exactly one frame');
+        frames.shift()();
+
+        assert.equal(row.focusCalls, 1, 'the late-resolved target wins over the opener');
+        assert.equal(opener.focusCalls, 0);
+        assert.equal(body.focusCalls, 0);
+        await late;
+    } finally {
+        delete globalThis.requestAnimationFrame;
+    }
+});
+
+test('a restore target that never appears falls back to the opener after the bounded settle window', async () => {
+    const body = element();
+    body.focus = () => { body.focusCalls = (body.focusCalls ?? 0) + 1; };
+    const opener = element(body);
+    opener.focus = () => { opener.focusCalls++; };
+    const dialog = element(body);
+    dialog.dataset = { restoreTarget: 'gone-row' };
+    installDom(body);
+    document.activeElement = opener;
+
+    const frames = [];
+    activate(dialog, 'scope', null, false, null, true);
+    globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
+    try {
+        document.getElementById = () => null;
+        const late = deactivate('scope');
+
+        await Promise.resolve();          // microtask attempt: miss
+        assert.equal(frames.length, 1);
+        frames.shift()();                 // frame 1: miss
+        assert.equal(opener.focusCalls, 0, 'the fallback waits for the window to close');
+        assert.equal(frames.length, 1, 'a second frame is scheduled');
+        frames.shift()();                 // frame 2: miss → the window closes
+
+        assert.equal(opener.focusCalls, 1, 'after the bounded window the opener fallback applies');
+        assert.equal(body.focusCalls, 0);
+        assert.equal(frames.length, 0, 'no further frame is scheduled — the wait is bounded');
+        await late;
+    } finally {
+        delete globalThis.requestAnimationFrame;
+    }
+});
+
+test('a late restore never steals a focus the app moved to a live element during the settle window', async () => {
+    const body = element();
+    body.focus = () => { body.focusCalls = (body.focusCalls ?? 0) + 1; };
+    const opener = element(body);
+    opener.focus = () => { opener.focusCalls++; };
+    const dialog = element(body);
+    dialog.dataset = { restoreTarget: 'row-9' };
+    installDom(body);
+    document.activeElement = opener;
+
+    const frames = [];
+    activate(dialog, 'scope', null, false, null, true);
+    globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
+    try {
+        document.getElementById = () => null;
+        const late = deactivate('scope');
+        await Promise.resolve();
+
+        // The app settles focus on its own live element while the window is open.
+        const postAction = element(body);
+        postAction.focus = () => { postAction.focusCalls++; };
+        document.activeElement = postAction;
+
+        const row = element(body);
+        row.id = 'row-9';
+        row.focus = () => { row.focusCalls++; };
+        document.getElementById = (id) => (id === 'row-9' ? row : null);
+        frames.shift()();
+
+        assert.equal(row.focusCalls, 0, 'the late target must not steal the app-placed focus');
+        assert.equal(opener.focusCalls, 0, 'and the opener fallback must not fire either');
+        assert.equal(postAction.focusCalls, 0);
+        await late;
+    } finally {
+        delete globalThis.requestAnimationFrame;
+    }
+});
+
+// ── Fáze 10 guards (carry-forward 0d176f17 points a/b) ───────────────────────
+// Both behaviours already hold on HEAD; these tests pin them so a future trap
+// change cannot silently regress the Fáze 3 contract.
+
+test('guard: a pointerdown on the backdrop does not carry focus out of the panel; Tab stays inside', () => {
+    const body = element();
+    const page = element(body);
+    const overlay = element(body);
+    const backdrop = element(overlay);
+    backdrop.toggleAttribute('data-tm-backdrop', true);
+    const dialog = element(overlay);
+    const field = element(dialog);
+    const button = element(dialog);
+    dialog.querySelectorAll = () => [field, button];
+    installDom(body);
+
+    activate(dialog, 'modal', null, false, null, true);
+    field.focusCalls = 0;
+    button.focusCalls = 0;
+    document.activeElement = field;
+
+    // A press on the backdrop (outside the panel) must not move focus: the module has
+    // no pointerdown focus path, and the recorded press has no focusable ancestor.
+    document.dispatch('pointerdown', { target: backdrop });
+    assert.equal(document.activeElement, field, 'the backdrop press left focus where it was');
+
+    // The trap is still engaged: Tab on the LAST stop wraps to the first, inside the panel.
+    document.activeElement = button;
+    const tab = { key: 'Tab', shiftKey: false, preventDefault() { tab.prevented = true; } };
+    dialog.dispatch('keydown', tab);
+    assert.equal(tab.prevented, true, 'Tab after the backdrop press is still trapped');
+    assert.equal(field.focusCalls, 1, 'the wrap lands on the first stop INSIDE the panel');
+    assert.equal(page.hasAttribute('inert'), true, 'the page stayed inert the whole time');
+});
+
+test('guard: Tab and Shift+Tab from a tabindex=-1 title cycle inside the panel', () => {
+    const body = element();
+    const overlay = element(body);
+    const dialog = element(overlay);
+    const title = element(dialog);
+    title.getAttribute = n => (n === 'tabindex' ? '-1' : null);
+    const first = element(dialog);
+    const last = element(dialog);
+    dialog.querySelectorAll = () => [title, first, last];
+    // DOM order: title, first, last.
+    title.compareDocumentPosition = (other) => (other === first || other === last ? 4 : 2);
+    installDom(body);
+
+    activate(dialog, 'modal', null, false, null, true);
+    first.focusCalls = 0;
+    last.focusCalls = 0;
+    document.activeElement = title;
+
+    const tab = { key: 'Tab', shiftKey: false, preventDefault() { tab.prevented = true; } };
+    dialog.dispatch('keydown', tab);
+    assert.equal(tab.prevented, true, 'Tab from the -1 title is handled, not dropped to <body>');
+    assert.equal(first.focusCalls, 1, 'Tab walks to the next tab stop inside the panel');
+
+    document.activeElement = title;
+    const shiftTab = { key: 'Tab', shiftKey: true, preventDefault() { shiftTab.prevented = true; } };
+    dialog.dispatch('keydown', shiftTab);
+    assert.equal(shiftTab.prevented, true, 'Shift+Tab from the -1 title is handled too');
+    assert.equal(last.focusCalls, 1, 'Shift+Tab wraps to the LAST tab stop inside the panel');
+});

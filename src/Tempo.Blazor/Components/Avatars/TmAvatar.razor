@@ -6,6 +6,16 @@
         var renderedSrc = Src;
         <img src="@renderedSrc" alt="@Alt" class="tm-avatar-image" @onerror="() => HandleImageError(renderedSrc)" />
     }
+    else if (_imageError && ImageErrorFallback && string.IsNullOrWhiteSpace(Name))
+    {
+        @* A broken Src with no Name: the initials path has nothing to show and the Alt would die
+           with the hidden img. Paint a decorative user icon instead; a non-empty Alt names it
+           (role=img), otherwise it stays decorative. The no-Src/no-Name path never reaches this
+           branch (_imageError requires a rendered img), so the 2.16 empty box is byte-identical. *@
+        <div class="tm-avatar-fallback tm-avatar-fallback--icon" role="@(string.IsNullOrWhiteSpace(Alt) ? null : "img")" aria-label="@(string.IsNullOrWhiteSpace(Alt) ? null : Alt)">
+            <TmIcon Name="@IconNames.User" />
+        </div>
+    }
     else if (!string.IsNullOrEmpty(Name))
     {
         @if (_imageError && ImageErrorFallback && !string.IsNullOrWhiteSpace(Alt))

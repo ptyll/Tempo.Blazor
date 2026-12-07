@@ -328,6 +328,97 @@ public class TmAvatarTests : LocalizationTestBase
     }
 
     [Fact]
+    public void TmAvatar_ImageError_NoName_WithAlt_RendersIconFallbackAsImgRole()
+    {
+        // Fáze 10 (plan bcf58df8): a broken Src with an empty Name used to render NOTHING —
+        // the Alt text died with the hidden img. The error path now renders a decorative user
+        // icon, named by the Alt.
+        var cut = Render<TmAvatar>(p => p
+            .Add(c => c.Src, "https://example.com/broken.png")
+            .Add(c => c.Alt, "Profile photo of Ada"));
+
+        cut.Find("img").TriggerEvent("onerror", EventArgs.Empty);
+
+        cut.FindAll("img").Should().BeEmpty();
+        var fallback = cut.Find(".tm-avatar-fallback.tm-avatar-fallback--icon");
+        fallback.GetAttribute("role").Should().Be("img");
+        fallback.GetAttribute("aria-label").Should().Be("Profile photo of Ada");
+        var icon = fallback.QuerySelector("svg.tm-icon");
+        icon.Should().NotBeNull("the fallback paints the decorative user icon");
+        icon!.GetAttribute("aria-hidden").Should().Be("true");
+        fallback.TextContent.Trim().Should().BeEmpty("no initials without a Name");
+    }
+
+    [Fact]
+    public void TmAvatar_ImageError_NoName_NoAlt_RendersDecorativeIconFallback()
+    {
+        var cut = Render<TmAvatar>(p => p
+            .Add(c => c.Src, "https://example.com/broken.png"));
+
+        cut.Find("img").TriggerEvent("onerror", EventArgs.Empty);
+
+        var fallback = cut.Find(".tm-avatar-fallback.tm-avatar-fallback--icon");
+        fallback.GetAttribute("role").Should().BeNull("without an Alt the fallback is decorative");
+        fallback.GetAttribute("aria-label").Should().BeNull();
+        fallback.QuerySelector("svg.tm-icon").Should().NotBeNull();
+    }
+
+    [Fact]
+    public void TmAvatar_ImageError_WhitespaceName_RendersIconFallback()
+    {
+        var cut = Render<TmAvatar>(p => p
+            .Add(c => c.Src, "https://example.com/broken.png")
+            .Add(c => c.Name, "   ")
+            .Add(c => c.Alt, "Profile photo"));
+
+        cut.Find("img").TriggerEvent("onerror", EventArgs.Empty);
+
+        var fallback = cut.Find(".tm-avatar-fallback.tm-avatar-fallback--icon");
+        fallback.GetAttribute("role").Should().Be("img");
+        fallback.GetAttribute("aria-label").Should().Be("Profile photo");
+    }
+
+    [Fact]
+    public void TmAvatar_NoSrc_NoName_KeepsThe216EmptyPath()
+    {
+        // The no-Src/no-Name path is byte-identical to 2.16: an empty avatar box, no fallback.
+        var cut = Render<TmAvatar>(p => p.Add(c => c.Alt, "Profile photo"));
+
+        cut.FindAll("img").Should().BeEmpty();
+        cut.FindAll(".tm-avatar-fallback").Should().BeEmpty(
+            "without a broken Src there is no error path — the 2.16 empty box stays");
+    }
+
+    [Fact]
+    public void TmAvatar_ImageError_WithName_KeepsTheInitialsPath()
+    {
+        var cut = Render<TmAvatar>(p => p
+            .Add(c => c.Src, "https://example.com/broken.png")
+            .Add(c => c.Name, "Ada Lovelace")
+            .Add(c => c.Alt, "Ada Lovelace"));
+
+        cut.Find("img").TriggerEvent("onerror", EventArgs.Empty);
+
+        cut.FindAll(".tm-avatar-fallback--icon").Should().BeEmpty(
+            "a Name still wins: the initials fallback is unchanged");
+        cut.Find(".tm-avatar-fallback").TextContent.Trim().Should().Be("AL");
+    }
+
+    [Fact]
+    public void TmAvatar_ImageError_NoName_OptOut_KeepsTheBrokenImage()
+    {
+        var cut = Render<TmAvatar>(p => p
+            .Add(c => c.Src, "https://example.com/broken.png")
+            .Add(c => c.Alt, "Profile photo")
+            .Add(c => c.ImageErrorFallback, false));
+
+        cut.Find("img").TriggerEvent("onerror", EventArgs.Empty);
+
+        cut.Find("img").GetAttribute("src").Should().Be("https://example.com/broken.png");
+        cut.FindAll(".tm-avatar-fallback").Should().BeEmpty();
+    }
+
+    [Fact]
     public void TmAvatar_SameSrc_KeepsErrorState()
     {
         var cut = Render<TmAvatar>(p => p

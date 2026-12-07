@@ -201,6 +201,35 @@ public sealed class DialogAriaE2ETests : WasmTestBase
             await ShotAsync(page, $"described-modal-{size}-dark");
         }
     }
+
+    /// <summary>
+    /// Fáze 10 (BF-2.17-UPSTREAM-API §13): TmDialog speaks <c>DialogRole</c> and
+    /// <c>InitialFocusSelector</c> with the TmModal names — the role override paints
+    /// <c>alertdialog</c> and the selector picks the initial focus.
+    /// </summary>
+    [TestMethod]
+    public async Task SelectorDialog_DialogRoleOverride_AndInitialFocusSelector()
+    {
+        var page = await OpenAsync(1440, 1000);
+        await page.GetByTestId("open-selector-dialog").ClickAsync();
+
+        var dialog = page.GetByRole(AriaRole.Alertdialog, new() { Name = "Discard changes?" });
+        await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+        Assert.AreEqual("alertdialog", await dialog.GetAttributeAsync("role"),
+            "DialogRole=\"alertdialog\" overrides the IsDangerous logic on TmDialog");
+
+        await page.WaitForFunctionAsync(
+            "() => document.activeElement && document.activeElement.getAttribute('data-testid') === 'selector-dialog-field'",
+            null,
+            new PageWaitForFunctionOptions { Timeout = 15_000 });
+
+        var violations = await RunAxeOnDialogAsync(page);
+        Assert.AreEqual(0, violations.Length,
+            $"open selector TmDialog must pass aria-dialog-name / aria-valid-attr-value: {string.Join(" | ", violations)}");
+
+        await page.Keyboard.PressAsync("Escape");
+        await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden, Timeout = 15_000 });
+    }
 }
 
 /// <summary>The described-dialog wiring on the Blazor Server demo (:7107).</summary>

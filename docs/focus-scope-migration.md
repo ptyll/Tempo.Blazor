@@ -73,6 +73,22 @@ trap (JS `deactivate`) first and only then raises the callback — a host that u
 `TmDialog` / `TmModal` expose the same moment as additive `OnFocusRestored` (2.17.0). The
 callback is skipped when the trap never activated (close before `Active`).
 
+**Layered closes (2.17.0, §13).** Two more restore behaviours live in the module's
+`restoreFocus`/`deactivate`:
+
+- A *modal* close with `RestoreFocus=false` (the scope renders `data-restore-focus="false"`) over
+  another modal hands focus to the **remaining top modal trap** — its last-focused element, else
+  its first tab stop, else its root — whenever the focus would otherwise fall to `<body>` or a
+  dying element. The hand-off fires only when the closing trap is modal: a non-modal surface
+  closed with `RestoreFocus=false` focuses nothing even over a modal. A focus the app placed on
+  a live element outside is never stolen, and with no modal underneath nothing is focused (the
+  old behaviour).
+- A `RestoreFocusTargetId` whose target is disconnected or not yet rendered at `deactivate` (a
+  row the host re-renders only after the layer closes) is re-resolved once after the unmount inside
+  a bounded settle window (a microtask, then at most ~2 frames / ~100 ms). A target that appears
+  wins over the opener; otherwise the opener → body fallback applies. `deactivate()` returns the
+  settle promise, so `OnDeactivated` / `OnFocusRestored` fire only after the late restore finished.
+
 ## Initial focus in TmDialog
 
 Every built-in `TmDialog` type except `Custom` names an explicit initial-focus target on its scope
@@ -86,6 +102,12 @@ destructive action the dialog offers:
 | `Confirm` (and `IsDangerous`) | the Cancel button — the destructive action is one Tab away, never focused by default |
 | `Alert` | the OK button, the only action there is |
 | `Custom` | unset — the content decides (first focusable) |
+
+Since 2.17.0 (§13) the host can override the choice with the TmModal names:
+`InitialFocusTargetId` (a non-null value wins over the per-type row above) and
+`InitialFocusSelector` (a selector resolved inside the scope; on a miss the module falls back to
+the id and then to the first focusable). `DialogRole` overrides the
+`IsDangerous ? alertdialog : dialog` default with any non-empty value.
 
 The scroller `div.tm-dialog-content` is deliberately NOT a hardcoded tab stop. Before it was
 `tabindex="0"` in the markup, which made it the first tabbable element of every dialog: the trap

@@ -228,6 +228,45 @@
     <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_FocusRestoreBody"]</p>
 </section>
 
+<!-- Layered focus restore (2.17 Fáze 10, decision BF-2.17-UPSTREAM-API §13): a nested dialog
+     with RestoreFocus=false hands focus back to the modal underneath; a RestoreFocusTargetId
+     naming a row the close handler re-renders lands focus on the re-created row; and
+     TmDialog speaks InitialFocusSelector / DialogRole with the TmModal names. -->
+<section class="demo-section" data-testid="layered-focus-restore-section">
+    <h2 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">@Loc["TmDemo_LayeredFocusRestoreSection"]</h2>
+    <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_LayeredFocusRestoreLead"]</p>
+    <div class="flex flex-wrap gap-3">
+        <TmButton OnClick="() => _showLayeredModal = true" Variant="ButtonVariant.Primary" data-testid="open-layered-modal">
+            @Loc["TmDemo_OpenLayeredModal"]
+        </TmButton>
+        <TmButton OnClick="() => _showSelectorDialog = true" Variant="ButtonVariant.Secondary" data-testid="open-selector-dialog">
+            @Loc["TmDemo_OpenSelectorDialog"]
+        </TmButton>
+    </div>
+    <div class="mt-4" data-testid="layered-row-host">
+        @if (_layeredRowVisible)
+        {
+            <div id="layered-restore-row"
+                 @key="_layeredRowVersion"
+                 class="flex items-center justify-between gap-4 p-3 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-primary-500"
+                 data-testid="layered-restore-row"
+                 tabindex="-1">
+                <span class="text-sm text-slate-700 dark:text-slate-300">@Loc["TmDemo_LayeredRow"]</span>
+                <TmContextMenu TriggerAriaLabel="@Loc["TmDemo_LayeredRowMenuLabel"]">
+                    <Trigger>
+                        <TmButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Sm" data-testid="layered-row-menu">
+                            @Loc["TmDemo_LayeredRowMenuLabel"]
+                        </TmButton>
+                    </Trigger>
+                    <ChildContent>
+                        <TmContextMenuItem Label="@Loc["TmDemo_LayeredRowEdit"]" Icon="edit" OnClick="OpenLayeredRowDialog" data-testid="layered-row-edit" />
+                    </ChildContent>
+                </TmContextMenu>
+            </div>
+        }
+    </div>
+</section>
+
 <!-- ═══════════════════════════════════════════════════════════════
    MODALS & DIALOGS
    ═══════════════════════════════════════════════════════════════ -->
@@ -464,6 +503,53 @@
     <p>@Loc["TmDemo_DescribedModalBody"]</p>
 </TmModal>
 
+<!-- Layered restore A: a nested dialog with RestoreFocus=false — closing it hands focus back
+     to the modal underneath (the remaining top modal trap), not to <body>. -->
+<TmModal Show="_showLayeredModal"
+         OnClose="() => _showLayeredModal = false"
+         Title="@Loc["TmDemo_LayeredModalTitle"]">
+    <p>@Loc["TmDemo_LayeredModalBody"]</p>
+    <div class="mt-3">
+        <TmButton Variant="ButtonVariant.Secondary"
+                  data-testid="open-layered-dialog"
+                  OnClick="() => _showLayeredDialog = true">
+            @Loc["TmDemo_OpenLayeredDialog"]
+        </TmButton>
+    </div>
+</TmModal>
+<TmDialog Show="_showLayeredDialog"
+          Type="DialogType.Confirm"
+          Variant="DialogVariant.Info"
+          Title="@Loc["TmDemo_LayeredDialogTitle"]"
+          Message="@Loc["TmDemo_LayeredDialogMessage"]"
+          RestoreFocus="false"
+          OnResult="_ => _showLayeredDialog = false" />
+
+<!-- Layered restore B: the context-menu item opens a dialog whose RestoreFocusTargetId names
+     the row. The close handler re-renders the row in the same handler, so the close render
+     re-creates the target and the restore lands on it (the bounded settle window stays the
+     safety net for a target that appears only LATER). -->
+<TmDialog Show="_showLayeredRowDialog"
+          Type="DialogType.Confirm"
+          Variant="DialogVariant.Info"
+          Title="@Loc["TmDemo_LayeredRowDialogTitle"]"
+          Message="@Loc["TmDemo_LayeredRowDialogMessage"]"
+          RestoreFocusTargetId="layered-restore-row"
+          OnResult="OnLayeredRowDialogResult" />
+
+<!-- Focus parity: InitialFocusSelector picks the field; DialogRole overrides the role. -->
+<TmDialog Show="_showSelectorDialog"
+          Type="DialogType.Custom"
+          DialogRole="alertdialog"
+          Title="@Loc["TmDemo_SelectorDialogTitle"]"
+          InitialFocusSelector="[data-autofocus]"
+          OnResult="_ => _showSelectorDialog = false">
+    <p class="mb-3">@Loc["TmDemo_SelectorDialogBody"]</p>
+    <button type="button" data-autofocus class="tm-btn tm-btn-secondary" data-testid="selector-dialog-field">
+        @Loc["TmDemo_SelectorDialogField"]
+    </button>
+</TmDialog>
+
 @code {
     // Basic Modal
     private bool _showBasicModal;
@@ -513,6 +599,38 @@
     private ElementReference _restorePostAction;
     private bool _showDescribedDialog;
     private bool _showDescribedModal;
+    // Layered focus restore (Fáze 10)
+    private bool _showLayeredModal;
+    private bool _showLayeredDialog;
+    private bool _showLayeredRowDialog;
+    private bool _showSelectorDialog;
+    private bool _layeredRowVisible = true;
+    private int _layeredRowVersion;
+
+    /// <summary>
+    /// The context-menu item opens the row dialog and the row leaves the DOM while it is edited
+    /// (the edit-in-place pattern): at the close's deactivate the RestoreFocusTargetId is missing,
+    /// so the module re-resolves it inside the bounded settle window.
+    /// </summary>
+    private void OpenLayeredRowDialog()
+    {
+        _showLayeredRowDialog = true;
+        _layeredRowVisible = false;
+    }
+
+    /// <summary>
+    /// Closing the row dialog re-renders the row in the SAME handler (the "refresh" answering the
+    /// close): one render both drops the dialog and re-creates the row, so the deactivate resolve
+    /// finds the RestoreFocusTargetId synchronously — deterministic on Server, where a deferred
+    /// re-render raced the bounded settle window.
+    /// </summary>
+    private Task OnLayeredRowDialogResult(bool? _)
+    {
+        _showLayeredRowDialog = false;
+        _layeredRowVisible = true;
+        _layeredRowVersion++;
+        return Task.CompletedTask;
+    }
     private readonly IReadOnlyDictionary<string, object> _describedDialogAttrs =
         new Dictionary<string, object>(StringComparer.Ordinal) { ["data-testid"] = "described-dialog-root" };
     private readonly IReadOnlyDictionary<string, object> _describedModalAttrs =

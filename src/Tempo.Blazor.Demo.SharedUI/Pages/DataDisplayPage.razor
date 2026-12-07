@@ -460,6 +460,11 @@
                           ImageErrorFallback="false" />
                 <span class="text-xs text-slate-500">@Loc["TmDataDisplayDemo_AvatarImageErrorOptOut"]</span>
             </div>
+            <div class="flex flex-col items-center space-y-2" data-testid="avatar-error-icon">
+                <TmAvatar Src="/this-avatar-does-not-exist.png"
+                          Alt="@Loc["TmDataDisplayDemo_AvatarImageErrorNoNameAlt"]" />
+                <span class="text-xs text-slate-500">@Loc["TmDataDisplayDemo_AvatarImageErrorNoName"]</span>
+            </div>
             @if (!string.IsNullOrEmpty(_avatarErrorUrl))
             {
                 <p class="text-xs text-slate-500" data-testid="avatar-error-url">@_avatarErrorUrl</p>

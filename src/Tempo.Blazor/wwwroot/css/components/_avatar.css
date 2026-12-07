@@ -8,6 +8,8 @@
   background-color: var(--tm-color-gray-200);
   color: var(--tm-color-gray-600);
   user-select: none;
+  /* Component knob: how much of the avatar box the broken-image fallback icon fills. */
+  --tm-avatar-icon-scale: 55%;
 }
 .tm-avatar-circle   { border-radius: var(--tm-radius-full); }
 .tm-avatar-square   { border-radius: var(--tm-radius-md); }
@@ -26,6 +28,13 @@
   justify-content: center;
   width: 100%;
   height: 100%;
+}
+/* Broken-image fallback without a Name: the decorative user icon scales with the avatar box
+   (the --tm-avatar-icon-scale knob on .tm-avatar) and inherits its color (currentColor), so
+   every size/color variant keeps working. */
+.tm-avatar-fallback--icon .tm-icon {
+  width: var(--tm-avatar-icon-scale);
+  height: var(--tm-avatar-icon-scale);
 }
 .tm-avatar-gray {
   background-color: var(--tm-color-gray-200);
