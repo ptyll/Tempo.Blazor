@@ -55,6 +55,44 @@ public class TmTagPickerTests : LocalizationTestBase
         cut.FindAll(".tm-tag-option").Should().NotBeEmpty();
     }
 
+    // ── Fáze 11 (plan bcf58df8): the in-modal axe lane flagged the dropdown listbox as unnamed
+    // (aria-input-field-name) and its options as role-less children (aria-required-children). ──
+
+    [Fact]
+    public void TmTagPicker_Dropdown_Is_Named_And_Multiselectable()
+    {
+        var cut = Render<TmTagPicker>(p => p
+            .Add(c => c.AllTags, AllTags)
+            .Add(c => c.SelectedTags, new List<ITag>()));
+
+        cut.Find(".tm-tag-picker-trigger").Click();
+
+        var dropdown = cut.Find(".tm-tag-picker-dropdown");
+        dropdown.GetAttribute("aria-label").Should().Be("Available tags");
+        dropdown.GetAttribute("aria-multiselectable").Should().Be("true");
+    }
+
+    [Fact]
+    public void TmTagPicker_Options_Carry_Option_Role_And_Selected_State()
+    {
+        var cut = Render<TmTagPicker>(p => p
+            .Add(c => c.AllTags, AllTags)
+            .Add(c => c.SelectedTags, new List<ITag>
+            {
+                new TestTag("t2", "Feature", "#3b82f6")
+            }));
+
+        cut.Find(".tm-tag-picker-trigger").Click();
+
+        // Feature is already selected, so only Bug and Docs are offered — each a real
+        // role=option child of the listbox (axe aria-required-children) with a sane
+        // aria-selected. (Picking one closes the dropdown, so the flip is not asserted here.)
+        var options = cut.FindAll(".tm-tag-option");
+        options.Should().HaveCount(2);
+        options.Should().OnlyContain(o => o.GetAttribute("role") == "option");
+        options.Should().OnlyContain(o => o.GetAttribute("aria-selected") == "false");
+    }
+
     [Fact]
     public void TmTagPicker_Click_Option_Fires_OnTagsChanged()
     {

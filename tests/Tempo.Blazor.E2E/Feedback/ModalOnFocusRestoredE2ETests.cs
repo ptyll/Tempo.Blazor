@@ -84,6 +84,44 @@ public sealed class ModalOnFocusRestoredServerE2ETests : ServerTestBase
         => await ModalOnFocusRestoredSmoke.RunRowAsync(this, 390, 844, "server-row-restored-390");
 }
 
+/// <summary>The same OnFocusRestored contract on the InteractiveAuto demo (:7108).</summary>
+[TestClass]
+[TestCategory("InteractiveAuto")]
+public sealed class ModalOnFocusRestoredInteractiveAutoE2ETests : InteractiveAutoTestBase
+{
+    [TestMethod]
+    public async Task BasicModal_Escape_RestoresFocusToOpener_1440()
+        => await ModalOnFocusRestoredSmoke.RunModalAsync(this, 1440, 1000, "auto-modal-restored-1440");
+
+    [TestMethod]
+    public async Task BasicModal_Escape_RestoresFocusToOpener_390()
+        => await ModalOnFocusRestoredSmoke.RunModalAsync(this, 390, 844, "auto-modal-restored-390");
+
+    [TestMethod]
+    public async Task BasicDialog_Escape_RestoresFocusToOpener_1440()
+        => await ModalOnFocusRestoredSmoke.RunDialogAsync(this, 1440, 1000, "auto-dialog-restored-1440");
+
+    [TestMethod]
+    public async Task BasicDialog_Escape_RestoresFocusToOpener_390()
+        => await ModalOnFocusRestoredSmoke.RunDialogAsync(this, 390, 844, "auto-dialog-restored-390");
+
+    [TestMethod]
+    public async Task LayeredDialog_RestoreFocusFalse_HandsFocusBackToTheModal_1440()
+        => await ModalOnFocusRestoredSmoke.RunLayeredAsync(this, 1440, 1000, "auto-layered-restored-1440");
+
+    [TestMethod]
+    public async Task LayeredDialog_RestoreFocusFalse_HandsFocusBackToTheModal_390()
+        => await ModalOnFocusRestoredSmoke.RunLayeredAsync(this, 390, 844, "auto-layered-restored-390");
+
+    [TestMethod]
+    public async Task RowDialog_RestoreFocusTargetId_ReRenderedRow_TakesFocus_1440()
+        => await ModalOnFocusRestoredSmoke.RunRowAsync(this, 1440, 1000, "auto-row-restored-1440");
+
+    [TestMethod]
+    public async Task RowDialog_RestoreFocusTargetId_ReRenderedRow_TakesFocus_390()
+        => await ModalOnFocusRestoredSmoke.RunRowAsync(this, 390, 844, "auto-row-restored-390");
+}
+
 internal static class ModalOnFocusRestoredSmoke
 {
     private const string Route = "/modal-dialog";

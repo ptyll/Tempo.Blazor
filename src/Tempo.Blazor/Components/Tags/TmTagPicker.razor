@@ -21,7 +21,9 @@
        overlay.js returns focus to on Escape (the wrapper div cannot take focus). *@
     @if (!Disabled)
     {
-        <button class="tm-tag-picker-trigger" type="button" @ref="_triggerRef" @onclick="ToggleOpen">+</button>
+        <button class="tm-tag-picker-trigger" type="button" @ref="_triggerRef"
+                aria-label="@Loc["TmTagPicker_AddTag"]"
+                @onclick="ToggleOpen">+</button>
     }
 
     @* The dropdown is a TmOverlayPanel: popover="manual" puts it in the browser top layer, so an
@@ -36,6 +38,8 @@
                     Offset="4"
                     ConstrainHeight="true"
                     Role="listbox"
+                    Title="@Loc["TmTagPicker_DropdownTitle"]"
+                    AdditionalAttributes="TagListAttributes"
                     Class="tm-tag-picker-dropdown">
         @if (AllowCreate)
         {
@@ -48,7 +52,13 @@
         @foreach (var tag in AvailableTags)
         {
             var t = tag;
-            <div class="tm-tag-option" @onclick="() => AddTagAsync(t)">
+            @* aria-selected is the literal "false": AvailableTags already excludes the selected
+               tags, so an option rendered here is never selected — a computed flip would be
+               dead code. *@
+            <div class="tm-tag-option"
+                 role="option"
+                 aria-selected="false"
+                 @onclick="() => AddTagAsync(t)">
                 <span class="tm-tag-dot" style="background-color: @t.Color"></span>
                 @t.Name
             </div>
@@ -68,6 +78,17 @@
     private string _searchText = string.Empty;
     private ElementReference _rootRef;
     private ElementReference _triggerRef;
+
+    /// <summary>
+    /// ARIA state for the dropdown listbox: it is a MULTI-select list and must say so (the picker
+    /// adds to the selection, it never replaces it) — rides the panel as AdditionalAttributes so
+    /// the attribute lands on the same element that carries <c>role=listbox</c> in every
+    /// presentation (popover root and sheet content div alike).
+    /// </summary>
+    private Dictionary<string, object> TagListAttributes => new()
+    {
+        ["aria-multiselectable"] = "true",
+    };
 
     /// <summary>All tags available for selection.</summary>
     [Parameter] public IEnumerable<ITag>? AllTags { get; set; }

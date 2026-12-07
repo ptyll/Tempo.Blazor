@@ -23090,6 +23090,12 @@
               "description": "Shows an inline \"create new\" row that calls DataProvider.CreateAsync. Requires DataProvider. Default false."
             },
             {
+              "name": "AriaLabel",
+              "type": "string?",
+              "isRequired": false,
+              "description": "Accessible name of the role=combobox trigger (axe aria-input-field-name). Falls back to Placeholder and then to the localized TmMultiColumnComboBox_Placeholder default, so even a bare usage is named; set this for a stable label when the placeholder is only a hint."
+            },
+            {
               "name": "Class",
               "type": "string?",
               "isRequired": false,

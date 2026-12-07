@@ -67,6 +67,69 @@ public class TmEntityPickerTests : LocalizationTestBase
         cut.Find(".tm-input-label").TextContent.Should().Contain("Select user");
     }
 
+    // ── Fáze 11 (plan bcf58df8): the in-modal axe lane flagged the combobox input as unnamed
+    // (aria-input-field-name — the label had no `for` and the input no id), missing aria-controls
+    // (aria-required-attr), and the dropdown listbox as unnamed. ──
+
+    [Fact]
+    public void EntityPicker_Label_Names_The_Combobox_Input()
+    {
+        var cut = Render<TmEntityPicker<TestItem, int>>(p => p
+            .Add(x => x.SearchProvider, SearchProvider)
+            .Add(x => x.ValueSelector, i => i.Id)
+            .Add(x => x.DisplaySelector, i => i.Name)
+            .Add(x => x.Label, "Select user"));
+
+        var label = cut.Find(".tm-input-label");
+        var input = cut.Find("input");
+
+        var forAttr = label.GetAttribute("for");
+        forAttr.Should().NotBeNullOrEmpty("a label without `for` cannot name a role=combobox input");
+        input.GetAttribute("id").Should().Be(forAttr);
+    }
+
+    [Fact]
+    public async Task EntityPicker_Input_Points_AriaControls_At_The_Dropdown_Panel()
+    {
+        var cut = Render<TmEntityPicker<TestItem, int>>(p => p
+            .Add(x => x.SearchProvider, SearchProvider)
+            .Add(x => x.ValueSelector, i => i.Id)
+            .Add(x => x.DisplaySelector, i => i.Name)
+            .Add(x => x.MinSearchLength, 1));
+
+        cut.Find("input").GetAttribute("aria-controls").Should().BeNull(
+            "the panel only exists while open — a dangling IDREF would trip aria-valid-attr-value");
+
+        await cut.Find("input").InputAsync(new ChangeEventArgs { Value = "Ali" });
+        await cut.WaitForAssertionAsync(() => cut.FindAll(".tm-entity-picker__option").Should().NotBeEmpty());
+
+        var controls = cut.Find("input").GetAttribute("aria-controls");
+        controls.Should().NotBeNullOrEmpty();
+        cut.Find($"#{controls}").ClassList.Should().Contain("tm-entity-picker__dropdown");
+    }
+
+    [Theory]
+    [InlineData(null, null, "Results")]
+    [InlineData(null, "Type to search", "Type to search")]
+    [InlineData("Select user", "Type to search", "Select user")]
+    public async Task EntityPicker_Dropdown_Is_Named(string? label, string? placeholder, string expected)
+    {
+        // The panel is named Label → Placeholder → localized TmEntityPicker_DropdownTitle.
+        var cut = Render<TmEntityPicker<TestItem, int>>(p => p
+            .Add(x => x.SearchProvider, SearchProvider)
+            .Add(x => x.ValueSelector, i => i.Id)
+            .Add(x => x.DisplaySelector, i => i.Name)
+            .Add(x => x.MinSearchLength, 1)
+            .Add(x => x.Label, label)
+            .Add(x => x.Placeholder, placeholder));
+
+        await cut.Find("input").InputAsync(new ChangeEventArgs { Value = "Ali" });
+        await cut.WaitForAssertionAsync(() => cut.FindAll(".tm-entity-picker__option").Should().NotBeEmpty());
+
+        cut.Find(".tm-entity-picker__dropdown")
+            .GetAttribute("aria-label").Should().Be(expected);
+    }
+
     [Fact]
     public async Task EntityPicker_Search_ShowsResults()
     {

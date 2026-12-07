@@ -433,6 +433,21 @@
                     <TmChip Label="@Loc["TmDataDisplayDemo_ChipHitPressed"]" Removable="true" RemoveHitArea="true" Pressed="@_chipHitPressed" PressedChanged="@(v => _chipHitPressed = v)" OnRemove="@(() => Toast.ShowInfo(Loc["TmDataDisplayDemo_ChipRemoved"]))" data-testid="chip-hit-pressed" />
                 </TmChipGroup>
             </div>
+            <div>
+                @* 2.17 Fáze 11: a CLICKABLE span chip with RemoveHitArea — the ::after hit overlay
+                   anchors at the remove button's inline-start so it never covers the label;
+                   clicking the body fires OnClick, clicking within 20 px of the glyph fires OnRemove. *@
+                <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">@Loc["TmDataDisplayDemo_ChipHitClickArea"]</p>
+                <TmChipGroup>
+                    <TmChip Label="@Loc["TmDataDisplayDemo_ChipHitClick"]"
+                            Clickable="true"
+                            OnClick="@(() => Toast.ShowInfo(Loc["TmDataDisplayDemo_ChipClicked"]))"
+                            Removable="true"
+                            RemoveHitArea="true"
+                            OnRemove="@(() => Toast.ShowInfo(Loc["TmDataDisplayDemo_ChipRemoved"]))"
+                            data-testid="chip-hit-clickable" />
+                </TmChipGroup>
+            </div>
         </div>
     </div>
 </section>

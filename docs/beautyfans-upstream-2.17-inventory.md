@@ -67,7 +67,7 @@
 | Nested `showPopover()` pod `TmModal` `popover=manual` → `InvalidStateError` / žádné `:popover-open` | N8 | `tm-top-layer.js` `promote()`/`show()` catch `InvalidStateError`; DOM **se nereparentuje** (`The DOM stays in place`, `tm-top-layer.js:397`). Node: `promote shows a nested popover without reparenting it`, `promoteOpenPanel does not reparent a nested panel`. | BeautyFans fieldset host | už opravená v Tempo (promote catch + descendant topology) | 4 |
 | Top-layer popup mimo `element.contains` → Tab/inert leak z modal trapu (`ownedPopovers`) | Fáze 3 leftover (d) | `tm-focus-trap.js` Tab/`focusWithin`/inert walk používají `contains()`. Tempo panel **zůstává child** modal tree, takže filter/list už je inside. Node guard: `a descendant overlay popover is inside the modal trap`. **Žádný** `data-tm-owner` / `ownedPopovers` (decision: no new public API without RED reparent). | `ownedPopovers` / `dialogContains` `dom.js:339-357` | Tempo green bez helperu; BeautyFans shim zůstává (jejich DOM reparent/fieldset) | 4 |
 | `aria-busy` Escape guard na dialogu | Fáze 3 leftover (c) | `TmModal`/`TmDialog` **nikdy** nenesou `aria-busy`. Trap JS ho nečte. Není Tempo mezera — BeautyFans busy/verifying lock. | `installDialogEscape` `dom.js:761-762`; `shell.js:262` | nerealizovat v Tempo (žádný `aria-busy` na dialog rootu) | 4 |
-| Další OverlayPanel vstupy v modalu (DatePicker, TimePicker, FilterableDropdown, EntityPicker, Dropdown, TagPicker, MultiColumnCombo, ContextMenu) | N8 matrix | DatePicker `/overlay` `overlay-datepicker`: flip, scroll track, Escape one-layer, Enter-open focus, 390 nested sheet — E2E green (390 spec waits for modal-sheet animations, not a fixed timeout). TimePicker Popup `overlay-modal-timepicker`, FilterableDropdown `overlay-modal-filterable`, EntityPicker `overlay-modal-entity` + Custom TmDialog MultiSelect `overlay-dialog-multiselect`: matrix E2E (Escape / Tab-inside-overlay / body click / dimmed `(8,8)` / commit) WASM; Server MultiSelect+DatePicker. Dual-close on dimmed click **was RED** — `overlay.js` `suppressNextOverlayClick`. Overlay panel `overlay-panel-modal` paints above + stays descendant. **Inferred (same promote path, no in-modal matrix fixture):** Dropdown, TagPicker, MultiColumnCombo, ContextMenu. `TmSelect` je native `<select>`, ne OverlayPanel. | BeautyFans native `<select>` replacement očekáván | Tempo OverlayPanel-in-modal green for the matrix inputs; inferred rows remain inferred; TmSelect replacement je host | 4 |
+| Další OverlayPanel vstupy v modalu (DatePicker, TimePicker, FilterableDropdown, EntityPicker, Dropdown, TagPicker, MultiColumnCombo, ContextMenu) | N8 matrix | DatePicker `/overlay` `overlay-datepicker`: flip, scroll track, Escape one-layer, Enter-open focus, 390 nested sheet — E2E green (390 spec waits for modal-sheet animations, not a fixed timeout). TimePicker Popup `overlay-modal-timepicker`, FilterableDropdown `overlay-modal-filterable`, EntityPicker `overlay-modal-entity` + Custom TmDialog MultiSelect `overlay-dialog-multiselect`: matrix E2E (Escape / Tab-inside-overlay / body click / dimmed `(8,8)` / commit) WASM; Server MultiSelect+DatePicker. Dual-close on dimmed click **was RED** — `overlay.js` `suppressNextOverlayClick`. Overlay panel `overlay-panel-modal` paints above + stays descendant. **Fáze 11 covered:** in-modal fixtures `overlay-modal-dropdown` / `overlay-modal-tagpicker` / `overlay-modal-multicolumn` / `overlay-modal-contextmenu` + plná gesta matice (WASM + InteractiveAuto), původní dvojité vnoření TmDialog → TmModal → MultiSelect (`overlay-open-nested-modal` / `overlay-nested-multiselect`), scoped axe na otevřeném stavu každého vstupu a dark pass (computed-style dark token + axe). `TmSelect` je native `<select>`, ne OverlayPanel. | BeautyFans native `<select>` replacement očekáván | Tempo OverlayPanel-in-modal green for the whole matrix | 4 |
 
 ### Fáze 5 — TmChip, TmAvatar, TmIcon
 
@@ -279,3 +279,46 @@ Fáze 3 release-contract (knowingly red until Fáze 9 2.17.0 bump — **do not b
 Fáze 6 red-test note: dashboard fine-pointer computed block size (`_dashboard.css:108` `height: var(--tm-input-height-md)`); token `--tm-dashboard-control-min-height`.
 
 Fáze 7 red-test note: bell unread overwrite v `LoadNotificationsAsync` (`Take = 50`) — **opraveno** (badge drží `GetUnreadCountAsync`; bUnit `Bell_OpenDropdown_DoesNotOverwriteGlobalUnreadCount_WithTheFiftyItemWindow`). Toast `TestId` na kartě + `{TestId}-message`. Context menu Enter WASM: guard green, žádný product fix.
+
+## Fáze 11 — E2E pokrytí a RED evidence (2026-12-07)
+
+Testovací fáze bez plánovaných produktových změn — ale nové lane zčervenaly a odhalily **čtyři skutečné
+a11y vady** (pravidlo fáze: RED lane → repro → TDD fix → evidence). Screenshoty výhradně do gitignored
+`TestResults/` (Pavel Q3 — žádné nové PNG baseliny).
+
+### RED evidence (nové lane, produktový fix vždy s bUnit TDD)
+
+| Lane | RED | Příčina | Fix |
+|---|---|---|---|
+| In-modal axe (otevřený popup, scoped `.tm-modal-overlay`, wcag2a/wc2aa) — každý vstup matice | `aria-input-field-name` na `.tm-multi-column-combo-box__trigger` | `TmMultiColumnComboBox` trigger (`role=combobox`) neměl accessible name (axe nepočítá name-from-content pro combobox) | Nový opt-in parametr `TmMultiColumnComboBox.AriaLabel` (fallback `Placeholder`); `aria-controls` na dropdown panel (jen když je otevřený — jinak visící IDREF) |
+| Totéž, EntityPicker popup | `aria-input-field-name` na inputu i panelu; `aria-required-attr` na inputu | `TmEntityPicker` label bez `for`, input bez `id`, bez `aria-controls`; listbox panel bez názvu | Label `for` ↔ input `id`; `aria-controls` (jen otevřený); panel `Title` (nový klíč `TmEntityPicker_DropdownTitle`); bUnit `EntityPicker_Label_Names_The_Combobox_Input` atd. |
+| Totéž, dark pass | `color-contrast` na `th` v dark | Scoped CSS četlo **nedefinované** aliasy `--tm-bg-subtle` / `--tm-bg-hover` (fallback vždy světlý) proti adaptivním text tokenům | `TmMultiColumnComboBox.razor.css` čte `--tm-bg-surface-secondary` / `--tm-color-surface-hover` (definované, adaptivní); bUnit `TmMultiColumnComboBoxCssTests` |
+| Totéž, TagPicker popup | `aria-required-children` (listbox bez `role=option`) + `aria-input-field-name` (listbox bez jména) | `.tm-tag-option` bez role; panel bez názvu | `TmTagPicker`: `role="option"` + `aria-selected` na option, `aria-multiselectable="true"` + `Title` (nový klíč `TmTagPicker_DropdownTitle`) na panel |
+| Kontextové menu v modalu (fixture) | `nested-interactive` na `.tm-context-menu__trigger` | Default trigger je emulační `role=button` div; vnořený nativní `TmButton` = host chyba (AsChild je N4 escape hatch) | Demo fixture `/overlay` používá plain content místo `TmButton` uvnitř default triggeru |
+| Escape u dvojitého vnoření | test helper chyba (ne produkt) | `ExpectHostCountAsync(page, 0)` volal settle helper, který potřebuje ≥1 element | count==0 → `ExpectHostClosedAsync` (detached wait) |
+| In-modal commit `TmMultiColumnComboBox` | demo fixture chyba (ne produkt) | Controlled komponenta bez `@bind-Value` — select nic nenastavil | Fixture `/overlay` dostala `@bind-Value` |
+
+Zbývající známá mezera (nevznikla v této fázi, zapsána k dalšímu zvážení): `TmTagPicker` s
+`AllowCreate=true` vkládá do `role=listbox` search input a create row — `aria-required-children`
+vyžaduje buď přesunout je mimo listbox, nebo změnit roli panelu.
+
+### Pokrytí zbývajících úkolů podle lane
+
+| Remaining task | Pokrytí |
+|---|---|
+| `abc00a09` (Fáze 3 lanes) | `ModalFocusAfterOverlayClickInteractiveAutoE2ETests`, `ModalOnFocusRestoredInteractiveAutoE2ETests`; `FocusTrapActivation{Wasm,Server,InteractiveAuto}E2ETests` (vrstvený dialog nad modalem, drawer→dialog, RestoreFocusTargetId klávesou, Shift+Tab z `tabindex=-1` titulku); screenshoty 1440/390 světlý+tmavý do `TestResults/focus-trap-states`; scoped axe na otevřeném modalu |
+| `e4bf8da9` (Auto lane matice) | `OverlayInModalMatrixInteractiveAutoE2ETests` (Escape pro každý vstup, plná gesta MultiSelect+DatePicker, commit nových fixturek, dvojité vnoření) |
+| `59f1900d` (dark pass) | `OverlayInModalMatrix.DarkOpenPopupAsync/DarkOpenNestedPopupAsync` — `data-theme=dark` + computed-style dark token + scoped axe |
+| `9e73fd76` (axe audit) | `AxeOpenPopupAsync`/`AxeOpenNestedPopupAsync` — wcag2a/wcag2aa scoped na `.tm-modal-overlay` pro každý vstup matice (po fixech čisté) |
+| `b89a3394` (fixtures) | demo `/overlay` in-modal fixtures `overlay-modal-dropdown` / `overlay-modal-tagpicker` / `overlay-modal-multicolumn` / `overlay-modal-contextmenu` + plná gesta matice (WASM + Auto); dvojité vnoření TmDialog → TmModal → MultiSelect (`overlay-open-nested-modal` / `overlay-nested-multiselect`) |
+| `18268e3a` (chip lanes) | `DataDisplayChipAvatarIconE2ETests`: 390 coarse (computed 44 px + elementFromPoint), dark, forced-colors (`::after` plně průhledné), focus-visible prstenec kolem glyfu; klikatelný chip demo (`chip-hit-clickable`) — tělo = OnClick, ±20 px u glyfu = OnRemove, overlay nekryje label |
+| `01db2c1e` (ContrastAudit) | `ContrastAuditE2ETests.ValidationSummary_Title_List_And_ItemLink_HoldAa_In_BothThemes_And_Viewports` znovu spuštěn nad Fáze 6 tokeny — zelené |
+| `586b1727` (axe Fáze 6) | `Phase6ThemingHookE2ETests.Faze6Surfaces_Axe_TargetSize_And_ColorContrast_{1440,390}_Light_And_Dark` — scoped `target-size` + `color-contrast` na dashboard switcher / dropdown / sidebar active / alert actions; computed-style asserty beze změny, bez PNG |
+| `fb35062e` (context menu) | `ContextMenuItemEnter{Wasm,Server,InteractiveAuto}E2ETests` — Space + Enter na `/feedback`, položka otevírající TmDialog přes `/modal-dialog` row menu (dialog právě jednou, fokus v dialogu, po Escape RestoreFocusTargetId řádek). **Vše zelené — guards green, no fix**; decision `CONTEXTMENU-ITEM-ACTIVATION-SNAPSHOT` záměrně nezapsána |
+
+### CHANGELOG
+
+Produktové fixy této fáze jsou zapsané v [CHANGELOG.md](../CHANGELOG.md) pod
+`### Fixed — combobox/listbox ARIA naming in overlay inputs (2.17.0, Fáze 11, decision OVERLAY-INPUTS-ARIA-NAMING)`.
+Nejde o breaking změny, ale o aditivní změny výchozího DOM (nové ARIA atributy) —
+markup snapshot testy a `aria-label` selectory přes tyto komponenty vyžadují aktualizaci.

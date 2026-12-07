@@ -336,4 +336,278 @@ public sealed class FocusTrapActivationE2ETests : WasmTestBase
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Open Command Palette", Exact = true }).ClickAsync();
         await AssertFocusLandsInsideAsync(page, ".tm-command-palette", "input.tm-command-palette-input", "TmCommandPalette");
     }
+
+    // ── Fáze 11: layering semantics (nested dialog over modal, drawer under dialog, keyboard
+    // restore, Shift+Tab from the title). Server and Auto lanes run the same scenarios below. ──
+
+    [TestMethod]
+    public Task LayeredDialog_Escape_ClosesOnlyDialog_FocusReturnsToModal()
+        => FocusTrapLayerScenarios.LayeredDialogEscapeAsync(this);
+
+    [TestMethod]
+    public Task DrawerDialog_TabStaysInDialog_EscapePeelsOneLayer()
+        => FocusTrapLayerScenarios.DrawerDialogAsync(this);
+
+    [TestMethod]
+    public Task RowDialog_RestoreFocusTargetId_KeyboardMenuActivation()
+        => FocusTrapLayerScenarios.RestoreFocusTargetIdAsync(this);
+
+    [TestMethod]
+    public Task ShiftTabFromTitle_WrapsInsideTheOverlay()
+        => FocusTrapLayerScenarios.ShiftTabFromTitleAsync(this);
+
+    /// <summary>
+    /// Focus-state evidence at 1440 and 390 in BOTH themes (Pavel's Fáze 11 decision: review
+    /// screenshots go to the gitignored TestResults only, never a committed PNG baseline).
+    /// One method loops the 4 combinations so the lane pays the host startup once.
+    /// </summary>
+    [TestMethod]
+    public async Task LayeredDialog_FocusState_Screenshots_1440_And_390_Light_And_Dark()
+    {
+        foreach (var (width, height, viewport) in new[] { (1440, 1000, "1440"), (390, 844, "390") })
+        {
+            foreach (var dark in new[] { false, true })
+            {
+                var (page, _) = await FocusTrapLayerScenarios.OpenAsync(this, width, height);
+                if (dark)
+                {
+                    await page.Locator("[data-testid='theme-toggle']").First.DispatchEventAsync("click");
+                    await page.WaitForFunctionAsync(
+                        "() => document.querySelector('[data-theme=\"dark\"]') !== null", null, new() { Timeout = 10_000 });
+                }
+
+                await page.GetByTestId("open-layered-modal").ClickAsync();
+                await page.GetByTestId("open-layered-dialog").ClickAsync();
+                var dialogs = page.GetByRole(AriaRole.Dialog);
+                await Assertions.Expect(dialogs).ToHaveCountAsync(2, new() { Timeout = 15_000 });
+
+                await page.Keyboard.PressAsync("Escape");
+                await Assertions.Expect(dialogs).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+                await page.WaitForFunctionAsync(
+                    "() => document.activeElement && document.activeElement.closest('.tm-modal-overlay') !== null",
+                    null, new PageWaitForFunctionOptions { Timeout = 15_000 });
+
+                await FocusTrapLayerScenarios.ShotAsync(
+                    this, page, page.Locator(".tm-modal-overlay").First,
+                    $"layered-{(dark ? "dark" : "light")}-{viewport}");
+                await page.CloseAsync();
+            }
+        }
+    }
+}
+
+/// <summary>The layering scenarios on the Server demo (:7107).</summary>
+[TestClass]
+[TestCategory("Server")]
+public sealed class FocusTrapActivationServerE2ETests : ServerTestBase
+{
+    [TestMethod]
+    public Task LayeredDialog_Escape_ClosesOnlyDialog_FocusReturnsToModal()
+        => FocusTrapLayerScenarios.LayeredDialogEscapeAsync(this);
+
+    [TestMethod]
+    public Task DrawerDialog_TabStaysInDialog_EscapePeelsOneLayer()
+        => FocusTrapLayerScenarios.DrawerDialogAsync(this);
+
+    [TestMethod]
+    public Task RowDialog_RestoreFocusTargetId_KeyboardMenuActivation()
+        => FocusTrapLayerScenarios.RestoreFocusTargetIdAsync(this);
+
+    [TestMethod]
+    public Task ShiftTabFromTitle_WrapsInsideTheOverlay()
+        => FocusTrapLayerScenarios.ShiftTabFromTitleAsync(this);
+}
+
+/// <summary>The layering scenarios on the InteractiveAuto demo (:7108).</summary>
+[TestClass]
+[TestCategory("InteractiveAuto")]
+public sealed class FocusTrapActivationInteractiveAutoE2ETests : InteractiveAutoTestBase
+{
+    [TestMethod]
+    public Task LayeredDialog_Escape_ClosesOnlyDialog_FocusReturnsToModal()
+        => FocusTrapLayerScenarios.LayeredDialogEscapeAsync(this);
+
+    [TestMethod]
+    public Task DrawerDialog_TabStaysInDialog_EscapePeelsOneLayer()
+        => FocusTrapLayerScenarios.DrawerDialogAsync(this);
+
+    [TestMethod]
+    public Task RowDialog_RestoreFocusTargetId_KeyboardMenuActivation()
+        => FocusTrapLayerScenarios.RestoreFocusTargetIdAsync(this);
+
+    [TestMethod]
+    public Task ShiftTabFromTitle_WrapsInsideTheOverlay()
+        => FocusTrapLayerScenarios.ShiftTabFromTitleAsync(this);
+}
+
+/// <summary>
+/// Host-independent layering scenarios (plan bcf58df8 Fáze 11) on the /modal-dialog demo:
+/// <list type="bullet">
+///   <item><description>Escape at a <c>TmDialog</c> layered over a <c>TmModal</c> closes only the
+///   dialog; focus lands back inside the modal overlay (never on body).</description></item>
+///   <item><description>A <c>TmDialog</c> opened from inside a <c>TmDrawer</c>: the dialog trap
+///   covers the drawer — Tab stays in the dialog and Escape peels exactly one layer (the drawer
+///   stays open).</description></item>
+///   <item><description>A menu item opening the row dialog via KEYBOARD (Enter) — after Escape the
+///   <c>RestoreFocusTargetId</c> re-created row takes focus.</description></item>
+///   <item><description>Shift+Tab from a <c>tabindex="-1"</c> title cycles inside the panel instead
+///   of escaping it (the Fáze 3 point-(b) contract, browser-verified).</description></item>
+/// </list>
+/// The WASM lane additionally captures focus-state screenshots (1440/390, light/dark) into the
+/// gitignored <c>TestResults/focus-trap-states</c> and runs a scoped axe scan on the open modal —
+/// per Pavel's decision the screenshots are review artifacts, never committed PNG baselines.
+/// </summary>
+internal static class FocusTrapLayerScenarios
+{
+    private const string Route = "/modal-dialog";
+
+    private static string ShotDir
+        => Path.Combine(TestContextHelper.RepositoryRoot, "tests", "Tempo.Blazor.E2E", "TestResults", "focus-trap-states");
+
+    public static async Task LayeredDialogEscapeAsync(PlaywrightTestBase test)
+    {
+        var (page, _) = await OpenAsync(test, 1440, 1000);
+        var dialogs = page.GetByRole(AriaRole.Dialog);
+
+        await page.GetByTestId("open-layered-modal").ClickAsync();
+        await Assertions.Expect(dialogs).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+
+        await page.GetByTestId("open-layered-dialog").ClickAsync();
+        await Assertions.Expect(dialogs).ToHaveCountAsync(2, new() { Timeout = 15_000 });
+
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(dialogs).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+
+        await page.WaitForFunctionAsync(
+            "() => document.activeElement && document.activeElement.closest('.tm-modal-overlay') !== null",
+            null, new PageWaitForFunctionOptions { Timeout = 15_000 });
+
+        // Scoped axe on the still-open modal (the layered dialog is gone).
+        var violations = await AxeScan.RunAsync(page, ".tm-modal-overlay");
+        Assert.AreEqual(0, violations.Length,
+            $"the open modal after the layered dialog close must have no critical/serious violations: {string.Join(" | ", violations)}");
+
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(dialogs).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+    }
+
+    public static async Task DrawerDialogAsync(PlaywrightTestBase test)
+    {
+        var (page, _) = await OpenAsync(test, 1440, 1000);
+
+        await page.GetByTestId("open-drawer-dialog").ClickAsync();
+        var drawer = page.Locator(".tm-drawer");
+        await drawer.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+
+        await page.GetByTestId("drawer-open-dialog").ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Dialog over the drawer" });
+        await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+
+        await page.WaitForFunctionAsync(
+            "() => document.activeElement && document.activeElement.closest('.tm-dialog') !== null",
+            null, new PageWaitForFunctionOptions { Timeout = 15_000 });
+
+        // Tab must stay in the dialog — the dialog trap covers the drawer underneath.
+        await page.Keyboard.PressAsync("Tab");
+        await page.WaitForFunctionAsync(
+            "() => document.activeElement && document.activeElement.closest('.tm-dialog') !== null && document.activeElement.closest('.tm-drawer') === null",
+            null, new PageWaitForFunctionOptions { Timeout = 15_000 });
+
+        // Escape peels exactly one layer: the dialog closes, the drawer stays open.
+        await page.Keyboard.PressAsync("Escape");
+        await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden, Timeout = 15_000 });
+        await Assertions.Expect(drawer).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions { Timeout = 15_000 });
+
+        await page.Keyboard.PressAsync("Escape");
+        await drawer.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden, Timeout = 15_000 });
+    }
+
+    public static async Task RestoreFocusTargetIdAsync(PlaywrightTestBase test)
+    {
+        var (page, _) = await OpenAsync(test, 1440, 1000);
+
+        // Keyboard-only: Enter opens the row menu, Enter activates the item (the dialog must open
+        // exactly once), Escape closes it and the RestoreFocusTargetId row takes focus.
+        var menuButton = page.GetByTestId("layered-row-menu");
+        await menuButton.ScrollIntoViewIfNeededAsync();
+        await menuButton.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+
+        var menu = page.GetByRole(AriaRole.Menu);
+        await menu.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+        await page.Keyboard.PressAsync("Enter");
+
+        var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Edit row" });
+        await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+        await Assertions.Expect(dialog).ToHaveCountAsync(1,
+            new() { Timeout = 15_000 });
+
+        await page.Keyboard.PressAsync("Escape");
+        await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden, Timeout = 15_000 });
+
+        await page.WaitForFunctionAsync(
+            "() => document.activeElement && document.activeElement.id === 'layered-restore-row'",
+            null, new PageWaitForFunctionOptions { Timeout = 15_000 });
+    }
+
+    public static async Task ShiftTabFromTitleAsync(PlaywrightTestBase test)
+    {
+        var (page, _) = await OpenAsync(test, 1440, 1000);
+
+        await page.GetByTestId("open-basic-modal").ClickAsync();
+        var overlay = page.Locator(".tm-modal-overlay");
+        await overlay.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+
+        // Focus the title the way a "focus the heading" assistive affordance does: -1 makes it
+        // focusable but keeps it out of the tab order, so Shift+Tab is answered by the trap's
+        // cycle (the Fáze 3 point-(b) contract).
+        await page.EvaluateAsync(
+            """
+            () => {
+                const title = document.querySelector('.tm-modal-title');
+                title.setAttribute('tabindex', '-1');
+                title.focus();
+            }
+            """);
+        var onTitle = await page.EvaluateAsync<bool>(
+            "() => document.activeElement && document.activeElement.classList.contains('tm-modal-title')");
+        Assert.IsTrue(onTitle, "PRECONDITION: the modal title must hold focus before Shift+Tab");
+
+        await page.Keyboard.PressAsync("Shift+Tab");
+
+        var inside = await page.EvaluateAsync<bool>(
+            """
+            () => {
+                const active = document.activeElement;
+                const overlay = document.querySelector('.tm-modal-overlay');
+                return active !== document.body && !!(active && overlay && overlay.contains(active));
+            }
+            """);
+        Assert.IsTrue(inside,
+            "Shift+Tab from the tabindex=-1 title must wrap to the last tab stop inside the overlay, never to body.");
+    }
+
+    /// <summary>Opens the page at the requested viewport with the culture pinned to English.</summary>
+    internal static async Task<(IPage Page, string _)> OpenAsync(PlaywrightTestBase test, int width, int height)
+    {
+        var context = await test.CreateContextAsync(new BrowserNewContextOptions
+        {
+            ViewportSize = new ViewportSize { Width = width, Height = height },
+            Locale = "en-US",
+            IgnoreHTTPSErrors = true,
+        });
+        await context.AddInitScriptAsync("localStorage.setItem('tm-demo-culture', 'en');");
+        var page = await context.NewPageAsync();
+        await test.GotoAppReadyAsync(page, $"{test.AppBaseUrl}{Route}");
+        return (page, string.Empty);
+    }
+
+    internal static async Task ShotAsync(PlaywrightTestBase test, IPage page, ILocator locator, string shotName)
+    {
+        Directory.CreateDirectory(ShotDir);
+        var path = Path.Combine(ShotDir, $"{shotName}.png");
+        await locator.ScreenshotAsync(new LocatorScreenshotOptions { Path = path });
+        Assert.IsTrue(File.Exists(path), $"the focus-state screenshot must exist: {path}");
+        test.TestContext.AddResultFile(path);
+    }
 }

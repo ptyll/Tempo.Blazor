@@ -8,14 +8,14 @@
         <span class="tm-input-label-row">
             @if (!string.IsNullOrEmpty(Label))
             {
-                <label class="tm-input-label">@Label</label>
+                <label for="@InputId" class="tm-input-label">@Label</label>
             }
             <span class="tm-input-label-trailing">@LabelTrailing</span>
         </span>
     }
     else if (!string.IsNullOrEmpty(Label))
     {
-        <label class="tm-input-label">@Label</label>
+        <label for="@InputId" class="tm-input-label">@Label</label>
     }
 
     @* tabindex="-1": overlay.js calls .focus() on the Anchor for Escape/outside dismissal
@@ -52,6 +52,7 @@
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
             </svg>
             <input type="text"
+                   id="@InputId"
                    value="@_searchText"
                    placeholder="@Placeholder"
                    disabled="@Disabled"
@@ -59,6 +60,7 @@
                    role="combobox"
                    aria-expanded="@(_showDropdown ? "true" : "false")"
                    aria-autocomplete="list"
+                   aria-controls="@(_showDropdown ? DropdownId : null)"
                    aria-invalid="@(IsInvalid ? "true" : null)"
                    aria-describedby="@DescribedBy"
                    @oninput="HandleSearch"
@@ -76,6 +78,7 @@
            ancestor's overflow/transform can no longer clip it. Bottom + Start + 4px +
            MatchAnchorWidth replaces the old top:calc(100%+4px);left:0;right:0. *@
         <TmOverlayPanel Anchor="_rootRef"
+                        Id="@DropdownId"
                         IsOpen="_showDropdown"
                         IsOpenChanged="SetShowDropdown"
                         Placement="OverlayPlacement.Bottom"
@@ -84,6 +87,7 @@
                         MatchAnchorWidth="true"
                         ConstrainHeight="true"
                         Role="listbox"
+                        Title="@(Label ?? Placeholder ?? Loc["TmEntityPicker_DropdownTitle"])"
                         Class="tm-entity-picker__dropdown">
             @if (RecentVisible)
             {
@@ -168,6 +172,14 @@
     private readonly string _ariaId = Guid.NewGuid().ToString("n")[..8];
     private bool IsInvalid => !string.IsNullOrEmpty(Error);
     private string ErrorId => $"{_ariaId}-error";
+
+    /// <summary>Id of the combobox input: the rendered <c>&lt;label for&gt;</c> points at it, so the
+    /// label actually names the input (axe aria-input-field-name).</summary>
+    private string InputId => $"tm-entity-picker-{_ariaId}";
+
+    /// <summary>Id of the dropdown panel while it exists, so the input's <c>aria-controls</c> resolves
+    /// (axe aria-required-attr for role=combobox). Rendered only while the panel is mounted.</summary>
+    private string DropdownId => $"tm-entity-picker-dropdown-{_ariaId}";
 
     /// <summary>
     /// Id of the error message a surrounding <c>TmFormField</c> currently renders (cascaded as

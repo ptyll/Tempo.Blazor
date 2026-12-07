@@ -10,6 +10,8 @@
          tabindex="0"
          aria-expanded="@_isOpen.ToString().ToLowerInvariant()"
          aria-haspopup="dialog"
+         aria-label="@EffectiveAriaLabel"
+         aria-controls="@(_isOpen ? _dropdownId : null)"
          @ref="_triggerRef"
          @onclick="ToggleAsync">
         @if (MultiSelect)
@@ -69,6 +71,7 @@
        the panel is TmOverlayPanel's root element (parent scope) and its content is ChildContent
        rendered in THIS component's scope. *@
     <TmOverlayPanel Anchor="_triggerRef"
+                    Id="@_dropdownId"
                     IsOpen="_isOpen"
                     IsOpenChanged="SetOpen"
                     Placement="OverlayPlacement.Bottom"

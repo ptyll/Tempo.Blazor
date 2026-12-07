@@ -143,6 +143,90 @@ public sealed class ModalFocusAfterOverlayClickServerE2ETests : ServerTestBase
 }
 
 /// <summary>
+/// The same contract on the InteractiveAuto demo (:7108). The host is Server-interactive from
+/// the first render (WASM takes over later), so the pending-Escape spec uses the widened-network
+/// variant exactly like the Server lane.
+/// </summary>
+[TestClass]
+[TestCategory("InteractiveAuto")]
+public sealed class ModalFocusAfterOverlayClickInteractiveAutoE2ETests : InteractiveAutoTestBase
+{
+    private const string Route = "/modal-dialog";
+
+    private async Task<IPage> OpenPageAsync(int width = 1440, int height = 1000)
+    {
+        var context = await CreateContextAsync();
+        await context.AddInitScriptAsync("localStorage.setItem('tm-demo-culture', 'en');");
+        var page = await context.NewPageAsync();
+        await page.SetViewportSizeAsync(width, height);
+        await GotoAppReadyAsync(page, $"{BaseUrl}{Route}");
+        return page;
+    }
+
+    [TestMethod]
+    public async Task Modal_TabAfterOverlayClick_StaysInPanel()
+    {
+        var page = await OpenPageAsync();
+
+        await page.GetByTestId("open-static-modal").ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Dialog);
+        await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+
+        await page.Mouse.ClickAsync(8, 8);
+        await Assertions.Expect(dialog).ToBeVisibleAsync();
+
+        await page.Keyboard.PressAsync("Tab");
+
+        var activeInside = await dialog.EvaluateAsync<bool>(
+            """
+            el => {
+                const a = document.activeElement;
+                return !!(a && (el === a || el.contains(a)));
+            }
+            """);
+        Assert.IsTrue(activeInside, "Tab after an overlay click must stay inside the modal panel (N2).");
+    }
+
+    [TestMethod]
+    public async Task Modal_OverlayClick_ClosesWhenCloseOnOverlayClickTrue()
+    {
+        var page = await OpenPageAsync();
+
+        await page.GetByTestId("open-basic-modal").ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Dialog);
+        await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+
+        await page.Mouse.ClickAsync(8, 8);
+        await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden, Timeout = 15_000 });
+        await page.GetByTestId("basic-modal-focus-restored").WaitForAsync(
+            new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+    }
+
+    [TestMethod]
+    public async Task Dialog_Escape_FiresOnResultFalse_BeforeInitialFocus()
+    {
+        var page = await OpenPageAsync();
+        await PendingEscapeWindow.PressEscapeInPreActivationWindowAsync(page, widenNetwork: true);
+    }
+
+    [TestMethod]
+    public async Task XlModal_OverlayClick_Closes_PanelClick_StaysOpen()
+    {
+        var page = await OpenPageAsync(1440, 1000);
+
+        await page.GetByTestId("open-xl-overlay-modal").ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "XLarge overlay modal" });
+        await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+
+        await page.GetByTestId("xl-overlay-modal-body").ClickAsync();
+        await Assertions.Expect(dialog).ToBeVisibleAsync();
+
+        await page.Mouse.ClickAsync(8, 8);
+        await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden, Timeout = 15_000 });
+    }
+}
+
+/// <summary>
 /// Dispatches Escape in the SAME in-page call that observes the pre-activation window:
 /// <c>.tm-modal-overlay</c> present and <c>[data-tm-focus-trap-active]</c> absent.
 /// Playwright <c>Keyboard.PressAsync</c> after the click is too late — WASM activates

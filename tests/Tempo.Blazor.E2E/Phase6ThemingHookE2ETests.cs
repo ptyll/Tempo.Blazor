@@ -283,6 +283,97 @@ public sealed class Phase6ThemingHookE2ETests : WasmTestBase
         Assert.IsTrue(new FileInfo(shotPath).Length > 1024, "wrap screenshot looks empty");
     }
 
+    // ── Fáze 11: scoped axe (target-size + color-contrast) on the four phase-6 surfaces at 1440
+    // and 390, in BOTH themes. Computed-style assertions stay the primary contract (Pavel Q3:
+    // no new PNG baselines) — this is the axe half of the deferred 01db2c1e/586b1727 items. ──
+
+    [TestMethod]
+    public async Task Faze6Surfaces_Axe_TargetSize_And_ColorContrast_1440_Light_And_Dark()
+    {
+        var page = await OpenAsync("/dashboard");
+        await AssertFaze6AxeAsync(page, "1440 light", dark: false);
+        await AssertFaze6AxeAsync(page, "1440 dark", dark: true);
+        await page.CloseAsync();
+    }
+
+    [TestMethod]
+    public async Task Faze6Surfaces_Axe_TargetSize_And_ColorContrast_390_Light_And_Dark()
+    {
+        var page = await OpenAsync("/dashboard", width: 390, height: 844);
+        await AssertFaze6AxeAsync(page, "390 light", dark: false);
+        await AssertFaze6AxeAsync(page, "390 dark", dark: true);
+        await page.CloseAsync();
+    }
+
+    private async Task AssertFaze6AxeAsync(IPage page, string context, bool dark)
+    {
+        // /dashboard — the switcher and its toolbar controls (start here every pass: the method
+        // walks through three more pages and the caller re-invokes it for the dark theme).
+        await GotoAppReadyAsync(page, $"{BaseUrl}/dashboard");
+        await page.Locator(".tm-dashboard-switcher").First.WaitForAsync(
+            new LocatorWaitForOptions { Timeout = 30_000 });
+        if (dark)
+        {
+            await ToggleDarkAsync(page);
+        }
+        var dashboard = await AxeScan.RunRulesAsync(
+            page, ".tm-dashboard-switcher", "target-size", "color-contrast");
+        Assert.AreEqual(0, dashboard.Length,
+            $"dashboard switcher ({context}): {string.Join(" | ", dashboard)}");
+
+        // /overlay — an OPEN dropdown menu. TmDropdown defaults to MobilePresentation.Auto, so at
+        // 390 the same menu presents as the bottom sheet; both surfaces get the axe pass.
+        await GotoAppReadyAsync(page, $"{BaseUrl}/overlay");
+        var trigger = page.Locator("[data-testid='overlay-menu-dialog-dropdown'] .tm-dropdown-trigger");
+        await trigger.WaitForAsync(new LocatorWaitForOptions { Timeout = 30_000 });
+        if (dark)
+        {
+            await ToggleDarkAsync(page);
+        }
+        await trigger.ClickAsync();
+        var menu = page.Locator(".tm-dropdown-menu");
+        var sheet = page.Locator(".tm-overlay-panel-sheet");
+        await Assertions.Expect(menu.Or(sheet)).ToBeVisibleAsync(
+            new LocatorAssertionsToBeVisibleOptions { Timeout = 15_000 });
+        var dropdownHost = await menu.IsVisibleAsync() ? ".tm-dropdown-menu" : ".tm-overlay-panel-sheet";
+        var dropdown = await AxeScan.RunRulesAsync(page, dropdownHost, "target-size", "color-contrast");
+        Assert.AreEqual(0, dropdown.Length,
+            $"dropdown menu ({dropdownHost}, {context}): {string.Join(" | ", dropdown)}");
+        await page.Keyboard.PressAsync("Escape");
+
+        // /layout — the sidebar with its active-item wash.
+        await GotoAppReadyAsync(page, $"{BaseUrl}/layout");
+        var sidebarDemo = page.GetByTestId("sidebar-sectioned-demo");
+        await sidebarDemo.WaitForAsync(new LocatorWaitForOptions { Timeout = 30_000 });
+        if (dark)
+        {
+            await ToggleDarkAsync(page);
+        }
+        var sidebar = await AxeScan.RunRulesAsync(
+            page, "[data-testid='sidebar-sectioned-demo']", "target-size", "color-contrast");
+        Assert.AreEqual(0, sidebar.Length,
+            $"sidebar active ({context}): {string.Join(" | ", sidebar)}");
+
+        // /feedback — the alert actions row.
+        await GotoAppReadyAsync(page, $"{BaseUrl}/feedback");
+        var alertActions = page.Locator(".tm-alert__actions").First;
+        await alertActions.WaitForAsync(new LocatorWaitForOptions { Timeout = 30_000 });
+        if (dark)
+        {
+            await ToggleDarkAsync(page);
+        }
+        var alert = await AxeScan.RunRulesAsync(page, ".tm-alert__actions", "target-size", "color-contrast");
+        Assert.AreEqual(0, alert.Length,
+            $"alert actions ({context}): {string.Join(" | ", alert)}");
+    }
+
+    private static async Task ToggleDarkAsync(IPage page)
+    {
+        await page.Locator("[data-testid='theme-toggle']").First.DispatchEventAsync("click");
+        await page.WaitForFunctionAsync(
+            "() => document.querySelector('[data-theme=\"dark\"]') !== null", null, new() { Timeout = 10_000 });
+    }
+
     [TestMethod]
     public async Task Dashboard_HostOverride_RaisesControlMinHeightTo44()
     {

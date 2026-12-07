@@ -63,6 +63,12 @@
       "description": "Placeholder shown when no value is selected."
     },
     {
+      "name": "AriaLabel",
+      "type": "string?",
+      "isRequired": false,
+      "description": "Accessible name of the role=combobox trigger (axe aria-input-field-name). Falls back to Placeholder and then to the localized TmMultiColumnComboBox_Placeholder default, so even a bare usage is named; set this for a stable label when the placeholder is only a hint."
+    },
+    {
       "name": "ShowClearButton",
       "type": "bool",
       "isRequired": false,

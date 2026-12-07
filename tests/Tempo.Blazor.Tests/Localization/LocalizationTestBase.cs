@@ -1448,6 +1448,7 @@ public abstract class LocalizationTestBase : BunitContext
 
         // TmTagPicker
         ["TmTagPicker_Search"]    = "Search tags...",
+        ["TmTagPicker_DropdownTitle"] = "Available tags",
         ["TmTagPicker_CreateNew"] = "Create \"{0}\"",
         ["TmTagPicker_NoTags"]    = "No tags found",
         ["TmTagPicker_AddTag"]    = "Add tag",
@@ -3197,6 +3198,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmEntityPicker_NoResults"] = "No results found",
         ["TmEntityPicker_CreateNew"] = "Create \"{0}\"",
         ["TmEntityPicker_Recent"] = "Recent",
+        ["TmEntityPicker_DropdownTitle"] = "Results",
         ["TmEntityPicker_RemoveItem"] = "Remove {0}",
 
         // TmMultiColumnComboBox
@@ -8036,6 +8038,7 @@ public abstract class LocalizationTestBase : BunitContext
 
         // TmTagPicker
         ["TmTagPicker_Search"]    = "Hledat štítky...",
+        ["TmTagPicker_DropdownTitle"] = "Dostupné štítky",
         ["TmTagPicker_CreateNew"] = "Vytvořit \"{0}\"",
         ["TmTagPicker_NoTags"]    = "Žádné štítky",
         ["TmTagPicker_AddTag"] = "Přidat štítek",
@@ -9423,6 +9426,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmEntityPicker_NoResults"] = "Žádné výsledky",
         ["TmEntityPicker_CreateNew"] = "Vytvořit \"{0}\"",
         ["TmEntityPicker_Recent"] = "Nedávné",
+        ["TmEntityPicker_DropdownTitle"] = "Výsledky",
         ["TmEntityPicker_RemoveItem"] = "Odebrat {0}",
 
         // TmMultiColumnComboBox

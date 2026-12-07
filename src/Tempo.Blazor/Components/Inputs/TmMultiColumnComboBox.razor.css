@@ -105,7 +105,7 @@
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--tm-text-secondary, #6b7280);
-    background: var(--tm-bg-subtle, #f9fafb);
+    background: var(--tm-bg-surface-secondary);
     border-bottom: 1px solid var(--tm-border-color, #d1d5db);
     white-space: nowrap;
 }
@@ -116,7 +116,7 @@
 }
 
 .tm-multi-column-combo-box__tr:hover {
-    background: var(--tm-bg-hover, #f3f4f6);
+    background: var(--tm-color-surface-hover);
 }
 
 .tm-multi-column-combo-box__tr--selected {

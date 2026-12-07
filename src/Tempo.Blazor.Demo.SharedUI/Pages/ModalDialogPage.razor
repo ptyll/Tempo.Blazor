@@ -267,6 +267,18 @@
     </div>
 </section>
 
+<!-- Drawer hosting a dialog (2.17 Fáze 11): the dialog's focus trap covers the drawer underneath —
+     Tab stays in the dialog and Escape peels one layer at a time (dialog first, drawer stays). -->
+<section class="demo-section" data-testid="drawer-dialog-section">
+    <h2 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">@Loc["TmDemo_DrawerDialogSection"]</h2>
+    <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_DrawerDialogLead"]</p>
+    <div class="flex flex-wrap gap-3">
+        <TmButton OnClick="() => _showDrawerWithDialog = true" Variant="ButtonVariant.Primary" data-testid="open-drawer-dialog">
+            @Loc["TmDemo_OpenDrawerDialog"]
+        </TmButton>
+    </div>
+</section>
+
 <!-- ═══════════════════════════════════════════════════════════════
    MODALS & DIALOGS
    ═══════════════════════════════════════════════════════════════ -->
@@ -550,6 +562,26 @@
     </button>
 </TmDialog>
 
+<!-- Drawer hosting a dialog (Fáze 11): the dialog's trap covers the drawer's; Escape peels the
+     dialog first and leaves the drawer open. -->
+<TmDrawer IsOpen="_showDrawerWithDialog"
+          IsOpenChanged="open => _showDrawerWithDialog = open"
+          Position="DrawerPosition.Right"
+          Title="@Loc["TmDemo_DrawerDialogTitle"]">
+    <p class="mb-3">@Loc["TmDemo_DrawerDialogBody"]</p>
+    <TmButton Variant="ButtonVariant.Secondary"
+              OnClick="() => _showDrawerDialog = true"
+              data-testid="drawer-open-dialog">
+        @Loc["TmDemo_DrawerOpenDialog"]
+    </TmButton>
+</TmDrawer>
+<TmDialog Show="_showDrawerDialog"
+          Type="DialogType.Confirm"
+          Variant="DialogVariant.Info"
+          Title="@Loc["TmDemo_DrawerDialogConfirmTitle"]"
+          Message="@Loc["TmDemo_DrawerDialogConfirmMessage"]"
+          OnResult="_ => _showDrawerDialog = false" />
+
 @code {
     // Basic Modal
     private bool _showBasicModal;
@@ -606,6 +638,9 @@
     private bool _showSelectorDialog;
     private bool _layeredRowVisible = true;
     private int _layeredRowVersion;
+    // Drawer hosting a dialog (Fáze 11)
+    private bool _showDrawerWithDialog;
+    private bool _showDrawerDialog;
 
     /// <summary>
     /// The context-menu item opens the row dialog and the row leaves the DOM while it is edited

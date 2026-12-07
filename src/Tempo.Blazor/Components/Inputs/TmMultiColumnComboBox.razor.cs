@@ -39,6 +39,25 @@ public partial class TmMultiColumnComboBox<TItem, TValue>
     /// <summary>Placeholder shown when no value is selected.</summary>
     [Parameter] public string? Placeholder { get; set; }
 
+    /// <summary>
+    /// Accessible name of the <c>role=combobox</c> trigger (axe <c>aria-input-field-name</c>).
+    /// Falls back to <see cref="Placeholder"/> and then to the localized
+    /// <c>TmMultiColumnComboBox_Placeholder</c> default, so even a bare usage is named; set this
+    /// for a stable label when the placeholder is only a hint.
+    /// </summary>
+    [Parameter] public string? AriaLabel { get; set; }
+
+    /// <summary>
+    /// The trigger's effective accessible name: <see cref="AriaLabel"/> wins, then
+    /// <see cref="Placeholder"/>, then the localized <c>TmMultiColumnComboBox_Placeholder</c>
+    /// default — the trigger is never left unnamed.
+    /// </summary>
+    private string? EffectiveAriaLabel
+        => !string.IsNullOrEmpty(AriaLabel) ? AriaLabel : Placeholder ?? Loc["TmMultiColumnComboBox_Placeholder"];
+
+    /// <summary>Id handed to the dropdown panel so the trigger's <c>aria-controls</c> resolves (axe aria-required-attr for role=combobox).</summary>
+    private readonly string _dropdownId = $"tm-mccb-dropdown-{Guid.NewGuid():n}";
+
     /// <summary>Whether the user can filter the dropdown list. Default is <c>true</c>.</summary>
     [Parameter] public bool Filterable { get; set; } = true;
 

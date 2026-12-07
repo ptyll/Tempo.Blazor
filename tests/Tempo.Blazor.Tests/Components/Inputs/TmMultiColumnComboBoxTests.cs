@@ -97,6 +97,76 @@ public class TmMultiColumnComboBoxTests : LocalizationTestBase
         headers[2].TextContent.Should().Be("Price");
     }
 
+    // ── Fáze 11 (plan bcf58df8): the in-modal axe lane flagged the combobox trigger as unnamed
+    // (aria-input-field-name) and missing aria-controls (aria-required-attr for role=combobox). ──
+
+    [Fact]
+    public void TmMultiColumnComboBox_Trigger_Is_Named_By_Placeholder()
+    {
+        var cut = Render<TmMultiColumnComboBox<Product, int>>(p => p
+            .Add(c => c.Data, GetProducts())
+            .Add(c => c.ValueField, p => p.Id)
+            .Add(c => c.TextField, p => p.Name)
+            .Add(c => c.Columns, GetColumns())
+            .Add(c => c.Placeholder, "Pick a product"));
+
+        cut.Find(".tm-multi-column-combo-box__trigger")
+            .GetAttribute("aria-label").Should().Be("Pick a product");
+    }
+
+    [Fact]
+    public void TmMultiColumnComboBox_Trigger_AriaLabel_Param_Wins_Over_Placeholder()
+    {
+        var cut = Render<TmMultiColumnComboBox<Product, int>>(p => p
+            .Add(c => c.Data, GetProducts())
+            .Add(c => c.ValueField, p => p.Id)
+            .Add(c => c.TextField, p => p.Name)
+            .Add(c => c.Columns, GetColumns())
+            .Add(c => c.Placeholder, "Pick a product")
+            .Add(c => c.AriaLabel, "Products"));
+
+        cut.Find(".tm-multi-column-combo-box__trigger")
+            .GetAttribute("aria-label").Should().Be("Products");
+    }
+
+    [Fact]
+    public void TmMultiColumnComboBox_Trigger_Without_Placeholder_Falls_Back_To_Localized_Default()
+    {
+        var cut = Render<TmMultiColumnComboBox<Product, int>>(p => p
+            .Add(c => c.Data, GetProducts())
+            .Add(c => c.ValueField, p => p.Id)
+            .Add(c => c.TextField, p => p.Name)
+            .Add(c => c.Columns, GetColumns()));
+
+        // No AriaLabel, no Placeholder: the trigger still must be named (axe
+        // aria-input-field-name) via the localized TmMultiColumnComboBox_Placeholder default.
+        cut.Find(".tm-multi-column-combo-box__trigger")
+            .GetAttribute("aria-label").Should().Be("Select an item...");
+    }
+
+    [Fact]
+    public void TmMultiColumnComboBox_Trigger_Points_AriaControls_At_The_Dropdown_Panel()
+    {
+        var cut = Render<TmMultiColumnComboBox<Product, int>>(p => p
+            .Add(c => c.Data, GetProducts())
+            .Add(c => c.ValueField, p => p.Id)
+            .Add(c => c.TextField, p => p.Name)
+            .Add(c => c.Columns, GetColumns()));
+
+        // The panel only exists while open; a dangling aria-controls IDREF would trip
+        // aria-valid-attr-value, so the trigger must not reference it while closed.
+        cut.Find(".tm-multi-column-combo-box__trigger")
+            .GetAttribute("aria-controls").Should().BeNull();
+
+        cut.Find(".tm-multi-column-combo-box__trigger").Click();
+
+        var controls = cut.Find(".tm-multi-column-combo-box__trigger")
+            .GetAttribute("aria-controls");
+
+        controls.Should().NotBeNullOrEmpty();
+        cut.Find($"#{controls}").ClassList.Should().Contain("tm-multi-column-combo-box__dropdown");
+    }
+
     [Fact]
     public void TmMultiColumnComboBox_Dropdown_Shows_Data_Rows()
     {

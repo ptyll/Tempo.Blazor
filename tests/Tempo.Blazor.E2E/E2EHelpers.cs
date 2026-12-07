@@ -58,4 +58,31 @@ internal static class AxeScan
             }
             """, hostSelector);
     }
+
+    /// <summary>
+    /// Like <see cref="RunAsync"/> but limited to an explicit rule id list (e.g.
+    /// <c>target-size</c>, <c>color-contrast</c>) — the Fáze 11 phase-6 axe runs scope the audit
+    /// to exactly the rules the phase names instead of the whole wcag2a/2aa tag set.
+    /// </summary>
+    public static async Task<string[]> RunRulesAsync(IPage page, string hostSelector, params string[] ruleIds)
+    {
+        await page.AddScriptTagAsync(new PageAddScriptTagOptions { Url = AxeCdn });
+        return await page.EvaluateAsync<string[]>(
+            """
+            async ({ hostSelector, ruleIds }) => {
+                const host = document.querySelector(hostSelector) || document.body;
+                await Promise.all(document.getAnimations()
+                    .filter(a => a.effect && a.effect.getComputedTiming().iterations !== Infinity)
+                    .map(a => a.finished.catch(() => { })));
+                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                const result = await axe.run(host, {
+                    runOnly: { type: 'rule', values: ruleIds },
+                    resultTypes: ['violations']
+                });
+                return result.violations
+                    .filter(v => v.impact === 'critical' || v.impact === 'serious')
+                    .map(v => `${v.impact}: ${v.id} - ${v.help} (${v.nodes.map(n => n.target.join(' ')).join('; ')})`);
+            }
+            """, new Dictionary<string, object> { ["hostSelector"] = hostSelector, ["ruleIds"] = ruleIds });
+    }
 }

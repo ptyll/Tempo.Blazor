@@ -157,8 +157,70 @@
                            DisplayField="@(o => o.Label)"
                            ValueField="@(o => o.Value)"
                            @bind-Values="_modalMultiSelectValues"
+                           Label="@Loc["TmDemo_OverlayModalMultiSelectLabel"]"
                            Placeholder="Pick items inside the modal..."
                            data-testid="overlay-modal-multiselect" />
+
+            @* 2.17 Fáze 11: the in-modal matrix for the remaining OverlayPanel inputs — the same
+               promote path as the MultiSelect/DatePicker fixtures above (tm-top-layer promotes
+               the nested popover without reparenting it). *@
+            <div class="mb-3">
+                <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">@Loc["TmDemo_OverlayModalDropdownLabel"]</p>
+                <TmDropdown Text="@(_modalDropdownValue ?? Loc["TmDemo_OverlayModalDropdownText"])"
+                            OnSelect="HandleModalDropdownSelect"
+                            data-testid="overlay-modal-dropdown">
+                    <TmDropdownItem Value="alpha" Icon="@IconNames.Edit">Alpha</TmDropdownItem>
+                    <TmDropdownItem Value="beta" Icon="@IconNames.Copy">Beta</TmDropdownItem>
+                    <TmDropdownItem Value="gamma" Icon="@IconNames.Trash">Gamma</TmDropdownItem>
+                </TmDropdown>
+            </div>
+            <div class="mb-3">
+                <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">@Loc["TmDemo_OverlayModalTagLabel"]</p>
+                <TmTagPicker AllTags="_modalTags"
+                             SelectedTags="_modalSelectedTags"
+                             OnTagsChanged="t => _modalSelectedTags = t.ToList()"
+                             data-testid="overlay-modal-tagpicker" />
+            </div>
+            <div class="mb-3">
+                <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">@Loc["TmDemo_OverlayModalMultiColumnLabel"]</p>
+                <TmMultiColumnComboBox TItem="OverlayDemoProduct" TValue="int"
+                                       Data="_modalProducts"
+                                       ValueField="p => p.Id"
+                                       TextField="p => p.Name"
+                                       Columns="_modalProductColumns"
+                                       Placeholder="@Loc["TmDemo_OverlayModalMultiColumnPlaceholder"]"
+                                       AriaLabel="@Loc["TmDemo_OverlayModalMultiColumnAria"]"
+                                       @bind-Value="_modalProductId"
+                                       data-testid="overlay-modal-multicolumn" />
+            </div>
+            <div class="mb-3">
+                <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">@Loc["TmDemo_OverlayModalContextMenuLabel"]</p>
+                @* Plain (non-interactive) trigger content: the default trigger is an emulating
+                   role=button div, so a native button inside would be a nested-interactive axe
+                   violation — hosts that need their own button use AsChild instead. *@
+                <TmContextMenu TriggerAriaLabel="@Loc["TmDemo_OverlayModalContextMenuAria"]"
+                               data-testid="overlay-modal-contextmenu">
+                    <Trigger>
+                        <span class="flex items-center space-x-1">
+                            <span>@Loc["TmDemo_OverlayModalContextMenuText"]</span>
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </span>
+                    </Trigger>
+                    <ChildContent>
+                        <TmContextMenuItem Label="@Loc["TmDemo_OverlayModalContextMenuEdit"]" Icon="edit" OnClick="@(() => _modalMenuAction = Loc["TmDemo_OverlayModalContextMenuEdit"])" />
+                        <TmContextMenuItem Label="@Loc["TmDemo_OverlayModalContextMenuDuplicate"]" Icon="copy" OnClick="@(() => _modalMenuAction = Loc["TmDemo_OverlayModalContextMenuDuplicate"])" />
+                        <TmContextMenuItem Label="@Loc["TmDemo_OverlayModalContextMenuDelete"]" Icon="trash" IsDangerous="true" OnClick="@(() => _modalMenuAction = Loc["TmDemo_OverlayModalContextMenuDelete"])" />
+                    </ChildContent>
+                </TmContextMenu>
+                @if (!string.IsNullOrEmpty(_modalMenuAction))
+                {
+                    <p class="text-sm text-slate-600 dark:text-slate-400 mt-2" data-testid="overlay-modal-contextmenu-result">
+                        @Loc["TmDemo_OverlayModalContextMenuResult", _modalMenuAction]
+                    </p>
+                }
+            </div>
         </TmModal>
         <TmDialog Show="_dialogOpen"
                   Type="DialogType.Custom"
@@ -173,9 +235,32 @@
                            DisplayField="@(o => o.Label)"
                            ValueField="@(o => o.Value)"
                            @bind-Values="_dialogMultiSelectValues"
+                           Label="@Loc["TmDemo_OverlayDialogMultiSelectLabel"]"
                            Placeholder="@Loc["TmDemo_OverlayDialogMultiSelectPlaceholder"]"
                            data-testid="overlay-dialog-multiselect" />
+            @* 2.17 Fáze 11: the ORIGINAL double nesting from the handoff — a TmModal opened FROM
+               a TmDialog, with a MultiSelect inside the modal (not a popover inside a popover). *@
+            <div class="mt-3">
+                <TmButton Variant="ButtonVariant.Secondary"
+                          OnClick="() => _nestedModalOpen = true"
+                          data-testid="overlay-open-nested-modal">
+                    @Loc["TmDemo_OverlayModalNestedButton"]
+                </TmButton>
+            </div>
         </TmDialog>
+        <TmModal Show="_nestedModalOpen"
+                 Title="@Loc["TmDemo_OverlayModalNestedModalTitle"]"
+                 OnClose="() => _nestedModalOpen = false"
+                 data-testid="overlay-nested-modal">
+            <TmMultiSelect TItem="SelectOption<string>" TValue="string"
+                           Items="_focusOptions"
+                           DisplayField="@(o => o.Label)"
+                           ValueField="@(o => o.Value)"
+                           @bind-Values="_nestedMultiSelectValues"
+                           Label="@Loc["TmDemo_OverlayNestedMultiSelectLabel"]"
+                           Placeholder="@Loc["TmDemo_OverlayModalNestedMultiSelectPlaceholder"]"
+                           data-testid="overlay-nested-multiselect" />
+        </TmModal>
     </div>
 </section>
 
@@ -356,6 +441,40 @@
     private IReadOnlyList<string> _focusValues = [];
     private IReadOnlyList<string> _modalMultiSelectValues = [];
     private IReadOnlyList<string> _dialogMultiSelectValues = [];
+    private IReadOnlyList<string> _nestedMultiSelectValues = [];
+    private bool _nestedModalOpen;
+    private string? _modalDropdownValue;
+    private string? _modalMenuAction;
+    private int _modalProductId;
+
+    private void HandleModalDropdownSelect(string value) =>
+        _modalDropdownValue = _focusOptions.FirstOrDefault(o => o.Value == value)?.Label ?? value;
+
+    private sealed record OverlayDemoProduct(int Id, string Name, string Category, decimal Price);
+
+    private static readonly List<OverlayDemoProduct> _modalProducts =
+    [
+        new(1, "Alpha board", "Hardware", 199m),
+        new(2, "Beta headset", "Accessories", 89m),
+        new(3, "Gamma camera", "Hardware", 349m),
+    ];
+
+    private static readonly List<MultiColumnComboBoxColumn<OverlayDemoProduct>> _modalProductColumns =
+    [
+        new() { Title = "Product", Field = p => p.Name },
+        new() { Title = "Category", Field = p => p.Category },
+    ];
+
+    private sealed record OverlayDemoTag(string Id, string Name, string Color) : ITag;
+
+    private static readonly List<ITag> _modalTags =
+    [
+        new OverlayDemoTag("design", "Design", "#6366f1"),
+        new OverlayDemoTag("urgent", "Urgent", "#dc2626"),
+        new OverlayDemoTag("review", "Review", "#0d9488"),
+    ];
+
+    private List<ITag> _modalSelectedTags = [];
 
     private sealed record OverlayDemoUser(int Id, string Name);
 
