@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.17.0 - 2026-12-07
+
+> Plan (bcf58df8), Tempo.Blazor 2.17 BeautyFans upstream: dialog/modal ARIA parity and `DialogAttributes` (N1), pending Escape + `OnFocusRestored` (N2), nested overlay-in-modal dual-close fix (N8), chip hit area / avatar image-error / IconNames, theming hooks, toast `TestId` and notification-bell unread count, scheduler avatars / `ScrollToTimeAsync` / compact toolbar. Report Server publish/container-smoke fixes from the same window ship here too. Additive except the documented Breaking / Migration notes (avatar image-error default, icon-registry resolution, validation-summary dark tokens, compact scheduler toolbar DOM).
 
 ### Fixed — TmScheduler user-scroll guard for RescrollOnEventsLoaded (2.17.0, Fáze 12)
 

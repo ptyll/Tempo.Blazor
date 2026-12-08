@@ -251,7 +251,13 @@ public class OverlayPanelE2ETests : WasmTestBase
 
         // Scroll the modal body back up a bit — the trigger moves with it and the panel must
         // follow on the next animation frame (the defect let the panel float off the anchor).
-        await modalBody.EvaluateAsync("el => el.scrollTop -= 80");
+        // The scroll must keep the trigger inside the viewport: since the Fáze 4/11 in-modal
+        // matrix fixtures made this modal body long enough for scrollIntoView to land the trigger
+        // flush at the bottom edge, a larger scroll would push the anchor fully out of the
+        // viewport, where the documented N329 rule (focus inside the panel + anchor hidden
+        // dismisses the popup and returns focus) legitimately closes the panel — the tracking
+        // assertion below would have nothing left to track.
+        await modalBody.EvaluateAsync("el => el.scrollTop -= 30");
         await page.WaitForTimeoutAsync(150);
 
         var triggerBox = await trigger.BoundingBoxAsync();

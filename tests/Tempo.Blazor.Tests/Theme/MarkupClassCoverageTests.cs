@@ -522,7 +522,9 @@ public sealed class MarkupClassCoverageTests
             // overlay ids ("tm-time-picker-input|overlay|trigger|value-{Guid…}") and
             // TmTimeRangePicker's from/to caption ids ("tm-time-range-from-label-{…}",
             // "tm-time-range-to-label-{…}") joined the scanned population — 72 → 78.
-            ExpectedUnmeasurableStems: 78),
+            // Plan bcf58df8 phase 11 (OVERLAY-INPUTS-ARIA-NAMING): TmMultiColumnComboBox's dropdown
+            // class stems ("tm-mccb-dropdown-{…}") joined the scanned population — 78 → 79.
+            ExpectedUnmeasurableStems: 79),
         new Scope("Signing", "Tempo.Blazor.Signing", UnstyledSigningMarkupClasses,
             MinRazorFiles: 28, MinMarkupClasses: 400, InheritsCoreCss: true,
             // Signing redesign phase 2 (B25): the runner's single step panel id

@@ -1,5 +1,5 @@
 {
-  "count": 1117,
+  "count": 1113,
   "violations": {
     "color-literal|src/Tempo.Blazor.Demo.InteractiveAuto/Tempo.Blazor.Demo.InteractiveAuto/Components/Layout/ReconnectModal.razor.css|background-color: #3b6ea2;": 1,
     "color-literal|src/Tempo.Blazor.Demo.InteractiveAuto/Tempo.Blazor.Demo.InteractiveAuto/Components/Layout/ReconnectModal.razor.css|background-color: #6b9ed2;": 2,
@@ -133,8 +133,6 @@
     "color-literal|src/Tempo.Blazor/Components/Chat/TmChat.razor.css|color: rgba(255, 255, 255, 0.85);": 1,
     "color-literal|src/Tempo.Blazor/Components/Chat/TmChat.razor.css|color: rgba(255, 255, 255, 0.9);": 1,
     "color-literal|src/Tempo.Blazor/Components/Inputs/TmMultiColumnComboBox.razor.css|background-color: var(--tm-color-primary-subtle, #eff6ff);": 1,
-    "color-literal|src/Tempo.Blazor/Components/Inputs/TmMultiColumnComboBox.razor.css|background: var(--tm-bg-hover, #f3f4f6);": 1,
-    "color-literal|src/Tempo.Blazor/Components/Inputs/TmMultiColumnComboBox.razor.css|background: var(--tm-bg-subtle, #f9fafb);": 1,
     "color-literal|src/Tempo.Blazor/Components/Inputs/TmMultiColumnComboBox.razor.css|background: var(--tm-color-primary-subtle, #dbeafe);": 3,
     "color-literal|src/Tempo.Blazor/Components/Inputs/TmMultiColumnComboBox.razor.css|background: var(--tm-color-surface-hover, #f3f4f6);": 2,
     "color-literal|src/Tempo.Blazor/Components/Inputs/TmMultiColumnComboBox.razor.css|background: var(--tm-surface, #ffffff);": 1,
@@ -785,8 +783,6 @@
     "undefined-token|src/Tempo.Blazor/Components/Chat/TmChatBubble.razor.css|--tm-chat-bubble-system-bg": 2,
     "undefined-token|src/Tempo.Blazor/Components/Chat/TmChatBubble.razor.css|--tm-chat-bubble-system-border": 2,
     "undefined-token|src/Tempo.Blazor/Components/Chat/TmChatBubble.razor.css|--tm-chat-bubble-system-fg": 2,
-    "undefined-token|src/Tempo.Blazor/Components/Inputs/TmMultiColumnComboBox.razor.css|--tm-bg-hover": 1,
-    "undefined-token|src/Tempo.Blazor/Components/Inputs/TmMultiColumnComboBox.razor.css|--tm-bg-subtle": 1,
     "undefined-token|src/Tempo.Blazor/Components/Inputs/TmSignature.razor.css|--tm-bg-hover": 1,
     "undefined-token|src/Tempo.Blazor/Components/Toolbar/TmFormActionBar.razor.css|--tm-form-action-bar-inset-inline-end": 2,
     "undefined-token|src/Tempo.Blazor/Components/Toolbar/TmFormActionBar.razor.css|--tm-form-action-bar-z-index": 3,
