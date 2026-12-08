@@ -1,16 +1,16 @@
 {
-  "commit": "a0932294af86a928a0ee12831cf83cee133b4b76",
+  "commit": "705439eb4cb414295dcce8b98fce7904d593824d",
   "verifiedDate": "2026-12-08",
   "verifiedBy": "ptyll",
   "runName": "e2e-full-v2.17.0",
-  "passed": 4308,
-  "failed": 4,
+  "passed": 4311,
+  "failed": 1,
   "skipped": 310,
   "total": 4622,
-  "serialResidualTotal": 4,
+  "serialResidualTotal": 1,
   "serialResidualFailed": 0,
-  "wallClock": "6h39m",
-  "artifactsPath": "eng/release-evidence/full-run-20261208",
+  "wallClock": "6h35m",
+  "artifactsPath": "eng/release-evidence/full-run-20261208-b",
   "hostRestarts": 0,
   "selfHost": true
 }
