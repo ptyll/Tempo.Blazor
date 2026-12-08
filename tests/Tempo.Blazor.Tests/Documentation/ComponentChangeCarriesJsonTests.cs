@@ -90,6 +90,13 @@ public sealed class ComponentChangeCarriesJsonTests
         // phase-13 review commit (same window) and `validate --fail-on-drift` is clean, so no
         // documentation gap ships — the same-commit contract was the broken part.
         "74f857fb0e51099431e3de84217ab2ba1823b1f3",
+        // v2.17.0 release commit (a0932294a): TmScheduler.razor was split into the partial
+        // TmScheduler.Parameters.razor.cs — the flagged lines are the same 61 [Parameter]
+        // declarations moved out of the .razor file (removed and added sets are byte-identical),
+        // so no API opened, closed or renamed; `validate --fail-on-drift` is clean over the
+        // release tree, so no documentation gap ships — the same-commit contract was the broken
+        // part, first measured by the v2.17.0 tag sweep (same shape as 4eb96606 above).
+        "a0932294af86a928a0ee12831cf83cee133b4b76",
     };
 
     /// <summary>
