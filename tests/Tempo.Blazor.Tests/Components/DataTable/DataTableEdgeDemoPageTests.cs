@@ -38,6 +38,29 @@ public class DataTableEdgeDemoPageTests : DemoPageLocalizationTestBase
     }
 
     [Fact]
+    public async Task PagingSection_DeletingTheLastRowOfTheLastPage_ClampsToTheNewLastPage()
+    {
+        var cut = Render<DataTablePage>();
+        var section = cut.Find("[data-testid='dt-paging-section']");
+        section.QuerySelector("[data-testid='dt-paging-page']")!.TextContent.Should().Be("1");
+
+        cut.Find("[data-testid='dt-paging-goto-3']").Click();
+        cut.WaitForAssertion(() =>
+            cut.Find("[data-testid='dt-paging-page']").TextContent.Should().Be("3"));
+
+        // 12 rows / 5 per page: page 3 holds 2 rows. Delete both -> page 3 no longer exists.
+        cut.Find("[data-testid='dt-paging-delete-last']").Click();
+        cut.Find("[data-testid='dt-paging-delete-last']").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            cut.Find("[data-testid='dt-paging-page']").TextContent.Should().Be("2");
+            cut.Find("[data-testid='dt-paging-state']").TextContent.Should().Contain("10 rows");
+        });
+        await Task.CompletedTask;
+    }
+
+    [Fact]
     public void EdgeSection_LongCellAndLongViewName_AreRenderedInFull()
     {
         var cut = Render<DataTablePage>();

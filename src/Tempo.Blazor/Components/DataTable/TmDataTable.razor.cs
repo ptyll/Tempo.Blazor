@@ -1003,6 +1003,21 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
     private int _reportedPageSize;
 
     /// <summary>
+    /// Last value of the <see cref="Page"/> parameter the component has already applied — either because it
+    /// arrived from the host, or because the table itself reported a change through <see cref="PageChanged"/>.
+    /// Updated before the callback runs so a two-way bound value coming back in is not mistaken for a new
+    /// host-driven change (which would re-query the provider a second time).
+    /// </summary>
+    private int? _lastPageParam;
+
+    /// <summary>
+    /// Page the host has last been told about (or has itself set). Compared against <c>_currentPage</c> so
+    /// <see cref="PageChanged"/> fires on committed changes only — never for a page whose response was
+    /// superseded, and never as an echo of the value the host just supplied.
+    /// </summary>
+    private int _reportedPage = 1;
+
+    /// <summary>
     /// Set when the table changed the page size itself — the built-in dropdown, <see cref="ChangePageSizeAsync"/>
     /// or an applied saved view — while <see cref="PageSize"/> is controlled but no <see cref="PageSizeChanged"/>
     /// handler exists to carry the new value to the host. The host's value is then stale by definition, so the
@@ -1234,6 +1249,35 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
     /// for. Enables <c>@bind-PageSize</c>.
     /// </summary>
     [Parameter] public EventCallback<int> PageSizeChanged { get; set; }
+
+    /// <summary>
+    /// Controlled current page (1-based). When set it wins over the table's own page — including in the very
+    /// first <see cref="IDataTableDataProvider{TItem}"/> query — and changing it after the table is mounted
+    /// navigates in place (a provider is re-queried for exactly that page). Null (the default) leaves the
+    /// pager in charge, as before.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Pair it with <see cref="PageChanged"/> (<c>@bind-Page</c>) so the pager, a changed page size, a
+    /// filter/search/sort reset and the clamp described below keep the host's value truthful. The imperative
+    /// <see cref="GoToPageAsync"/> and <see cref="ReloadAsync"/> serve a host that keeps no state of its own.
+    /// </para>
+    /// <para>
+    /// A page past the end — the host deleted the last rows of the last page, or supplied a stale value — is
+    /// clamped to the last existing page and reported through <see cref="PageChanged"/>; a provider is
+    /// re-queried once for it. An empty result set clamps to page 1 without a second query.
+    /// A value of zero or less is rejected with <see cref="ArgumentOutOfRangeException"/>.
+    /// </para>
+    /// </remarks>
+    [Parameter] public int? Page { get; set; }
+
+    /// <summary>
+    /// Fires when the current page changes and the change is committed: the pager, <see cref="GoToPageAsync"/>,
+    /// a page-size/filter/search/sort change that returns the table to page 1, or the out-of-range clamp.
+    /// Does not fire for a page the host itself set through <see cref="Page"/>, nor for a page whose provider
+    /// response was superseded by a newer request. Enables <c>@bind-Page</c>.
+    /// </summary>
+    [Parameter] public EventCallback<int> PageChanged { get; set; }
 
     /// <summary>
     /// Key of the column the table is sorted by on first render, before the user has clicked any header.
@@ -1697,6 +1741,15 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
         _lastPageSizeParam = PageSize;
         _reportedPageSize = _pageSize;
 
+        // A controlled Page wins too: a server-side provider must be asked for it in its very first query.
+        if (Page is { } initialPage)
+        {
+            ThrowIfPageBelowOne(initialPage, nameof(Page));
+            _currentPage = initialPage;
+            _lastPageParam = initialPage;
+        }
+        _reportedPage = _currentPage;
+
         _searchText = SearchText ?? string.Empty;
         _lastSearchTextParam = SearchText;
 
@@ -1756,9 +1809,32 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
             _lastSearchTextParam = null;
         }
 
-        // One reload covers both, so a host that changes page size and search text in the same render
-        // does not issue two provider queries.
-        if (pageSizeChanged || searchTextChanged)
+        // A host-supplied Page. A page-size or search change in the same render returns to page 1 (that is
+        // what those changes mean), so the host's page is consumed but not applied then.
+        var pageNavigation = false;
+        if (Page is not null && Page != _lastPageParam)
+        {
+            ThrowIfPageBelowOne(Page.Value, nameof(Page));
+            _lastPageParam = Page;
+            // A host echoing PageChanged back into Page arrives here with the page the table already shows:
+            // nothing to load. Otherwise this is a host-driven navigation.
+            _reportedPage = Page.Value; // the host knows what it just set
+            if (!pageSizeChanged && !searchTextChanged && Page.Value != _currentPage)
+            {
+                _currentPage = Page.Value;
+                _groupPageRequests.Clear();
+                pageNavigation = true;
+            }
+        }
+        else if (Page is null && _lastPageParam is not null)
+        {
+            // Track transition from controlled back to uncontrolled without overwriting internal state.
+            _lastPageParam = null;
+        }
+
+        // One reload covers all of them, so a host that changes page size, search text and page in the same
+        // render does not issue several provider queries.
+        if (pageSizeChanged || searchTextChanged || pageNavigation)
         {
             if (DataProvider is not null)
                 await LoadFromProviderAsync();
@@ -2002,6 +2078,11 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Client-side tables slice synchronously, so the committed page is only known once it has rendered.
+        // (A provider reports from the end of its own load — see LoadFromProviderAsync.)
+        if (DataProvider is null && _currentPage != _reportedPage)
+            await NotifyPageChangedAsync();
+
         // One delegated attachment for the whole table (data-table.js listens on the root and
         // starts only from .tm-col-resize-handle handles), not one per handle press: the gesture
         // must be live before the first pointer move reaches .NET, which the old
@@ -2502,6 +2583,33 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
             // Flat data fetch (non-grouped, or server doesn't support grouping)
             var result = await DataProvider!.GetDataAsync(BuildQuery());
             if (generation != _loadGeneration) return; // superseded while in flight
+
+            // The result set can shrink underneath the table (the host deleted the last rows of the last
+            // page) or the host can supply a stale page. A page past the end is clamped to the last page
+            // and fetched once more; an empty result simply lives on page 1. One retry at most — a provider
+            // that keeps answering out of range must not loop the table.
+            var requestedPage = _currentPage;
+            if (requestedPage > 1 && result.Page >= requestedPage)
+            {
+                var lastPage = Math.Max(1, result.TotalPages);
+                if (requestedPage > lastPage)
+                {
+                    _currentPage = lastPage;
+                    if (result.TotalCount > 0)
+                    {
+                        result = await DataProvider!.GetDataAsync(BuildQuery());
+                        if (generation != _loadGeneration) return;
+                    }
+                    else
+                    {
+                        result = new PagedResult<TItem>
+                        {
+                            Items = [], TotalCount = 0, Page = 1, PageSize = result.PageSize,
+                        };
+                    }
+                }
+            }
+
             SetDisplayedItems(result.Items.ToList());
             _totalCount = result.TotalCount;
             _currentPage = result.Page;
@@ -2521,6 +2629,7 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
             // silently stops describing what the table is actually showing. Reported last, and only for a
             // result that was not superseded, so the host never hears a stale size.
             await NotifyPageSizeChangedAsync();
+            await NotifyPageChangedAsync();
         }
         catch (Exception ex) when (CatchesProviderErrors && ex is not OperationCanceledException)
         {
@@ -2796,13 +2905,69 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
 
     // ── Pagination ────────────────────────────────────────────────
 
-    private async Task GoToPageAsync(int page)
+    /// <summary>
+    /// Navigates to <paramref name="page"/> (1-based) without a pager click — the imperative counterpart of the
+    /// <see cref="Page"/> parameter. A provider is queried for exactly that page; a page past the end is clamped
+    /// to the last page. <see cref="PageChanged"/> reports the page the table ended up on.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="page"/> is zero or negative.</exception>
+    public async Task GoToPageAsync(int page)
     {
+        ThrowIfPageBelowOne(page, nameof(page));
         _currentPage = page;
         if (DataProvider is not null)
             await LoadFromProviderAsync();
         else
             RefreshClientItems();
+
+        // May be called from the host's event handler, not the table's, in which case the table is not
+        // re-rendered for us.
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// Reloads the data and stays on the current page — the missing half next to <see cref="ResetPageAsync"/>.
+    /// Call it after a host-side mutation (a delete, an import, a status change) so the table shows the new
+    /// state of the page the user is looking at instead of jumping back to page 1.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A provider is queried again with the same page, page size, sort, filters and search text. When the
+    /// mutation emptied the page (the last row of the last page was deleted) the table clamps to the new last
+    /// page and fetches it, reporting it through <see cref="PageChanged"/>. In client-side mode the current
+    /// <see cref="Items"/> are re-applied — useful when the host mutated the same list instance in place.
+    /// </para>
+    /// <para>Selection is left to the host: it may hold rows that no longer exist after the reload.</para>
+    /// </remarks>
+    public async Task ReloadAsync()
+    {
+        _groupPageRequests.Clear();
+        if (DataProvider is not null)
+            await LoadFromProviderAsync();
+        else
+        {
+            _resultCountVersion++;
+            RefreshClientItems();
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task NotifyPageChangedAsync()
+    {
+        if (_currentPage == _reportedPage)
+            return;
+
+        _reportedPage = _currentPage;
+
+        if (PageChanged.HasDelegate)
+            await PageChanged.InvokeAsync(_currentPage);
+    }
+
+    private static void ThrowIfPageBelowOne(int page, string paramName)
+    {
+        if (page < 1)
+            throw new ArgumentOutOfRangeException(paramName, page, "Page must be 1 or greater.");
     }
 
     /// <summary>

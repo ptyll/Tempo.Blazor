@@ -333,6 +333,30 @@
     </div>
 </section>
 
+<!-- Controlled paging: @bind-Page, ReloadAsync after a delete, clamp to the last page -->
+<section class="demo-section" data-testid="dt-paging-section">
+    <div class="flex items-center space-x-2 mb-4">
+        <h2 class="text-lg font-semibold text-slate-900 dark:text-white">Controlled paging</h2>
+    </div>
+    <div class="showcase-card">
+        <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">
+            <code>@@bind-Page</code> keeps the host in step with the pager; <code>ReloadAsync()</code> refreshes the page the
+            user is on after a delete, and deleting the last row of the last page clamps back to the new last page.
+        </p>
+        <p class="text-sm mb-2" data-testid="dt-paging-state">Page <span data-testid="dt-paging-page">@_pagingPage</span>, @_pagingRows.Count rows</p>
+        <div class="flex gap-2 mb-2">
+            <TmButton Variant="ButtonVariant.Secondary" data-testid="dt-paging-delete-last" OnClick="DeleteLastPagingRowAsync">Delete the last row</TmButton>
+            <TmButton Variant="ButtonVariant.Secondary" data-testid="dt-paging-goto-3" OnClick="() => _pagingTable?.GoToPageAsync(3) ?? Task.CompletedTask">Go to page 3</TmButton>
+        </div>
+        <TmDataTable @ref="_pagingTable" TItem="Employee" DataProvider="_pagingProvider" @bind-Page="_pagingPage" DefaultPageSize="5" ViewContext="paging-demo">
+            <ChildContent>
+                <TmDataTableColumn TItem="Employee" Title="Name" PropertyName="Name" Field="e => e.Name" />
+                <TmDataTableColumn TItem="Employee" Title="Role" PropertyName="Role" Field="e => e.Role" />
+            </ChildContent>
+        </TmDataTable>
+    </div>
+</section>
+
 <!-- Advanced ergonomics: pin, resize, multi-sort, master-detail -->
 <section class="demo-section" data-testid="dt-ergonomics-section">
     <div class="flex items-center gap-3 mb-4">
@@ -1431,10 +1455,30 @@
     private string CurrentTenantId => "CurrentTenantId";
 
     private IDataTableDataProvider<PersonDto> _personProvider = default!;
+
+    // Controlled paging demo: a mutable list behind an in-memory provider, so a delete is a real mutation.
+    private readonly List<Employee> _pagingRows = Enumerable.Range(1, 12)
+        .Select(i => new Employee($"Person {i:00}", i % 2 == 0 ? "Engineer" : "Designer", "Demo", i))
+        .ToList();
+    private IDataTableDataProvider<Employee> _pagingProvider = default!;
+    private TmDataTable<Employee>? _pagingTable;
+    private int _pagingPage = 1;
+
+    private async Task DeleteLastPagingRowAsync()
+    {
+        if (_pagingRows.Count == 0 || _pagingTable is null) return;
+        _pagingRows.RemoveAt(_pagingRows.Count - 1);
+        await _pagingTable.ReloadAsync();
+    }
     private IDataTableViewProvider _viewProvider = default!;
 
     protected override void OnInitialized()
     {
+        _pagingProvider = new InMemoryDataProvider<Employee>(_pagingRows, new Dictionary<string, Func<Employee, object?>>
+        {
+            ["Name"] = e => e.Name,
+            ["Role"] = e => e.Role,
+        });
         _personProvider = PersonProvider;
         _viewProvider = ViewProvider;
         BuildRedesignDemoState();

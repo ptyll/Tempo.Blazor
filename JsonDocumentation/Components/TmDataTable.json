@@ -263,6 +263,18 @@
       "description": "Fires whenever the effective page size changes — from the built-in dropdown, from ChangePageSizeAsync, from an applied saved view, or because an IDataTableDataProvider{TItem} answered with a page size different from the one asked for. Enables @bind-PageSize."
     },
     {
+      "name": "Page",
+      "type": "int?",
+      "isRequired": false,
+      "description": "Controlled current page (1-based). The first provider query asks for it and a later change navigates in place. A page past the end is clamped to the last page (a provider is re-queried once) and reported through PageChanged. Below 1 throws ArgumentOutOfRangeException. Null leaves the pager in charge."
+    },
+    {
+      "name": "PageChanged",
+      "type": "EventCallback<int>",
+      "isRequired": false,
+      "description": "Fires for a committed page change: pager, GoToPageAsync, a page-size/search/filter/sort reset to page 1, or the out-of-range clamp. Not for a page the host set through Page, not for a superseded provider response. Enables @bind-Page."
+    },
+    {
       "name": "DefaultSortColumn",
       "type": "string?",
       "isRequired": false,
