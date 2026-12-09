@@ -115,7 +115,8 @@
                                     @c.Body
                                 }
                             </div>
-                            @if (c.CanEdit || c.CanDelete || CommentActions is not null)
+                            var hasCustomActions = FragmentProbe.RendersAnything(CommentActions, c);
+                            @if (c.CanEdit || c.CanDelete || hasCustomActions)
                             {
                                 <div class="tm-comment-actions">
                                     @if (c.CanEdit)
@@ -134,7 +135,7 @@
                                             @Loc["Tm_Delete"]
                                         </button>
                                     }
-                                    @if (CommentActions is not null)
+                                    @if (hasCustomActions)
                                     {
                                         @* Consumer content only. No key handler and no tabindex here:
                                            native buttons activate themselves; a non-native control
@@ -294,7 +295,8 @@
     /// <summary>
     /// Consumer actions rendered after the built-in Edit and Delete buttons, inside
     /// <c>.tm-comment-actions</c> wrapped by <c>.tm-comment-actions__custom</c>, once per comment
-    /// with that comment's <see cref="TmCommentEntry"/>. The component does not interpret the
+    /// with that comment's <see cref="TmCommentEntry"/>. The fragment must be side-effect free: it is evaluated once more per comment to
+    /// learn whether it renders anything (a fragment that renders nothing leaves no empty actions row). The component does not interpret the
     /// fragment: the consumer supplies its own button and any confirmation dialog (for example an
     /// admin toggle between internal and public). The component never hides an internal comment —
     /// flipping <see cref="TmCommentEntry.IsInternal"/> is the consumer's job.
