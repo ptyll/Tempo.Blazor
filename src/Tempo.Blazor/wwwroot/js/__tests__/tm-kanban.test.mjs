@@ -342,6 +342,46 @@ test('a held press starts the drag; release over another zone commits the ONE dr
     assert.ok(!root.classList.contains('tm-kanban--dragging'));
 });
 
+test('a long-press on a control marked data-tm-no-touch-drag does not lift the card', async () => {
+    const { root, zonesByColumn } = fakeBoard();
+    fakeDocument(root, () => [zonesByColumn.todo, zonesByColumn.doing]);
+    const dotnet = collectDotnet();
+    attachKanbanBoard(root, dotnet.ref, 'board-1');
+    const card = zonesByColumn.todo.querySelector('[data-tm-kanban-card]');
+    const assign = fakeElement('button', { 'data-tm-no-touch-drag': '' });
+    card.appendChild(assign);
+
+    assign.dispatch('pointerdown', {
+        pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, clientX: 40, clientY: 40,
+    });
+    await new Promise(resolve => setTimeout(resolve, 450));
+    assign.dispatch('pointermove', { pointerId: 1, clientX: 300, clientY: 100 });
+    assign.dispatch('pointerup', { pointerId: 1, clientX: 300, clientY: 100 });
+
+    assert.equal(globalThis.document.body.children.length, 0, 'no ghost');
+    assert.deepEqual(dotnet.calls, [], 'nothing is reported to .NET');
+    assert.ok(!card.style.visibility, 'the card was never lifted');
+});
+
+test('a long-press on the card body (no opt-out) still lifts it', async () => {
+    const { root, zonesByColumn } = fakeBoard();
+    fakeDocument(root, () => [zonesByColumn.todo, zonesByColumn.doing]);
+    const dotnet = collectDotnet();
+    attachKanbanBoard(root, dotnet.ref, 'board-1');
+    const card = zonesByColumn.todo.querySelector('[data-tm-kanban-card]');
+    const body = fakeElement('span');
+    card.appendChild(body);
+
+    body.dispatch('pointerdown', {
+        pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, clientX: 40, clientY: 40,
+    });
+    await new Promise(resolve => setTimeout(resolve, 450));
+    body.dispatch('pointermove', { pointerId: 1, clientX: 120, clientY: 60 });
+
+    assert.ok(globalThis.document.body.children[0], 'the ghost lifts');
+    body.dispatch('pointercancel', { pointerId: 1 });
+});
+
 test('pointercancel cancels: every paint is rolled back and the cancel is announced', async () => {
     const { root, zonesByColumn } = fakeBoard();
     fakeDocument(root, () => [zonesByColumn.todo, zonesByColumn.doing]);

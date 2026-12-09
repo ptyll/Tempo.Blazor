@@ -36,6 +36,8 @@ import { attach } from './pointer-drag.js';
 import { createAutoScroller } from './pointer-gesture.js';
 
 const CARD_SELECTOR = '[data-tm-kanban-card]';
+/** Marker a host puts on an interactive control inside a card to keep a touch long-press on it from lifting the card. */
+const NO_TOUCH_DRAG_SELECTOR = '[data-tm-no-touch-drag]';
 const ZONE_SELECTOR = '[data-tm-kanban-column]';
 const CARDS_CONTAINER_SELECTOR = '.tm-kanban__cards';
 const SLOT_CLASS = 'tm-kanban__lane-slot';
@@ -387,6 +389,10 @@ export function attachKanbanBoard(root, dotnet, id) {
             const card = info.target?.closest?.(CARD_SELECTOR) ?? null;
             const zone = card?.closest?.(ZONE_SELECTOR) ?? null;
             if (!card || !zone || !root.contains(zone)) return false;
+            // A host control inside the card (an assign button, a menu) opts out of the touch drag with
+            // data-tm-no-touch-drag: a long-press on it must act on the control, not lift the card.
+            const optOut = info.event?.target?.closest?.(NO_TOUCH_DRAG_SELECTOR) ?? null;
+            if (optOut && optOut !== card && card.contains(optOut)) return false;
             const fromIndex = Number.parseInt(card.getAttribute('data-tm-kanban-index') ?? '-1', 10);
             if (fromIndex < 0) return false;
             // The STABLE identity: the card's index in the host's full list. The cell index can lie
