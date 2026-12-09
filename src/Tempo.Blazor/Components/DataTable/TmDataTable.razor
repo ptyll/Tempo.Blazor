@@ -715,7 +715,16 @@
                                     @onkeydown:stopPropagation="@IsGrid" @onkeyup:stopPropagation="@IsGrid">
                                     @if (col.CellTemplate is not null)
                                     {
-                                        @col.CellTemplate(rowItem)
+                                        @if (IsGrid)
+                                        {
+                                            @* A key pressed in the host's own control belongs to that control: native
+                                               buttons/checkboxes activate themselves, so the cell must not activate again. *@
+                                            <span class="tm-cell-template" @onkeydown:stopPropagation="true" @onkeyup:stopPropagation="true">@col.CellTemplate(rowItem)</span>
+                                        }
+                                        else
+                                        {
+                                            @col.CellTemplate(rowItem)
+                                        }
                                     }
                                     else
                                     {
@@ -870,7 +879,14 @@
                                         @onkeydown:stopPropagation="@IsGrid" @onkeyup:stopPropagation="@IsGrid">
                                         @if (col.CellTemplate is not null)
                                         {
-                                            @col.CellTemplate(rowItem)
+                                            @if (IsGrid)
+                                            {
+                                                <span class="tm-cell-template" @onkeydown:stopPropagation="true" @onkeyup:stopPropagation="true">@col.CellTemplate(rowItem)</span>
+                                            }
+                                            else
+                                            {
+                                                @col.CellTemplate(rowItem)
+                                            }
                                         }
                                         else
                                         {

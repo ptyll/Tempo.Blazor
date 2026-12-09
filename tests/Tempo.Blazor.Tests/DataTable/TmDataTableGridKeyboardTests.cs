@@ -84,6 +84,64 @@ public class TmDataTableGridKeyboardTests : LocalizationTestBase
     }
 
     [Fact]
+    public void Grid_CellTemplate_IsFencedAgainstBubbledKeys()
+    {
+        // The host's own checkbox/button inside CellTemplate activates itself natively; a key it raises
+        // must not bubble into the cell's activation (Space = toggle selection, Enter = row click).
+        // bUnit does not bubble, so the contract is pinned structurally: the template sits in a wrapper that
+        // stops keydown AND keyup propagation (the same mechanism the cell itself and the checkbox use).
+        var cut = Render<TmDataTable<BasicPerson>>(p => p
+            .Add(c => c.Items, People)
+            .Add(c => c.Selectable, true)
+            .Add(c => c.KeyboardNavigation, DataTableKeyboardNavigation.Grid)
+            .AddChildContent<TmDataTableColumn<BasicPerson>>(c => c
+                .Add(x => x.Title, "Name")
+                .Add(x => x.CellTemplate, (RenderFragment<BasicPerson>)(person => b =>
+                {
+                    b.OpenElement(0, "button");
+                    b.AddAttribute(1, "type", "button");
+                    b.AddAttribute(2, "class", "host-native-control");
+                    b.AddContent(3, person.Name);
+                    b.CloseElement();
+                }))));
+
+        var wrapper = cut.Find("td[data-grid-cell] > .tm-cell-template");
+        wrapper.QuerySelector("button.host-native-control").Should().NotBeNull();
+        var names = wrapper.Attributes.Select(a => a.Name.ToLowerInvariant()).ToList();
+        names.Should().Contain(n => n.Contains("stoppropagation") && n.Contains("keydown"));
+        names.Should().Contain(n => n.Contains("stoppropagation") && n.Contains("keyup"));
+    }
+
+    [Fact]
+    public void Rows_CellTemplate_IsNotWrapped()
+    {
+        var cut = Render<TmDataTable<BasicPerson>>(p => p
+            .Add(c => c.Items, People)
+            .AddChildContent<TmDataTableColumn<BasicPerson>>(c => c
+                .Add(x => x.Title, "Name")
+                .Add(x => x.CellTemplate, (RenderFragment<BasicPerson>)(person => b => b.AddContent(0, person.Name)))));
+
+        cut.FindAll(".tm-cell-template").Should().BeEmpty("Rows mode keeps the 2.17 markup");
+    }
+
+    [Fact]
+    public void Grid_KeyOnTheCellItself_StillActivates_WhenTheCellHasATemplate()
+    {
+        var clicks = 0;
+        var cut = Render<TmDataTable<BasicPerson>>(p => p
+            .Add(c => c.Items, People)
+            .Add(c => c.KeyboardNavigation, DataTableKeyboardNavigation.Grid)
+            .Add(c => c.OnRowClick, _ => clicks++)
+            .AddChildContent<TmDataTableColumn<BasicPerson>>(c => c
+                .Add(x => x.Title, "Name")
+                .Add(x => x.CellTemplate, (RenderFragment<BasicPerson>)(person => b => b.AddContent(0, person.Name)))));
+
+        cut.Find("td[tabindex='0']").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+
+        clicks.Should().Be(1);
+    }
+
+    [Fact]
     public void Grid_Space_TogglesSelection_WithoutRowClick()
     {
         var clicks = 0;

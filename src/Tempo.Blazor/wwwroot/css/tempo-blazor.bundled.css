@@ -2459,6 +2459,7 @@ th:last-child .tm-col-resize-handle{inset-inline-end:0;}
 .tm-overlay-panel-sheet .tm-view-item-row{gap:var(--tm-space-2);}
 .tm-overlay-panel-sheet .tm-view-manager-footer .tm-btn + .tm-btn{margin-block-start:var(--tm-space-2);}
 .tm-overlay-panel-sheet .tm-btn.tm-data-table-cards-sheet__done{display:none;}
+.tm-cell-template{display:contents;}
 .tm-tree-list-wrapper{display:flex;flex-direction:column;background:var(--tm-bg-surface);border:1px solid var(--tm-border-color);border-radius:var(--tm-radius-lg);overflow:auto;}
 .tm-tree-list{width:100%;border-collapse:collapse;font-size:var(--tm-font-size-sm);color:var(--tm-color-text);}
 .tm-tree-list thead{background:var(--tm-bg-muted);border-bottom:1px solid var(--tm-border-color);}

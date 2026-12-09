@@ -1949,3 +1949,7 @@
 /* The sheet header already carries Done, so the footer's second Done is redundant there; the popover
    has no header action and keeps it. */
 .tm-overlay-panel-sheet .tm-btn.tm-data-table-cards-sheet__done { display: none; }
+
+/* Grid mode wraps a CellTemplate so a key pressed in the host's own control does not reach the cell's
+   activation handler; the wrapper must not take part in layout. */
+.tm-cell-template { display: contents; }
