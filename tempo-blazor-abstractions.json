@@ -38067,6 +38067,12 @@
           "description": "True when the asset is complete. Chunk uploads may return false before the final chunk."
         },
         {
+          "name": "IsRetryable",
+          "kind": "Property",
+          "type": "bool",
+          "description": "Whether a failed upload is worth repeating. Default true. A provider that rejects a file for a permanent reason (over the size limit, rejected type, 403) sets false so the upload row hides Resume. Ignored when Success is true."
+        },
+        {
           "name": "Metadata",
           "kind": "Property",
           "type": "Dictionary<string, object>?",

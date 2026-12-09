@@ -1,5 +1,47 @@
 # Changelog
 
+## 2.18.0 - 2026-12-09
+
+> TestMaster upstream batch (TN25/TN26): controlled and reload-keeping paging for `TmDataTable`, the `TmAttachmentManager` host contract (identity, accessible names, provider failures, delete veto, download hook, failed-upload rows), plus five small component fixes found while adopting 2.16/2.17. Additive except the documented Migration notes.
+
+### Added - `TmDataTable` controlled paging: `Page` / `PageChanged`, `GoToPageAsync`, `ReloadAsync`, out-of-range clamp (2.18.0, TN25)
+
+- **Parameters (additive).** `Page` (`int?`, 1-based) controls the current page - a `DataProvider` is asked for it in its very first query and a later change navigates in place; `PageChanged` (`EventCallback<int>`) enables `@bind-Page`. `Page` below 1 throws `ArgumentOutOfRangeException`. `null` leaves the pager in charge, exactly as in 2.17.
+- **Methods.** `GoToPageAsync(int page)` is now public (it was the private pager handler). `ReloadAsync()` re-queries the SAME page with the current size, sort, filters and search - the missing half next to `ResetPageAsync()` (page 1 only): call it after a host-side delete or import. Client side it re-applies `Items` (the same list instance mutated in place).
+- **Clamp.** A provider answer for a page past the end (the host deleted the last rows of the last page, or supplied a stale `Page`) moves the table to the last page and re-queries ONCE; an empty result lives on page 1 without a second query. The page the table ends on is reported through `PageChanged`. The client-side clamp reports too.
+- **Reporting rules.** `PageChanged` fires for committed changes only: never for a page the host itself set (no echo, so `@bind-Page` costs one query per navigation), never for a provider response that a newer request superseded. A page-size or search change in the same render as `Page` returns to page 1 and reports it.
+- **Accessibility / localization.** The pager keeps exactly one `aria-current="page"` on the controlled page; no new visible text.
+- Design note: [docs/data-table-server-paging.md](docs/data-table-server-paging.md). Demo: `/data-table` "Controlled paging". Tests: `TmDataTablePageApiTests` (22 tests), demo-page test.
+
+### Fixed - `TmDataTable` grid mode: a key pressed in a host control inside `CellTemplate` activated the row (2.18.0)
+
+- With `KeyboardNavigation="Grid"` the cell's keydown handler could not tell where a bubbled key came from, so Space/Enter on a host checkbox or button in a `CellTemplate` ran the cell activation (toggle selection / row click) next to the control's own native activation. In Grid mode the `CellTemplate` output is now wrapped in `span.tm-cell-template` (`display: contents`, keydown/keyup propagation stopped); Rows mode and templates-less cells are byte-identical. Migration: a host selector that assumed the template's root is a direct child of the `td` should use `td > .tm-cell-template > ...` or `td ...` in Grid mode.
+
+### Added - `TmAttachmentManager` host contract: identity, names, failures, veto, download hook (2.18.0)
+
+- **Identity and accessible names.** Every row carries `data-attachment-id`; the download and delete buttons are named after the file (`TmAttachmentManager_DownloadNamed` / `DeleteNamed`, en/cs/sk/fr) instead of N identical "Download"/"Delete".
+- **Provider failures never reach the renderer.** `GetForEntityAsync`, `AddAsync`, `RemoveAsync`, `ResolveAsync`, the upload and host callbacks are caught: the last good list stays, a localized `role="alert"` message is shown (`attachment-load-error`, `attachment-action-error`; never the exception text) and `OnError` (`EventCallback<Exception>`) receives the exception. A throwing upload no longer writes `ex.Message` into the row - the row says `TmAttachmentManager_UploadFailed`.
+- **Delete veto.** `ConfirmDelete` (`Func<TmAttachment, Task<bool>>?`) runs before `RemoveAsync`; `false` removes nothing and does not raise `OnDeleted`. A failing `RemoveAsync` keeps the row.
+- **Download hook.** `OnDownload` (`EventCallback<TmAttachment>`) replaces the `ResolveAsync` call so the host can download with its own authenticated request; without a handler the behaviour is unchanged.
+- **Failed upload rows.** `TmUploadItem.CanDismiss` (finished or `Failed`) drives the dismiss button in `TmFileUploadProgress`, so a failed row can be removed; `TmFileUploadResult.IsRetryable` (default `true`) / `TmUploadItem.IsRetryable` hide "Resume" for permanent failures (size limit, rejected type, 403).
+- Migration: code that read the upload row message to show `ex.Message` now sees the localized text and should use `OnError`.
+
+### Fixed - `TmActivityComments` painted an empty actions row (2.18.0)
+
+- `CommentActions` that renders nothing (or only whitespace) for a comment no longer leaves an empty, spaced `.tm-comment-actions` row; the built-in Edit/Delete buttons keep their row. The fragment is probed once per comment into a scratch builder.
+
+### Added - `TmKanbanBoard` touch drag opt-out `data-tm-no-touch-drag` (2.18.0)
+
+- A host control inside a card (assign button, menu) marked `data-tm-no-touch-drag` is no longer a long-press drag source: the 400 ms hold acts on the control instead of lifting the card. Mouse behaviour is unchanged.
+
+### Fixed - rich editor mention search applied late answers (2.18.0)
+
+- `TmRichEditorFull` / `TmRichEditorSimple` called `ITmPeopleProvider.SearchAsync` without a token and applied every answer, so a slow older query overwrote the list of a newer one. Each search now supersedes the previous one (its token is cancelled) and a superseded answer is dropped.
+
+### Fixed - Czech "create" texts closed with an ASCII quote (2.18.0)
+
+- `TmFilterableDropdown_CreateNew`, `TmTagPicker_CreateNew`, `TmEntityPicker_CreateNew`, `TmMultiColumnComboBox_CreateNew` (cs) now read `Vytvořit „{0}“` (typographic opening and closing quotes). A host that overrides these keys with the same text should drop its override.
+
 ## 2.17.0 - 2026-12-07
 
 > Plan (bcf58df8), Tempo.Blazor 2.17 BeautyFans upstream: dialog/modal ARIA parity and `DialogAttributes` (N1), pending Escape + `OnFocusRestored` (N2), nested overlay-in-modal dual-close fix (N8), chip hit area / avatar image-error / IconNames, theming hooks, toast `TestId` and notification-bell unread count, scheduler avatars / `ScrollToTimeAsync` / compact toolbar. Report Server publish/container-smoke fixes from the same window ship here too. Additive except the documented Breaking / Migration notes (avatar image-error default, icon-registry resolution, validation-summary dark tokens, compact scheduler toolbar DOM).

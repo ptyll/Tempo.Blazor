@@ -15499,6 +15499,18 @@
           "description": "Passed to the embedded TmViewManager. Raised after the default view is persisted and the list reloads."
         },
         {
+          "name": "Page",
+          "type": "int?",
+          "isRequired": false,
+          "description": "Controlled current page (1-based). The first provider query asks for it and a later change navigates in place. A page past the end is clamped to the last page (a provider is re-queried once) and reported through PageChanged. Below 1 throws ArgumentOutOfRangeException. Null leaves the pager in charge."
+        },
+        {
+          "name": "PageChanged",
+          "type": "EventCallback<int>",
+          "isRequired": false,
+          "description": "Fires for a committed page change: pager, GoToPageAsync, a page-size/search/filter/sort reset to page 1, or the out-of-range clamp. Not for a page the host set through Page, not for a superseded provider response. Enables @bind-Page."
+        },
+        {
           "name": "PageSize",
           "type": "int?",
           "isRequired": false,
@@ -18676,6 +18688,12 @@
           "description": "Additional CSS class for the root element."
         },
         {
+          "name": "ConfirmDelete",
+          "type": "Func<TmAttachment, Task<bool>>?",
+          "isRequired": false,
+          "description": "Asked before a delete reaches ITmAttachmentProvider.RemoveAsync. Return false to veto it: nothing is removed and OnDeleted does not fire. Null deletes immediately."
+        },
+        {
           "name": "Disabled",
           "type": "bool",
           "isRequired": false,
@@ -18718,6 +18736,18 @@
           "type": "EventCallback<TmAttachment>",
           "isRequired": false,
           "description": "Fires when an attachment is deleted."
+        },
+        {
+          "name": "OnDownload",
+          "type": "EventCallback<TmAttachment>",
+          "isRequired": false,
+          "description": "Raised when the user presses an attachment's download button. With a handler it REPLACES the ITmFileProvider.ResolveAsync call so the host can perform an authenticated download. Without one the manager resolves the asset as before."
+        },
+        {
+          "name": "OnError",
+          "type": "EventCallback<Exception>",
+          "isRequired": false,
+          "description": "Fires when a provider or host callback throws while the manager loads the list, uploads, links, downloads or deletes. The manager never lets the exception reach the renderer: it keeps the last good list, shows a localized message (never the exception text) and reports the exception here."
         },
         {
           "name": "OnUploadProgress",

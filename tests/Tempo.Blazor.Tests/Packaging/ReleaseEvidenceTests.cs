@@ -888,4 +888,35 @@ public sealed class ReleaseEvidenceTests
                 $"{relative}: no waiver file may be referenced for v2.17.0");
         }
     }
+
+    /// <summary>
+    /// Release 2.18.0 (TestMaster upstream batch TN25/TN26) ships with NO waiver: the evidence step of both publish
+    /// workflows must stay armed for <c>refs/tags/v2.18.0</c>. A waiver is a per-tag exception — a
+    /// <c>refs/tags/vX.Y.Z</c> clause in the step's <c>if:</c> plus a committed
+    /// <c>eng/release-evidence/waiver-vX.Y.Z.md</c>; neither may name 2.18.0, so the tag is gated by a
+    /// fresh <c>e2e-full-run.json</c> (the verifier stays red until the moderator records one).
+    /// </summary>
+    [Fact]
+    public void Release2180_HasNoWaiver_AndTheEvidenceStepIsArmedForItsTag()
+    {
+        string root = ReleaseScriptInputReadTests.FindRepoRoot();
+        File.Exists(Path.Combine(root, "eng", "release-evidence", "waiver-v2.18.0.md")).Should().BeFalse(
+            "2.18.0 must be gated by a fresh full E2E run, not waived");
+
+        foreach (string relative in ReleaseGateFilterTests.WorkflowRelativePaths)
+        {
+            string code = ReleaseGateFilterTests.ReadWorkflowCode(relative);
+            string[] lines = code.Split('\n');
+            int verifier = Array.FindIndex(lines, l => l.Contains(
+                "bash eng/verify-release-evidence.sh", StringComparison.Ordinal));
+            verifier.Should().BeGreaterThan(0, $"{relative} must run the evidence verifier");
+
+            string condition = lines[verifier - 1];
+            condition.TrimStart().Should().StartWith("if:", $"{relative}: the verifier step carries the waiver condition");
+            condition.Should().NotContain("v2.18.0",
+                $"{relative}: no waiver clause for v2.18.0 - the step must run for refs/tags/v2.18.0");
+            code.Should().NotContain("waiver-v2.18.0",
+                $"{relative}: no waiver file may be referenced for v2.18.0");
+        }
+    }
 }
