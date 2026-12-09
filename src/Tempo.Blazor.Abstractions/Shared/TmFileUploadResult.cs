@@ -33,6 +33,13 @@ public sealed class TmFileUploadResult
     /// <summary>Error message when <see cref="Success"/> is false.</summary>
     public string? ErrorMessage { get; set; }
 
+    /// <summary>
+    /// Whether a failed upload is worth repeating. Default true. A provider that rejects a file for a
+    /// permanent reason (over the size limit, a rejected type, 403) sets false so the upload row hides
+    /// "Resume" — repeating it could only fail again. Ignored when <see cref="Success"/> is true.
+    /// </summary>
+    public bool IsRetryable { get; set; } = true;
+
     /// <summary>Arbitrary metadata for consumer use.</summary>
     public Dictionary<string, object>? Metadata { get; set; }
 }

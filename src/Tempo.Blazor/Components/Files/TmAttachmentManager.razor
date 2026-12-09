@@ -5,13 +5,25 @@
 @using Microsoft.AspNetCore.Components.Forms
 
 <div class="@ContainerClass @Class" @attributes="AdditionalAttributes">
+    @if (_loadFailed)
+    {
+        <p class="tm-attachment-manager__error"
+           role="alert"
+           data-testid="@TestId("attachment-load-error")">@Loc["TmAttachmentManager_LoadFailed"]</p>
+    }
+    @if (_actionError is not null)
+    {
+        <p class="tm-attachment-manager__error"
+           role="alert"
+           data-testid="@TestId("attachment-action-error")">@_actionError</p>
+    }
     @if (AttachmentProvider is not null && _attachments.Count > 0)
     {
         <div class="tm-attachment-list">
             @foreach (var attachment in _attachments)
             {
                 var att = attachment;
-                <div class="tm-attachment-item">
+                <div class="tm-attachment-item" data-attachment-id="@att.Id">
                     <span class="tm-attachment-icon">@FileIcon(att.ContentType)</span>
                     <div class="tm-attachment-info">
                         <span class="tm-attachment-name">@att.FileName</span>
@@ -40,7 +52,7 @@
                         {
                             <button type="button"
                                     class="tm-attachment-download"
-                                    aria-label="@Loc["Tm_Download"]"
+                                    aria-label="@Loc["TmAttachmentManager_DownloadNamed", att.FileName]"
                                     @onclick="async () => await DownloadAsync(att)">
                                 ↓
                             </button>
@@ -49,7 +61,7 @@
                         {
                             <button type="button"
                                     class="tm-attachment-delete"
-                                    aria-label="@Loc["Tm_Delete"]"
+                                    aria-label="@Loc["TmAttachmentManager_DeleteNamed", att.FileName]"
                                     @onclick="async () => await DeleteAsync(att)">
                                 ×
                             </button>
@@ -128,6 +140,28 @@
     /// <summary>Fires when an attachment is deleted.</summary>
     [Parameter] public EventCallback<TmAttachment> OnDeleted { get; set; }
 
+    /// <summary>
+    /// Fires when a provider (or a host callback) throws while the manager loads the list, uploads, links,
+    /// downloads or deletes. The manager never lets such an exception reach the renderer: it keeps the last good
+    /// list, shows a localized message (never the exception text) and reports the exception here for logging.
+    /// </summary>
+    [Parameter] public EventCallback<Exception> OnError { get; set; }
+
+    /// <summary>
+    /// Asked before a delete reaches <see cref="ITmAttachmentProvider.RemoveAsync"/>. Return false to veto it
+    /// (the user declined the host's confirmation, a precondition failed): nothing is removed and
+    /// <see cref="OnDeleted"/> does not fire. Null (the default) deletes immediately, as before.
+    /// </summary>
+    [Parameter] public Func<TmAttachment, Task<bool>>? ConfirmDelete { get; set; }
+
+    /// <summary>
+    /// Raised when the user presses an attachment's download button. When it has a handler it REPLACES the
+    /// <see cref="ITmFileProvider.ResolveAsync"/> call — the host performs the download (an authenticated
+    /// request plus a blob save, for instance, which a plain link cannot do). Without a handler the manager
+    /// resolves the asset as before.
+    /// </summary>
+    [Parameter] public EventCallback<TmAttachment> OnDownload { get; set; }
+
     private string ContainerClass =>
         ReadOnly ? "tm-attachment-manager tm-attachment-manager--readonly" : "tm-attachment-manager";
 
@@ -137,13 +171,26 @@
     // survives a provider re-fetch. Keyed by asset id and "name:"+file name.
     private readonly Dictionary<string, (FileScanStatus Status, string? Message)> _scanVerdicts = [];
 
+    private bool _loadFailed;
+    private string? _actionError;
+
     protected override async Task OnParametersSetAsync()
     {
         var entityRef = EffectiveEntityRef;
         if (AttachmentProvider is not null && entityRef is not null)
         {
-            _attachments = [.. await AttachmentProvider.GetForEntityAsync(entityRef)];
-            ReapplyScanVerdicts();
+            try
+            {
+                _attachments = [.. await AttachmentProvider.GetForEntityAsync(entityRef)];
+                _loadFailed = false;
+                ReapplyScanVerdicts();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Keep the last good list; a provider failure must not reach the renderer.
+                _loadFailed = true;
+                await OnError.InvokeAsync(ex);
+            }
         }
     }
 
@@ -191,6 +238,7 @@
         var file = item.Source;
         item.State = TmUploadState.Uploading;
         item.Message = null;
+        item.IsRetryable = true;
         var token = item.BeginAttempt();
         StateHasChanged();
 
@@ -246,9 +294,11 @@
         }
         catch (Exception ex)
         {
+            // The exception text is technical and not localized; the host gets the exception, the row a message.
             item.State = TmUploadState.Failed;
-            item.Message = ex.Message;
+            item.Message = Loc["TmAttachmentManager_UploadFailed"];
             StateHasChanged();
+            await OnError.InvokeAsync(ex);
             return;
         }
 
@@ -256,14 +306,26 @@
         {
             item.State = TmUploadState.Failed;
             item.Message = upload.ErrorMessage;
+            item.IsRetryable = upload.IsRetryable;
             StateHasChanged();
             return;
         }
 
         var attachment = ToAttachment(upload, file, entityRef);
-        await RunScanAsync(item, attachment, entityRef);
+        try
+        {
+            await RunScanAsync(item, attachment, entityRef);
+            _attachments.Add(await AttachmentProvider!.AddAsync(attachment));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            item.State = TmUploadState.Failed;
+            item.Message = Loc["TmAttachmentManager_UploadFailed"];
+            StateHasChanged();
+            await OnError.InvokeAsync(ex);
+            return;
+        }
 
-        _attachments.Add(await AttachmentProvider!.AddAsync(attachment));
         item.State = attachment.ScanStatus is FileScanStatus.Blocked ? TmUploadState.Blocked : TmUploadState.Completed;
         if (attachment.ScanStatus is FileScanStatus.Blocked)
         {
@@ -331,16 +393,31 @@
 
     private async Task DownloadAsync(TmAttachment att)
     {
-        var assetId = att.AssetId ?? att.Id;
-        if (EffectiveFileProvider is null || string.IsNullOrWhiteSpace(assetId)) return;
-
-        var _ = await EffectiveFileProvider.ResolveAsync(new TmFileResolveRequest
+        _actionError = null;
+        try
         {
-            AssetId = assetId,
-            EntityRef = att.EntityRef,
-            Purpose = att.Purpose
-        });
-        // Navigation to download URL is handled by the host application
+            if (OnDownload.HasDelegate)
+            {
+                await OnDownload.InvokeAsync(att);
+                return;
+            }
+
+            var assetId = att.AssetId ?? att.Id;
+            if (EffectiveFileProvider is null || string.IsNullOrWhiteSpace(assetId)) return;
+
+            var _ = await EffectiveFileProvider.ResolveAsync(new TmFileResolveRequest
+            {
+                AssetId = assetId,
+                EntityRef = att.EntityRef,
+                Purpose = att.Purpose
+            });
+            // Without OnDownload the host application handles the download URL itself.
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _actionError = Loc["TmAttachmentManager_DownloadFailed", att.FileName];
+            await OnError.InvokeAsync(ex);
+        }
     }
 
     private async Task DeleteAsync(TmAttachment att)
@@ -348,7 +425,22 @@
         var entityRef = EffectiveEntityRef;
         if (AttachmentProvider is null || entityRef is null) return;
 
-        await AttachmentProvider.RemoveAsync(entityRef, att.Id);
+        _actionError = null;
+        try
+        {
+            if (ConfirmDelete is not null && !await ConfirmDelete(att))
+                return;
+
+            await AttachmentProvider.RemoveAsync(entityRef, att.Id);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The row stays: it was not removed.
+            _actionError = Loc["TmAttachmentManager_DeleteFailed", att.FileName];
+            await OnError.InvokeAsync(ex);
+            return;
+        }
+
         _attachments.Remove(att);
         await OnDeleted.InvokeAsync(att);
     }

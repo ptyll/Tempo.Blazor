@@ -55,11 +55,24 @@ public sealed class TmUploadItem : IDisposable
     /// <summary>True while the upload can be cancelled.</summary>
     public bool CanCancel => State is TmUploadState.Uploading;
 
+    /// <summary>
+    /// False when the failure is permanent (see <c>TmFileUploadResult.IsRetryable</c>): <see cref="CanResume"/>
+    /// is then false and the row offers only "dismiss". Default true.
+    /// </summary>
+    public bool IsRetryable { get; set; } = true;
+
     /// <summary>True while the upload can be resumed.</summary>
-    public bool CanResume => State is TmUploadState.Failed or TmUploadState.Cancelled;
+    public bool CanResume => IsRetryable && State is TmUploadState.Failed or TmUploadState.Cancelled;
 
     /// <summary>True once the upload has reached a terminal, dismissable state.</summary>
     public bool IsFinished => State is TmUploadState.Completed or TmUploadState.Blocked;
+
+    /// <summary>
+    /// True when the row may be dismissed from the list: a finished upload, or one that failed (its message
+    /// has been shown and the file can be dropped again). An upload in flight or cancelled-and-resumable
+    /// is not dismissable — it is cancelled or resumed instead.
+    /// </summary>
+    public bool CanDismiss => IsFinished || State is TmUploadState.Failed;
 
     // ── Public upload controller ─────────────────────────────────
     // A host that tracks uploads itself cancels and resumes through the item — one cancellation

@@ -59,6 +59,11 @@
       "description": "Error message when Success is false."
     },
     {
+      "name": "IsRetryable",
+      "type": "bool",
+      "description": "Whether a failed upload is worth repeating. Default true. A provider that rejects a file for a permanent reason (over the size limit, rejected type, 403) sets false so the upload row hides Resume. Ignored when Success is true."
+    },
+    {
       "name": "Metadata",
       "type": "Dictionary<string, object>?",
       "description": "Arbitrary metadata for consumer use."

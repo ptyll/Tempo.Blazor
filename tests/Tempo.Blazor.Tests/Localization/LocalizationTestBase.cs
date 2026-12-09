@@ -1316,6 +1316,12 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmFileDropZone_MaxSize"]       = "Maximum file size: {0}",
         ["TmFileDropZone_AcceptedTypes"] = "Accepted types: {0}",
         ["TmAttachmentManager_NoAttachments"] = "No attachments.",
+        ["TmAttachmentManager_DownloadNamed"] = "Download {0}",
+        ["TmAttachmentManager_DeleteNamed"] = "Delete {0}",
+        ["TmAttachmentManager_LoadFailed"] = "The attachments could not be loaded.",
+        ["TmAttachmentManager_DeleteFailed"] = "{0} could not be deleted.",
+        ["TmAttachmentManager_DownloadFailed"] = "{0} could not be downloaded.",
+        ["TmAttachmentManager_UploadFailed"] = "The upload failed.",
         ["TmFileScan_Blocked"]           = "Blocked",
         ["TmFileScan_Pending"]           = "Scanning…",
         ["TmFileVersion_Title"]          = "Version history",
@@ -7994,7 +8000,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmFilterableDropdown_Loading"]       = "Načítání...",
         ["TmFilterableDropdown_Error"] = "Nepodařilo se načíst možnosti",
         ["TmFilterableDropdown_Retry"]         = "Zkusit znovu",
-        ["TmFilterableDropdown_CreateNew"]     = "Vytvořit \"{0}\"",
+        ["TmFilterableDropdown_CreateNew"]     = "Vytvořit „{0}“",
         ["TmFilterableDropdown_ClearSelection"]= "Zrušit výběr",
         ["TmFilterableDropdown_Placeholder"]   = "Vyberte možnost...",
 
@@ -8007,6 +8013,12 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmFileDropZone_MaxSize"]       = "Maximální velikost: {0}",
         ["TmFileDropZone_AcceptedTypes"] = "Povolené typy: {0}",
         ["TmAttachmentManager_NoAttachments"] = "Žádné přílohy.",
+        ["TmAttachmentManager_DownloadNamed"] = "Stáhnout {0}",
+        ["TmAttachmentManager_DeleteNamed"] = "Smazat {0}",
+        ["TmAttachmentManager_LoadFailed"] = "Přílohy se nepodařilo načíst.",
+        ["TmAttachmentManager_DeleteFailed"] = "Soubor {0} se nepodařilo smazat.",
+        ["TmAttachmentManager_DownloadFailed"] = "Soubor {0} se nepodařilo stáhnout.",
+        ["TmAttachmentManager_UploadFailed"] = "Nahrání se nezdařilo.",
 
         // TmTimeline
         ["TmTimeline_NoEntries"]  = "Žádná aktivita",
@@ -8039,7 +8051,7 @@ public abstract class LocalizationTestBase : BunitContext
         // TmTagPicker
         ["TmTagPicker_Search"]    = "Hledat štítky...",
         ["TmTagPicker_DropdownTitle"] = "Dostupné štítky",
-        ["TmTagPicker_CreateNew"] = "Vytvořit \"{0}\"",
+        ["TmTagPicker_CreateNew"] = "Vytvořit „{0}“",
         ["TmTagPicker_NoTags"]    = "Žádné štítky",
         ["TmTagPicker_AddTag"] = "Přidat štítek",
 
@@ -9424,7 +9436,7 @@ public abstract class LocalizationTestBase : BunitContext
 
         // TmEntityPicker
         ["TmEntityPicker_NoResults"] = "Žádné výsledky",
-        ["TmEntityPicker_CreateNew"] = "Vytvořit \"{0}\"",
+        ["TmEntityPicker_CreateNew"] = "Vytvořit „{0}“",
         ["TmEntityPicker_Recent"] = "Nedávné",
         ["TmEntityPicker_DropdownTitle"] = "Výsledky",
         ["TmEntityPicker_RemoveItem"] = "Odebrat {0}",
@@ -9432,7 +9444,7 @@ public abstract class LocalizationTestBase : BunitContext
         // TmMultiColumnComboBox
         ["TmMultiColumnComboBox_Placeholder"] = "Vyberte polozku...",
         ["TmMultiColumnComboBox_Clear"] = "Vymazat výběr",
-        ["TmMultiColumnComboBox_CreateNew"] = "Vytvořit \"{0}\"",
+        ["TmMultiColumnComboBox_CreateNew"] = "Vytvořit „{0}“",
         ["TmMultiColumnComboBox_FilterPlaceholder"] = "Hledat...",
         ["TmMultiColumnComboBox_NoResults"] = "Žádné výsledky",
         ["TmMultiColumnComboBox_Recent"] = "Nedávné",

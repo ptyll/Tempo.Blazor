@@ -50,7 +50,7 @@
                                 @Loc["TmUpload_Resume"]
                             </button>
                         }
-                        @if (item.IsFinished)
+                        @if (item.CanDismiss)
                         {
                             <button type="button"
                                     class="tm-upload-progress__action tm-upload-progress__action--dismiss"
@@ -77,7 +77,7 @@
     /// <summary>Invoked when the user resumes a cancelled or failed upload.</summary>
     [Parameter] public EventCallback<TmUploadItem> OnResume { get; set; }
 
-    /// <summary>Invoked when the user dismisses a finished upload from the list.</summary>
+    /// <summary>Invoked when the user dismisses a finished or failed upload from the list.</summary>
     [Parameter] public EventCallback<TmUploadItem> OnDismiss { get; set; }
 
     private string StateLabel(TmUploadItem item) => item.State switch
