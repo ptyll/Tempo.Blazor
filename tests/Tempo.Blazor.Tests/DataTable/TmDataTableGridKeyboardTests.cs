@@ -113,15 +113,27 @@ public class TmDataTableGridKeyboardTests : LocalizationTestBase
     }
 
     [Fact]
-    public void Rows_CellTemplate_IsNotWrapped()
+    public void Rows_CellTemplate_IsFencedToo()
     {
+        // Rows mode has the same defect: the row's keydown (Enter) and keyup (Space) handlers activate the row
+        // for a key that bubbled up from a host control in a cell. The same wrapper stops it.
         var cut = Render<TmDataTable<BasicPerson>>(p => p
             .Add(c => c.Items, People)
             .AddChildContent<TmDataTableColumn<BasicPerson>>(c => c
                 .Add(x => x.Title, "Name")
-                .Add(x => x.CellTemplate, (RenderFragment<BasicPerson>)(person => b => b.AddContent(0, person.Name)))));
+                .Add(x => x.CellTemplate, (RenderFragment<BasicPerson>)(person => b =>
+                {
+                    b.OpenElement(0, "button");
+                    b.AddAttribute(1, "type", "button");
+                    b.AddContent(2, person.Name);
+                    b.CloseElement();
+                }))));
 
-        cut.FindAll(".tm-cell-template").Should().BeEmpty("Rows mode keeps the 2.17 markup");
+        var wrapper = cut.Find("tbody tr td > .tm-cell-template");
+        wrapper.QuerySelector("button").Should().NotBeNull();
+        var names = wrapper.Attributes.Select(a => a.Name.ToLowerInvariant()).ToList();
+        names.Should().Contain(n => n.Contains("stoppropagation") && n.Contains("keydown"));
+        names.Should().Contain(n => n.Contains("stoppropagation") && n.Contains("keyup"));
     }
 
     [Fact]

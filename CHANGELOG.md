@@ -13,9 +13,9 @@
 - **Accessibility / localization.** The pager keeps exactly one `aria-current="page"` on the controlled page; no new visible text.
 - Design note: [docs/data-table-server-paging.md](docs/data-table-server-paging.md). Demo: `/data-table` "Controlled paging". Tests: `TmDataTablePageApiTests` (22 tests), demo-page test.
 
-### Fixed - `TmDataTable` grid mode: a key pressed in a host control inside `CellTemplate` activated the row (2.18.0)
+### Fixed - `TmDataTable`: a key pressed in a host control inside `CellTemplate` activated the row (2.18.0)
 
-- With `KeyboardNavigation="Grid"` the cell's keydown handler could not tell where a bubbled key came from, so Space/Enter on a host checkbox or button in a `CellTemplate` ran the cell activation (toggle selection / row click) next to the control's own native activation. In Grid mode the `CellTemplate` output is now wrapped in `span.tm-cell-template` (`display: contents`, keydown/keyup propagation stopped); Rows mode and templates-less cells are byte-identical. Migration: a host selector that assumed the template's root is a direct child of the `td` should use `td > .tm-cell-template > ...` or `td ...` in Grid mode.
+- The row/cell key handlers could not tell where a bubbled key came from, so Space/Enter on a host checkbox or button in a `CellTemplate` also ran the table's activation next to the control's own native one: in Grid mode the cell handler (Space = toggle selection, Enter = row click), in Rows mode the row's Enter keydown / Space keyup handlers (row click). The `CellTemplate` output is now wrapped in `span.tm-cell-template` (`display: contents`) that stops keydown/keyup propagation in both modes, the way Tempo's own selection checkbox already did. A key pressed on the row or cell itself still activates it. Migration: a host selector that assumed the template's root is a direct child of the `td` should use `td > .tm-cell-template > ...` or the descendant combinator.
 
 ### Added - `TmAttachmentManager` host contract: identity, names, failures, veto, download hook (2.18.0)
 

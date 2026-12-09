@@ -715,16 +715,10 @@
                                     @onkeydown:stopPropagation="@IsGrid" @onkeyup:stopPropagation="@IsGrid">
                                     @if (col.CellTemplate is not null)
                                     {
-                                        @if (IsGrid)
-                                        {
-                                            @* A key pressed in the host's own control belongs to that control: native
-                                               buttons/checkboxes activate themselves, so the cell must not activate again. *@
-                                            <span class="tm-cell-template" @onkeydown:stopPropagation="true" @onkeyup:stopPropagation="true">@col.CellTemplate(rowItem)</span>
-                                        }
-                                        else
-                                        {
-                                            @col.CellTemplate(rowItem)
-                                        }
+                                        @* A key pressed in the host's own control belongs to that control: native buttons and
+                                           checkboxes activate themselves, so neither the grid cell (Grid mode) nor the row handlers
+                                           (Rows mode: Enter keydown / Space keyup) may activate the row as well. *@
+                                        <span class="tm-cell-template" @onkeydown:stopPropagation="true" @onkeyup:stopPropagation="true">@col.CellTemplate(rowItem)</span>
                                     }
                                     else
                                     {
@@ -879,14 +873,7 @@
                                         @onkeydown:stopPropagation="@IsGrid" @onkeyup:stopPropagation="@IsGrid">
                                         @if (col.CellTemplate is not null)
                                         {
-                                            @if (IsGrid)
-                                            {
-                                                <span class="tm-cell-template" @onkeydown:stopPropagation="true" @onkeyup:stopPropagation="true">@col.CellTemplate(rowItem)</span>
-                                            }
-                                            else
-                                            {
-                                                @col.CellTemplate(rowItem)
-                                            }
+                                            <span class="tm-cell-template" @onkeydown:stopPropagation="true" @onkeyup:stopPropagation="true">@col.CellTemplate(rowItem)</span>
                                         }
                                         else
                                         {
