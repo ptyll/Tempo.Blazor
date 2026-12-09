@@ -152,6 +152,7 @@ public partial class TmRichEditorFull
     private string _mentionQuery = string.Empty;
     private int _highlightedMentionIndex;
     private List<MentionUser> _mentionUsers = new();
+    private readonly MentionSearchGate _mentionSearch = new();
     private string _selectedText = string.Empty;
     private DotNetObjectReference<TmRichEditorFull>? _dotNetRef;
     private bool _isInitialized = false;
@@ -543,7 +544,8 @@ public partial class TmRichEditorFull
     {
         if (MentionProvider == null) return;
         
-        var users = await MentionProvider.SearchAsync(new TmPeopleQuery { SearchText = _mentionQuery, Take = 8 });
+        var users = await _mentionSearch.SearchAsync(MentionProvider, _mentionQuery, 8);
+        if (users is null) return; // superseded by a newer query — its answer owns the list
         _mentionUsers = users.Select(ToMentionUser).ToList();
         // A typed query with no match keeps the list open so the empty state is visible.
         // An empty query with nobody to offer stays closed.
@@ -1040,6 +1042,7 @@ public partial class TmRichEditorFull
         catch (InvalidOperationException) { }
         catch (TaskCanceledException) { }
         _dotNetRef?.Dispose();
+        _mentionSearch.Dispose();
     }
 
     // Test helper methods
@@ -1055,7 +1058,8 @@ public partial class TmRichEditorFull
     {
         if (MentionProvider == null) return;
         _mentionQuery = query;
-        var users = await MentionProvider.SearchAsync(new TmPeopleQuery { SearchText = query, Take = 8 });
+        var users = await _mentionSearch.SearchAsync(MentionProvider, query, 8);
+        if (users is null) return;
         _mentionUsers = users.Select(ToMentionUser).ToList();
         _showMentionDropdown = _mentionUsers.Count > 0 || !string.IsNullOrEmpty(query);
         _highlightedMentionIndex = 0;
