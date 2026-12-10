@@ -149,6 +149,19 @@ public class PackageBoundaryTests
     }
 
     [Fact]
+    public void EditorPackage_PinsPatchedMicrosoftExtensionsValidation()
+    {
+        var csproj = Load("src/Tempo.Blazor.EmailTemplates/Tempo.Blazor.EmailTemplates.csproj");
+        var version = csproj.Descendants()
+            .Where(e => e.Name.LocalName == "PackageReference")
+            .FirstOrDefault(e => e.Attribute("Include")?.Value == "Microsoft.Extensions.Validation")
+            ?.Attribute("Version")?.Value;
+
+        version.Should().Be("10.0.16",
+            "NU1903 GHSA-rqwp-67g9-2w53 (CVE-2026-136568) is patched in 10.0.16; TreatWarningsAsErrors on the editor package otherwise fails `dotnet run` of Demo.Server (F17 embedding host)");
+    }
+
+    [Fact]
     public void EditorPackage_DoesNotReferenceTheEngine()
     {
         var csproj = Load("src/Tempo.Blazor.EmailTemplates/Tempo.Blazor.EmailTemplates.csproj");

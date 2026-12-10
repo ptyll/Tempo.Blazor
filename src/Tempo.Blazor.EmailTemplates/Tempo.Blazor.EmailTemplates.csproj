@@ -41,6 +41,13 @@
     <ProjectReference Include="..\Tempo.Blazor.FluentValidation\Tempo.Blazor.FluentValidation.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- NuGetAudit NU1903: GHSA-rqwp-67g9-2w53 (CVE-2026-136568) in Microsoft.Extensions.Validation
+         10.0.0–10.0.15; patched 10.0.16. TreatWarningsAsErrors on this project otherwise fails
+         `dotnet run` of Demo.Server (F17 embedding host). -->
+    <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
+  </ItemGroup>
+
   <!-- ═══ Localization: JSON resources embedded in THIS assembly ═══
        The editor's strings live in Resources/TmEmailResources[.<culture>].json — a flat
        { "Key": "Value" } map read by the CLOSED IStringLocalizer<TmEmailResources>

@@ -176,13 +176,22 @@ public sealed class ReportingF17EmbeddingE2ETests
         {
             var port = GetFreePort();
             var projectPath = Path.Combine(repositoryRoot.FullName, projectRelativePath);
-            var startInfo = new ProcessStartInfo("dotnet", $"run --project \"{projectPath}\" --urls http://127.0.0.1:{port}")
+            var startInfo = new ProcessStartInfo("dotnet")
             {
                 WorkingDirectory = repositoryRoot.FullName,
                 RedirectStandardError = true,
                 RedirectStandardOutput = true,
                 UseShellExecute = false,
             };
+            startInfo.ArgumentList.Add("run");
+            startInfo.ArgumentList.Add("--project");
+            startInfo.ArgumentList.Add(projectPath);
+            startInfo.ArgumentList.Add("--urls");
+            startInfo.ArgumentList.Add($"http://127.0.0.1:{port}");
+            // Same as PlaywrightTestBase.Hosts / ReportServerE2ETestBase: the run build must not fail
+            // on NuGet audit (NU1903) or TreatWarningsAsErrors — we only need the host to launch.
+            startInfo.ArgumentList.Add("--property:NuGetAudit=false");
+            startInfo.ArgumentList.Add("--property:TreatWarningsAsErrors=false");
             startInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
             startInfo.Environment["DOTNET_ENVIRONMENT"] = "Development";
             // Api:BaseUrl stays empty in the shipped appsettings → the portal runs self-contained:

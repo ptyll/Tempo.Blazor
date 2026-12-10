@@ -42,6 +42,10 @@
 
 - `TmFilterableDropdown_CreateNew`, `TmTagPicker_CreateNew`, `TmEntityPicker_CreateNew`, `TmMultiColumnComboBox_CreateNew` (cs) now read `Vytvořit „{0}“` (typographic opening and closing quotes). A host that overrides these keys with the same text should drop its override.
 
+### Fixed - NuGetAudit NU1903 on `Microsoft.Extensions.Validation` 10.0.3 (2.18.0)
+
+- `Tempo.Blazor.EmailTemplates` treats warnings as errors, so GHSA-rqwp-67g9-2w53 (CVE-2026-136568, patched in 10.0.16) failed `dotnet run` of Demo.Server (the F17 embedding host). The editor package now pins `Microsoft.Extensions.Validation` 10.0.16. The F17 host also passes `NuGetAudit=false` / `TreatWarningsAsErrors=false` like the other E2E hosts.
+
 ## 2.17.0 - 2026-12-07
 
 > Plan (bcf58df8), Tempo.Blazor 2.17 BeautyFans upstream: dialog/modal ARIA parity and `DialogAttributes` (N1), pending Escape + `OnFocusRestored` (N2), nested overlay-in-modal dual-close fix (N8), chip hit area / avatar image-error / IconNames, theming hooks, toast `TestId` and notification-bell unread count, scheduler avatars / `ScrollToTimeAsync` / compact toolbar. Report Server publish/container-smoke fixes from the same window ship here too. Additive except the documented Breaking / Migration notes (avatar image-error default, icon-registry resolution, validation-summary dark tokens, compact scheduler toolbar DOM).
