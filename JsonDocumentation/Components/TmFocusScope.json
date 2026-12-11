@@ -36,7 +36,7 @@
       "name": "RestoreFocusTargetId",
       "type": "string?",
       "isRequired": false,
-      "description": "The id of the restore target, recorded on the root so a test and the module can both find it. Set it when the target is rendered outside this scope. Same skip rules as RestoreFocusTarget."
+      "description": "HTML IDREFS of the restore target(s), recorded on the root so a test and the module can both find it. Split on ASCII whitespace; per id the module tries getElementById then [data-tm-id], skips missing / disconnected / inside-the-scope / disabled, and the first live id wins. A missing target is re-resolved once inside a bounded settle window (~2 frames / 100 ms). A space in a former single-id value is now a list (2.19.0). Same skip rules as RestoreFocusTarget."
     },
     {
       "name": "AriaLabelledBy",

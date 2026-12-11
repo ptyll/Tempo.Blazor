@@ -186,7 +186,7 @@ Ve F3 (parita, ne volitelné):
 
 - `string? InitialFocusTargetId` → scope `data-initial-focus`
 - `string? AriaDescribedBy` → scope `aria-describedby`
-- `EventCallback OnFocusRestored` (jako TmModal/TmDialog, **jen když** `RestoreFocus=true`)
+- `EventCallback OnFocusRestored` (jako TmModal/TmDialog, **vždy** po deactivate když trap aktivoval — i při `RestoreFocus=false`, aby host mohl umístit fokus)
 
 **Breaking varianta (zamítnuto):** default `RestoreFocus=false` na TmDrawer (změna dnešního scope defaultu).
 

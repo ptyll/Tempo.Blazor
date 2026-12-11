@@ -310,6 +310,47 @@
     </div>
 </section>
 
+<!-- Fáze 3 (2.19.0): TmDrawer RestoreFocus default true + RestoreFocus=false, and
+     RestoreFocusTargetId IDREFS (first live id wins). No path traps the user. -->
+<section class="demo-section" data-testid="drawer-restore-section">
+    <h2 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">@Loc["TmDemo_DrawerRestoreSection"]</h2>
+    <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_DrawerRestoreLead"]</p>
+    <div class="flex flex-wrap gap-3">
+        <TmButton OnClick="() => { _drawerFocusRestored = false; _showRestoreDrawer = true; }"
+                  Variant="ButtonVariant.Primary"
+                  data-testid="open-restore-drawer">
+            @Loc["TmDemo_OpenRestoreDrawer"]
+        </TmButton>
+        <TmButton OnClick="() => _showNoRestoreDrawer = true"
+                  Variant="ButtonVariant.Secondary"
+                  data-testid="open-no-restore-drawer">
+            @Loc["TmDemo_OpenNoRestoreDrawer"]
+        </TmButton>
+        <TmButton OnClick="() => _showMultiIdDialog = true"
+                  Variant="ButtonVariant.Outline"
+                  data-testid="open-multi-id-dialog">
+            @Loc["TmDemo_OpenMultiIdDialog"]
+        </TmButton>
+        <button type="button"
+                id="restore-multi-live"
+                data-testid="restore-multi-live"
+                class="tm-btn tm-btn-secondary">
+            @Loc["TmDemo_RestoreMultiLive"]
+        </button>
+        <button type="button"
+                id="no-restore-host-target"
+                data-testid="no-restore-host-target"
+                class="tm-btn tm-btn-secondary"
+                @ref="_noRestoreHostTarget">
+            @Loc["TmDemo_NoRestoreHostTarget"]
+        </button>
+    </div>
+    @if (_drawerFocusRestored)
+    {
+        <p class="mt-4 text-sm text-slate-700 dark:text-slate-300" data-testid="restore-drawer-focus-restored">restored</p>
+    }
+</section>
+
 <!-- ═══════════════════════════════════════════════════════════════
    MODALS & DIALOGS
    ═══════════════════════════════════════════════════════════════ -->
@@ -613,6 +654,32 @@
           Message="@Loc["TmDemo_DrawerDialogConfirmMessage"]"
           OnResult="_ => _showDrawerDialog = false" />
 
+<TmDrawer IsOpen="_showRestoreDrawer"
+          IsOpenChanged="open => _showRestoreDrawer = open"
+          Position="DrawerPosition.Right"
+          Title="@Loc["TmDemo_RestoreDrawerTitle"]"
+          AriaDescribedBy="drawer-restore-hint"
+          OnFocusRestored="() => _drawerFocusRestored = true">
+    <p id="drawer-restore-hint" class="mb-3">@Loc["TmDemo_RestoreDrawerBody"]</p>
+</TmDrawer>
+
+<TmDrawer IsOpen="_showNoRestoreDrawer"
+          IsOpenChanged="open => _showNoRestoreDrawer = open"
+          RestoreFocus="false"
+          Position="DrawerPosition.Right"
+          Title="@Loc["TmDemo_NoRestoreDrawerTitle"]"
+          OnFocusRestored="OnNoRestoreDrawerFocusRestored">
+    <p class="mb-3">@Loc["TmDemo_NoRestoreDrawerBody"]</p>
+</TmDrawer>
+
+<TmDialog Show="_showMultiIdDialog"
+          Type="DialogType.Confirm"
+          Variant="DialogVariant.Info"
+          Title="@Loc["TmDemo_MultiIdDialogTitle"]"
+          Message="@Loc["TmDemo_MultiIdDialogMessage"]"
+          RestoreFocusTargetId="restore-multi-missing restore-multi-live"
+          OnResult="_ => _showMultiIdDialog = false" />
+
 <TmDialog Show="_showBusyDialog"
           Busy="_busy"
           Type="DialogType.Custom"
@@ -724,6 +791,7 @@
     private bool _showNestedConfirm;
     private bool _focusPostActionPending;
     private ElementReference _restorePostAction;
+    private ElementReference _noRestoreHostTarget;
     private bool _showDescribedDialog;
     private bool _showDescribedModal;
     // Layered focus restore (Fáze 10)
@@ -736,6 +804,10 @@
     // Drawer hosting a dialog (Fáze 11)
     private bool _showDrawerWithDialog;
     private bool _showDrawerDialog;
+    private bool _showRestoreDrawer;
+    private bool _drawerFocusRestored;
+    private bool _showNoRestoreDrawer;
+    private bool _showMultiIdDialog;
     private bool _showBusyDialog;
     private bool _showBusyModal;
     private bool _showBusyDrawer;
@@ -878,6 +950,12 @@
             await _restorePostAction.FocusAsync();
         }
     }
+
+    /// <summary>
+    /// Host-owned restore after RestoreFocus=false: OnFocusRestored fires after deactivate,
+    /// so the overlay is already gone and FocusAsync on a visible native button lands.
+    /// </summary>
+    private async Task OnNoRestoreDrawerFocusRestored() => await _noRestoreHostTarget.FocusAsync();
 
     // The locked entry opens the same inline drawer with the swipe-off gesture off, so a review can
     // see a fast downward flick leave the sheet open.

@@ -175,7 +175,7 @@
       "name": "RestoreFocusTargetId",
       "type": "string?",
       "isRequired": false,
-      "description": "Id of the restore target rendered outside the dialog. A target that is disconnected or not yet rendered at close is re-resolved once after the unmount inside a bounded settle window (~2 frames / 100 ms) and wins over the opener; otherwise the opener fallback applies."
+      "description": "HTML IDREFS of the restore target(s) rendered outside the dialog. Split on ASCII whitespace; per id the module tries getElementById then [data-tm-id], skips missing / disconnected / inside-the-dialog / disabled, and the first live id wins. A missing target is re-resolved once inside a bounded settle window (~2 frames / 100 ms) and wins over the opener; otherwise the opener fallback applies. A space in a former single-id value is now a list (2.19.0)."
     },
     {
       "name": "Class",

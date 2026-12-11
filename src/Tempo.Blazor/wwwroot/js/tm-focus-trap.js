@@ -2,9 +2,12 @@
 //
 // Keeps Tab focus within a container (TmModal / TmDialog / TmDrawer), moves initial
 // focus inside on activate, and restores focus to the previously-focused element on
-// deactivate. Optionally installs a DOCUMENT-level Escape listener so Esc closes the
-// overlay regardless of where focus currently sits (needed by TmDrawer, whose panel
-// is not always the focused element).
+// deactivate. Tab wrap is a DOCUMENT-capture listener (BeautyFans installDialogTabWrap)
+// so Tab still cycles when focus has fallen to <body>; a separate element keydown is
+// the in-scope wrap (capture returns when the event is inside any trap so the pair
+// cannot wrap twice). Optionally installs a DOCUMENT-level Escape
+// listener so Esc closes the overlay regardless of where focus currently sits
+// (needed by TmDrawer, whose panel is not always the focused element).
 //
 // Everything is keyed by a caller-supplied id so nested/stacked traps do not clobber
 // each other's return target or listeners. Imported lazily from OnAfterRenderAsync so
@@ -391,41 +394,84 @@ export function activate(element, id, escapeHandler, closeOnEscape, restoreTarge
         deactivate(id);
     }
 
+    const claimTab = (e) => {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        e.tmTabHandled = true;
+    };
+
+    // In-scope wrap. Nested TmOverlayPanel popovers stay DOM descendants (promote
+    // paints in the top layer; it does not reparent). contains(active) already
+    // treats their filter/list as inside this trap — do not add an aria-controls
+    // ownership walk without a RED where a Tempo panel actually left the tree
+    // (BeautyFans ownedPopovers). A non-descendant popover counts as outside
+    // (Fáze 4 will address reparented panels).
     const tabHandler = function (e) {
         if (e.key !== 'Tab' || !modal) return;
+        if (e.tmTabHandled) return;
         // Only the innermost active trap cycles Tab. An outer one that also handled it would pull
         // focus out of the dialog the user is actually in.
         if (!isInnermost(id)) return;
         const list = radioGroupTabStops(tabbable(element));
-        if (list.length === 0) { e.preventDefault(); element.focus(); return; }
+        if (list.length === 0) { claimTab(e); element.focus(); return; }
         const first = list[0];
         const last = list[list.length - 1];
         const active = document.activeElement;
-        // Nested TmOverlayPanel popovers stay DOM descendants (promote paints in the top
-        // layer; it does not reparent). contains(active) already treats their filter/list
-        // as inside this trap — do not add an aria-controls ownership walk without a RED
-        // where a Tempo panel actually left the tree (BeautyFans ownedPopovers).
         // Focus can sit on a -1 item the cycle list excludes (a roving item focused by the arrows
         // before the menu re-roved its tab stop). The browser's native Tab would skip the -1 items
         // and, the page being inert, drop focus to <body> — so walk the next/previous TAB STOP in
         // DOM order instead (F6 follow-up f4c27b20 #1).
         if (!list.includes(active) && element.contains(active) && active !== element
             && typeof active.compareDocumentPosition === 'function') {
-            e.preventDefault();
+            claimTab(e);
             const following = list.filter(el => active.compareDocumentPosition(el) & 4);
             const preceding = list.filter(el => active.compareDocumentPosition(el) & 2);
             (e.shiftKey ? (preceding[preceding.length - 1] || last) : (following[0] || first)).focus();
             return;
         }
         if (e.shiftKey && (active === first || !element.contains(active))) {
-            e.preventDefault();
+            claimTab(e);
             last.focus();
         } else if (!e.shiftKey && (active === last || !element.contains(active))) {
-            e.preventDefault();
+            claimTab(e);
             first.focus();
         }
     };
+
+    // Document-capture wrap (Fáze 3 / a6f4fa41, BeautyFans installDialogTabWrap).
+    // Separate from the element listener so a real-browser capture+target pair
+    // cannot wrap twice — returning early when the event originated inside this
+    // trap is NOT "idempotent wrap"; the second fire would see the new active
+    // element and wrap again (e.g. -1 item → last, then last → first).
+    // Inner widget Tab handlers at first/last stop are pre-empted by this path
+    // only for out-of-scope focus; in-scope they still see the event unless the
+    // element wrap claims it.
+    const insideAnyTrap = (node) => {
+        if (!node) return false;
+        for (const other of traps.values()) {
+            if (typeof other.element?.contains === 'function' && other.element.contains(node)) return true;
+        }
+        return false;
+    };
+
+    const documentTabHandler = function (e) {
+        if (e.key !== 'Tab' || !modal) return;
+        if (e.tmTabHandled) return;
+        // Document capture acts only when focus / e.target is OUTSIDE every
+        // active trap. In-scope Tab is the element's own wrap (and inner widget
+        // Tab handlers at first/last stop still see it). Returning here is not
+        // an "idempotent wrap": the capture+target pair would otherwise wrap
+        // twice (e.g. -1 item → last, then last → first).
+        if (insideAnyTrap(e.target) || insideAnyTrap(document.activeElement)) return;
+        // Out-of-scope Tab wraps into the TOPMOST modal trap only — highest
+        // seq among modal traps including pending, same rule as modalOwnsEscape.
+        if (!modalOwnsEscape(id)) return;
+        const list = radioGroupTabStops(tabbable(element));
+        if (list.length === 0) { claimTab(e); element.focus(); return; }
+        claimTab(e);
+        (e.shiftKey ? list[list.length - 1] : list[0]).focus();
+    };
     element.addEventListener('keydown', tabHandler);
+    document.addEventListener('keydown', documentTabHandler, true);
 
     // The element last focused INSIDE this trap. A surface outside the trap (an inert-exempt toast
     // container) can take focus and then remove it (a dismissed toast), stranding focus on <body>;
@@ -472,7 +518,7 @@ export function activate(element, id, escapeHandler, closeOnEscape, restoreTarge
         document.addEventListener('keydown', escHandler);
     }
 
-    traps.set(id, { element, tabHandler, focusInHandler, lastFocused: null, escHandler, returnTarget, restoreTarget, modal, seq: inheritedSeq ?? ++escapeClaimSeq });
+    traps.set(id, { element, tabHandler, documentTabHandler, focusInHandler, lastFocused: null, escHandler, returnTarget, restoreTarget, modal, seq: inheritedSeq ?? ++escapeClaimSeq });
     // Marker: "THIS TRAP IS ACTIVE" — activate() ran for `element` (and deactivate() clears it).
     // It is a DIAGNOSTIC/testing signal for trap lifecycle, NOT "Escape is ready": the
     // document-level Escape listener exists only when closeOnEscape AND an escapeHandler were
@@ -744,8 +790,11 @@ export function deactivate(id) {
     traps.delete(id);
     if (trap.element) trap.element.removeAttribute('data-tm-focus-trap-active');
 
-    if (trap.element && trap.tabHandler) {
+    if (trap.tabHandler && trap.element) {
         trap.element.removeEventListener('keydown', trap.tabHandler);
+    }
+    if (trap.documentTabHandler) {
+        document.removeEventListener('keydown', trap.documentTabHandler, true);
     }
     if (trap.element && trap.focusInHandler) {
         trap.element.removeEventListener('focusin', trap.focusInHandler);
@@ -793,6 +842,13 @@ function lockScroll(lock) {
 function focusOf(target) {
     if (!target || target.isConnected === false || typeof target.focus !== 'function') return false;
     try { target.focus(); return true; } catch { return false; }
+}
+
+/** IDREFS restore: accept only a candidate whose focus() actually moved
+ *  document.activeElement. A no-op focus (not focusable) skips to the next id. */
+function focusRestoreCandidate(target) {
+    if (!focusOf(target)) return false;
+    return document.activeElement === target;
 }
 
 /**
@@ -896,6 +952,37 @@ function restorable(target, element) {
     return !(element && typeof element.contains === 'function' && element.contains(target));
 }
 
+/** HTML IDREFS: ASCII whitespace split. Empty tokens dropped. A space inside a former
+ * single-id value is now a list (2.19.0 additive semantic of the existing string). */
+function splitIdrefs(value) {
+    if (!value || typeof value !== 'string') return [];
+    return value.split(/[ \t\n\f\r]+/).filter(Boolean);
+}
+
+/** Resolve one restore id: getElementById, then [data-tm-id]. Skip missing, disconnected,
+ * inside the closing scope, or disabled. tabindex=-1 stays valid (programmatic restore). */
+function resolveRestoreById(id, element) {
+    if (!id) return null;
+    const byId = document.getElementById ? document.getElementById(id) : null;
+    const byData = !byId && document.querySelector
+        ? document.querySelector(`[data-tm-id="${escapeAttr(id)}"]`)
+        : null;
+    const candidate = byId || byData;
+    if (!candidate) return null;
+    if (!restorable(candidate, element)) return null;
+    if (typeof candidate.hasAttribute === 'function' && candidate.hasAttribute('disabled')) return null;
+    return candidate;
+}
+
+/** First live IDREF whose focus() actually took document.activeElement wins. */
+function resolveRestoreByIds(ids, element) {
+    for (const id of ids) {
+        const found = resolveRestoreById(id, element);
+        if (found && focusRestoreCandidate(found)) return found;
+    }
+    return null;
+}
+
 function restoreFocus(trap) {
     // Focus that already sits on a CONNECTED element outside this surface holds: the app (or the
     // user) decided where it belongs — a modal close used to yank it back to the opener even after
@@ -930,21 +1017,18 @@ function restoreFocus(trap) {
 
     if (restorable(trap.restoreTarget, trap.element) && focusOf(trap.restoreTarget)) return;
 
-    const id = dataset ? dataset.restoreTarget : null;
-    const byId = id && document.getElementById ? document.getElementById(id) : null;
-    const byData = !byId && id && document.querySelector
-        ? document.querySelector(`[data-tm-id="${escapeAttr(id)}"]`)
-        : null;
-    if ((restorable(byId, trap.element) && focusOf(byId))
-        || (restorable(byData, trap.element) && focusOf(byData))) return;
+    const ids = splitIdrefs(dataset ? dataset.restoreTarget : null);
+    const named = resolveRestoreByIds(ids, trap.element);
+    if (named) return;
 
-    if (id) {
-        // The named target is not in the DOM (or still disconnected) at deactivate: a host
-        // re-renders the restore row only AFTER the layer closes (a context-menu row refreshed
-        // by the close). Re-resolve it once after the unmount inside a bounded settle window
-        // instead of falling back to the opener immediately — the late target wins over the
-        // opener when it appears, and the opener → body fallback applies when it never does.
-        return scheduleLateRestore(trap, id);
+    if (ids.length > 0) {
+        // None of the IDREFS resolved at deactivate: a host re-renders the restore row only
+        // AFTER the layer closes. Re-resolve the list once after the unmount inside a bounded
+        // settle window instead of falling back to the opener immediately — the first live
+        // late target wins over the opener, and the opener → body fallback applies when none
+        // of the ids ever appear. Caveat vs BeautyFans refocusUntilSettled (~2 s): Tempo's
+        // window stays ~2 rAF / 100 ms (BF-2.19-UPSTREAM-API §3).
+        return scheduleLateRestore(trap, ids);
     }
 
     if (restorable(trap.returnTarget, trap.element) && focusOf(trap.returnTarget)) return;
@@ -966,7 +1050,7 @@ const pendingLateRestores = new Set();
  * wait for the late restore instead of racing it. The window never steals: a focus that moved
  * to a live element outside the closing surface during the wait ends the restore silently.
  */
-function scheduleLateRestore(trap, id) {
+function scheduleLateRestore(trap, ids) {
     let settled = false;
     let frames = 0;
     let backstop = null;
@@ -1009,12 +1093,8 @@ function scheduleLateRestore(trap, id) {
     const attempt = () => {
         if (settled) return;
         if (focusHeldElsewhere()) { cancel(); return; }
-        const byId = document.getElementById ? document.getElementById(id) : null;
-        const byData = !byId && document.querySelector
-            ? document.querySelector(`[data-tm-id="${escapeAttr(id)}"]`)
-            : null;
-        if ((restorable(byId, trap.element) && focusOf(byId))
-            || (restorable(byData, trap.element) && focusOf(byData))) {
+        const named = resolveRestoreByIds(ids, trap.element);
+        if (named) {
             cancel();
             return;
         }

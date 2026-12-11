@@ -1824,6 +1824,64 @@ test('Tab from a focused -1 item moves to the next tab stop in DOM order', () =>
     assert.equal(first.focusCalls, 0);
 });
 
+test('document-capture then element keydown on the same event wraps once (roving -1 before last)', () => {
+    // Dual listeners are NOT an "idempotent wrap": after the first wrap, active
+    // is the last stop, so a second fire would wrap last → first. Capture returns
+    // when the event originated inside this trap, and tmTabHandled short-circuits
+    // the element path if capture already acted.
+    const body = element();
+    const sheet = element(body);
+    const first = element(sheet);
+    const neg = element(sheet);
+    const last = element(sheet);
+    first.getAttribute = n => (n === 'tabindex' ? '0' : null);
+    neg.getAttribute = n => (n === 'tabindex' ? '-1' : null);
+    last.getAttribute = n => (n === 'tabindex' ? '0' : null);
+    sheet.querySelectorAll = () => [first, neg, last];
+    neg.compareDocumentPosition = (other) => (other === last ? 4 : 2);
+    installDom(body);
+    activate(sheet, 'double-tab', null, false, null, true);
+
+    first.focusCalls = 0;
+    last.focusCalls = 0;
+    document.activeElement = neg;
+
+    const tab = { key: 'Tab', shiftKey: false, target: neg, preventDefault() { tab.prevented = true; } };
+    document.dispatch('keydown', tab);
+    sheet.dispatch('keydown', tab);
+
+    assert.equal(tab.prevented, true);
+    assert.equal(last.focusCalls, 1, 'the -1 item walks to the last tab stop once');
+    assert.equal(first.focusCalls, 0, 'a second wrap must not pull last back to first');
+});
+
+test('document-capture then element Shift+Tab on the same event wraps once (roving -1 after first)', () => {
+    const body = element();
+    const sheet = element(body);
+    const first = element(sheet);
+    const neg = element(sheet);
+    const last = element(sheet);
+    first.getAttribute = n => (n === 'tabindex' ? '0' : null);
+    neg.getAttribute = n => (n === 'tabindex' ? '-1' : null);
+    last.getAttribute = n => (n === 'tabindex' ? '0' : null);
+    sheet.querySelectorAll = () => [first, neg, last];
+    neg.compareDocumentPosition = (other) => (other === last ? 4 : 2);
+    installDom(body);
+    activate(sheet, 'double-shift-tab', null, false, null, true);
+
+    first.focusCalls = 0;
+    last.focusCalls = 0;
+    document.activeElement = neg;
+
+    const shiftTab = { key: 'Tab', shiftKey: true, target: neg, preventDefault() { shiftTab.prevented = true; } };
+    document.dispatch('keydown', shiftTab);
+    sheet.dispatch('keydown', shiftTab);
+
+    assert.equal(shiftTab.prevented, true);
+    assert.equal(first.focusCalls, 1, 'Shift+Tab from a -1 item walks to the previous tab stop once');
+    assert.equal(last.focusCalls, 0, 'a second wrap must not pull first back to last');
+});
+
 test('an invalid tabindex value is still a tab stop', () => {
     // Review fix: `Number(ti) >= 0` excluded a NON-NUMERIC tabindex ("auto", garbage) from the
     // cycle — Number('auto') is NaN and NaN >= 0 is false. HTML falls back to 0 for an invalid
@@ -2910,6 +2968,151 @@ test('a late restore never steals a focus the app moved to a live element during
         assert.equal(row.focusCalls, 0, 'the late target must not steal the app-placed focus');
         assert.equal(opener.focusCalls, 0, 'and the opener fallback must not fire either');
         assert.equal(postAction.focusCalls, 0);
+        await late;
+    } finally {
+        delete globalThis.requestAnimationFrame;
+    }
+});
+
+// ── Fáze 3: RestoreFocusTargetId is HTML IDREFS (BF-2.19-UPSTREAM-API §3) ─────
+// ASCII whitespace split; skip missing / disconnected / inside the closing
+// scope / disabled; first live id wins. ElementReference restoreTarget still
+// outranks the id list. Late re-resolve walks the same list.
+
+test('RestoreFocusTargetId IDREFS: first live id wins; missing and disabled are skipped', () => {
+    const body = element();
+    body.focus = () => { body.focusCalls = (body.focusCalls ?? 0) + 1; };
+    const opener = element(body);
+    opener.focus = () => { opener.focusCalls++; };
+    const disabled = element(body);
+    disabled.toggleAttribute('disabled', true);
+    disabled.focus = () => { disabled.focusCalls++; };
+    const live = element(body);
+    live.focus = () => { live.focusCalls++; document.activeElement = live; };
+    const dialog = element(body);
+    dialog.dataset = { restoreTarget: 'gone  disabled-target  live-target' };
+    installDom(body);
+    document.getElementById = (id) => {
+        if (id === 'disabled-target') return disabled;
+        if (id === 'live-target') return live;
+        return null;
+    };
+    document.activeElement = opener;
+    activate(dialog, 'idrefs', null, false, null, true);
+    document.activeElement = body;
+    deactivate('idrefs');
+
+    assert.equal(live.focusCalls, 1, 'the first restorable live IDREF wins');
+    assert.equal(disabled.focusCalls, 0, 'a disabled IDREF is skipped');
+    assert.equal(opener.focusCalls, 0);
+});
+
+test('RestoreFocusTargetId IDREFS: a disconnected or inside-the-scope id is skipped', () => {
+    const body = element();
+    const opener = element(body);
+    opener.focus = () => { opener.focusCalls++; };
+    const inside = element();
+    const dialog = element(body);
+    inside.parent = dialog;
+    dialog.children.push(inside);
+    inside.focus = () => { inside.focusCalls++; };
+    const disconnected = element(body);
+    disconnected.isConnected = false;
+    disconnected.focus = () => { disconnected.focusCalls++; };
+    const live = element(body);
+    live.focus = () => { live.focusCalls++; document.activeElement = live; };
+    dialog.dataset = { restoreTarget: 'inside-id disconnected-id live-id' };
+    installDom(body);
+    document.getElementById = (id) => {
+        if (id === 'inside-id') return inside;
+        if (id === 'disconnected-id') return disconnected;
+        if (id === 'live-id') return live;
+        return null;
+    };
+    document.activeElement = opener;
+    activate(dialog, 'idrefs-skip', null, false, null, true);
+    document.activeElement = body;
+    deactivate('idrefs-skip');
+
+    assert.equal(inside.focusCalls, 0, 'an inside-the-scope IDREF dies with the overlay');
+    assert.equal(disconnected.focusCalls, 0, 'a disconnected IDREF is skipped');
+    assert.equal(live.focusCalls, 1, 'the first live outside IDREF wins');
+});
+
+test('RestoreFocusTargetId IDREFS: data-tm-id is the getElementById fallback', () => {
+    const body = element();
+    const opener = element(body);
+    opener.focus = () => { opener.focusCalls++; };
+    const byData = element(body);
+    byData.focus = () => { byData.focusCalls++; document.activeElement = byData; };
+    const dialog = element(body);
+    dialog.dataset = { restoreTarget: 'tm-row' };
+    installDom(body);
+    document.getElementById = () => null;
+    document.querySelector = (selector) => (
+        selector === '[data-tm-id="tm-row"]' ? byData : null);
+    document.activeElement = opener;
+    activate(dialog, 'idrefs-data', null, false, null, true);
+    document.activeElement = body;
+    deactivate('idrefs-data');
+
+    assert.equal(byData.focusCalls, 1, 'a missing getElementById falls back to [data-tm-id]');
+    assert.equal(opener.focusCalls, 0);
+});
+
+test('RestoreFocusTargetId IDREFS: a candidate whose focus() does not take activeElement is skipped', () => {
+    const body = element();
+    const opener = element(body);
+    opener.focus = () => { opener.focusCalls++; document.activeElement = opener; };
+    const inert = element(body);
+    inert.focus = () => { inert.focusCalls++; /* focus() is a no-op — not focusable */ };
+    const live = element(body);
+    live.focus = () => { live.focusCalls++; document.activeElement = live; };
+    const dialog = element(body);
+    dialog.dataset = { restoreTarget: 'inert-target live-target' };
+    installDom(body);
+    document.getElementById = (id) => {
+        if (id === 'inert-target') return inert;
+        if (id === 'live-target') return live;
+        return null;
+    };
+    document.activeElement = opener;
+    activate(dialog, 'idrefs-not-focusable', null, false, null, true);
+    document.activeElement = body;
+    deactivate('idrefs-not-focusable');
+
+    assert.equal(inert.focusCalls, 1, 'the first IDREF is tried');
+    assert.equal(live.focusCalls, 1, 'a no-op focus() skips to the next live IDREF');
+    assert.equal(document.activeElement, live);
+    assert.equal(opener.focusCalls, 0);
+});
+
+test('RestoreFocusTargetId IDREFS: a late first-id beats the opener inside the settle window', async () => {
+    const body = element();
+    body.focus = () => { body.focusCalls = (body.focusCalls ?? 0) + 1; };
+    const opener = element(body);
+    opener.focus = () => { opener.focusCalls++; };
+    const dialog = element(body);
+    dialog.dataset = { restoreTarget: 'late-row fallback-row' };
+    installDom(body);
+    document.activeElement = opener;
+
+    const frames = [];
+    activate(dialog, 'idrefs-late', null, false, null, true);
+    globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
+    try {
+        document.getElementById = () => null;
+        const late = deactivate('idrefs-late');
+        await Promise.resolve();
+        assert.equal(opener.focusCalls, 0, 'the opener waits while any IDREF is pending');
+
+        const row = element(body);
+        row.focus = () => { row.focusCalls++; document.activeElement = row; };
+        document.getElementById = (id) => (id === 'late-row' ? row : null);
+        frames.shift()();
+
+        assert.equal(row.focusCalls, 1, 'the late-resolved first IDREF wins over the opener');
+        assert.equal(opener.focusCalls, 0);
         await late;
     } finally {
         delete globalThis.requestAnimationFrame;

@@ -33,24 +33,28 @@ opt into hidden `ExposeSemanticsWhileGated` so `role` / `aria-modal` / labelledb
 describedby paint on the first render (including SSR) while the trap is still gated
 (2.19.0, `DIALOG-ARIA-FIRST-RENDER`). A bare inactive `TmFocusScope` does not.
 
-## TmDialog / TmModal parity (`BF-2.17-UPSTREAM-API`)
+## TmDialog / TmModal / TmDrawer parity (`BF-2.17-UPSTREAM-API`, drawer 2.19.0)
 
-| Parameter | `TmDialog` | `TmModal` |
-|-----------|------------|-----------|
-| `AriaLabelledBy` | yes (2.17.0) | yes (2.17.0) |
-| `AriaDescribedBy` | yes, verbatim (2.17.0) | yes, joined with subtitle id |
-| `DialogAttributes` | yes (2.17.0) | yes (2.17.0) |
-| `AdditionalAttributes` target | overlay | overlay |
-| `InitialFocusTargetId` | yes (2.17.0, §13) | yes |
-| `InitialFocusSelector` | yes (2.17.0, §13) | yes |
-| `RestoreFocus` | yes (2.17.0, §13; `true`) | yes (`true`) |
-| `RestoreFocusTargetId` | yes | yes |
-| `OnFocusRestored` | yes (2.17.0) | yes (2.17.0) |
-| `DialogRole` | yes (2.17.0, §13; null keeps `IsDangerous ? alertdialog : dialog`) | yes (`dialog`) |
-| `CloseOnOverlayClick` default | `false` | `true` |
+| Parameter | `TmDialog` | `TmModal` | `TmDrawer` |
+|-----------|------------|-----------|------------|
+| `AriaLabelledBy` | yes (2.17.0) | yes (2.17.0) | generated title id |
+| `AriaDescribedBy` | yes, verbatim (2.17.0) | yes, joined with subtitle id | yes, verbatim (2.19.0) |
+| `DialogAttributes` | yes (2.17.0) | yes (2.17.0) | — (`AdditionalAttributes` on the scope) |
+| `AdditionalAttributes` target | overlay | overlay | focus-scope root |
+| `InitialFocusTargetId` | yes (2.17.0, §13) | yes | yes (2.19.0) |
+| `InitialFocusSelector` | yes (2.17.0, §13) | yes | yes |
+| `RestoreFocus` | yes (2.17.0, §13; `true`) | yes (`true`) | yes (2.19.0; default `true`) |
+| `RestoreFocusTargetId` | yes (IDREFS, 2.19.0) | yes (IDREFS, 2.19.0) | yes (IDREFS, 2.19.0) |
+| `OnFocusRestored` | yes (2.17.0) | yes (2.17.0) | yes (2.19.0) |
+| `DialogRole` | yes (2.17.0, §13; null keeps `IsDangerous ? alertdialog : dialog`) | yes (`dialog`) | `dialog` |
+| `CloseOnOverlayClick` default | `false` | `true` | `true` |
 
-`OnFocusRestored` fires **once per close**, after the trap has deactivated and restored
-focus (`TmFocusScope.OnDeactivated`, which now waits for JS `deactivate`). It is **not**
+`TmDrawer.RestoreFocus` default `true` is additive (2.19.0, `BF-2.19-UPSTREAM-API` §4). `false` stamps `data-restore-focus="false"` on modal **and** inline non-modal drawers.
+
+`OnFocusRestored` fires **once per close**, after the trap has deactivated (and restored
+focus when `RestoreFocus` is true). It still fires when `RestoreFocus` is `false`
+(`TmDrawer` / `TmModal` / `TmDialog` parity), so a host that owns restore can place
+focus from this callback. It is **not**
 raised when the trap never activated — for example the overlay closed before promote
 flipped `ScopeActive`. Escape is the trap's document listener, not `overlay.js`. A gated
 owner (`NoteOpenerOnMount` + `CloseOnEscape`) arms a **pending** document listener in
@@ -77,14 +81,29 @@ Two layered-close behaviours live in `tm-focus-trap.js` `restoreFocus`/`deactiva
   keeps the old "nothing" behaviour even over a modal. A focus the app placed on a live
   element outside the closing layer is never stolen (the same rule the plain restore
   guard applies), and a close with no modal underneath keeps the old "nothing" behaviour.
-- **Late `RestoreFocusTargetId`.** When the named target is disconnected or not yet
-  rendered at `deactivate` (a context-menu row re-rendered only after the layer closes),
-  the module re-resolves it once after the unmount inside a **bounded settle window**
-  (a microtask, then at most ~2 animation frames, never longer than ~100 ms — no
-  unbounded polling). A target that appears wins over the opener; otherwise the opener →
-  body fallback applies. The late resolve never steals a focus that moved to a live
-  element during the window, and `deactivate()` returns the settle promise, so
-  `OnFocusRestored` / `OnDeactivated` fire only after the (late) restore completed.
+- **Late `RestoreFocusTargetId`.** The value is HTML **IDREFS** (ASCII whitespace
+  split `/[ \t\n\f\r]+/` then `filter(Boolean)` — no trim; 2.19.0 additive semantic
+  of the existing `string?`). Per id the module tries `getElementById` then
+  `[data-tm-id]`, skips missing / disconnected / inside the closing scope / disabled /
+  not focusable (`focus()` that does not move `document.activeElement`), and the first
+  live id wins. `ElementReference RestoreFocusTarget`
+  is tried first. When none of the ids resolve at `deactivate` (a context-menu row
+  re-rendered only after the layer closes), the module re-resolves the **list** once
+  after the unmount inside a **bounded settle window** (a microtask, then at most
+  ~2 animation frames, never longer than ~100 ms — no unbounded polling; **not**
+  BeautyFans `refocusUntilSettled` ~2 s). A target that appears wins over the opener;
+  otherwise the opener → body fallback applies. The late resolve never steals a focus
+  that moved to a live element during the window, and `deactivate()` returns the settle
+  promise, so `OnFocusRestored` / `OnDeactivated` fire only after the (late) restore
+  completed. A former single-id that contained a space is now a list.
+
+Tab wrap is a **document-capture** listener (`FOCUS-TRAP-TAB-DOCUMENT-CAPTURE`, 2.19.0)
+so Tab with focus on `<body>` (or any node outside every active trap) still cycles into
+the **topmost** modal trap (highest seq among modal traps including pending, same rule
+as Escape). The element keydown remains as the in-scope wrap. A non-descendant popover
+counts as outside the trap (Fáze 4 will address reparented panels). Inner widget Tab
+handlers at first/last stop are pre-empted by document capture only for out-of-scope
+focus; in-scope they still see the event unless the element wrap claims it.
 
 Fáze 4 measured
 that Tempo does **not** reparent a nested `TmOverlayPanel`: `showPopover()` paints

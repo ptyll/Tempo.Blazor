@@ -31,11 +31,15 @@
                   Class="@RootClass"
                   AriaLabelledBy="@LabelledBy"
                   AriaLabel="@AriaLabel"
+                  AriaDescribedBy="@AriaDescribedBy"
                   AriaBusy="Busy"
                   CloseOnEscape="CloseOnEscape"
                   OnEscape="HandleEscape"
+                  OnDeactivated="OnFocusRestored"
+                  RestoreFocus="@RestoreFocus"
                   RestoreFocusTarget="RestoreFocusTarget"
                   RestoreFocusTargetId="@RestoreFocusTargetId"
+                  InitialFocusTargetId="@InitialFocusTargetId"
                   InitialFocusSelector="@InitialFocusSelector"
                   DataTestId="@DataTestId"
                   AdditionalAttributes="RootAttributes">
@@ -213,17 +217,60 @@
     /// <summary>Additional HTML attributes for the root element.</summary>
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 
-    /// <summary>The element focus returns to when the drawer closes.</summary>
+    /// <summary>
+    /// The element focus returns to when the drawer closes. A target that is disconnected or
+    /// inside this drawer is skipped (it would die with the surface): the restore then falls
+    /// back to the opener. Tried before <see cref="RestoreFocusTargetId"/>.
+    /// </summary>
     [Parameter] public ElementReference? RestoreFocusTarget { get; set; }
 
-    /// <summary>The id of the restore target, for a target rendered outside this drawer.</summary>
+    /// <summary>
+    /// HTML IDREFS of the restore target(s), for targets rendered outside this drawer. Split on
+    /// ASCII whitespace; per id the module tries <c>getElementById</c> then
+    /// <c>[data-tm-id]</c>, skips missing / disconnected / inside-the-drawer / disabled, and
+    /// the first live id wins. A target missing at close is re-resolved once inside a bounded
+    /// settle window (~2 frames / 100 ms). A space in a former single-id value is now a list
+    /// (2.19.0). Same skip rules as <see cref="RestoreFocusTarget"/>.
+    /// </summary>
     [Parameter] public string? RestoreFocusTargetId { get; set; }
+
+    /// <summary>
+    /// Whether the drawer's focus scope restores focus on close. Default <c>true</c> (the opener
+    /// is remembered at activation and focus returns there, or to an explicit restore target).
+    /// Set <c>false</c> when the HOST owns the restore: the scope then renders
+    /// <c>data-restore-focus="false"</c> (modal and inline non-modal alike). A modal close with
+    /// restore off over another modal hands focus to the remaining top modal trap.
+    /// </summary>
+    [Parameter] public bool RestoreFocus { get; set; } = true;
+
+    /// <summary>
+    /// The id of the element that receives focus when the drawer opens. Null keeps the scope
+    /// default — the first focusable. Same name and semantics as
+    /// <c>TmModal.InitialFocusTargetId</c> (2.19.0 drawer parity).
+    /// </summary>
+    [Parameter] public string? InitialFocusTargetId { get; set; }
+
+    /// <summary>
+    /// The id of the element that describes the drawer, wired verbatim to the
+    /// <c>TmFocusScope</c> <c>aria-describedby</c>. Null or whitespace renders no attribute.
+    /// </summary>
+    [Parameter] public string? AriaDescribedBy { get; set; }
+
+    /// <summary>
+    /// Raised once after the drawer closes, after the focus trap has deactivated (and restored
+    /// focus when <see cref="RestoreFocus"/> is true). Still raised when
+    /// <see cref="RestoreFocus"/> is <c>false</c>, so a host that owns restore can place focus
+    /// from this callback (parity with <c>TmModal</c> / <c>TmDialog</c>). Not raised when the
+    /// trap never activated (for example the overlay closed before promote completed). Additive
+    /// (2.19.0); unused, the 2.18 DOM is byte-identical.
+    /// </summary>
+    [Parameter] public EventCallback OnFocusRestored { get; set; }
 
     /// <summary>
     /// A CSS selector resolved inside the scope for the element that receives focus when the
     /// drawer opens (e.g. the first menuitem of a menu sheet, so a menu sheet lands on its
     /// content instead of the header's close action). Null keeps the scope default — the first
-    /// focusable element.
+    /// focusable element. An explicit <see cref="InitialFocusTargetId"/> wins.
     /// </summary>
     [Parameter] public string? InitialFocusSelector { get; set; }
 

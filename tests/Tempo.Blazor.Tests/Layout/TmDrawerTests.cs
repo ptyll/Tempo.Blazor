@@ -276,4 +276,74 @@ public class TmDrawerTests : LocalizationTestBase
         promote.SetVoidResult();
         cut.WaitForAssertion(() => activate.Invocations["activate"].Should().HaveCount(1, "completing the promote is what releases the trap's activation"));
     }
+
+    // ── Overlay a11y parity (2.19.0, BF-2.19-UPSTREAM-API §4) ───────────────
+
+    [Fact]
+    public void RestoreFocus_DefaultsToTrue_AndRendersTheRestoreTarget()
+    {
+        var cut = Render<TmDrawer>(p => p
+            .Add(x => x.IsOpen, true)
+            .Add(x => x.Title, "T")
+            .Add(x => x.RestoreFocusTargetId, "grid-root")
+            .AddChildContent("Content"));
+
+        var scope = cut.Find(".tm-focus-scope");
+        scope.GetAttribute("data-restore-target").Should().Be("grid-root");
+        scope.HasAttribute("data-restore-focus").Should().BeFalse(
+            "the default restore path is byte-identical to the pre-existing contract");
+    }
+
+    [Fact]
+    public void RestoreFocus_False_StampsDataRestoreFocusFalse_OnModalAndInline()
+    {
+        var modal = Render<TmDrawer>(p => p
+            .Add(x => x.IsOpen, true)
+            .Add(x => x.Modal, true)
+            .Add(x => x.RestoreFocus, false)
+            .Add(x => x.RestoreFocusTargetId, "grid-root")
+            .AddChildContent("Content"));
+
+        var modalScope = modal.Find(".tm-focus-scope");
+        modalScope.GetAttribute("data-restore-focus").Should().Be("false");
+        modalScope.HasAttribute("data-restore-target").Should().BeFalse(
+            "the host that switched the restore off owns the destination");
+
+        var inline = Render<TmDrawer>(p => p
+            .Add(x => x.IsOpen, true)
+            .Add(x => x.Modal, false)
+            .Add(x => x.RestoreFocus, false)
+            .Add(x => x.RestoreFocusTargetId, "grid-root")
+            .AddChildContent("Content"));
+
+        inline.Find(".tm-focus-scope").GetAttribute("data-restore-focus").Should().Be("false",
+            "an inline non-modal drawer stamps the same data-restore-focus as a modal one");
+    }
+
+    [Fact]
+    public void InitialFocusTargetId_AndAriaDescribedBy_ForwardToTheScope()
+    {
+        var cut = Render<TmDrawer>(p => p
+            .Add(x => x.IsOpen, true)
+            .Add(x => x.Title, "Filters")
+            .Add(x => x.InitialFocusTargetId, "drawer-search")
+            .Add(x => x.AriaDescribedBy, "drawer-hint")
+            .AddChildContent("<input id=\"drawer-search\" /><p id=\"drawer-hint\">hint</p>"));
+
+        var scope = cut.Find(".tm-focus-scope");
+        scope.GetAttribute("data-initial-focus").Should().Be("drawer-search");
+        scope.GetAttribute("aria-describedby").Should().Be("drawer-hint");
+    }
+
+    [Fact]
+    public void RestoreFocusTargetId_Idrefs_PassThroughAsTheRawString()
+    {
+        var cut = Render<TmDrawer>(p => p
+            .Add(x => x.IsOpen, true)
+            .Add(x => x.RestoreFocusTargetId, "gone live-target")
+            .AddChildContent("Content"));
+
+        cut.Find(".tm-focus-scope").GetAttribute("data-restore-target").Should().Be("gone live-target",
+            "C# keeps the IDREFS string; JS splits it");
+    }
 }

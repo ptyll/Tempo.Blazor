@@ -6,7 +6,8 @@ the internal `Tempo.Blazor.Helpers.FocusTrap`, which stays internal because a he
 
 ## What the scope does
 
-Wrap content in it and it traps Tab and Shift+Tab inside, moves initial focus in on activation,
+Wrap content in it and it traps Tab and Shift+Tab inside (document-capture since 2.19.0,
+so Tab still wraps when focus has fallen to `<body>`), moves initial focus in on activation,
 restores focus on deactivation, and marks the background `inert` while it is modal. Only the
 innermost active scope handles Tab, and only the topmost one handles Escape. A gated
 owner that notes the opener on mount (`NoteOpenerOnMount`) and closes on Escape also
@@ -70,7 +71,8 @@ the labelled-by wiring — is markup the scope renders.
 `OnDeactivated` fires **after** that restore. On unmount (`DisposeAsync`) the scope disposes the
 trap (JS `deactivate`) first and only then raises the callback — a host that used to wait on
 `OnDeactivated` and still found focus on the dying surface was racing the old order.
-`TmDialog` / `TmModal` expose the same moment as additive `OnFocusRestored` (2.17.0). The
+`TmDialog` / `TmModal` expose the same moment as additive `OnFocusRestored` (2.17.0);
+`TmDrawer` gained the same callback in 2.19.0 (default `RestoreFocus=true`). The
 callback is skipped when the trap never activated (close before `Active`).
 
 **Layered closes (2.17.0, §13).** Two more restore behaviours live in the module's
@@ -83,11 +85,16 @@ callback is skipped when the trap never activated (close before `Active`).
   closed with `RestoreFocus=false` focuses nothing even over a modal. A focus the app placed on
   a live element outside is never stolen, and with no modal underneath nothing is focused (the
   old behaviour).
-- A `RestoreFocusTargetId` whose target is disconnected or not yet rendered at `deactivate` (a
-  row the host re-renders only after the layer closes) is re-resolved once after the unmount inside
-  a bounded settle window (a microtask, then at most ~2 frames / ~100 ms). A target that appears
-  wins over the opener; otherwise the opener → body fallback applies. `deactivate()` returns the
-  settle promise, so `OnDeactivated` / `OnFocusRestored` fire only after the late restore finished.
+- A `RestoreFocusTargetId` is HTML **IDREFS** (ASCII whitespace split; 2.19.0). Per id:
+  `getElementById` then `[data-tm-id]`; skip missing / disconnected / inside the closing
+  scope / disabled; first live wins. `RestoreFocusTarget` (ElementReference) is tried first.
+  When none of the ids are in the DOM at `deactivate` (a row the host re-renders only after
+  the layer closes) the list is re-resolved once after the unmount inside a bounded settle
+  window (a microtask, then at most ~2 frames / ~100 ms — not BeautyFans' ~2 s
+  `refocusUntilSettled`). A target that appears wins over the opener; otherwise the opener
+  → body fallback applies. `deactivate()` returns the settle promise, so `OnDeactivated` /
+  `OnFocusRestored` fire only after the late restore finished. A former single-id that
+  contained a space is now a list.
 
 ## Initial focus in TmDialog
 

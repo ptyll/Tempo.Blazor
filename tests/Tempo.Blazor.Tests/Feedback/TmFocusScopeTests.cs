@@ -116,6 +116,18 @@ public class TmFocusScopeTests : LocalizationTestBase
     }
 
     [Fact]
+    public void RestoreFocusTargetId_Idrefs_PassThroughAsTheRawString()
+    {
+        var cut = Render<TmFocusScope>(p => p
+            .Add(s => s.Active, true)
+            .Add(s => s.RestoreFocusTargetId, "gone  live-target")
+            .AddChildContent("<button>Save</button>"));
+
+        cut.Find(".tm-focus-scope").GetAttribute("data-restore-target").Should().Be("gone  live-target",
+            "C# keeps the IDREFS string; JS splits ASCII whitespace");
+    }
+
+    [Fact]
     public void LabelledBy_WiresTheAccessibleName()
     {
         var cut = Render<TmFocusScope>(p => p

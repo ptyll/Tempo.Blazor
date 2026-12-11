@@ -207,7 +207,7 @@
       "name": "RestoreFocusTargetId",
       "type": "string?",
       "isRequired": false,
-      "description": "The id of the restore target, for a target rendered outside the modal. Same skip rules as RestoreFocusTarget: a disconnected or inside-the-modal target falls back to the opener."
+      "description": "HTML IDREFS of the restore target(s), for targets rendered outside the modal. Split on ASCII whitespace; per id the module tries getElementById then [data-tm-id], skips missing / disconnected / inside-the-modal / disabled, and the first live id wins. A missing target is re-resolved once inside a bounded settle window (~2 frames / 100 ms). A space in a former single-id value is now a list (2.19.0). Same skip rules as RestoreFocusTarget."
     },
     {
       "name": "RestoreFocus",

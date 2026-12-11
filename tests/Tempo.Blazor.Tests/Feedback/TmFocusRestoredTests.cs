@@ -4,15 +4,17 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Tempo.Blazor.Abstractions.Layout;
 using Tempo.Blazor.Components.Feedback;
+using Tempo.Blazor.Components.Layout;
 using Tempo.Blazor.Tests.Localization;
 
 namespace Tempo.Blazor.Tests.Feedback;
 
 /// <summary>
 /// BeautyFans handoff N2 (plan bcf58df8 Fáze 3, decision <c>BF-2.17-UPSTREAM-API</c> §4).
-/// <c>OnFocusRestored</c> on <see cref="TmDialog"/> and <see cref="TmModal"/> fires once per
-/// close AFTER the trap has deactivated and restored focus, and is not raised when the trap
-/// never activated (promote still pending, or never shown as Active).
+/// <c>OnFocusRestored</c> on <see cref="TmDialog"/>, <see cref="TmModal"/> and
+/// <see cref="TmDrawer"/> fires once per close AFTER the trap has deactivated and restored
+/// focus, and is not raised when the trap never activated (promote still pending, or never
+/// shown as Active). Overlay a11y parity (2.19.0) for the drawer.
 /// </summary>
 public class TmFocusRestoredTests : LocalizationTestBase
 {
@@ -247,6 +249,95 @@ public class TmFocusRestoredTests : LocalizationTestBase
 
         cut.Instance.Restored.Should().Be(1,
             "unmounting an open modal raises OnFocusRestored exactly once after trap dispose");
+    }
+
+    [Fact]
+    public void TmDrawer_ClosingAfterTrapActivated_RaisesOnFocusRestored_Once_AfterDeactivate()
+    {
+        var trap = SetupPromotedTrap(out var activate);
+        var restored = 0;
+        var deactivatesSeen = -1;
+
+        var cut = Render<TmDrawer>(p => p
+            .Add(d => d.IsOpen, true)
+            .Add(d => d.Title, "Focus restored")
+            .Add(d => d.LayoutMode, TmLayoutMode.Desktop)
+            .Add(d => d.OnFocusRestored, EventCallback.Factory.Create(this, () =>
+            {
+                deactivatesSeen = trap.Invocations.Count(i => i.Identifier == "deactivate");
+                restored++;
+            }))
+            .AddChildContent("<p>content</p>"));
+        cut.WaitForAssertion(() => activate.Invocations["activate"].Should().HaveCount(1));
+
+        cut.InvokeAsync(async () => await cut.Instance.SetParametersAsync(
+            ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(TmDrawer.IsOpen)] = false })))
+            .GetAwaiter().GetResult();
+        cut.WaitForAssertion(() => restored.Should().Be(1,
+            "OnFocusRestored fires once per close after the trap restored focus"));
+
+        deactivatesSeen.Should().BeGreaterThan(0,
+            "OnFocusRestored must wait until JS deactivate (focus restore) has finished");
+        restored.Should().Be(1);
+    }
+
+    [Fact]
+    public void TmDrawer_RestoreFocusFalse_StillRaisesOnFocusRestored()
+    {
+        var trap = SetupPromotedTrap(out var activate);
+        var restored = 0;
+        var deactivatesSeen = -1;
+
+        var cut = Render<TmDrawer>(p => p
+            .Add(d => d.IsOpen, true)
+            .Add(d => d.RestoreFocus, false)
+            .Add(d => d.Title, "Host-owned restore")
+            .Add(d => d.LayoutMode, TmLayoutMode.Desktop)
+            .Add(d => d.OnFocusRestored, EventCallback.Factory.Create(this, () =>
+            {
+                deactivatesSeen = trap.Invocations.Count(i => i.Identifier == "deactivate");
+                restored++;
+            }))
+            .AddChildContent("<p>content</p>"));
+        cut.WaitForAssertion(() => activate.Invocations["activate"].Should().HaveCount(1));
+
+        cut.InvokeAsync(async () => await cut.Instance.SetParametersAsync(
+            ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(TmDrawer.IsOpen)] = false })))
+            .GetAwaiter().GetResult();
+        cut.WaitForAssertion(() => restored.Should().Be(1,
+            "OnFocusRestored still fires when RestoreFocus=false so the host can place focus"));
+
+        deactivatesSeen.Should().BeGreaterThan(0);
+        restored.Should().Be(1);
+    }
+
+    [Fact]
+    public void TmDrawer_NeverActivated_DoesNotRaiseOnFocusRestored()
+    {
+        var top = JSInterop.SetupModule(TopLayerModule);
+        var promote = top.SetupVoid("promote", _ => true);
+        var trap = JSInterop.SetupModule(FocusTrapModule);
+        trap.SetupVoid("noteReturnTarget", _ => true).SetVoidResult();
+        var activate = trap.SetupVoid("activate", _ => true).SetVoidResult();
+
+        var restored = 0;
+        var cut = Render<TmDrawer>(p => p
+            .Add(d => d.IsOpen, true)
+            .Add(d => d.Modal, true)
+            .Add(d => d.Title, "Never activated")
+            .Add(d => d.LayoutMode, TmLayoutMode.Desktop)
+            .Add(d => d.OnFocusRestored, EventCallback.Factory.Create(this, () => restored++))
+            .AddChildContent("<p>content</p>"));
+
+        activate.Invocations["activate"].Should().BeEmpty(
+            "the trap must not activate while promote is still pending");
+
+        cut.InvokeAsync(async () => await cut.Instance.SetParametersAsync(
+            ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(TmDrawer.IsOpen)] = false })))
+            .GetAwaiter().GetResult();
+
+        restored.Should().Be(0, "OnFocusRestored is not raised when the trap never activated");
+        promote.SetVoidResult();
     }
 
     private sealed class ModalEscapeHost : ComponentBase

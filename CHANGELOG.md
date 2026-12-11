@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+### Fixed - overlay Tab trap on document capture (2.19.0)
+
+- **Tab wrap** in `tm-focus-trap.js` is now a **document-capture** listener (`FOCUS-TRAP-TAB-DOCUMENT-CAPTURE`). Tab with focus on `<body>` (or any node outside every active trap) wraps into the **topmost** modal trap (highest seq among modal traps including pending) instead of leaving the overlay (UC-SUB-006). The element keydown remains as the in-scope wrap. Capture returns when focus/`e.target` sits inside any trap so a capture+target pair cannot wrap twice (`tmTabHandled`).
+
+### Breaking / Migration – document-capture Tab wrap (2.19.0)
+
+- **Before:** Tab with focus on `<body>` or any node outside the overlay escaped the trap (or a host shim such as `installDialogTabWrap` pulled it back). Inner widget Tab handlers at first/last stop always saw the event.
+- **After:** Tab from body / outside every active trap wraps into the topmost modal. Drop host shims like `installDialogTabWrap`. Inner widget Tab handlers at first/last stop are pre-empted only for out-of-scope focus; in-scope they still see the event unless the element wrap claims it.
+
+### Added - TmDrawer overlay a11y parity and RestoreFocusTargetId IDREFS (2.19.0)
+
+- **`TmDrawer.RestoreFocus`** (additive, default `true`). `false` stamps `data-restore-focus="false"` on modal **and** inline non-modal drawers; a modal close with restore off over another modal hands focus to the remaining top modal trap.
+- **Parity parameters** on `TmDrawer`: `InitialFocusTargetId`, `AriaDescribedBy`, `OnFocusRestored` (fires once after deactivate when the trap activated — including when `RestoreFocus=false`, so a host that owns restore can place focus from this callback; same forwarding as `TmModal`/`TmDialog`).
+- **`RestoreFocusTargetId` is HTML IDREFS** on `TmFocusScope` / `TmDialog` / `TmModal` / `TmDrawer` (additive semantic of the existing `string?`). Split on ASCII whitespace (`/[ \t\n\f\r]+/` then `filter(Boolean)`); per id: `getElementById` then `[data-tm-id]`; skip missing / disconnected / inside the closing scope / disabled / not focusable; first live wins. `RestoreFocusTarget` (ElementReference) is tried first. Late re-resolve of the **list** stays the bounded ~2 rAF / 100 ms window (not BeautyFans `refocusUntilSettled` ~2 s).
+- Demo: `/modal-dialog` drawer RestoreFocus=false fixture (host places focus on a visible target from `OnFocusRestored`) and multi-id restore. Docs: [docs/overlays.md](docs/overlays.md), [docs/focus-scope-migration.md](docs/focus-scope-migration.md).
+
+### Breaking / Migration - RestoreFocusTargetId IDREFS (2.19.0)
+
+- **Before:**
+```razor
+<TmDialog RestoreFocusTargetId="row 7" />
+```
+- **After:** the same string is a list of ids (`row` then `7`). Use an id without spaces, or an explicit list:
+```razor
+<TmDialog RestoreFocusTargetId="row-7" />
+<!-- or -->
+<TmDialog RestoreFocusTargetId="primary fallback" />
+```
+- Default `TmDrawer.RestoreFocus=true` is additive (byte-identical DOM when unset).
+
 ### Added - overlay Busy lock and first-render dialog ARIA (2.19.0)
 
 - **`Busy` (additive)** on `TmDialog`, `TmModal` and `TmDrawer` (default `false`). While true, Escape / overlay click / swipe / the built-in close button no-op, default-footer Cancel is disabled, OK is loading, and `aria-busy="true"` is stamped on the `TmFocusScope` root — including while the promote gate still holds `Active` false. False omits the attribute (never `"false"`). Tempo does not announce; the host supplies an inner `role=status` / `aria-live`. One C# choke point per overlay; the host still drops `Show` / `IsOpen`.

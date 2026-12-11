@@ -282,9 +282,12 @@
     [Parameter] public ElementReference? RestoreFocusTarget { get; set; }
 
     /// <summary>
-    /// The id of the restore target, for a target rendered outside this dialog. Same skip rules as
-    /// <see cref="RestoreFocusTarget"/>: a disconnected or inside-the-dialog target falls back to
-    /// the opener.
+    /// HTML IDREFS of the restore target(s), for targets rendered outside this dialog. Split on
+    /// ASCII whitespace; per id the module tries <c>getElementById</c> then
+    /// <c>[data-tm-id]</c>, skips missing / disconnected / inside-the-dialog / disabled, and the
+    /// first live id wins. A target missing at close is re-resolved once inside a bounded settle
+    /// window (~2 frames / 100 ms). A space in a former single-id value is now a list (2.19.0).
+    /// Same skip rules as <see cref="RestoreFocusTarget"/>.
     /// </summary>
     [Parameter] public string? RestoreFocusTargetId { get; set; }
 

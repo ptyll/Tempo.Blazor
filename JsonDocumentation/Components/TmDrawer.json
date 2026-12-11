@@ -154,13 +154,38 @@
       "name": "RestoreFocusTargetId",
       "type": "string?",
       "isRequired": false,
-      "description": "The id of the restore target. Same skip rules as RestoreFocusTarget: a disconnected or inside-the-drawer target falls back to the opener."
+      "description": "HTML IDREFS of the restore target(s). Split on ASCII whitespace; per id the module tries getElementById then [data-tm-id], skips missing / disconnected / inside-the-drawer / disabled, and the first live id wins. A missing target is re-resolved once inside a bounded settle window (~2 frames / 100 ms). A space in a former single-id value is now a list (2.19.0). Same skip rules as RestoreFocusTarget."
+    },
+    {
+      "name": "RestoreFocus",
+      "type": "bool",
+      "isRequired": false,
+      "default": "true",
+      "description": "Whether the drawer's focus scope restores focus on close. Default true (the opener is remembered at activation and focus returns there, or to an explicit restore target). Set false when the HOST owns the restore: the scope then renders data-restore-focus=\"false\" (modal and inline non-modal alike). A modal close with restore off over another modal hands focus to the remaining top modal trap. Overlay a11y parity (2.19.0)."
+    },
+    {
+      "name": "InitialFocusTargetId",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The id of the element that receives focus when the drawer opens. Null keeps the first focusable. Same name and semantics as TmModal.InitialFocusTargetId (2.19.0 drawer parity)."
+    },
+    {
+      "name": "AriaDescribedBy",
+      "type": "string?",
+      "isRequired": false,
+      "description": "The id of the element that describes the drawer, wired verbatim to the TmFocusScope aria-describedby. Null or whitespace renders no attribute. Overlay a11y parity (2.19.0)."
+    },
+    {
+      "name": "OnFocusRestored",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised once after the drawer closes, after the focus trap has deactivated (and restored focus when RestoreFocus is true). Still raised when RestoreFocus is false, so a host that owns restore can place focus from this callback (parity with TmModal / TmDialog). Not raised when the trap never activated (for example the overlay closed before promote completed). Additive (2.19.0)."
     },
     {
       "name": "InitialFocusSelector",
       "type": "string?",
       "isRequired": false,
-      "description": "A CSS selector resolved inside the scope for the element that receives focus when the drawer opens (e.g. the first menuitem of a menu sheet). Null keeps the default first focusable (since 2.9.1)."
+      "description": "A CSS selector resolved inside the scope for the element that receives focus when the drawer opens (e.g. the first menuitem of a menu sheet). Null keeps the default first focusable (since 2.9.1). An explicit InitialFocusTargetId wins."
     },
     {
       "name": "SwipeToDismiss",
