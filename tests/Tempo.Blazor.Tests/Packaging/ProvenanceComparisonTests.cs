@@ -247,7 +247,8 @@ public class ProvenanceComparisonTests
         // tm-accordion.test.mjs (plan 146c7e1b phase 44: the accordion DOM-order module) — one more excluded file.
         // tm-textarea-expand.test.mjs (plan 146c7e1b phase 57: the TmTextArea AllowExpand caret module) — one more excluded file.
         // scheduler-user-scroll.test.mjs (plan bcf58df8 phase 12: the RescrollOnEventsLoaded user-scroll guard) — one more excluded file.
-        denominator.PackExcludedFiles.Should().Be(47);
+        // tm-focus-trap.tab-document-capture.test.mjs (plan 48c82ec9 Fáze 1 red repro) — one more excluded file.
+        denominator.PackExcludedFiles.Should().Be(48);
     }
 
     /// <summary>
