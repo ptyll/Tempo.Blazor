@@ -1455,6 +1455,7 @@ public abstract class LocalizationTestBase : BunitContext
         // TmTagPicker
         ["TmTagPicker_Search"]    = "Search tags...",
         ["TmTagPicker_DropdownTitle"] = "Available tags",
+        ["TmTagPicker_ListboxLabel"] = "Matching tags",
         ["TmTagPicker_CreateNew"] = "Create \"{0}\"",
         ["TmTagPicker_NoTags"]    = "No tags found",
         ["TmTagPicker_AddTag"]    = "Add tag",
@@ -8051,6 +8052,7 @@ public abstract class LocalizationTestBase : BunitContext
         // TmTagPicker
         ["TmTagPicker_Search"]    = "Hledat štítky...",
         ["TmTagPicker_DropdownTitle"] = "Dostupné štítky",
+        ["TmTagPicker_ListboxLabel"] = "Vyhovující štítky",
         ["TmTagPicker_CreateNew"] = "Vytvořit „{0}“",
         ["TmTagPicker_NoTags"]    = "Žádné štítky",
         ["TmTagPicker_AddTag"] = "Přidat štítek",

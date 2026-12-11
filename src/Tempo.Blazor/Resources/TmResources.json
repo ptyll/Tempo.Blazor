@@ -5931,6 +5931,7 @@
   "TmTagPicker_NoTags": "No tags found",
   "TmTagPicker_Search": "Search tags...",
   "TmTagPicker_DropdownTitle": "Available tags",
+  "TmTagPicker_ListboxLabel": "Matching tags",
   "TmTimePicker_Clear": "Clear",
   "TmTimePicker_Hours": "Hours",
   "TmTimePicker_Minutes": "Minutes",

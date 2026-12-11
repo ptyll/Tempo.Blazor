@@ -20,16 +20,13 @@ file record TestTag(string Id, string Name, string Color) : ITag;
 /// </summary>
 public class TmTagPickerAllowCreateAriaTests : LocalizationTestBase
 {
-    private const string SkipUntilPhase5 =
-        "Fáze 5 (5e00e4e6): TagPicker AllowCreate panel role=dialog, combobox outside listbox, create row role=option; un-skip in inputs/TagPicker/ImmediateByDefault phase";
-
     private static List<ITag> AllTags =>
     [
         new TestTag("t1", "Bug", "#ef4444"),
         new TestTag("t2", "Feature", "#3b82f6"),
     ];
 
-    [Fact(Skip = SkipUntilPhase5)]
+    [Fact]
     public void AllowCreate_Panel_IsDialog_SearchIsNotInsideListbox()
     {
         var cut = OpenAllowCreate();
@@ -46,7 +43,7 @@ public class TmTagPickerAllowCreateAriaTests : LocalizationTestBase
             "variant (a): the combobox/search input must not be a child of role=listbox (axe aria-required-children)");
     }
 
-    [Fact(Skip = SkipUntilPhase5)]
+    [Fact]
     public void AllowCreate_Combobox_WiresListboxAndActivedescendant()
     {
         var cut = OpenAllowCreate();
@@ -64,7 +61,7 @@ public class TmTagPickerAllowCreateAriaTests : LocalizationTestBase
         search.GetAttribute("aria-autocomplete").Should().Be("list");
         search.GetAttribute("aria-label").Should().NotBeNullOrWhiteSpace();
         search.HasAttribute("aria-activedescendant").Should().BeFalse(
-            "no option is focused until ArrowDown; the attribute is absent, not empty");
+            "opening leaves no highlight until the user types a match or presses ArrowDown");
 
         var options = listbox.QuerySelectorAll("[role='option']");
         options.Should().HaveCount(2);
@@ -72,7 +69,7 @@ public class TmTagPickerAllowCreateAriaTests : LocalizationTestBase
         options[1].Id.Should().Be(listboxId[..^"-listbox".Length] + "-opt-1");
     }
 
-    [Fact(Skip = SkipUntilPhase5)]
+    [Fact]
     public void AllowCreate_CreateRow_HasRoleOption_Last_WithGeneratedId()
     {
         var cut = OpenAllowCreate();
@@ -80,7 +77,7 @@ public class TmTagPickerAllowCreateAriaTests : LocalizationTestBase
 
         var listbox = cut.Find("[role='listbox']");
         var options = listbox.QuerySelectorAll("[role='option']");
-        options.Should().HaveCount(3);
+        options.Should().HaveCount(1, "a query that matches nothing shows only the create row");
         var create = options[^1];
         create.ClassList.Should().Contain("tm-tag-create-option");
         create.GetAttribute("role").Should().Be("option",
@@ -88,7 +85,7 @@ public class TmTagPickerAllowCreateAriaTests : LocalizationTestBase
         create.Id.Should().Be(listbox.GetAttribute("id")![..^"-listbox".Length] + "-opt-create");
     }
 
-    [Fact(Skip = SkipUntilPhase5)]
+    [Fact]
     public void AllowCreate_Keyboard_MirrorsMultiSelect()
     {
         var created = (string?)null;
@@ -105,18 +102,30 @@ public class TmTagPickerAllowCreateAriaTests : LocalizationTestBase
         var listbox = cut.Find("[role='listbox']");
         var prefix = listbox.GetAttribute("id")![..^"-listbox".Length];
         search.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
-        search.GetAttribute("aria-activedescendant").Should().Be(prefix + "-opt-0");
-        search.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
-        search.GetAttribute("aria-activedescendant").Should().Be(prefix + "-opt-1");
-        search.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
         search.GetAttribute("aria-activedescendant").Should().Be(prefix + "-opt-create",
-            "ArrowDown includes the create row last");
+            "a no-match query has only the create row, so the first ArrowDown lands on it");
         search.KeyDown(new KeyboardEventArgs { Key = "Enter" });
         created.Should().Be("NewTag");
 
         cut.Find(".tm-tag-picker-trigger").Click();
         cut.Find(".tm-tag-picker-search").KeyDown(new KeyboardEventArgs { Key = "Escape" });
-        cut.FindAll(".tm-tag-picker-dropdown").Should().BeEmpty("Escape closes the panel");
+        cut.FindAll(".tm-tag-picker-dropdown").Should().HaveCount(1,
+            "a bubbled Escape keydown is not the dismissal path — overlay.js owns it");
+    }
+
+    [Fact]
+    public async Task AllowCreate_JsEscapeDismissal_ClosesWithoutBlazorTriggerFocus()
+    {
+        var cut = OpenAllowCreate();
+        cut.WaitForAssertion(() =>
+            JSInterop.Invocations.Count(i => i.Identifier == FocusInvocation).Should().Be(1));
+
+        var overlay = cut.FindComponent<Tempo.Blazor.Components.Overlay.TmOverlayPanel>();
+        await cut.InvokeAsync(() => overlay.Instance.NotifyDismissedAsync("escape"));
+
+        cut.FindAll(".tm-tag-picker-dropdown").Should().BeEmpty();
+        JSInterop.Invocations.Count(i => i.Identifier == FocusInvocation).Should().Be(1,
+            "overlay.js already restored the trigger; Blazor must not focus a second time");
     }
 
     [Fact]
@@ -134,6 +143,8 @@ public class TmTagPickerAllowCreateAriaTests : LocalizationTestBase
         dropdown.GetAttribute("aria-multiselectable").Should().Be("true");
         cut.FindAll(".tm-tag-picker-search").Should().BeEmpty();
     }
+
+    private const string FocusInvocation = "Blazor._internal.domWrapper.focus";
 
     private IRenderedComponent<TmTagPicker> OpenAllowCreate()
     {

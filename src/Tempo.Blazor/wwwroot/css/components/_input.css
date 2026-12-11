@@ -291,6 +291,9 @@
   appearance: none;
   -webkit-appearance: none;
   cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   transition: border-color var(--tm-transition-fast), box-shadow var(--tm-transition-fast);
 }
 .tm-select:focus   { outline: 2px solid transparent; border-color: var(--tm-border-color-focus); box-shadow: var(--tm-focus-ring); }

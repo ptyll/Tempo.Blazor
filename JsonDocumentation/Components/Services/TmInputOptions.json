@@ -1,0 +1,18 @@
+{
+  "kind": "Record",
+  "category": "Services",
+  "namespace": "Tempo.Blazor.Services",
+  "description": "Host-wide defaults for text inputs. Additive; null means not set. Configure through services.Configure<TmInputOptions> or wrap a tree in TmInputOptionsProvider. ImmediateByDefault true commits TmTextInput and TmTextArea on every input event; false commits on change/blur; null leaves each component's own fallback.",
+  "packageId": "Tempo.Blazor",
+  "sourcePath": "src/Tempo.Blazor/Services/TmInputOptions.cs",
+  "documentationStatus": "authored",
+  "members": [
+    {
+      "name": "ImmediateByDefault",
+      "kind": "Property",
+      "type": "bool?",
+      "description": "When true, text inputs commit on every input event. When false, they commit on change/blur. Null (the default) leaves each component's own fallback (TmTextInput true, TmTextArea false)."
+    }
+  ],
+  "itemName": "TmInputOptions"
+}

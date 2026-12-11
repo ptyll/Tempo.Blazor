@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Tempo.Blazor.Components.DataDisplay;
 using Tempo.Blazor.Components.Diagram.Services;
 using Tempo.Blazor.Components.Diagram.Stencils;
@@ -31,6 +32,7 @@ public sealed class ServiceCollectionExtensionsPhase1Tests
         provider.GetRequiredService<ThemeService>().Should().NotBeNull();
         provider.GetRequiredService<ToastService>().Should().NotBeNull();
         provider.GetRequiredService<DragDropService>().Should().NotBeNull();
+        provider.GetRequiredService<IOptions<TmInputOptions>>().Value.ImmediateByDefault.Should().BeNull();
         provider.GetService<WireframeComponentRegistry>().Should().BeNull();
         provider.GetService<DiagramStencilRegistry>().Should().BeNull();
         provider.GetService<ModelingNotationProfileRegistry>().Should().BeNull();

@@ -5990,6 +5990,7 @@
   "TmTagPicker_NoTags": "Aucune étiquette trouvée",
   "TmTagPicker_Search": "Rechercher des étiquettes...",
   "TmTagPicker_DropdownTitle": "Étiquettes disponibles",
+  "TmTagPicker_ListboxLabel": "Étiquettes correspondantes",
   "TmTimePicker_Clear": "Effacer",
   "TmTimePicker_Hours": "Heures",
   "TmTimePicker_Minutes": "Minutes",

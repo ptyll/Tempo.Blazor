@@ -22,6 +22,7 @@ public static class ServiceCollectionExtensions
     ///   <item><description><see cref="ThemeService"/>: Scoped (per-circuit in Server mode, per-tab in WASM)</description></item>
     ///   <item><description><see cref="ToastService"/>: Scoped (per-circuit in Server mode, per-tab in WASM)</description></item>
     ///   <item><description><see cref="DragDropService"/>: Scoped drag/drop state shared by core components</description></item>
+    ///   <item><description><see cref="TmInputOptions"/>: Options pattern (<c>IOptions&lt;TmInputOptions&gt;</c>); configure with <c>services.Configure&lt;TmInputOptions&gt;</c>. Null until configured — each text input keeps its own fallback.</description></item>
     /// </list>
     ///
     /// Add this call to your Blazor Program.cs:
@@ -106,6 +107,11 @@ public static class ServiceCollectionExtensions
 
         // Notification system.
         services.TryAddSingleton<ITmNotificationService, NoOpNotificationService>();
+
+        // Host-wide text-input commit default (ImmediateByDefault). Null until Configure<>.
+        // AddOptions so IOptions<TmInputOptions> resolves; bUnit hosts that skip AddTempoBlazor
+        // still work because TmTextInput / TmTextArea inject it optionally via GetService.
+        services.AddOptions<TmInputOptions>();
 
         return services;
     }

@@ -23000,6 +23000,34 @@
           ]
         },
         {
+          "itemName": "TmInputOptionsProvider",
+          "kind": "Component",
+          "category": "Inputs",
+          "namespace": "Tempo.Blazor.Components.Inputs",
+          "description": "Cascading provider of TmInputOptions.ImmediateByDefault for a subtree of TmTextInput / TmTextArea. IsFixed=false so a runtime change re-renders consumers. Nested CascadingValue always shadows; ImmediateByDefault=null passes the outer cascade.",
+          "packageId": "Tempo.Blazor",
+          "sourcePath": "src/Tempo.Blazor/Components/Inputs/TmInputOptionsProvider.razor",
+          "documentationStatus": "merged",
+          "requiredImports": [
+            "@using Tempo.Blazor.Components.Inputs"
+          ],
+          "parameters": [
+            {
+              "name": "ChildContent",
+              "type": "RenderFragment?",
+              "isRequired": false,
+              "description": "Content whose descendant text inputs pick up this default."
+            },
+            {
+              "name": "ImmediateByDefault",
+              "type": "bool?",
+              "isRequired": false,
+              "description": "When true, descendant TmTextInput / TmTextArea commit on every input event. When false, they commit on change/blur. Null (the default) passes through the outer cascade.",
+              "default": "null"
+            }
+          ]
+        },
+        {
           "itemName": "TmMaskedTextBox",
           "kind": "Component",
           "category": "Inputs",
@@ -25484,7 +25512,14 @@
               "name": "Immediate",
               "type": "bool",
               "isRequired": false,
-              "description": "When true, fires ValueChanged on every keystroke instead of on blur."
+              "description": "When true, fires ValueChanged on every keystroke instead of on blur. Default false is not an override of a host-wide ImmediateByDefault — only ImmediateMode can force blur-commit when the global default is on. Immediate=\"true\" always wins."
+            },
+            {
+              "name": "ImmediateMode",
+              "type": "bool?",
+              "isRequired": false,
+              "description": "Additive explicit override of the commit mode. Null (default) follows Immediate / cascade / DI. True commits on every input; false forces blur-commit even when TmInputOptions.ImmediateByDefault is on. Use this — not Immediate — to opt a field out of a global immediate default.",
+              "default": "null"
             },
             {
               "name": "Label",
@@ -25659,6 +25694,13 @@
               "type": "string?",
               "isRequired": false,
               "description": "Help text shown below the input when no error is present."
+            },
+            {
+              "name": "Immediate",
+              "type": "bool?",
+              "isRequired": false,
+              "description": "When null (default) or true, raises ValueChanged on every input event as well as on change (today's behaviour). When false, commits only on change/blur. A host-wide TmInputOptions.ImmediateByDefault = false (DI or TmInputOptionsProvider) turns the default off; an explicit true or false always wins.",
+              "default": "null"
             },
             {
               "name": "IsValid",
@@ -36791,6 +36833,24 @@
           ]
         },
         {
+          "itemName": "TmInputOptions",
+          "kind": "Class",
+          "category": "Services",
+          "namespace": "Tempo.Blazor.Services",
+          "description": "Host-wide defaults for text inputs. Additive; null means not set. Configure through services.Configure<TmInputOptions> or wrap a tree in TmInputOptionsProvider. ImmediateByDefault true commits TmTextInput and TmTextArea on every input event; false commits on change/blur; null leaves each component's own fallback.",
+          "packageId": "Tempo.Blazor",
+          "sourcePath": "src/Tempo.Blazor/Services/TmInputOptions.cs",
+          "documentationStatus": "merged",
+          "members": [
+            {
+              "name": "ImmediateByDefault",
+              "kind": "Property",
+              "type": "bool?",
+              "description": "When true, text inputs commit on every input event. When false, they commit on change/blur. Null (the default) leaves each component's own fallback (TmTextInput true, TmTextArea false)."
+            }
+          ]
+        },
+        {
           "itemName": "TmNotificationDigestBuilder",
           "kind": "Class",
           "category": "Services",
@@ -37436,7 +37496,7 @@
               "name": "AllowCreate",
               "type": "bool",
               "isRequired": false,
-              "description": "When true, shows an option to create a new tag inline."
+              "description": "When true, shows an option to create a new tag inline. The overlay becomes a labelled dialog with the search combobox OUTSIDE an inner listbox (axe aria-required-children); the create row is the last role=option. A query that matches nothing shows only the create row; reopening clears the search so the full unselected list returns. Without AllowCreate the panel stays role=listbox (DOM unchanged)."
             },
             {
               "name": "AllTags",
@@ -37507,7 +37567,9 @@
             "tm-tag-picker-trigger",
             "tm-tag-picker-dropdown",
             "tm-tag-picker-search",
+            "tm-tag-picker-listbox",
             "tm-tag-option",
+            "tm-tag-option--focused",
             "tm-tag-dot",
             "tm-tag-create-option"
           ],
@@ -40139,12 +40201,12 @@
         }
       ],
       "summary": {
-        "itemCount": 476,
-        "manualItemCount": 476,
-        "generatedItemCount": 468,
+        "itemCount": 478,
+        "manualItemCount": 478,
+        "generatedItemCount": 470,
         "generatedOnlyItemCount": 0,
-        "componentCount": 240,
-        "publicApiTypeCount": 228
+        "componentCount": 241,
+        "publicApiTypeCount": 229
       }
     },
     {
@@ -153608,10 +153670,10 @@
   ],
   "summary": {
     "packageCount": 29,
-    "itemCount": 3811,
-    "manualItemCount": 3811,
+    "itemCount": 3813,
+    "manualItemCount": 3813,
     "generatedOnlyItemCount": 0,
-    "componentCount": 585,
-    "publicApiTypeCount": 3174
+    "componentCount": 586,
+    "publicApiTypeCount": 3175
   }
 }

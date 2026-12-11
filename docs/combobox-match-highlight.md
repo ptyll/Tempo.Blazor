@@ -42,7 +42,11 @@ their flex layout or force every caller to undo the component's styling.
 The highlight is a presentation detail of a search, not a live region: the combobox already announces the
 search state, and a per-row announcement would be noise.
 
-## `AllowCreate` + `OnCreate` (`TmMultiSelect` only)
+## `AllowCreate` + `OnCreate` (`TmMultiSelect`; `TmTagPicker` shares the Enter rule)
+
+`TmTagPicker` with `AllowCreate` follows the same "what Enter will do is visible" rule: typing a
+match auto-highlights the first option so Enter picks it; a no-match query leaves no highlight so
+Enter creates. Enter on the search field never submits a host form (`tm-tag-picker-search.js`).
 
 ```razor
 <TmMultiSelect TItem="SelectOption<string>" TValue="string"

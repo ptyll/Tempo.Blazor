@@ -5801,7 +5801,7 @@ Picker pro výběr/vytváření tagů.
 | `AllTags` | `IReadOnlyList<TagItem>` | `[]` | Všechny dostupné tagy |
 | `SelectedTags` | `IEnumerable<string>` | `[]` | Vybrané tagy |
 | `OnTagsChanged` | `EventCallback<IEnumerable<string>>` | — | Změna výběru |
-| `AllowCreate` | `bool` | `false` | Povolit vytvoření nových tagů |
+| `AllowCreate` | `bool` | `false` | Povolit vytvoření nových tagů. Enter na search nikdy neodesílá host form; při shodě Enter vybere první option, bez highlightu Enter vytvoří. |
 | `Disabled` | `bool` | `false` | Zakáže picker (skryje tlačítka odebrání a trigger) |
 | `Class` | `string?` | `null` | Další CSS třídy |
 | `AdditionalAttributes` | `Dictionary<string, object>?` | `null` | Další HTML atributy |

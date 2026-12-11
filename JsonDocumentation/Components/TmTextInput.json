@@ -21,6 +21,13 @@
       "description": "Fires when the value changes."
     },
     {
+      "name": "Immediate",
+      "type": "bool?",
+      "isRequired": false,
+      "default": "null",
+      "description": "When null (default) or true, raises ValueChanged on every input event as well as on change (today's behaviour). When false, commits only on change/blur. A host-wide TmInputOptions.ImmediateByDefault = false (DI or TmInputOptionsProvider) turns the default off; an explicit true or false always wins."
+    },
+    {
       "name": "Label",
       "type": "string?",
       "isRequired": false,

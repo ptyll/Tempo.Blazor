@@ -1,5 +1,8 @@
 @namespace Tempo.Blazor.Components.Tags
+@using Tempo.Blazor.Helpers
 @using Tempo.Blazor.Interfaces
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <div @ref="_rootRef" class="tm-tag-picker @(Disabled ? "tm-tag-picker-disabled" : "") @Class" @attributes="AdditionalAttributes">
     @* Selected tag chips *@
@@ -29,46 +32,88 @@
     @* The dropdown is a TmOverlayPanel: popover="manual" puts it in the browser top layer, so an
        ancestor's overflow/transform can no longer clip it. Bottom + Start + 4px + ConstrainHeight
        against the trigger button replaces the old root-anchored top:calc(100%+space-1);left:0 —
-       the list now opens under the control that opens it. *@
+       the list now opens under the control that opens it.
+
+       AllowCreate (TAGPICKER-CREATE-ROW-COMBOBOX): the panel is a labelled dialog with the search
+       combobox OUTSIDE an inner listbox, so the input is not a listbox child (axe
+       aria-required-children). Without AllowCreate the panel stays Role=listbox (DOM unchanged). *@
     <TmOverlayPanel Anchor="_triggerRef"
                     IsOpen="@(_isOpen && !Disabled)"
                     IsOpenChanged="SetOpen"
+                    OnOpened="HandlePanelOpened"
                     Placement="OverlayPlacement.Bottom"
                     Align="OverlayAlign.Start"
                     Offset="4"
                     ConstrainHeight="true"
-                    Role="listbox"
+                    Role="@(AllowCreate ? "dialog" : "listbox")"
                     Title="@Loc["TmTagPicker_DropdownTitle"]"
-                    AdditionalAttributes="TagListAttributes"
+                    AdditionalAttributes="@(AllowCreate ? null : TagListAttributes)"
                     Class="tm-tag-picker-dropdown">
         @if (AllowCreate)
         {
             <input class="tm-tag-picker-search"
+                   type="text"
+                   role="combobox"
+                   aria-expanded="true"
+                   aria-controls="@ListboxId"
+                   aria-autocomplete="list"
+                   aria-activedescendant="@ActiveOptionId"
+                   aria-label="@Loc["TmTagPicker_Search"]"
                    value="@_searchText"
-                   @oninput="e => _searchText = e.Value?.ToString() ?? string.Empty"
+                   @ref="_searchRef"
+                   @oninput="HandleSearchInput"
+                   @onkeydown="HandleSearchKeyDownAsync"
                    placeholder="@Loc["TmTagPicker_Search"]" />
-        }
 
-        @foreach (var tag in AvailableTags)
-        {
-            var t = tag;
-            @* aria-selected is the literal "false": AvailableTags already excludes the selected
-               tags, so an option rendered here is never selected — a computed flip would be
-               dead code. *@
-            <div class="tm-tag-option"
-                 role="option"
-                 aria-selected="false"
-                 @onclick="() => AddTagAsync(t)">
-                <span class="tm-tag-dot" style="background-color: @t.Color"></span>
-                @t.Name
+            <div class="tm-tag-picker-listbox"
+                 role="listbox"
+                 id="@ListboxId"
+                 aria-multiselectable="true"
+                 aria-label="@Loc["TmTagPicker_ListboxLabel"]">
+                @{
+                    var createTags = VisibleTags;
+                    for (var i = 0; i < createTags.Count; i++)
+                    {
+                        var t = createTags[i];
+                        var idx = i;
+                        <div class="tm-tag-option@(_focusedIndex == idx ? " tm-tag-option--focused" : "")"
+                             id="@($"{_generatedId}-opt-{idx}")"
+                             role="option"
+                             aria-selected="false"
+                             @onclick="() => AddTagAsync(t)">
+                            <span class="tm-tag-dot" style="background-color: @t.Color"></span>
+                            @t.Name
+                        </div>
+                    }
+                }
+                @if (CanCreate)
+                {
+                    <div class="tm-tag-create-option@(_focusedIndex == VisibleTags.Count ? " tm-tag-option--focused" : "")"
+                         id="@($"{_generatedId}-opt-create")"
+                         role="option"
+                         aria-selected="false"
+                         @onclick="CreateTagAsync">
+                        @Loc["TmTagPicker_CreateNew", _searchText]
+                    </div>
+                }
             </div>
         }
-
-        @if (AllowCreate && !string.IsNullOrWhiteSpace(_searchText) && !TagExists(_searchText))
+        else
         {
-            <div class="tm-tag-create-option" @onclick="CreateTagAsync">
-                @Loc["TmTagPicker_CreateNew", _searchText]
-            </div>
+            @foreach (var tag in AvailableTags)
+            {
+                var t = tag;
+                @* aria-selected is the literal "false": AvailableTags already excludes the selected
+                   tags, so an option rendered here is never selected — a computed flip would be
+                   dead code. *@
+                <div class="tm-tag-option"
+                     role="option"
+                     aria-selected="false"
+                     @onclick="() => AddTagAsync(t)">
+                    <span class="tm-tag-dot" style="background-color: @t.Color"></span>
+                    @t.Name
+                </div>
+            }
         }
     </TmOverlayPanel>
 </div>
@@ -76,14 +121,49 @@
 @code {
     private bool _isOpen;
     private string _searchText = string.Empty;
+    private int _focusedIndex = -1;
     private ElementReference _rootRef;
     private ElementReference _triggerRef;
+    private ElementReference _searchRef;
+    private bool _focusSearchPending;
+    private bool _focusTriggerAfterClose;
+    private ActiveOptionScrollInterop? _scroller;
+    private LazyJsModule? _enterGuard;
+    private string? _scrolledTo;
+    private readonly string _generatedId = $"tm-tagpicker-{Tempo.Blazor.Components.TmSequentialId.Next()}";
+
+    private const string EnterGuardModulePath = "./_content/Tempo.Blazor/js/tm-tag-picker-search.js";
+
+    private string ListboxId => $"{_generatedId}-listbox";
+
+    private IReadOnlyList<ITag> VisibleTags => AvailableTags.ToList();
+
+    private bool CanCreate => AllowCreate
+        && !string.IsNullOrWhiteSpace(_searchText)
+        && !TagExists(_searchText);
+
+    /// <summary>
+    /// Id of the option currently pointed at by the combobox, or <see langword="null"/> when
+    /// nothing is focused (the attribute is then omitted, not empty).
+    /// </summary>
+    private string? ActiveOptionId
+    {
+        get
+        {
+            if (_focusedIndex < 0) return null;
+            var tags = VisibleTags;
+            if (_focusedIndex < tags.Count) return $"{_generatedId}-opt-{_focusedIndex}";
+            if (_focusedIndex == tags.Count && CanCreate) return $"{_generatedId}-opt-create";
+            return null;
+        }
+    }
 
     /// <summary>
     /// ARIA state for the dropdown listbox: it is a MULTI-select list and must say so (the picker
     /// adds to the selection, it never replaces it) — rides the panel as AdditionalAttributes so
     /// the attribute lands on the same element that carries <c>role=listbox</c> in every
-    /// presentation (popover root and sheet content div alike).
+    /// presentation (popover root and sheet content div alike). With AllowCreate the same
+    /// attribute moves onto the inner listbox instead.
     /// </summary>
     private Dictionary<string, object> TagListAttributes => new()
     {
@@ -99,7 +179,13 @@
     /// <summary>Fires when the selection changes, passing the updated list.</summary>
     [Parameter] public EventCallback<IEnumerable<ITag>> OnTagsChanged { get; set; }
 
-    /// <summary>When true, shows an option to create a new tag inline.</summary>
+    /// <summary>
+    /// When true, shows an option to create a new tag inline. The overlay becomes a labelled
+    /// dialog with the search combobox outside an inner listbox; a query that matches nothing
+    /// shows only the create row, and reopening clears the search. Typing a match auto-highlights
+    /// the first option so Enter picks it; Enter with no highlight creates when the create row is
+    /// shown. Enter on the search field never submits a host form (JS capture-phase guard).
+    /// </summary>
     [Parameter] public bool AllowCreate { get; set; }
 
     /// <summary>Fires when the user requests creation of a new tag, passing the tag name.</summary>
@@ -117,24 +203,169 @@
 
     private IEnumerable<ITag> SelectedTagSet => SelectedTags ?? Enumerable.Empty<ITag>();
 
-    private IEnumerable<ITag> AvailableTags =>
-        (AllTags ?? Enumerable.Empty<ITag>())
-            .Where(t => !SelectedTagSet.Any(s => s.Id == t.Id))
-            .Where(t => string.IsNullOrWhiteSpace(_searchText)
-                        || t.Name.Contains(_searchText, StringComparison.OrdinalIgnoreCase));
+    private IEnumerable<ITag> AvailableTags
+    {
+        get
+        {
+            var unselected = (AllTags ?? Enumerable.Empty<ITag>())
+                .Where(t => !SelectedTagSet.Any(s => s.Id == t.Id))
+                .ToList();
+            if (string.IsNullOrWhiteSpace(_searchText))
+                return unselected;
+
+            // A query that matches nothing shows only the create row (AllowCreate). Reopening
+            // clears the search so the full unselected list returns.
+            return unselected
+                .Where(t => t.Name.Contains(_searchText, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
 
     private bool TagExists(string name) =>
         (AllTags ?? Enumerable.Empty<ITag>())
             .Any(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    private void ToggleOpen() => _isOpen = !_isOpen;
+    private void ToggleOpen()
+    {
+        _isOpen = !_isOpen;
+        if (_isOpen)
+        {
+            _searchText = string.Empty;
+            _focusedIndex = -1;
+        }
+    }
 
-    private void SetOpen(bool open) => _isOpen = open;
+    /// <summary>
+    /// Overlay.js dismissal (Escape / outside pointerdown) lands here. Do not queue a trigger
+    /// refocus: overlay.js already restored focus to the anchor.
+    /// </summary>
+    private void SetOpen(bool open)
+    {
+        _isOpen = open;
+        if (!open)
+        {
+            _searchText = string.Empty;
+            _focusedIndex = -1;
+        }
+    }
+
+    /// <summary>Arms search-input focus once the AllowCreate dialog is actually displayed.</summary>
+    private void HandlePanelOpened()
+    {
+        if (AllowCreate)
+            _focusSearchPending = true;
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusSearchPending && _isOpen && AllowCreate)
+        {
+            _focusSearchPending = false;
+            try
+            {
+                await _searchRef.FocusAsync();
+            }
+            catch (InvalidOperationException)
+            {
+                // Best-effort: the element/JS may not be ready (e.g. prerender). Ignore.
+            }
+        }
+
+        // Enter on a text input submits an enclosing form. Blazor's @onkeydown:preventDefault is a
+        // render-time flag (the first Enter always races it), so a capture-phase JS guard owns it.
+        if (_isOpen && AllowCreate && _searchRef.Id is not null)
+        {
+            _enterGuard ??= new LazyJsModule(JS, EnterGuardModulePath,
+                module => module.InvokeVoidAsync("detachEnterGuard", _searchRef).AsTask());
+            await _enterGuard.TryInvokeVoidAsync("attachEnterGuard", _searchRef);
+        }
+        else if (_enterGuard is { IsImported: true })
+        {
+            await _enterGuard.TryInvokeVoidAsync("detachEnterGuard", _searchRef);
+        }
+
+        // Programmatic close (select / create) destroyed the focused search field — return
+        // focus to the trigger (WCAG 2.4.3). JS dismissal must not set this flag.
+        if (_focusTriggerAfterClose)
+        {
+            _focusTriggerAfterClose = false;
+            try
+            {
+                await _triggerRef.FocusAsync(preventScroll: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // Best-effort, same as above.
+            }
+        }
+
+        var active = AllowCreate ? ActiveOptionId : null;
+        if (active is not null && !string.Equals(active, _scrolledTo, StringComparison.Ordinal))
+        {
+            _scrolledTo = active;
+            await (_scroller ??= new ActiveOptionScrollInterop(JS)).ScrollAsync(active);
+        }
+        else if (active is null)
+        {
+            _scrolledTo = null;
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (_enterGuard is not null)
+        {
+            if (_enterGuard.IsImported)
+                await _enterGuard.TryInvokeVoidAsync("detachEnterGuard", _searchRef);
+            await _enterGuard.DisposeAsync();
+        }
+
+        if (_scroller is not null)
+            await _scroller.DisposeAsync();
+    }
+
+    private void HandleSearchInput(ChangeEventArgs e)
+    {
+        _searchText = e.Value?.ToString() ?? string.Empty;
+        // Matches exist: auto-highlight the first option so Enter picks it (TmMultiSelect-style
+        // "what Enter will do is visible"). A no-match query leaves no highlight so Enter creates.
+        _focusedIndex = VisibleTags.Count > 0 ? 0 : -1;
+    }
+
+    private async Task HandleSearchKeyDownAsync(KeyboardEventArgs e)
+    {
+        // Overlay.js owns Escape. Enter never submits a host form: tm-tag-picker-search.js
+        // preventDefaults it on the search input (capture phase); this handler only activates.
+        var tags = VisibleTags;
+        var lastIndex = tags.Count - 1 + (CanCreate ? 1 : 0);
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                if (lastIndex < 0) return;
+                _focusedIndex = Math.Min(_focusedIndex + 1, lastIndex);
+                break;
+            case "ArrowUp":
+                if (lastIndex < 0) return;
+                _focusedIndex = Math.Max(_focusedIndex - 1, 0);
+                break;
+            case "Enter":
+                if (_focusedIndex >= 0 && _focusedIndex < tags.Count)
+                    await AddTagAsync(tags[_focusedIndex]);
+                else if (CanCreate)
+                    await CreateTagAsync();
+                break;
+        }
+    }
 
     private Task AddTagAsync(ITag tag)
     {
         var updated = SelectedTagSet.Append(tag).ToList();
         _isOpen = false;
+        _searchText = string.Empty;
+        _focusedIndex = -1;
+        _focusTriggerAfterClose = true;
         return OnTagsChanged.InvokeAsync(updated);
     }
 
@@ -151,6 +382,8 @@
 
         await OnCreateTag.InvokeAsync(_searchText);
         _searchText = string.Empty;
+        _focusedIndex = -1;
         _isOpen = false;
+        _focusTriggerAfterClose = true;
     }
 }

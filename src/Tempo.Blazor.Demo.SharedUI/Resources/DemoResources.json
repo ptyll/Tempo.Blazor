@@ -1586,6 +1586,14 @@
   "TmDensityDemo_SidebarSection": "Sidebar items",
   "TmDensityDemo_SidebarNavLabel": "Density demo navigation",
   "TmDensityDemo_NavItem": "Interface Density",
+  "TmFormsDemo_ImmediateHeading": "Commit on every keystroke (ImmediateByDefault)",
+  "TmFormsDemo_ImmediateHint": "This tree wraps TmInputOptionsProvider ImmediateByDefault=true. TmTextArea has no ImmediateMode, so the global default turns it on; TmTextInput already commits on input. Type in either field — the live line updates without waiting for blur.",
+  "TmFormsDemo_ImmediateInput": "Name (commits on input)",
+  "TmFormsDemo_ImmediateArea": "Notes (TextArea follows the tree default)",
+  "TmFormsDemo_ImmediateLive": "Live value: {0}",
+  "TmFormsDemo_SelectLongHeading": "Long selected value (390 px)",
+  "TmFormsDemo_SelectLongLabel": "Document title",
+  "TmFormsDemo_SelectLongHint": "A long selected label ellipsizes inside the control; the full text is the native title attribute.",
   "TmFormsDemo_TextAreaExpandHeading": "Expand to fullscreen",
   "TmFormsDemo_TextAreaExpandHint": "Opt-in AllowExpand: the icon in the field corner (or Ctrl+Shift+F) opens the same text in a fullscreen editor. It is live - there is no Save or Cancel; Done and Escape just go back.",
   "TmFormsDemo_TextAreaExpandBasic": "Meeting notes",
@@ -1636,5 +1644,11 @@
   "TmSchedulerDemo_DelayedTitle": "Async provider and RescrollOnEventsLoaded",
   "TmSchedulerDemo_DelayedHint": "The grid paints first; after the delayed DataProvider completes, RescrollOnEventsLoaded re-applies ScrollToTime once.",
   "TmSchedulerDemo_DelayedDayHint": "The same delayed provider in Day: the grid paints empty, then the re-apply lands on ScrollToTime.",
-  "TmSchedulerDemo_DelayedStaticHint": "Without RescrollOnEventsLoaded the grid keeps the first-render scroll after the load."
+  "TmSchedulerDemo_DelayedStaticHint": "Without RescrollOnEventsLoaded the grid keeps the first-render scroll after the load.",
+  "TmPickersDemo_AllowCreateModalHeading": "AllowCreate TagPicker inside a modal",
+  "TmPickersDemo_AllowCreateModalHint": "Opens a TmModal that hosts an AllowCreate TmTagPicker. Type a new name, ArrowDown to the create row, Enter to create. Escape returns focus to the trigger. Close the modal with the header close or Cancel — this is not a dead end.",
+  "TmPickersDemo_AllowCreateModalOpen": "Open AllowCreate in modal",
+  "TmPickersDemo_AllowCreateModalTitle": "Create tags",
+  "TmPickersDemo_AllowCreateModalLabel": "Tags",
+  "TmPickersDemo_AllowCreateModalClose": "Close"
 }

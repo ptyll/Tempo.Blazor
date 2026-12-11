@@ -100,7 +100,14 @@
       "name": "Immediate",
       "type": "bool",
       "isRequired": false,
-      "description": "When true, fires ValueChanged on every keystroke instead of on blur."
+      "description": "When true, fires ValueChanged on every keystroke instead of on blur. Default false is not an override of a host-wide ImmediateByDefault — only ImmediateMode can force blur-commit when the global default is on. Immediate=\"true\" always wins."
+    },
+    {
+      "name": "ImmediateMode",
+      "type": "bool?",
+      "isRequired": false,
+      "default": "null",
+      "description": "Additive explicit override of the commit mode. Null (default) follows Immediate / cascade / DI. True commits on every input; false forces blur-commit even when TmInputOptions.ImmediateByDefault is on. Use this — not Immediate — to opt a field out of a global immediate default."
     },
     {
       "name": "AriaDescribedBy",

@@ -1,7 +1,9 @@
 @namespace Tempo.Blazor.Components.Inputs
 @using Microsoft.Extensions.DependencyInjection
 @using Microsoft.Extensions.Logging
+@using Microsoft.Extensions.Options
 @using Tempo.Blazor.Helpers
+@using Tempo.Blazor.Services
 @inherits Tempo.Blazor.Components.TmComponentBase
 @implements IAsyncDisposable
 @* Resolved lazily (only an opt-in AllowExpand touches them), so a bare host without JS interop or logging still renders a plain textarea. *@
@@ -268,7 +270,7 @@
         if (!AllowExpand || Disabled || _open) return;
         _caret = await ReadCaretAsync(_element);
         // The chord opens the modal without a blur, so the browser has not fired `change` yet: commit what the user typed first.
-        if (!Immediate && !IsLocked && _caret?.Value is { } live && live != Value)
+        if (!IsImmediate && !IsLocked && _caret?.Value is { } live && live != Value)
         {
             _committedOnOpen = live;
             await ValueChanged.InvokeAsync(live);
@@ -497,8 +499,22 @@
     /// <summary>HTML autocomplete attribute. Common values: "on", "off".</summary>
     [Parameter] public string? AutoComplete { get; set; }
 
-    /// <summary>When true, fires ValueChanged on every keystroke instead of on blur.</summary>
+    /// <summary>
+    /// When <see langword="true"/>, fires <see cref="ValueChanged"/> on every keystroke instead of
+    /// on blur. Default <see langword="false"/> is <em>not</em> an override of a host-wide
+    /// <c>ImmediateByDefault</c> — only <see cref="ImmediateMode"/> can force blur-commit when the
+    /// global default is on. <c>Immediate="true"</c> always wins.
+    /// </summary>
     [Parameter] public bool Immediate { get; set; }
+
+    /// <summary>
+    /// Additive explicit override of the commit mode. <see langword="null"/> (default) follows
+    /// <see cref="Immediate"/> / cascade / DI. <see langword="true"/> commits on every
+    /// <c>input</c>; <see langword="false"/> forces blur-commit even when
+    /// <c>TmInputOptions.ImmediateByDefault</c> is on. Use this — not <see cref="Immediate"/> —
+    /// to opt a field out of a global immediate default.
+    /// </summary>
+    [Parameter] public bool? ImmediateMode { get; set; }
 
     /// <summary>Additional CSS class(es).</summary>
     [Parameter] public string? Class { get; set; }
@@ -562,6 +578,20 @@
     // included); the guard keeps a stray or synthetic event from raising ValueChanged anyway.
     private bool IsLocked => ReadOnly || Disabled;
 
+    [CascadingParameter] private TmInputOptionsProvider? CascadedInputOptions { get; set; }
+
+    /// <summary>
+    /// Effective commit-on-input flag. <see cref="ImmediateMode"/> wins when set;
+    /// <see cref="Immediate"/> <c>true</c> always wins; default / <c>Immediate="false"</c> is not
+    /// an override of cascade/DI. Optional inject: bUnit without
+    /// <c>IOptions&lt;TmInputOptions&gt;</c> must not crash.
+    /// </summary>
+    private bool IsImmediate => TmInputOptionsResolver.IsImmediate(
+        ImmediateMode ?? (Immediate ? true : null),
+        CascadedInputOptions?.EffectiveImmediateByDefault,
+        Services.GetService<IOptions<TmInputOptions>>()?.Value.ImmediateByDefault,
+        fallback: false);
+
     private async Task HandleOnChange(ChangeEventArgs e)
     {
         if (IsLocked) return;
@@ -573,7 +603,7 @@
             _committedOnOpen = null;
             if (repeated) return;
         }
-        if (!Immediate)
+        if (!IsImmediate)
             await ValueChanged.InvokeAsync(text);
     }
 
@@ -581,7 +611,7 @@
     {
         _committedOnOpen = null;
         if (IsLocked) return;
-        if (Immediate)
+        if (IsImmediate)
             await ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
     }
 }

@@ -2,6 +2,77 @@
 
 ## Unreleased
 
+### Breaking / Migration – TmTagPicker AllowCreate combobox outside listbox (2.19.0)
+
+- **Before (AllowCreate):** the overlay panel was `role="listbox"` with `aria-multiselectable` on `.tm-tag-picker-dropdown`. The search `<input class="tm-tag-picker-search">` lived **inside** that listbox (no `role=combobox`). The create row `.tm-tag-create-option` had **no** `role="option"`. A query that matched nothing kept the remaining unselected tags so ArrowDown could still walk them.
+- **After (AllowCreate):** the overlay panel is a labelled `role="dialog"` (`aria-label` from `TmTagPicker_DropdownTitle`). The search input sits **outside** an inner `[role=listbox]` (`id=<generated>-listbox`, `aria-label` from `TmTagPicker_ListboxLabel`, `aria-multiselectable="true"`) as `role="combobox"` (`aria-expanded`, `aria-controls`, `aria-autocomplete="list"`, `aria-activedescendant` after ArrowDown or after typing a match). Options use generated ids (`<id>-opt-<n>`); the create row is last (`id=<id>-opt-create`, `role="option"`). Keyboard mirrors TmMultiSelect (ArrowDown/Up, Enter): typing a match auto-highlights the first option so Enter picks it; Enter with no highlight creates when the create row is shown. Enter on the search field never submits a host form (`tm-tag-picker-search.js` capture-phase guard; the delayed `@onkeydown:preventDefault` flag is gone). Overlay.js owns Escape (Blazor does not close on a bubbled keydown). Opening with AllowCreate focuses the search field; selecting or creating returns focus to the trigger. A query that matches nothing shows **only the create row**. Reopening already clears the search, so the full unselected list returns. No new public `Id` parameter — ids come from `TmSequentialId`.
+- **Unchanged without AllowCreate:** `.tm-tag-picker-dropdown[role=listbox]` + `aria-multiselectable` stay on the panel (overlay-matrix TagPicker axe stays green).
+
+```html
+<!-- Before — hosts that queried the panel as the listbox -->
+<div class="tm-tag-picker-dropdown" role="listbox" aria-multiselectable="true">
+  <input class="tm-tag-picker-search" />
+  <div class="tm-tag-option">Bug</div>
+  <div class="tm-tag-create-option">Create “New”</div>
+</div>
+
+<!-- After — AllowCreate only -->
+<div class="tm-tag-picker-dropdown" role="dialog" aria-label="Available tags">
+  <input class="tm-tag-picker-search" role="combobox" aria-controls="tm-tagpicker-1-listbox" />
+  <div class="tm-tag-picker-listbox" role="listbox" id="tm-tagpicker-1-listbox" aria-label="Matching tags" aria-multiselectable="true">
+    <div class="tm-tag-option" role="option" id="tm-tagpicker-1-opt-0">Bug</div>
+    <div class="tm-tag-create-option" role="option" id="tm-tagpicker-1-opt-create">Create “New”</div>
+  </div>
+</div>
+```
+
+### Breaking / Migration – TmSelect long-value title and nowrap (2.19.0)
+
+- **Before:** `.tm-select` wrapped a long selected label; there was no native `title` from the component. ChildContent-only usage could surface the raw wire value if a host later added a title.
+- **After:** `.tm-select` uses `overflow: hidden; text-overflow: ellipsis; white-space: nowrap`. With `Options`, the native `title` is the selected option label (or the placeholder). With ChildContent only (`Options` null) the title is omitted — never the raw value. A host `SelectAttributes["title"]` still wins because the splat is last.
+
+```html
+<!-- Before -->
+<select class="tm-select">…</select>
+
+<!-- After — Options API -->
+<select class="tm-select" title="A very long selected value that must ellipsize at 390">…</select>
+
+<!-- After — ChildContent only (no title) -->
+<select class="tm-select">…</select>
+
+<!-- Host title still wins -->
+<select class="tm-select" title="host title">…</select>
+```
+
+### Breaking / Migration – BeautyFans tempo.ts / host selector (2.19.0)
+
+BeautyFans `tempoDialog()` already waits `toBeVisible()`, not a role at click. Hosts that queried the TagPicker panel as the listbox must retarget the inner listbox when `AllowCreate` is on. Overlay-matrix TagPicker (`overlay-modal-tagpicker`) stays without AllowCreate.
+
+```html
+<!-- Before (BeautyFans / host tests) -->
+<div class="tm-tag-picker-dropdown" role="listbox">
+  <input class="tm-tag-picker-search" />
+</div>
+
+<!-- After — AllowCreate -->
+<div class="tm-tag-picker-dropdown" role="dialog">
+  <input class="tm-tag-picker-search" role="combobox" />
+  <div role="listbox" id="…-listbox"></div>
+</div>
+```
+
+### Added - TmInputOptions.ImmediateByDefault (2.19.0)
+
+- Host-wide and per-tree commit-on-input for **TmTextInput** and **TmTextArea** only (`INPUT-OPTIONS-IMMEDIATE`, ADR-0008 implemented). `TmInputOptions.ImmediateByDefault` via `services.Configure<TmInputOptions>`; `TmInputOptionsProvider` (`IsFixed=false`, `null` passes the outer cascade). Resolve: explicit parameter → cascade → DI → fallback (TextInput `true`, TextArea `false`). Optional inject — bUnit without `IOptions` does not crash.
+- **TmTextInput** additive `bool? Immediate` (`null`/`true` = today; `false` = change/blur only).
+- **TmTextArea** keeps `bool Immediate`; additive `bool? ImmediateMode`. `Immediate="false"` does **not** override a global on; forced blur-commit is only `ImmediateMode="false"`.
+- Demo: `/forms` ImmediateByDefault section. Docs: [docs/input-options.md](docs/input-options.md).
+
+### Fixed - TmSelect long value ellipsizes at 390 (2.19.0)
+
+- `.tm-select` now uses `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (tokens only). The native `title` carries the selected option label so a truncated value stays readable. Demo `/forms` long-value card; E2E at 320/390.
+
 ### Added - nested overlay fixtures and Agenda EventTemplate DEBUG diagnostic (2.19.0)
 
 - **Popover in popover in modal (fixture + tests).** `/overlay` hosts a filter `TmPopover` (`overlay-nested-filter`) with a `TmDatePicker` inside, and a composed two-`TmPopover` submenu in the Custom dialog (`overlay-dialog-menu` / `overlay-dialog-submenu`). `TmContextMenuItem` has no submenu API — do not add one. Promote still does **not** reparent; nested panels stay descendants of the modal trap. No `ownedPopovers` / `data-tm-owner`. Escape peels one layer; an outside pointerdown on **popovers** dismisses every panel the pointer landed outside (`suppressNextOverlayClick` still eats that gesture's dimmed-overlay click so the modal stays). On a 390 Auto viewport the same fixtures are nested `TmDrawer` sheets — a drawer overlay click peels the innermost sheet. Guards: `overlay-lifecycle.test.mjs`, `tm-top-layer.test.mjs`, `OverlayNestedTwoLevelsInModalE2ETests` (WASM/Server/Auto, 1440 and 390).

@@ -1586,6 +1586,14 @@
   "TmDensityDemo_SidebarSection": "Éléments de la barre latérale",
   "TmDensityDemo_SidebarNavLabel": "Navigation de la démo de densité",
   "TmDensityDemo_NavItem": "Densité de l'interface",
+  "TmFormsDemo_ImmediateHeading": "Validation à chaque frappe (ImmediateByDefault)",
+  "TmFormsDemo_ImmediateHint": "Cet arbre enveloppe TmInputOptionsProvider ImmediateByDefault=true. TmTextArea n'a pas ImmediateMode, donc la valeur par défaut globale l'active ; TmTextInput valide déjà à la frappe. Tapez dans l'un ou l'autre champ — la ligne en direct se met à jour sans attendre la perte de focus.",
+  "TmFormsDemo_ImmediateInput": "Nom (valide à la frappe)",
+  "TmFormsDemo_ImmediateArea": "Notes (TextArea suit la valeur par défaut de l'arbre)",
+  "TmFormsDemo_ImmediateLive": "Valeur en direct : {0}",
+  "TmFormsDemo_SelectLongHeading": "Valeur sélectionnée longue (390 px)",
+  "TmFormsDemo_SelectLongLabel": "Titre du document",
+  "TmFormsDemo_SelectLongHint": "Un libellé sélectionné trop long est tronqué par une ellipse ; le texte complet est l'attribut title natif.",
   "TmFormsDemo_TextAreaExpandHeading": "Agrandir en plein écran",
   "TmFormsDemo_TextAreaExpandHint": "AllowExpand en option : l'icône dans le coin du champ (ou Ctrl+Maj+F) ouvre le même texte dans un éditeur plein écran. Il est en direct - ni Enregistrer ni Annuler ; Terminé et Échap reviennent simplement en arrière.",
   "TmFormsDemo_TextAreaExpandBasic": "Compte rendu de réunion",
@@ -1636,5 +1644,11 @@
   "TmSchedulerDemo_DelayedTitle": "Fournisseur asynchrone et RescrollOnEventsLoaded",
   "TmSchedulerDemo_DelayedHint": "La grille s'affiche d'abord ; une fois le DataProvider différé terminé, RescrollOnEventsLoaded réapplique ScrollToTime une seule fois.",
   "TmSchedulerDemo_DelayedDayHint": "Le même fournisseur différé en vue Jour : la grille s'affiche vide, puis ScrollToTime est réappliqué.",
-  "TmSchedulerDemo_DelayedStaticHint": "Sans RescrollOnEventsLoaded, la grille conserve le défilement du premier affichage après le chargement."
+  "TmSchedulerDemo_DelayedStaticHint": "Sans RescrollOnEventsLoaded, la grille conserve le défilement du premier affichage après le chargement.",
+  "TmPickersDemo_AllowCreateModalHeading": "TmTagPicker AllowCreate dans une fenêtre modale",
+  "TmPickersDemo_AllowCreateModalHint": "Ouvre un TmModal qui héberge un TmTagPicker AllowCreate. Saisissez un nom, flèche bas jusqu'à la ligne de création, Entrée pour créer. Échap ramène le focus sur le déclencheur. Fermez la fenêtre avec la croix d'en-tête ou Annuler — ce n'est pas une impasse.",
+  "TmPickersDemo_AllowCreateModalOpen": "Ouvrir AllowCreate dans une fenêtre modale",
+  "TmPickersDemo_AllowCreateModalTitle": "Créer des étiquettes",
+  "TmPickersDemo_AllowCreateModalLabel": "Étiquettes",
+  "TmPickersDemo_AllowCreateModalClose": "Fermer"
 }

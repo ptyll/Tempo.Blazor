@@ -6049,6 +6049,7 @@
   "TmTagPicker_NoTags": "Nenašli sa žiadne štítky",
   "TmTagPicker_Search": "Hľadať štítky...",
   "TmTagPicker_DropdownTitle": "Dostupné štítky",
+  "TmTagPicker_ListboxLabel": "Vyhovujúce štítky",
   "TmTimePicker_Clear": "Vymazať",
   "TmTimePicker_Hours": "Hodiny",
   "TmTimePicker_Minutes": "Minúty",

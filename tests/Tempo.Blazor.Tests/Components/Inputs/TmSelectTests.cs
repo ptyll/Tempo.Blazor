@@ -864,7 +864,7 @@ public partial class TmSelectTests : LocalizationTestBase
             @"<div class=""tm-select-wrapper "">
                 <label for=""tmsel-snap-1"" class=""tm-select-label "">Department</label>
                 <div class=""tm-select-container"">
-                    <select id=""tmsel-snap-1"" class=""tm-select"">
+                    <select id=""tmsel-snap-1"" class=""tm-select"" title=""Choose..."">
                         <option value="""" disabled selected>Choose...</option>
                         <option value=""a"">Alpha</option>
                         <option value=""b"">Beta</option>
@@ -890,7 +890,7 @@ public partial class TmSelectTests : LocalizationTestBase
             @"<div class=""tm-select-wrapper "">
                 <label for=""tmsel-snap-2"" class=""tm-select-label "">Level</label>
                 <div class=""tm-select-container"">
-                    <select id=""tmsel-snap-2"" value=""0"" class=""tm-select"">
+                    <select id=""tmsel-snap-2"" value=""0"" class=""tm-select"" title=""Zero"">
                         <option value=""0"" selected>Zero</option>
                         <option value=""1"">One</option>
                     </select>
@@ -912,7 +912,7 @@ public partial class TmSelectTests : LocalizationTestBase
         cut.MarkupMatches(
             @"<div class=""tm-select-wrapper "">
                 <div class=""tm-select-container"">
-                    <select id=""tmsel-snap-3"" value=""b"" class=""tm-select"">
+                    <select id=""tmsel-snap-3"" value=""b"" class=""tm-select"" title=""Beta"">
                         <option value=""a"">Alpha</option>
                         <option value=""b"" selected>Beta</option>
                     </select>
@@ -938,7 +938,7 @@ public partial class TmSelectTests : LocalizationTestBase
             @"<div class=""tm-select-wrapper "">
                 <label for=""tmsel-snap-4"" class=""tm-select-label "">Priority</label>
                 <div class=""tm-select-container"">
-                    <select id=""tmsel-snap-4"" value="""" class=""tm-select"">
+                    <select id=""tmsel-snap-4"" value="""" class=""tm-select"" title=""No priority"">
                         <option value="""" disabled selected>No priority</option>
                         <option value=""1"">Low</option>
                         <option value=""2"">High</option>
@@ -971,7 +971,7 @@ public partial class TmSelectTests : LocalizationTestBase
             @"<div class=""tm-select-wrapper "">
                 <label for=""tmsel-snap-5"" class=""tm-select-label "">Parent</label>
                 <div class=""tm-select-container"">
-                    <select id=""tmsel-snap-5"" value="""" class=""tm-select"">
+                    <select id=""tmsel-snap-5"" value="""" class=""tm-select"" title=""Kořenová"">
                         <option value="""" disabled selected>Choose...</option>
                         <option value="""" selected>Kořenová</option>
                         <option value=""5"">Pět</option>
@@ -985,4 +985,46 @@ public partial class TmSelectTests : LocalizationTestBase
         cut.FindAll("option")[0].HasAttribute("selected").Should().BeTrue();
         cut.FindAll("option")[1].HasAttribute("selected").Should().BeTrue();
     }
- }
+
+    [Fact]
+    public void TmSelect_SelectedOption_SetsTitleToVisibleLabel()
+    {
+        var options = new List<SelectOption<string>>
+        {
+            new("long", "A very long selected value that must ellipsize at 390"),
+        };
+        var cut = Render<TmSelect<string>>(p => p
+            .Add(x => x.Options, options)
+            .Add(x => x.Value, "long")
+            .Add(x => x.Label, "Long value"));
+
+        cut.Find("select").GetAttribute("title")
+            .Should().Be("A very long selected value that must ellipsize at 390");
+    }
+
+    [Fact]
+    public void TmSelect_ChildContent_DoesNotSetTitleToRawValue()
+    {
+        var cut = Render<TmSelect<string>>(p => p
+            .Add(x => x.Value, "raw-wire-value")
+            .Add(x => x.Label, "ChildContent")
+            .AddChildContent("<option value=\"raw-wire-value\">Visible label</option>"));
+
+        var title = cut.Find("select").GetAttribute("title");
+        title.Should().BeNull(
+            "when Options is null the native title is omitted — never the raw value");
+    }
+
+    [Fact]
+    public void TmSelect_HostTitle_WinsOverSelectedOptionTitle()
+    {
+        var options = new List<SelectOption<string>> { new("a", "Alpha") };
+        var cut = Render<TmSelect<string>>(p => p
+            .Add(x => x.Options, options)
+            .Add(x => x.Value, "a")
+            .Add(x => x.SelectAttributes, new Dictionary<string, object> { ["title"] = "host title" }));
+
+        cut.Find("select").GetAttribute("title").Should().Be("host title",
+            "SelectAttributes splat last, so a host title wins");
+    }
+}

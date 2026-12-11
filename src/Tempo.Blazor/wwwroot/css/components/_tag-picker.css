@@ -77,6 +77,15 @@
 }
 .tm-tag-picker-search:focus { outline: none; border-color: var(--tm-color-primary); }
 
+/* Inner listbox for AllowCreate: the search combobox lives outside this wrapper so it is not a
+   listbox child (axe aria-required-children). Flex inherit from the dropdown. */
+.tm-tag-picker-listbox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tm-space-1);
+  min-height: 0;
+}
+
 .tm-tag-option {
   display: flex;
   align-items: center;
@@ -87,7 +96,8 @@
   border-radius: var(--tm-radius-sm);
   transition: background var(--tm-transition-fast);
 }
-.tm-tag-option:hover { background: var(--tm-bg-muted); }
+.tm-tag-option:hover,
+.tm-tag-option--focused { background: var(--tm-bg-muted); }
 
 .tm-tag-dot {
   width: 0.625rem;
@@ -105,4 +115,5 @@
   font-style: italic;
   transition: background var(--tm-transition-fast);
 }
-.tm-tag-create-option:hover { background: var(--tm-color-primary-subtle); }
+.tm-tag-create-option:hover,
+.tm-tag-create-option.tm-tag-option--focused { background: var(--tm-color-primary-subtle); }

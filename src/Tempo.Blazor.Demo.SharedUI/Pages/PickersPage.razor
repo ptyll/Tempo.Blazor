@@ -1,4 +1,5 @@
 @page "/pickers"
+@inject ITmLocalizer Loc
 @using System.Globalization
 @using Tempo.Blazor.Models
 @using Tempo.Blazor.Interfaces
@@ -407,6 +408,16 @@
                 </p>
             }
         </div>
+
+        <div class="showcase-card" data-testid="tagpicker-allowcreate-modal-card">
+            <h3 class="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">@Loc["TmPickersDemo_AllowCreateModalHeading"]</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">@Loc["TmPickersDemo_AllowCreateModalHint"]</p>
+            <TmButton Variant="ButtonVariant.Secondary"
+                      OnClick="() => _allowCreateModalOpen = true"
+                      data-testid="tagpicker-allowcreate-modal-open">
+                @Loc["TmPickersDemo_AllowCreateModalOpen"]
+            </TmButton>
+        </div>
         
         <div class="showcase-card">
             <h3 class="text-sm font-medium text-slate-700 dark:text-slate-300 mb-4">Dropdown</h3>
@@ -534,6 +545,27 @@
         </div>
     </div>
 </section>
+
+<TmModal Show="_allowCreateModalOpen"
+         Title="@Loc["TmPickersDemo_AllowCreateModalTitle"]"
+         OnClose="() => _allowCreateModalOpen = false"
+         ShowDefaultFooterButtons="true"
+         ShowOkButton="false"
+         CancelButtonText="@Loc["TmPickersDemo_AllowCreateModalClose"]"
+         data-testid="tagpicker-allowcreate-modal">
+    <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">@Loc["TmPickersDemo_AllowCreateModalLabel"]</p>
+    <form data-testid="tagpicker-allowcreate-modal-form"
+          data-submits="@_modalFormSubmits"
+          @onsubmit="HandleModalFormSubmit"
+          @onsubmit:preventDefault>
+        <TmTagPicker AllTags="@_modalAllTags"
+                     SelectedTags="@_modalSelectedTags"
+                     OnTagsChanged="@(t => _modalSelectedTags = t.ToList())"
+                     AllowCreate="true"
+                     OnCreateTag="HandleModalCreateTag"
+                     data-testid="tagpicker-allowcreate-modal-picker" />
+    </form>
+</TmModal>
 
 @code {
     [Inject] private IHttpClientFactory HttpFactory { get; set; } = default!;
@@ -683,5 +715,26 @@
     // Color Picker
     private string? _colorValue;
     private string? _flatColorValue = "#3b82f6";
+
+    // AllowCreate TagPicker inside a TmModal (Fáze 5 combobox E2E). Overlay-matrix
+    // overlay-modal-tagpicker stays without AllowCreate.
+    private bool _allowCreateModalOpen;
+    private int _modalFormSubmits;
+    private List<DemoTag> _modalAllTags = new()
+    {
+        new("mt1", "Bug", "#ef4444"),
+        new("mt2", "Feature", "#3b82f6"),
+        new("mt3", "Docs", "#10b981"),
+    };
+    private List<ITag> _modalSelectedTags = [];
+
+    private void HandleModalCreateTag(string name)
+    {
+        var created = new DemoTag($"mt-{Guid.NewGuid():N}", name, "#8b5cf6");
+        _modalAllTags.Add(created);
+        _modalSelectedTags.Add(created);
+    }
+
+    private void HandleModalFormSubmit() => _modalFormSubmits++;
 
 }

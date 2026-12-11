@@ -1586,6 +1586,14 @@
   "TmDensityDemo_SidebarSection": "Položky postranní lišty",
   "TmDensityDemo_SidebarNavLabel": "Navigace ukázky hustoty",
   "TmDensityDemo_NavItem": "Hustota rozhraní",
+  "TmFormsDemo_ImmediateHeading": "Commit při každém stisku (ImmediateByDefault)",
+  "TmFormsDemo_ImmediateHint": "Tento strom obaluje TmInputOptionsProvider ImmediateByDefault=true. TmTextArea nemá ImmediateMode, takže globální výchozí ji zapne; TmTextInput už commituje při psaní. Pište do kteréhokoli pole — živý řádek se aktualizuje bez čekání na blur.",
+  "TmFormsDemo_ImmediateInput": "Jméno (commit při psaní)",
+  "TmFormsDemo_ImmediateArea": "Poznámky (TextArea sleduje výchozí stromu)",
+  "TmFormsDemo_ImmediateLive": "Živá hodnota: {0}",
+  "TmFormsDemo_SelectLongHeading": "Dlouhá vybraná hodnota (390 px)",
+  "TmFormsDemo_SelectLongLabel": "Název dokumentu",
+  "TmFormsDemo_SelectLongHint": "Dlouhý vybraný popisek se v ovládacím prvku zkrátí elipsou; celý text je v nativním atributu title.",
   "TmFormsDemo_TextAreaExpandHeading": "Rozbalení na celou obrazovku",
   "TmFormsDemo_TextAreaExpandHint": "Volitelné AllowExpand: ikona v rohu pole (nebo Ctrl+Shift+F) otevře stejný text v editoru přes celou obrazovku. Je živý - žádné Uložit ani Zrušit; Hotovo a Escape se jen vrátí zpět.",
   "TmFormsDemo_TextAreaExpandBasic": "Zápis z porady",
@@ -1636,5 +1644,11 @@
   "TmSchedulerDemo_DelayedTitle": "Asynchronní poskytovatel a RescrollOnEventsLoaded",
   "TmSchedulerDemo_DelayedHint": "Mřížka se vykreslí napřed; po dokončení zpožděného DataProvider RescrollOnEventsLoaded znovu použije ScrollToTime jednou.",
   "TmSchedulerDemo_DelayedDayHint": "Stejný zpožděný poskytovatel v zobrazení Den: mřížka se vykreslí prázdná a pak se znovu použije ScrollToTime.",
-  "TmSchedulerDemo_DelayedStaticHint": "Bez RescrollOnEventsLoaded mřížka po načtení zůstane na pozici z prvního vykreslení."
+  "TmSchedulerDemo_DelayedStaticHint": "Bez RescrollOnEventsLoaded mřížka po načtení zůstane na pozici z prvního vykreslení.",
+  "TmPickersDemo_AllowCreateModalHeading": "AllowCreate TagPicker v modálním okně",
+  "TmPickersDemo_AllowCreateModalHint": "Otevře TmModal s TmTagPicker AllowCreate. Napište nový název, šipkou dolů na řádek vytvoření, Enter vytvoří. Escape vrátí fokus na spouštěč. Modál zavřete křížkem v záhlaví nebo tlačítkem Zavřít — není to slepá ulička.",
+  "TmPickersDemo_AllowCreateModalOpen": "Otevřít AllowCreate v modálu",
+  "TmPickersDemo_AllowCreateModalTitle": "Vytvořit štítky",
+  "TmPickersDemo_AllowCreateModalLabel": "Štítky",
+  "TmPickersDemo_AllowCreateModalClose": "Zavřít"
 }

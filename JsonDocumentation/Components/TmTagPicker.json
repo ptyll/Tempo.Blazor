@@ -31,7 +31,7 @@
       "name": "AllowCreate",
       "type": "bool",
       "isRequired": false,
-      "description": "When true, shows an option to create a new tag inline."
+      "description": "When true, shows an option to create a new tag inline. The overlay becomes a labelled dialog with the search combobox OUTSIDE an inner listbox (axe aria-required-children); the create row is the last role=option. A query that matches nothing shows only the create row; reopening clears the search so the full unselected list returns. Typing a match auto-highlights the first option so Enter picks it; Enter with no highlight creates when the create row is shown. Enter on the search field never submits a host form. Without AllowCreate the panel stays role=listbox (DOM unchanged)."
     },
     {
       "name": "OnCreateTag",
@@ -84,7 +84,9 @@
     "tm-tag-picker-trigger",
     "tm-tag-picker-dropdown",
     "tm-tag-picker-search",
+    "tm-tag-picker-listbox",
     "tm-tag-option",
+    "tm-tag-option--focused",
     "tm-tag-dot",
     "tm-tag-create-option"
   ],

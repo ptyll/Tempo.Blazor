@@ -248,7 +248,8 @@ public class ProvenanceComparisonTests
         // tm-textarea-expand.test.mjs (plan 146c7e1b phase 57: the TmTextArea AllowExpand caret module) — one more excluded file.
         // scheduler-user-scroll.test.mjs (plan bcf58df8 phase 12: the RescrollOnEventsLoaded user-scroll guard) — one more excluded file.
         // tm-focus-trap.tab-document-capture.test.mjs (plan 48c82ec9 Fáze 1 red repro) — one more excluded file.
-        denominator.PackExcludedFiles.Should().Be(48);
+        // tm-tag-picker-search.test.mjs (plan 48c82ec9 Fáze 5: AllowCreate search Enter must not submit a host form) — one more excluded file.
+        denominator.PackExcludedFiles.Should().Be(49);
     }
 
     /// <summary>

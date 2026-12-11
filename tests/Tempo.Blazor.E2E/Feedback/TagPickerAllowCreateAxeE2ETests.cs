@@ -18,7 +18,6 @@ public sealed class TagPickerAllowCreateAxeE2ETests : WasmTestBase
     private const string Route = "/pickers";
 
     [TestMethod]
-    [Ignore("Fáze 5 (5e00e4e6): AllowCreate TagPicker must pass axe aria-required-children; un-skip in inputs/TagPicker/ImmediateByDefault phase")]
     public async Task AllowCreate_OpenListbox_HasNoAriaRequiredChildrenViolation()
     {
         var page = await OpenAppPageAsync($"{BaseUrl}{Route}");

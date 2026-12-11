@@ -1,0 +1,27 @@
+@namespace Tempo.Blazor.Components.Inputs
+
+@* IsFixed=false so a runtime change of ImmediateByDefault re-renders consumers. Nested
+   CascadingValue always shadows; ImmediateByDefault=null passes the outer cascade. *@
+<CascadingValue Value="this" IsFixed="false">
+    @ChildContent
+</CascadingValue>
+
+@code {
+    /// <summary>Content whose descendant text inputs pick up this default.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// When <see langword="true"/>, descendant <c>TmTextInput</c> / <c>TmTextArea</c> commit on
+    /// every <c>input</c> event. When <see langword="false"/>, they commit on <c>change</c>/<c>blur</c>.
+    /// <see langword="null"/> (the default) passes through the outer cascade.
+    /// </summary>
+    [Parameter] public bool? ImmediateByDefault { get; set; }
+
+    [CascadingParameter] private TmInputOptionsProvider? Outer { get; set; }
+
+    /// <summary>
+    /// Effective default for descendants: this provider's value, or the outer cascade when this
+    /// one is <see langword="null"/>.
+    /// </summary>
+    internal bool? EffectiveImmediateByDefault => ImmediateByDefault ?? Outer?.EffectiveImmediateByDefault;
+}

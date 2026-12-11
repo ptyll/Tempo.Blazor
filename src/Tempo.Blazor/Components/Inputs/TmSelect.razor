@@ -37,6 +37,7 @@
                 aria-invalid="@(IsInvalid ? "true" : null)"
                 aria-describedby="@DescribedBy"
                 aria-label="@(AriaLabel ?? (string.IsNullOrEmpty(Label) && !string.IsNullOrEmpty(Placeholder) && !PlaceholderSelectable ? Placeholder : null))"
+                title="@SelectedOptionTitle"
                 @key="@_domRevision"
                 @ref="_selectElement"
                 @onfocus="() => _hasFocus = true"
@@ -255,6 +256,33 @@
 
     private bool IsSelected(TValue? optValue) =>
         EqualityComparer<TValue?>.Default.Equals(optValue, Value);
+
+    /// <summary>
+    /// Visible label of the current selection, used as the native <c>title</c> so a truncated
+    /// value at 390 px is still readable on hover and as an accessible name supplement.
+    /// When <see cref="Options"/> is null (ChildContent-only), this is null — never the raw
+    /// value. A host <c>SelectAttributes["title"]</c> still wins via splat-last.
+    /// </summary>
+    private string? SelectedOptionTitle
+    {
+        get
+        {
+            if (Options is null)
+                return null;
+
+            foreach (var opt in Options)
+            {
+                if (IsSelected(opt.Value))
+                    return opt.Label;
+            }
+
+            if (IsDefaultSelection && !string.IsNullOrEmpty(Placeholder))
+                return Placeholder;
+
+            var wire = SelectedValueString;
+            return string.IsNullOrEmpty(wire) ? null : wire;
+        }
+    }
 
     /// <summary>True when <see cref="Value"/> is the type's default (null for reference and nullable types) and the empty option should carry the selection.</summary>
     private bool IsDefaultSelection =>

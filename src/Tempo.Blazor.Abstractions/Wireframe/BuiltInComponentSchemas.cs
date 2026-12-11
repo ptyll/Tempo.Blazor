@@ -525,6 +525,7 @@ public sealed class BuiltInComponentSchemas : IWireframeSchemaSource
                 P("required",    "Required",    PropType.Bool,   false,            cat: "Behavior"),
                 P("disabled",    "Disabled",    PropType.Bool,   false,            cat: "Behavior"),
                 P("readOnly",    "Read Only",   PropType.Bool,   false,            cat: "Behavior"),
+                P("immediate",   "Immediate",   PropType.Bool,   true,             cat: "Behavior"),
             ]
         };
 
@@ -552,6 +553,7 @@ public sealed class BuiltInComponentSchemas : IWireframeSchemaSource
                 P("rows",        "Rows",        PropType.Int,    3,               cat: "Appearance"),
                 P("required",    "Required",    PropType.Bool,   false,           cat: "Behavior"),
                 P("disabled",    "Disabled",    PropType.Bool,   false,           cat: "Behavior"),
+                P("immediate",   "Immediate",   PropType.Bool,   false,           cat: "Behavior"),
             ]
         };
 

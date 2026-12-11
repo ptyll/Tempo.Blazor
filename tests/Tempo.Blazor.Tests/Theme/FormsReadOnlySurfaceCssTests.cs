@@ -138,4 +138,14 @@ public sealed class FormsReadOnlySurfaceCssTests
         tokens.Should().ContainKey("--tm-color-gray-50");
         tokens.Should().ContainKey("--tm-text-disabled");
     }
+
+    [Fact]
+    public void TheSelectEllipsizesALongSelectedValue()
+    {
+        var body = Rule(InputStylesheet, ".tm-select");
+
+        body.Should().Contain("overflow: hidden");
+        body.Should().Contain("text-overflow: ellipsis");
+        body.Should().Contain("white-space: nowrap");
+    }
 }

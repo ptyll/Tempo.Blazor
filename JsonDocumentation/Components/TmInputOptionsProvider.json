@@ -1,0 +1,24 @@
+{
+  "itemName": "TmInputOptionsProvider",
+  "kind": "Component",
+  "category": "Inputs",
+  "description": "Cascading provider of TmInputOptions.ImmediateByDefault for a subtree of TmTextInput / TmTextArea. IsFixed=false so a runtime change re-renders consumers. Nested CascadingValue always shadows; ImmediateByDefault=null passes the outer cascade.",
+  "requiredImports": [
+    "@using Tempo.Blazor.Components.Inputs"
+  ],
+  "parameters": [
+    {
+      "name": "ChildContent",
+      "type": "RenderFragment?",
+      "isRequired": false,
+      "description": "Content whose descendant text inputs pick up this default."
+    },
+    {
+      "name": "ImmediateByDefault",
+      "type": "bool?",
+      "isRequired": false,
+      "default": "null",
+      "description": "When true, descendant TmTextInput / TmTextArea commit on every input event. When false, they commit on change/blur. Null (the default) passes through the outer cascade."
+    }
+  ]
+}

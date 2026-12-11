@@ -1,6 +1,10 @@
 @namespace Tempo.Blazor.Components.Inputs
 @inherits Tempo.Blazor.Components.TmComponentBase
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Options
 @using Tempo.Blazor.Components.Icons
+@using Tempo.Blazor.Services
+@inject IServiceProvider Services
 
 <div class="tm-input-wrapper">
     @if (LabelTrailing is not null)
@@ -88,6 +92,15 @@
 
     /// <summary>Fires when the value changes.</summary>
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>
+    /// When <see langword="null"/> (default) or <see langword="true"/>, raises <see cref="ValueChanged"/>
+    /// on every <c>input</c> event as well as on <c>change</c> (today's behaviour). When
+    /// <see langword="false"/>, commits only on <c>change</c>/<c>blur</c>. A host-wide
+    /// <c>TmInputOptions.ImmediateByDefault = false</c> (DI or <see cref="TmInputOptionsProvider"/>)
+    /// turns the default off; an explicit <c>true</c> or <c>false</c> always wins.
+    /// </summary>
+    [Parameter] public bool? Immediate { get; set; }
 
     /// <summary>Label shown above the input.</summary>
     [Parameter] public string? Label { get; set; }
@@ -267,10 +280,24 @@
     // included); the guard keeps a stray or synthetic event from raising ValueChanged anyway.
     private bool IsLocked => ReadOnly || Disabled;
 
+    [CascadingParameter] private TmInputOptionsProvider? CascadedInputOptions { get; set; }
+
+    /// <summary>
+    /// Effective commit-on-input flag: explicit <see cref="Immediate"/> → cascade → DI →
+    /// <see langword="true"/> (this component's fallback). Optional inject: bUnit without
+    /// <c>IOptions&lt;TmInputOptions&gt;</c> must not crash.
+    /// </summary>
+    private bool IsImmediate => TmInputOptionsResolver.IsImmediate(
+        Immediate,
+        CascadedInputOptions?.EffectiveImmediateByDefault,
+        Services.GetService<IOptions<TmInputOptions>>()?.Value.ImmediateByDefault,
+        fallback: true);
+
     private async Task HandleInputAsync(ChangeEventArgs e)
     {
         if (IsLocked) return;
-        await ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+        if (IsImmediate)
+            await ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
     }
 
     private async Task HandleChangeAsync(ChangeEventArgs e)
