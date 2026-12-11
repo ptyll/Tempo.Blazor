@@ -1,0 +1,53 @@
+{
+  "StartedAt": "2026-12-10T18:40:31.3209618+01:00",
+  "Filter": "TestCategory!=Performance",
+  "ShardCount": 8,
+  "Totals": {
+    "Total": 571,
+    "Passed": 524,
+    "Failed": 1,
+    "Skipped": 46,
+    "ShardsAborted": 0,
+    "ShardsWithoutResults": 0,
+    "ShardsEmpty": 0,
+    "HostRestarts": 0,
+    "BrowserRelaunches": 0,
+    "Minutes": 39.3
+  },
+  "Shards": [
+    {
+      "Shard": 5,
+      "Classes": 125,
+      "ExitCode": 1,
+      "KilledBy": "",
+      "Seconds": 2358,
+      "ReapedHosts": 0,
+      "Empty": false,
+      "Aborted": false,
+      "Outcome": "Failed",
+      "NotExecuted": 0,
+      "NoTrx": false,
+      "Total": 571,
+      "Passed": 524,
+      "Failed": 1,
+      "Skipped": 46,
+      "Failures": {
+        "Test": "Phase6_PageBreakContextMenu_DeleteRestoresPaginationAndPersists",
+        "ClassName": "Tempo.Blazor.E2E.DocumentEditorPageBreakE2ETests",
+        "MethodName": "Phase6_PageBreakContextMenu_DeleteRestoresPaginationAndPersists",
+        "Fqn": "Tempo.Blazor.E2E.DocumentEditorPageBreakE2ETests.Phase6_PageBreakContextMenu_DeleteRestoresPaginationAndPersists",
+        "Message": "Test method Tempo.Blazor.E2E.DocumentEditorPageBreakE2ETests.Phase6_PageBreakContextMenu_DeleteRestoresPaginationAndPersists threw exception: \r\nMicrosoft.Playwright.PlaywrightException: Locator expected to be visible \nCall log:\n  -   - LocatorAssertions.ToBeVisibleAsync with timeout 10000ms\n  -   - waiting for GetByTestId(\"document-page-break-delete\")"
+      }
+    }
+  ],
+  "AbortedShards": [],
+  "Failures": [
+    {
+      "Test": "Phase6_PageBreakContextMenu_DeleteRestoresPaginationAndPersists",
+      "ClassName": "Tempo.Blazor.E2E.DocumentEditorPageBreakE2ETests",
+      "MethodName": "Phase6_PageBreakContextMenu_DeleteRestoresPaginationAndPersists",
+      "Fqn": "Tempo.Blazor.E2E.DocumentEditorPageBreakE2ETests.Phase6_PageBreakContextMenu_DeleteRestoresPaginationAndPersists",
+      "Message": "Test method Tempo.Blazor.E2E.DocumentEditorPageBreakE2ETests.Phase6_PageBreakContextMenu_DeleteRestoresPaginationAndPersists threw exception: \r\nMicrosoft.Playwright.PlaywrightException: Locator expected to be visible \nCall log:\n  -   - LocatorAssertions.ToBeVisibleAsync with timeout 10000ms\n  -   - waiting for GetByTestId(\"document-page-break-delete\")"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "StartedAt": "2026-12-10T18:40:31.3209618+01:00",
+  "Filter": "TestCategory!=Performance",
+  "ShardCount": 8,
+  "Totals": {
+    "Total": 606,
+    "Passed": 590,
+    "Failed": 0,
+    "Skipped": 16,
+    "ShardsAborted": 0,
+    "ShardsWithoutResults": 0,
+    "ShardsEmpty": 0,
+    "HostRestarts": 0,
+    "BrowserRelaunches": 0,
+    "Minutes": 52.3
+  },
+  "Shards": [
+    {
+      "Shard": 3,
+      "Classes": 125,
+      "ExitCode": 0,
+      "KilledBy": "",
+      "Seconds": 3136,
+      "ReapedHosts": 0,
+      "Empty": false,
+      "Aborted": false,
+      "Outcome": "Completed",
+      "NotExecuted": 0,
+      "NoTrx": false,
+      "Total": 606,
+      "Passed": 590,
+      "Failed": 0,
+      "Skipped": 16,
+      "Failures": null
+    }
+  ],
+  "AbortedShards": [],
+  "Failures": []
+}
