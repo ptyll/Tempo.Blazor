@@ -27,6 +27,7 @@
                initial-focus move would land on <body>. *@
             <TmFocusScope Active="@(_gate?.ScopeActive == true)"
                           NoteOpenerOnMount="true"
+                          ExposeSemanticsWhileGated="true"
                           Class="tm-keyboard-shortcuts-modal"
                           CloseOnEscape="true"
                           OnEscape="OnClose"

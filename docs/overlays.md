@@ -22,13 +22,16 @@ own both:
 |-----------|----------|-------|
 | `Class` | overlay (`.tm-modal-overlay`) | Additional CSS classes on the overlay. A class on the dialog root goes through `DialogAttributes["class"]`. |
 | `AdditionalAttributes` (unmatched) | overlay (`.tm-modal-overlay`) | Unchanged from 2.16. `data-testid`, host `id`, unmatched `aria-*` stay here. They are **not** routed onto `role=dialog`. |
-| `DialogAttributes` | `TmFocusScope` root | Additive (2.17.0). Reserved keys are dropped case-insensitively and a warning is logged so the scope keeps owning dialog semantics: `role`, `aria-modal`, `tabindex`, `aria-labelledby`, `aria-describedby`, `data-restore-target`, `data-restore-focus`, `data-initial-focus`, `data-initial-focus-selector`, `data-tm-focus-trap-active`. A host `class` is **appended**; `id` and `data-testid` **override**. |
+| `DialogAttributes` | `TmFocusScope` root | Additive (2.17.0). Reserved keys are dropped case-insensitively and a warning is logged so the scope keeps owning dialog semantics: `role`, `aria-modal`, `tabindex`, `aria-labelledby`, `aria-describedby`, `aria-busy`, `data-restore-target`, `data-restore-focus`, `data-initial-focus`, `data-initial-focus-selector`, `data-tm-focus-trap-active`. A host `class` is **appended**; `id` and `data-testid` **override**. |
 | `AriaLabelledBy` | scope `aria-labelledby` | Null/whitespace keeps the generated title id. On `TmModal` the scroll-region label still uses the generated `_titleId`. |
 | `AriaDescribedBy` | scope `aria-describedby` | On `TmDialog` forwarded **verbatim** (no auto-describe of `Message`). On `TmModal` joined with the subtitle id when both exist (host id first). Null/whitespace contributes nothing. |
 
-Unused, these parameters leave the 2.16 DOM byte-identical. `role` / `aria-modal` / `tabindex`
-still appear only after promote (`PromotedScopeGate` → `TmFocusScope.Active`); that is a focus
-gate, not an ARIA rewrite.
+Unused, these parameters leave the 2.16 DOM byte-identical. `tabindex=-1` and
+`data-tm-focus-trap-active` still appear only after promote (`PromotedScopeGate` →
+`TmFocusScope.Active`); that is a focus gate, not an ARIA rewrite. Overlay owners
+opt into hidden `ExposeSemanticsWhileGated` so `role` / `aria-modal` / labelledby /
+describedby paint on the first render (including SSR) while the trap is still gated
+(2.19.0, `DIALOG-ARIA-FIRST-RENDER`). A bare inactive `TmFocusScope` does not.
 
 ## TmDialog / TmModal parity (`BF-2.17-UPSTREAM-API`)
 
@@ -87,10 +90,69 @@ Fáze 4 measured
 that Tempo does **not** reparent a nested `TmOverlayPanel`: `showPopover()` paints
 it in the top layer while it stays a descendant of the modal trap, so
 `element.contains(active)` already treats the popup as inside. BeautyFans
-`ownedPopovers` (`aria-controls` / `popovertarget`) and the `aria-busy` Escape
-guard stay host shims — Tempo `TmModal`/`TmDialog` never set `aria-busy`, and
-adding an ownership helper without a reparented RED would be a new public
-contract the 2.17 decision forbids.
+`ownedPopovers` (`aria-controls` / `popovertarget`) stay host shims — adding an
+ownership helper without a reparented RED would be a new public contract the
+2.17 decision forbids.
+
+## Overlay Busy (2.19.0, `OVERLAY-BUSY-CONTRACT`)
+
+Additive `[Parameter] bool Busy` (default `false`) on `TmDialog`, `TmModal` and
+`TmDrawer`. The host still drops `Show` / `IsOpen`; Tempo does not announce —
+put a `role=status` / `aria-live` region inside. `Busy=true` stamps
+`aria-busy="true"` on the **trap root** (including while gated). `Busy=false`
+**omits** the attribute (never `"false"`). An inner `aria-busy` does not swallow
+Escape — the trap reads the trap root only. `TmFocusScope.AriaBusy` is
+overlay-owned plumbing (`[EditorBrowsable(Never)]`); hosts set `Busy`.
+
+One C# choke point per overlay: the first line is `if (Busy) { snap-back; return; }`.
+Escape, overlay click, swipe, the built-in close button and default-footer
+Cancel no-op. Default-footer OK is `IsLoading` and `OnOkClick` also returns
+while Busy (so Prompt Enter cannot submit). Swipe still goes through
+`RequestCloseAsync("swipe")` / `Close` and honours `CloseOnOverlayClick`.
+`TmFocusScope` owns `aria-busy` even when `Busy=false` (written after the
+attribute splat). `TmDialog` / `TmModal` drop a host `DialogAttributes["aria-busy"]`
+and warn. JS live Escape claims a trap-root `aria-busy="true"` after ownership
+and never `invokeMethodAsync`. Pending Escape (armed at
+`noteReturnTarget(id, handler)` before the trap root exists) resolves a
+**gated** busy root at **keydown**
+(`[role=dialog|alertdialog][aria-busy=true]:not([data-tm-focus-trap-active])`)
+and must not replay after un-busy; an already-active busy trap does not steal
+that pending listener.
+
+### Host guidance
+
+Bind `Busy="_saving"` and start the save from the OK handler (or a host
+"Finish saving" in `FooterContent`). Custom footer buttons, `FooterContent`,
+and `CloseButtonAdditionalAttributes` stay host-owned — Tempo only disables
+the built-in close and default-footer Cancel/OK. Focus parks on the trap
+root after the Busy render when the focused control is (or becomes)
+disabled, or when focus has already fallen to `<body>` and this trap is
+the innermost connected one; `true→false` does **not** restore. Unlock on
+error (`_saving = false`) so Escape/close work again. A live region inside
+the busy root may be deferred by the busy tree — announce after un-busy,
+or name the overlay with `AriaDescribedBy`.
+
+```razor
+<TmModal Show="_open" Busy="_saving" OnOk="SaveAsync">
+    <div role="status" aria-live="polite">@_status</div>
+</TmModal>
+```
+
+```csharp
+private async Task SaveAsync()
+{
+    _saving = true;
+    try
+    {
+        await SaveToServerAsync();
+        _status = "Saved";
+    }
+    finally
+    {
+        _saving = false;
+    }
+}
+```
 
 ## The anchored panel
 

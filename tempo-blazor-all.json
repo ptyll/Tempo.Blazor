@@ -17297,6 +17297,13 @@
               "description": "The id of the element that names the dialog, wired to the TmFocusScope aria-labelledby. Null or whitespace keeps the generated title id."
             },
             {
+              "name": "Busy",
+              "type": "bool",
+              "isRequired": false,
+              "description": "When true, the dialog is locked: Escape, overlay click and swipe dismiss no-op, default-footer Cancel is disabled, OK is loading, and aria-busy=\"true\" is stamped on the focus-scope root (including while gated). Default false. The host still drops Show; Tempo does not announce — put a role=status / aria-live region inside. Overlay-busy contract (2.19.0).",
+              "default": "false"
+            },
+            {
               "name": "CancelButtonText",
               "type": "string?",
               "isRequired": false,
@@ -17559,6 +17566,12 @@
               "description": "Whether the trap is active. An inactive scope renders its content without trapping."
             },
             {
+              "name": "AriaBusy",
+              "type": "bool",
+              "isRequired": false,
+              "description": "Overlay-owned plumbing: when true, stamps aria-busy=\"true\" on the scope root (including while gated). False omits the attribute (never \"false\"). Hosts set Busy on TmDialog / TmModal / TmDrawer; do not set this directly."
+            },
+            {
               "name": "AriaDescribedBy",
               "type": "string?",
               "isRequired": false,
@@ -17600,6 +17613,12 @@
               "isRequired": false,
               "default": "\"dialog\"",
               "description": "The dialog role. A dangerous confirm passes alertdialog."
+            },
+            {
+              "name": "ExposeSemanticsWhileGated",
+              "type": "bool",
+              "isRequired": false,
+              "description": "Overlay-owned: when true, role / aria-modal / labelledby / describedby render even while Active is false (the promote gate). tabindex=-1 and data-tm-focus-trap-active stay Active-only. A bare inactive scope must not set this — it would grow a dialog role."
             },
             {
               "name": "InitialFocusSelector",
@@ -17699,6 +17718,13 @@
               "type": "string?",
               "isRequired": false,
               "description": "The id of the element that names the modal, wired to the TmFocusScope aria-labelledby. Null or whitespace keeps the generated title id. The scroll-region label still uses the generated title id."
+            },
+            {
+              "name": "Busy",
+              "type": "bool",
+              "isRequired": false,
+              "description": "When true, the modal is locked: Escape, overlay click, swipe dismiss and the built-in × no-op, default-footer Cancel is disabled, OK is loading, and aria-busy=\"true\" is stamped on the focus-scope root (including while gated). Default false. The host still drops Show; Tempo does not announce — put a role=status / aria-live region inside. Overlay-busy contract (2.19.0).",
+              "default": "false"
             },
             {
               "name": "CancelButtonText",
@@ -27013,6 +27039,13 @@
               "type": "string?",
               "isRequired": false,
               "description": "An accessible name for the drawer when neither Title nor HeaderContent names it (a header rendered through HeaderContent carries no automatic label). Emitted as aria-label on the focus-scope root (since 2.9.1)."
+            },
+            {
+              "name": "Busy",
+              "type": "bool",
+              "isRequired": false,
+              "description": "When true, the drawer is locked: Escape, overlay click, swipe dismiss and × no-op, and aria-busy=\"true\" is stamped on the focus-scope root after AdditionalAttributes (last-write wins, no warning). Default false. The host still drops IsOpen; Tempo does not announce — put a role=status / aria-live region inside. Overlay-busy contract (2.19.0).",
+              "default": "false"
             },
             {
               "name": "ChildContent",
@@ -39989,6 +40022,10 @@
         },
         {
           "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-editor-shell.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-focus-trap.tab-document-capture.test.mjs",
           "kind": "JavaScript"
         },
         {

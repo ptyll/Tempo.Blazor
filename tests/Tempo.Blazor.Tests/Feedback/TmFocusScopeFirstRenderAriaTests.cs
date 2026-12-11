@@ -17,15 +17,11 @@ namespace Tempo.Blazor.Tests.Feedback;
 /// <c>role=dialog</c>. Fáze 2 adds hidden <c>ExposeSemanticsWhileGated</c> on the
 /// scope; those overlays opt in. A bare inactive <c>TmFocusScope</c> must keep
 /// dropping the role
-/// (<see cref="TmFocusScopeTests.Inactive_DropsTheDialogSemantics"/>). Un-skip
-/// the overlay cases in Fáze 2.
+/// (<see cref="TmFocusScopeTests.Inactive_DropsTheDialogSemantics"/>).
 /// </summary>
 public class TmFocusScopeFirstRenderAriaTests : LocalizationTestBase
 {
     private const string TopLayerModule = "./_content/Tempo.Blazor/js/tm-top-layer.js";
-
-    private const string SkipUntilPhase2 =
-        "Fáze 2 (605972e5): ExposeSemanticsWhileGated stamps role/aria-modal/labelledby on first render; un-skip in overlay-a11y-i-busy phase";
 
     /// <summary>
     /// Holds <c>promote</c> pending so <c>ScopeActive</c> stays false — the first-paint
@@ -50,7 +46,7 @@ public class TmFocusScopeFirstRenderAriaTests : LocalizationTestBase
         scope.GetAttribute("tabindex").Should().BeNull();
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void TmModal_FirstRender_ExposesDialogSemanticsWhileGated()
     {
         HoldPromotePending();
@@ -64,7 +60,7 @@ public class TmFocusScopeFirstRenderAriaTests : LocalizationTestBase
         AssertGatedDialog(cut.Find(".tm-focus-scope"), cut.Find(".tm-modal-title").GetAttribute("id"));
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void TmDialog_FirstRender_ExposesDialogSemanticsWhileGated()
     {
         HoldPromotePending();
@@ -78,7 +74,7 @@ public class TmFocusScopeFirstRenderAriaTests : LocalizationTestBase
         AssertGatedDialog(cut.Find(".tm-focus-scope"), cut.Find(".tm-dialog-title").GetAttribute("id"));
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void ModalTmDrawer_FirstRender_ExposesDialogSemanticsWhileGated()
     {
         HoldPromotePending();
@@ -93,7 +89,7 @@ public class TmFocusScopeFirstRenderAriaTests : LocalizationTestBase
         AssertGatedDialog(cut.Find(".tm-focus-scope"), cut.Find(".tm-drawer__title").GetAttribute("id"));
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void TmLightbox_FirstRender_ExposesDialogSemanticsWhileGated()
     {
         HoldPromotePending();
@@ -106,7 +102,7 @@ public class TmFocusScopeFirstRenderAriaTests : LocalizationTestBase
             "TmLightbox names the gated dialog via aria-label (TmLightbox_Aria)");
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void TmCommandPalette_FirstRender_ExposesDialogSemanticsWhileGated()
     {
         HoldPromotePending();
@@ -121,7 +117,7 @@ public class TmFocusScopeFirstRenderAriaTests : LocalizationTestBase
             "TmCommandPalette names the gated dialog via aria-label (TmCommandPalette_Aria)");
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void TmKeyboardShortcutsHelp_FirstRender_ExposesDialogSemanticsWhileGated()
     {
         HoldPromotePending();
@@ -133,7 +129,7 @@ public class TmFocusScopeFirstRenderAriaTests : LocalizationTestBase
         AssertGatedDialog(scope, titleId);
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void TmModal_FirstRender_ExposesAriaDescribedByWhileGated()
     {
         HoldPromotePending();

@@ -33,6 +33,7 @@
                           Class="tm-command-palette"
                           Active="@(_gate?.ScopeActive == true)"
                           NoteOpenerOnMount="true"
+                          ExposeSemanticsWhileGated="true"
                           CloseOnEscape="true"
                           OnEscape="CloseAsync"
                           AriaLabel="@Loc["TmCommandPalette_Aria"]">

@@ -33,10 +33,12 @@
             <TmFocusScope @ref="_scope"
                           Active="@(_gate?.ScopeActive == true)"
                           NoteOpenerOnMount="true"
+                          ExposeSemanticsWhileGated="true"
                           DialogRole="@EffectiveDialogRole"
                           Class="@EffectiveScopeClass"
                           AriaLabelledBy="@EffectiveAriaLabelledBy"
                           AriaDescribedBy="@EffectiveAriaDescribedBy"
+                          AriaBusy="Busy"
                           AdditionalAttributes="@FilteredDialogAttributes"
                           CloseOnEscape="CloseOnEscape"
                           OnEscape="HandleEscape"
@@ -102,6 +104,7 @@
                     {
                         <TmButton Variant="GetOkButtonVariant()"
                                   OnClick="OnOkClick"
+                                  IsLoading="Busy"
                                   Class="tm-dialog-btn-ok"
                                   AdditionalAttributes="@(FooterButtonAttrs(ResolvedOkText, _okButtonId))">
                             @ResolvedOkText
@@ -111,6 +114,7 @@
                     {
                         <TmButton Variant="GetCancelButtonVariant()"
                                   OnClick="OnCancelClick"
+                                  Disabled="Busy"
                                   Class="tm-dialog-btn-cancel"
                                   AdditionalAttributes="@(FooterButtonAttrs(ResolvedCancelText, _cancelButtonId))">
                             @ResolvedCancelText
@@ -118,6 +122,7 @@
                         <TmButton Variant="GetOkButtonVariant()"
                                   OnClick="OnOkClick"
                                   Disabled="IsOkDisabled()"
+                                  IsLoading="Busy"
                                   Class="tm-dialog-btn-ok"
                                   AdditionalAttributes="@(FooterButtonAttrs(ResolvedOkText, _okButtonId))">
                             @ResolvedOkText
@@ -135,6 +140,16 @@
 
 @code {
     [Parameter] public bool Show { get; set; }
+
+    /// <summary>
+    /// When true, the dialog is locked: Escape, overlay click and swipe dismiss no-op,
+    /// Cancel is disabled, OK is loading, and <c>aria-busy="true"</c> is stamped on the
+    /// focus-scope root (including while gated). Default false. The host still drops
+    /// <see cref="Show"/>; Tempo does not announce — put a <c>role=status</c> /
+    /// <c>aria-live</c> region inside. Overlay-busy contract (2.19.0).
+    /// </summary>
+    [Parameter] public bool Busy { get; set; }
+
     [Parameter] public DialogType Type { get; set; } = DialogType.Alert;
     [Parameter] public DialogVariant Variant { get; set; } = DialogVariant.Info;
     [Parameter] public string Title { get; set; } = string.Empty;
@@ -249,10 +264,12 @@
     /// Extra HTML attributes splatted onto the <c>TmFocusScope</c> root (<c>role=dialog</c> after
     /// promote). Reserved keys are dropped case-insensitively and a warning is logged once per
     /// dictionary instance: <c>role</c>, <c>aria-modal</c>, <c>tabindex</c>,
-    /// <c>aria-labelledby</c>, <c>aria-describedby</c>, <c>data-restore-target</c>,
+    /// <c>aria-labelledby</c>, <c>aria-describedby</c>, <c>aria-busy</c>,
+    /// <c>data-restore-target</c>,
     /// <c>data-restore-focus</c>, <c>data-initial-focus</c>, <c>data-initial-focus-selector</c>,
     /// <c>data-tm-focus-trap-active</c>. A host <c>class</c> is appended; <c>id</c> and
-    /// <c>data-testid</c> override. Null keeps the 2.16 DOM.
+    /// <c>data-testid</c> override. Null keeps the 2.16 DOM. Host <c>aria-busy</c> must move to
+    /// <see cref="Busy"/>.
     /// </summary>
     [Parameter] public IReadOnlyDictionary<string, object>? DialogAttributes { get; set; }
 
@@ -656,6 +673,11 @@
     
     private async Task OnOkClick()
     {
+        if (Busy)
+        {
+            return;
+        }
+
         if (Type == DialogType.Prompt)
         {
             await OnPromptResult.InvokeAsync(_promptValue);
@@ -668,6 +690,13 @@
     
     private async Task OnCancelClick()
     {
+        if (Busy)
+        {
+            // Snap-back: not closing leaves the overlay in the open resting position (the
+            // sheet module already reset its inline height). One C# choke point.
+            return;
+        }
+
         if (Type == DialogType.Prompt)
         {
             await OnPromptResult.InvokeAsync(null);

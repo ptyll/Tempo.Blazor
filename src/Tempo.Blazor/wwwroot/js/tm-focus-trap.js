@@ -98,11 +98,68 @@ export function armPendingEscape(id, escapeHandler) {
     const handler = function (e) {
         if (e.key !== 'Escape' || e.defaultPrevented || e.tmEscapeHandled) return;
         if (!modalOwnsEscape(id)) return;
+        // noteReturnTarget arms pending BEFORE the trap root exists. Lookup
+        // gated-busy at keydown (live DOM) — a busy key is claimed and must
+        // not invoke C#; un-busy must not replay that key. An already-active
+        // trap is not gated (data-tm-focus-trap-active) and must not steal
+        // this pending listener via findBusyDialogRoot.
+        if (claimBusyEscape(e, findBusyDialogRoot())) return;
         if (typeof e.preventDefault === 'function') e.preventDefault();
         escapeHandler.invokeMethodAsync('HandleFocusTrapEscapeAsync');
     };
     document.addEventListener('keydown', handler);
     pendingEscapes.set(id, { handler, escapeHandler, seq });
+}
+
+/** Busy claim: trap-root `aria-busy="true"` swallows Escape (never invokeMethodAsync). */
+function claimBusyEscape(e, root) {
+    if (!root || typeof root.getAttribute !== 'function') return false;
+    if (root.getAttribute('aria-busy') !== 'true') return false;
+    if (typeof e.preventDefault === 'function') e.preventDefault();
+    e.tmEscapeHandled = true;
+    return true;
+}
+
+/** Pending Escape has no trap root at arm time; the overlay already first-painted.
+ *  Match only a GATED busy dialog — an active trap stamps data-tm-focus-trap-active
+ *  and owns Escape through its live listener, not this lookup. */
+function findBusyDialogRoot() {
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return null;
+    return document.querySelector(
+        '[role="dialog"][aria-busy="true"]:not([data-tm-focus-trap-active]), [role="alertdialog"][aria-busy="true"]:not([data-tm-focus-trap-active])');
+}
+
+/**
+ * When Busy stamps aria-busy and the focused control is (or becomes) disabled,
+ * park focus on the trap root (`tabindex=-1`). true→false does not restore.
+ * A gated overlay waits until activate() (OVERLAY-BUSY-CONTRACT).
+ */
+export function parkBusyFocus(element) {
+    if (!element || typeof element.getAttribute !== 'function') return;
+    if (element.getAttribute('aria-busy') !== 'true') return;
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    if (active === element) return;
+    const body = typeof document !== 'undefined' ? document.body : null;
+    const lost = !active || active === body;
+    if (lost) {
+        // Focus already left the overlay (disabled control, or the browser
+        // parked on <body>). Park on this root only when it is the innermost
+        // connected trap — a nested overlay must not steal the park.
+        if (element.isConnected === false) return;
+        let id = null;
+        for (const [trapId, trap] of traps) {
+            if (trap.element === element) {
+                id = trapId;
+                break;
+            }
+        }
+        if (!id || !isInnermost(id)) return;
+        if (typeof element.focus === 'function') element.focus();
+        return;
+    }
+    if (typeof element.contains === 'function' && !element.contains(active)) return;
+    if (isFocusable(active)) return;
+    if (typeof element.focus === 'function') element.focus();
 }
 
 // The element of an inert-exempt surface (a toast card) that last took focus, or null. Two
@@ -400,6 +457,11 @@ export function activate(element, id, escapeHandler, closeOnEscape, restoreTarge
                 // necessarily the last one that activated (F6 r2 G3).
                 return;
             }
+            // OVERLAY-BUSY-CONTRACT: Busy stamps aria-busy on the trap root. Claim Escape
+            // (preventDefault + tmEscapeHandled) and never invoke C#. An inner aria-busy
+            // must not swallow — this reads the trap root only. CloseOnEscape=false leaves
+            // escHandler null, so nothing is claimed.
+            if (claimBusyEscape(e, element)) return;
             // Pending Escape preventDefaults because nothing else is listening yet (the trap is
             // not active). The live trap does not: overlay.js already preventDefaults when it
             // closes a floating panel, and this handler honours defaultPrevented so one gesture
@@ -484,6 +546,10 @@ export function activate(element, id, escapeHandler, closeOnEscape, restoreTarge
             (initialTarget || byId || byData || bySelector || first || element).focus();
         };
         focusInitial();
+        // Busy false→true while gated: the initial move may land on a control that
+        // is (or becomes) disabled; park on the trap root. Live Busy after activate
+        // is parkBusyFocus from C#.
+        parkBusyFocus(element);
 
         // UX review round 2 (m1): the move above can no-op — overlay.js parks a panel
         // visibility:hidden while its anchor is still mid-scroll (a smooth scroll-behaviour), and

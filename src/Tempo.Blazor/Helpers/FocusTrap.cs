@@ -63,6 +63,13 @@ internal sealed class FocusTrap : IAsyncDisposable
     }
 
     /// <summary>
+    /// Parks focus on the trap root when Busy stamps <c>aria-busy</c> and the focused
+    /// control inside is (or becomes) disabled. True→false does not restore.
+    /// </summary>
+    public Task ParkBusyFocusAsync(ElementReference element)
+        => _lazy.TryInvokeVoidAsync("parkBusyFocus", element).AsTask();
+
+    /// <summary>
     /// Notes the currently focused element as this trap's return target, BEFORE the render that
     /// presents the owning surface is applied. <see cref="ActivateAsync{T}"/> can only capture the
     /// opener after the lazy module import completed, so an app that focuses a field inside the

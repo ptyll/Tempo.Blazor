@@ -170,4 +170,19 @@ public class TmDialogPromptKeyboardTests : LocalizationTestBase
 
         _results.Should().BeEmpty("an arm left over from the previous session must not submit into the fresh dialog");
     }
+
+    [Fact]
+    public void EnterPress_WhileBusy_DoesNotSubmit()
+    {
+        var cut = RenderPrompt();
+        cut.InvokeAsync(() => cut.Instance.SetParametersAsync(ParameterView.FromDictionary(
+            new Dictionary<string, object?> { [nameof(TmDialog.Busy)] = true })))
+            .GetAwaiter().GetResult();
+
+        var input = cut.Find("input.tm-dialog-input");
+        input.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        input.KeyUp(new KeyboardEventArgs { Key = "Enter" });
+
+        _results.Should().BeEmpty("Prompt Enter goes through OnOkClick, which returns while Busy");
+    }
 }

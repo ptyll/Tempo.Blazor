@@ -33,10 +33,12 @@
             <TmFocusScope @ref="_scope"
                           Active="@(_gate?.ScopeActive == true)"
                           NoteOpenerOnMount="true"
+                          ExposeSemanticsWhileGated="true"
                           Class="@EffectiveScopeClass"
                           DialogRole="@DialogRole"
                           AriaLabelledBy="@EffectiveAriaLabelledBy"
                           AriaDescribedBy="@EffectiveAriaDescribedBy"
+                          AriaBusy="Busy"
                           AdditionalAttributes="@FilteredDialogAttributes"
                           CloseOnEscape="CloseOnEscape"
                           OnEscape="HandleEscape"
@@ -91,7 +93,8 @@
                         <button @attributes="CloseButtonAdditionalAttributes"
                                 type="button"
                                 class="tm-modal-close"
-                                @onclick="OnClose"
+                                @onclick="OnCloseClick"
+                                disabled="@Busy"
                                 aria-label="@Loc["TmModal_Close"]">
                             <TmIcon Name="x" Size="IconSize.Sm" />
                         </button>
@@ -117,7 +120,8 @@
                             @if (ShowCancelButton)
                             {
                                 <TmButton Variant="ButtonVariant.Ghost"
-                                          OnClick="OnClose"
+                                          OnClick="OnCloseClick"
+                                          Disabled="Busy"
                                           Class="tm-modal-btn-cancel"
                                           AdditionalAttributes="@(ButtonTitle(ResolvedCancelText))">
                                     @ResolvedCancelText
@@ -128,6 +132,7 @@
                                 <TmButton Variant="OkButtonVariant"
                                           OnClick="OnOkClick"
                                           Disabled="OkButtonDisabled"
+                                          IsLoading="Busy"
                                           Class="tm-modal-btn-ok"
                                           AdditionalAttributes="@(ButtonTitle(ResolvedOkText))">
                                     @ResolvedOkText
@@ -143,6 +148,16 @@
 
 @code {
     [Parameter] public bool Show { get; set; }
+
+    /// <summary>
+    /// When true, the modal is locked: Escape, overlay click, swipe dismiss and the built-in
+    /// close button no-op, default-footer Cancel is disabled, OK is loading, and
+    /// <c>aria-busy="true"</c> is stamped on the focus-scope root (including while gated).
+    /// Default false. The host still drops <see cref="Show"/>; Tempo does not announce —
+    /// put a <c>role=status</c> / <c>aria-live</c> region inside. Overlay-busy contract (2.19.0).
+    /// </summary>
+    [Parameter] public bool Busy { get; set; }
+
     [Parameter] public string Title { get; set; } = string.Empty;
     [Parameter] public string? Subtitle { get; set; }
     [Parameter] public string? Icon { get; set; }
@@ -320,10 +335,12 @@
     /// Extra HTML attributes splatted onto the <c>TmFocusScope</c> root (<c>role=dialog</c> after
     /// promote). Reserved keys are dropped case-insensitively and a warning is logged once per
     /// dictionary instance: <c>role</c>, <c>aria-modal</c>, <c>tabindex</c>,
-    /// <c>aria-labelledby</c>, <c>aria-describedby</c>, <c>data-restore-target</c>,
+    /// <c>aria-labelledby</c>, <c>aria-describedby</c>, <c>aria-busy</c>,
+    /// <c>data-restore-target</c>,
     /// <c>data-restore-focus</c>, <c>data-initial-focus</c>, <c>data-initial-focus-selector</c>,
     /// <c>data-tm-focus-trap-active</c>. A host <c>class</c> is appended; <c>id</c> and
-    /// <c>data-testid</c> override. Null keeps the 2.16 DOM.
+    /// <c>data-testid</c> override. Null keeps the 2.16 DOM. Host <c>aria-busy</c> must move to
+    /// <see cref="Busy"/>.
     /// </summary>
     [Parameter] public IReadOnlyDictionary<string, object>? DialogAttributes { get; set; }
 
@@ -571,7 +588,7 @@
 
     /// <summary>Invoked by the sheet module when a downward swipe dismisses the sheet.</summary>
     [JSInvokable]
-    public Task HandleSheetDismissedAsync() => InvokeAsync(HandleOverlayClick);
+    public Task HandleSheetDismissedAsync() => InvokeAsync(() => RequestCloseAsync("swipe"));
 
     /// <summary>A modal sheet sizes to its content, so a reported snap changes nothing.</summary>
     [JSInvokable]
@@ -595,24 +612,46 @@
     }
 
 
-    private async Task HandleOverlayClick()
-    {
-        if (CloseOnOverlayClick)
-        {
-            await OnClose.InvokeAsync();
-        }
-    }
+    private Task HandleOverlayClick() => RequestCloseAsync("overlay");
 
-    private async Task HandleEscape()
+    private Task HandleEscape() => RequestCloseAsync("escape");
+
+    private Task OnCloseClick() => RequestCloseAsync("close");
+
+    /// <summary>
+    /// One C# choke point for every close path (overlay click, Escape, built-in close,
+    /// default-footer Cancel, swipe). First line: Busy snap-back. Swipe still honours
+    /// <see cref="CloseOnOverlayClick"/> — the 2.18 path was <c>HandleSheetDismissedAsync</c>
+    /// → <c>HandleOverlayClick</c> (OVERLAY-BUSY-CONTRACT).
+    /// </summary>
+    private async Task RequestCloseAsync(string reason)
     {
-        if (CloseOnEscape)
+        if (Busy)
         {
-            await OnClose.InvokeAsync();
+            // Snap-back: not closing leaves the overlay in the open resting position (the
+            // sheet module already reset its inline height).
+            return;
         }
+
+        if (reason is "overlay" or "swipe")
+        {
+            if (!CloseOnOverlayClick) return;
+        }
+        else if (reason == "escape")
+        {
+            if (!CloseOnEscape) return;
+        }
+
+        await OnClose.InvokeAsync();
     }
     
     private async Task OnOkClick()
     {
+        if (Busy)
+        {
+            return;
+        }
+
         await OnOk.InvokeAsync();
     }
     

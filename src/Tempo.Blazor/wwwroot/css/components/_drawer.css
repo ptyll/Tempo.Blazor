@@ -226,9 +226,14 @@
     margin-left: auto;
 }
 
-.tm-drawer__close:hover {
+.tm-drawer__close:hover:not(:disabled) {
     background-color: var(--tm-color-surface-hover);
     color: var(--tm-text-primary);
+}
+
+.tm-drawer__close:disabled {
+    opacity: var(--tm-opacity-disabled);
+    cursor: not-allowed;
 }
 
 .tm-drawer__close:focus-visible {

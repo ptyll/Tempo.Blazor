@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+### Added - overlay Busy lock and first-render dialog ARIA (2.19.0)
+
+- **`Busy` (additive)** on `TmDialog`, `TmModal` and `TmDrawer` (default `false`). While true, Escape / overlay click / swipe / the built-in close button no-op, default-footer Cancel is disabled, OK is loading, and `aria-busy="true"` is stamped on the `TmFocusScope` root — including while the promote gate still holds `Active` false. False omits the attribute (never `"false"`). Tempo does not announce; the host supplies an inner `role=status` / `aria-live`. One C# choke point per overlay; the host still drops `Show` / `IsOpen`.
+- **First-render ARIA.** Overlay owners opt into hidden `TmFocusScope.ExposeSemanticsWhileGated` so `role` / `aria-modal` / labelledby / describedby paint on the first paint and SSR. `tabindex=-1` and `data-tm-focus-trap-active` stay Active-only. A bare inactive scope does not grow a dialog role.
+- JS `tm-focus-trap.js`: live Escape claims a trap-root `aria-busy="true"` (never `invokeMethodAsync`). Pending Escape is still armed as `noteReturnTarget(id, handler)` before the trap root exists and looks up a **gated** busy root at keydown. `Busy` false→true parks focus on the trap root after render when the focused control inside is/becomes disabled, or when focus has fallen to `<body>` and this trap is innermost; true→false does not restore.
+- Demo: `/modal-dialog` "Busy overlay lock" (Toggle Busy and Finish saving both start a timed self-releasing save, `?busyMs=` clamped 200–4000) plus `?ssrDialog=true` for the first-paint dialog. Docs: [docs/overlays.md](docs/overlays.md).
+
+### Breaking / Migration - overlay Busy (2.19.0)
+
+- **Before:**
+```razor
+<TmDialog DialogAttributes="@(new Dictionary<string, object> { ["aria-busy"] = _saving })"
+          CloseOnEscape="@(!_saving)" />
+<!-- host close Disabled="@_saving" -->
+```
+- **After:**
+```razor
+<TmDialog Busy="_saving" />
+```
+- `TmDrawer` `AdditionalAttributes["aria-busy"]` → `Busy`.
+- Every `TmFocusScope` now owns `aria-busy`; a host-splatted value is dropped.
+- `DialogAttributes["aria-busy"]` is reserved on `TmDialog` / `TmModal` (dropped case-insensitively with a warning). `Busy=false` omits the attribute (never `"false"`).
+- While Busy, Escape is claimed in JS and **never** reaches `OnEscape` / `OnClose`. Hosts that closed a gated overlay with Escape during a save must keep `Busy` true until the save finishes.
+- First paint of an open overlay now exposes `role=dialog` (or `alertdialog`) before promote. `getByRole('dialog')` works immediately; selectors or axe rules that assumed no dialog role until `ScopeActive` need updating.
+
 ## 2.18.0 - 2026-12-09
 
 > TestMaster upstream batch (TN25/TN26): controlled and reload-keeping paging for `TmDataTable`, the `TmAttachmentManager` host contract (identity, accessible names, provider failures, delete veto, download hook, failed-upload rows), plus five small component fixes found while adopting 2.16/2.17. Additive except the documented Migration notes.

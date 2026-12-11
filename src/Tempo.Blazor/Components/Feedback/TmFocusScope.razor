@@ -16,8 +16,8 @@
      class="tm-focus-scope @Class"
      role="@Role"
      aria-modal="@AriaModal"
-     aria-labelledby="@AriaLabelledBy"
-     aria-describedby="@AriaDescribedBy"
+     aria-labelledby="@(SemanticsExposed ? AriaLabelledBy : null)"
+     aria-describedby="@(SemanticsExposed ? AriaDescribedBy : null)"
      aria-label="@AriaLabel"
      tabindex="@TabIndex"
      data-restore-target="@(RestoreFocus ? RestoreFocusTargetId : null)"
@@ -25,7 +25,8 @@
      data-initial-focus="@InitialFocusTargetId"
      data-initial-focus-selector="@InitialFocusSelector"
      data-testid="@RootTestId("tm-focus-scope")"
-     @attributes="AdditionalAttributes">
+     @attributes="AdditionalAttributes"
+     aria-busy="@AriaBusyValue">
     <CascadingValue Value="this" IsFixed="true">
         @ChildContent
     </CascadingValue>
@@ -104,6 +105,25 @@
     public bool NoteOpenerOnMount { get; set; }
 
     /// <summary>
+    /// Overlay-owned: when true, <c>role</c> / <c>aria-modal</c> / labelledby / describedby
+    /// render even while <see cref="Active"/> is false (the promote gate).
+    /// <c>tabindex=-1</c> and <c>data-tm-focus-trap-active</c> stay Active-only.
+    /// A bare inactive scope must not set this — it would grow a dialog role.
+    /// </summary>
+    [Parameter]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool ExposeSemanticsWhileGated { get; set; }
+
+    /// <summary>
+    /// Overlay-owned plumbing: when true, stamps <c>aria-busy="true"</c> on the scope root
+    /// (including while gated). False omits the attribute (never <c>"false"</c>). Hosts set
+    /// <c>Busy</c> on TmDialog / TmModal / TmDrawer; do not set this directly.
+    /// </summary>
+    [Parameter]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool AriaBusy { get; set; }
+
+    /// <summary>
     /// Raised after the trap deactivates and focus has been restored. On unmount this waits
     /// until <c>tm-focus-trap</c> has finished restoring (JS <c>deactivate</c>); it is not
     /// raised when the trap never activated.
@@ -140,6 +160,8 @@
     private FocusTrap? _trap;
     private DotNetObjectReference<TmFocusScope>? _dotNetRef;
     private bool _wasActive;
+    private bool _wasAriaBusy;
+    private bool _parkBusyPending;
     private bool _shouldActivate;
     private bool _openNoted;
     private int _activeDescendants;
@@ -147,13 +169,19 @@
     /// <summary>True when an active scope is nested inside this one.</summary>
     private bool HasActiveDescendant => _activeDescendants > 0;
 
-    private string? Role => Active ? (string.IsNullOrEmpty(DialogRole) ? "dialog" : DialogRole) : null;
+    private bool SemanticsExposed => Active || ExposeSemanticsWhileGated;
+
+    private string? Role => SemanticsExposed ? (string.IsNullOrEmpty(DialogRole) ? "dialog" : DialogRole) : null;
 
     private string? TabIndex => Active ? "-1" : null;
 
     // A scope with an active descendant yields the modal semantics to the innermost one, so a screen
-    // reader announces the dialog the user is actually in.
-    private string? AriaModal => Active ? (Modal && !HasActiveDescendant ? "true" : "false") : null;
+    // reader announces the dialog the user is actually in. SemanticsExposed (not Active) so a gated
+    // overlay still names itself as a dialog on the first paint (DIALOG-ARIA-FIRST-RENDER).
+    private string? AriaModal => SemanticsExposed ? (Modal && !HasActiveDescendant ? "true" : "false") : null;
+
+    /// <summary>Omit-when-false: <c>aria-busy="false"</c> is a token the boolean-state guard forbids.</summary>
+    private string? AriaBusyValue => AriaBusy ? "true" : null;
 
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
@@ -195,6 +223,33 @@
             _openNoted = false;
             Parent?.UnregisterDescendant();
             await DeactivateAsync();
+        }
+
+        // Busy false→true: park after this render so disabled footer buttons are in the
+        // DOM. true→false does not restore and cancels a pending park. Gated overlays
+        // wait until activate() (parkBusyFocus there). Never block the render.
+        if (AriaBusy && !_wasAriaBusy && Active)
+        {
+            _parkBusyPending = true;
+        }
+        else if (!AriaBusy)
+        {
+            _parkBusyPending = false;
+        }
+
+        _wasAriaBusy = AriaBusy;
+    }
+
+    private async Task ParkBusyFocusAsync()
+    {
+        try
+        {
+            if (_disposed || _trap is null) return;
+            await _trap.ParkBusyFocusAsync(_element);
+        }
+        catch (Exception)
+        {
+            // Best-effort: a missing JS runtime must not break the Busy render.
         }
     }
 
@@ -240,6 +295,12 @@
         {
             _shouldActivate = false;
             await ActivateAsync();
+        }
+
+        if (_parkBusyPending)
+        {
+            _parkBusyPending = false;
+            await ParkBusyFocusAsync();
         }
     }
 

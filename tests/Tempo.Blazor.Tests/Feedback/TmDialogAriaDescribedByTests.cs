@@ -177,6 +177,26 @@ public class TmDialogAriaDescribedByTests : LocalizationTestBase
             .Which.Should().Be("TmDialog: DialogAttributes key(s) role, aria-describedby are reserved by the dialog root and were ignored.");
     }
 
+    [Fact]
+    public void DialogAttributes_AriaBusy_IsDroppedWithOneWarning_AndBusyOwnsTheStamp()
+    {
+        var log = new CapturingLogger<TmDialog>();
+        Services.AddSingleton<ILogger<TmDialog>>(log);
+        var attrs = new Dictionary<string, object> { ["aria-busy"] = "true" };
+
+        var cut = RenderPromotedDialog(p => p
+            .Add(d => d.Busy, false)
+            .Add(d => d.DialogAttributes, attrs));
+        cut.InvokeAsync(() => cut.Instance.SetParametersAsync(ParameterView.FromDictionary(
+            new Dictionary<string, object?> { [nameof(TmDialog.DialogAttributes)] = attrs })))
+            .GetAwaiter().GetResult();
+
+        cut.Find(".tm-focus-scope").HasAttribute("aria-busy").Should().BeFalse(
+            "Busy=false omits aria-busy even when DialogAttributes tried to stamp it");
+        log.Warnings.Should().ContainSingle()
+            .Which.Should().Be("TmDialog: DialogAttributes key(s) aria-busy are reserved by the dialog root and were ignored.");
+    }
+
     private sealed class CapturingLogger<T> : ILogger<T>
     {
         public List<string> Warnings { get; } = [];

@@ -13,6 +13,13 @@
       "isRequired": false
     },
     {
+      "name": "Busy",
+      "type": "bool",
+      "isRequired": false,
+      "default": "false",
+      "description": "When true, the modal is locked: Escape, overlay click, swipe dismiss and the built-in × no-op, default-footer Cancel is disabled, OK is loading, and aria-busy=\"true\" is stamped on the focus-scope root (including while gated). Default false. The host still drops Show; Tempo does not announce — put a role=status / aria-live region inside. Overlay-busy contract (2.19.0)."
+    },
+    {
       "name": "Title",
       "type": "string",
       "isRequired": false,

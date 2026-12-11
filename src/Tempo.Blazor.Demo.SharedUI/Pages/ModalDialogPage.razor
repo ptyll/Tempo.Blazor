@@ -1,5 +1,6 @@
 @page "/modal-dialog"
 @inject ITmLocalizer Loc
+@inject NavigationManager Nav
 @using Tempo.Blazor.Components.Feedback
 @using Tempo.Blazor.Components.Layout
 @using Tempo.Blazor.Components.Buttons
@@ -201,6 +202,36 @@
                   Variant="ButtonVariant.Secondary"
                   data-testid="open-described-modal">
             @Loc["TmDemo_OpenDescribedModal"]
+        </TmButton>
+    </div>
+</section>
+
+<!-- Overlay Busy (2.19): Escape / overlay / close button no-op while Busy; aria-busy on the trap root.
+     Host supplies the inner role=status; Tempo does not announce. Toggle Busy and Finish saving both
+     start a timed self-releasing save (BusyDelayMs / ?busyMs=) so no path can leave the overlay stuck. -->
+<section class="demo-section" data-testid="dialog-busy-section">
+    <h2 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">@Loc["TmDemo_DialogBusySection"]</h2>
+    <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_DialogBusyLead"]</p>
+    <div class="flex flex-wrap gap-3">
+        <TmButton OnClick="OpenBusyDialog"
+                  Variant="ButtonVariant.Primary"
+                  data-testid="open-busy-dialog">
+            @Loc["TmDemo_OpenBusyDialog"]
+        </TmButton>
+        <TmButton OnClick="OpenBusyModal"
+                  Variant="ButtonVariant.Secondary"
+                  data-testid="open-busy-modal">
+            @Loc["TmDemo_OpenBusyModal"]
+        </TmButton>
+        <TmButton OnClick="OpenBusyDrawer"
+                  Variant="ButtonVariant.Outline"
+                  data-testid="open-busy-drawer">
+            @Loc["TmDemo_OpenBusyDrawer"]
+        </TmButton>
+        <TmButton OnClick="ToggleBusyAsync"
+                  Variant="ButtonVariant.Ghost"
+                  data-testid="toggle-busy">
+            @Loc["TmDemo_ToggleBusy"]
         </TmButton>
     </div>
 </section>
@@ -582,6 +613,70 @@
           Message="@Loc["TmDemo_DrawerDialogConfirmMessage"]"
           OnResult="_ => _showDrawerDialog = false" />
 
+<TmDialog Show="_showBusyDialog"
+          Busy="_busy"
+          Type="DialogType.Custom"
+          Variant="DialogVariant.Info"
+          Title="@Loc["TmDemo_BusyDialogTitle"]"
+          DialogAttributes="@_busyDialogAttrs"
+          OnResult="_ => _showBusyDialog = false">
+    <ChildContent>
+        <p>@Loc["TmDemo_BusyDialogMessage"]</p>
+        <p role="status" aria-live="polite" data-testid="busy-dialog-status">@_busyDialogStatus</p>
+    </ChildContent>
+    <FooterContent>
+        <TmButton Variant="ButtonVariant.Ghost"
+                  OnClick="() => _showBusyDialog = false"
+                  Disabled="_busy"
+                  Class="tm-dialog-btn-cancel">
+            @Loc["Tm_Cancel"]
+        </TmButton>
+        <TmButton Variant="ButtonVariant.Primary"
+                  OnClick="FinishBusyDialogAsync"
+                  Disabled="_busy"
+                  IsLoading="_busy"
+                  Class="tm-dialog-btn-ok"
+                  data-testid="busy-dialog-ok">
+            @Loc["TmDemo_BusyFinishSaving"]
+        </TmButton>
+    </FooterContent>
+</TmDialog>
+
+<TmModal Show="_showBusyModal"
+         Busy="_busy"
+         Title="@Loc["TmDemo_BusyModalTitle"]"
+         ShowDefaultFooterButtons="true"
+         OkButtonText="@Loc["TmDemo_BusyFinishSaving"]"
+         OnOk="FinishBusyModalAsync"
+         OnClose="() => _showBusyModal = false">
+    <p>@Loc["TmDemo_BusyModalBody"]</p>
+    <p role="status" aria-live="polite" data-testid="busy-modal-status">@_busyModalStatus</p>
+</TmModal>
+
+<TmDrawer IsOpen="_showBusyDrawer"
+          IsOpenChanged="open => _showBusyDrawer = open"
+          Busy="_busy"
+          Modal="true"
+          Position="DrawerPosition.Bottom"
+          Title="@Loc["TmDemo_BusyDrawerTitle"]">
+    <p>@Loc["TmDemo_BusyDrawerBody"]</p>
+    <p role="status" aria-live="polite" data-testid="busy-drawer-status">@_busyDrawerStatus</p>
+    <TmButton Variant="ButtonVariant.Primary"
+              OnClick="FinishBusyDrawerAsync"
+              Disabled="_busy"
+              data-testid="busy-drawer-finish">
+        @Loc["TmDemo_BusyFinishSaving"]
+    </TmButton>
+</TmDrawer>
+
+<TmDialog Show="SsrDialogQuery"
+          Type="DialogType.Alert"
+          Variant="DialogVariant.Info"
+          Title="@Loc["TmDemo_SsrDialogTitle"]"
+          Message="@Loc["TmDemo_SsrDialogMessage"]"
+          DialogAttributes="@_ssrDialogAttrs"
+          OnResult="_ => CloseSsrDialog()" />
+
 @code {
     // Basic Modal
     private bool _showBasicModal;
@@ -641,6 +736,89 @@
     // Drawer hosting a dialog (Fáze 11)
     private bool _showDrawerWithDialog;
     private bool _showDrawerDialog;
+    private bool _showBusyDialog;
+    private bool _showBusyModal;
+    private bool _showBusyDrawer;
+    private bool _busy;
+    private string _busyDialogStatus = "";
+    private string _busyModalStatus = "";
+    private string _busyDrawerStatus = "";
+
+    [SupplyParameterFromQuery(Name = "ssrDialog")]
+    public bool SsrDialogQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "busyMs")]
+    public int? BusyMsQuery { get; set; }
+
+    private int BusyDelayMs => Math.Clamp(BusyMsQuery ?? 800, 200, 4_000);
+
+    private void OpenBusyDialog()
+    {
+        if (!_busy)
+        {
+            _busyDialogStatus = "";
+        }
+
+        _showBusyDialog = true;
+    }
+
+    private void OpenBusyModal()
+    {
+        if (!_busy)
+        {
+            _busyModalStatus = "";
+        }
+
+        _showBusyModal = true;
+    }
+
+    private void OpenBusyDrawer()
+    {
+        if (!_busy)
+        {
+            _busyDrawerStatus = "";
+        }
+
+        _showBusyDrawer = true;
+    }
+
+    private Task ToggleBusyAsync() => RunBusySaveAsync();
+
+    private Task FinishBusyDialogAsync() => RunBusySaveAsync();
+
+    private Task FinishBusyModalAsync() => RunBusySaveAsync();
+
+    private Task FinishBusyDrawerAsync() => RunBusySaveAsync();
+
+    private async Task RunBusySaveAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        SetBusyStatus(Loc["TmDemo_BusyStatusSaving"]);
+        try
+        {
+            await Task.Delay(BusyDelayMs);
+            SetBusyStatus(Loc["TmDemo_BusyStatusSaved"]);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void SetBusyStatus(string status)
+    {
+        _busyDialogStatus = status;
+        _busyModalStatus = status;
+        _busyDrawerStatus = status;
+    }
+
+    private void CloseSsrDialog()
+        => Nav.NavigateTo("/modal-dialog");
 
     /// <summary>
     /// The context-menu item opens the row dialog and the row leaves the DOM while it is edited
@@ -670,6 +848,10 @@
         new Dictionary<string, object>(StringComparer.Ordinal) { ["data-testid"] = "described-dialog-root" };
     private readonly IReadOnlyDictionary<string, object> _describedModalAttrs =
         new Dictionary<string, object>(StringComparer.Ordinal) { ["data-testid"] = "described-modal-root" };
+    private readonly IReadOnlyDictionary<string, object> _ssrDialogAttrs =
+        new Dictionary<string, object>(StringComparer.Ordinal) { ["data-testid"] = "ssr-dialog-root" };
+    private readonly IReadOnlyDictionary<string, object> _busyDialogAttrs =
+        new Dictionary<string, object>(StringComparer.Ordinal) { ["data-testid"] = "busy-dialog-root" };
 
     /// <summary>
     /// Closes the focus-restore modal the way an app's OK handler does: the post-close action takes

@@ -269,4 +269,30 @@ public class TmFocusScopeDisposeTests : LocalizationTestBase
         cut.Instance.DeactivatesSeenWhenRaised.Should().BeGreaterThan(0,
             "OnDeactivated must wait until the trap has restored focus (JS deactivate)");
     }
+
+    [Fact]
+    public void AriaBusyFalseToTrue_ParksFocusAfterRender_AndUnBusyDoesNotRestore()
+    {
+        var trap = JSInterop.SetupModule(FocusTrapModule);
+        trap.SetupVoid("activate", _ => true).SetVoidResult();
+        trap.SetupVoid("parkBusyFocus", _ => true).SetVoidResult();
+
+        var cut = Render<TmFocusScope>(p => p
+            .Add(s => s.Active, true)
+            .Add(s => s.AriaBusy, false)
+            .AddChildContent("<button>Save</button>"));
+        cut.WaitForAssertion(() => trap.Invocations.Should().Contain(i => i.Identifier == "activate"));
+
+        cut.InvokeAsync(() => cut.Instance.SetParametersAsync(ParameterView.FromDictionary(
+            new Dictionary<string, object?> { [nameof(TmFocusScope.AriaBusy)] = true })))
+            .GetAwaiter().GetResult();
+        cut.WaitForAssertion(() => trap.Invocations.Count(i => i.Identifier == "parkBusyFocus").Should().Be(1,
+            "Busy false→true parks after the render that stamps aria-busy"));
+
+        cut.InvokeAsync(() => cut.Instance.SetParametersAsync(ParameterView.FromDictionary(
+            new Dictionary<string, object?> { [nameof(TmFocusScope.AriaBusy)] = false })))
+            .GetAwaiter().GetResult();
+        cut.WaitForAssertion(() => trap.Invocations.Count(i => i.Identifier == "parkBusyFocus").Should().Be(1,
+            "true→false does not restore and must not park again"));
+    }
 }

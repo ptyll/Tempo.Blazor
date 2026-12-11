@@ -26,10 +26,12 @@
     <TmFocusScope @ref="_scope"
                   Active="@(!Modal || _gate?.ScopeActive == true)"
                   NoteOpenerOnMount="true"
+                  ExposeSemanticsWhileGated="Modal"
                   Modal="Modal"
                   Class="@RootClass"
                   AriaLabelledBy="@LabelledBy"
                   AriaLabel="@AriaLabel"
+                  AriaBusy="Busy"
                   CloseOnEscape="CloseOnEscape"
                   OnEscape="HandleEscape"
                   RestoreFocusTarget="RestoreFocusTarget"
@@ -73,6 +75,7 @@
                     <button type="button"
                             class="tm-drawer__close"
                             aria-label="@Loc["TmDrawer_Close"]"
+                            disabled="@Busy"
                             @onclick="Close">
                         <TmIcon Name="x" Size="IconSize.Sm" />
                     </button>
@@ -104,6 +107,15 @@
 
     /// <summary>Whether the drawer is open.</summary>
     [Parameter] public bool IsOpen { get; set; }
+
+    /// <summary>
+    /// When true, the drawer is locked: Escape, overlay click, swipe dismiss and the built-in
+    /// close button no-op, and <c>aria-busy="true"</c> is stamped on the focus-scope root
+    /// (including while a modal drawer is gated). Default false. The host still drops
+    /// <see cref="IsOpen"/>; Tempo does not announce — put a <c>role=status</c> /
+    /// <c>aria-live</c> region inside. Overlay-busy contract (2.19.0).
+    /// </summary>
+    [Parameter] public bool Busy { get; set; }
 
     /// <summary>Fires when the drawer should open or close.</summary>
     [Parameter] public EventCallback<bool> IsOpenChanged { get; set; }
@@ -307,6 +319,9 @@
                 }
             }
 
+            // TmFocusScope writes aria-busy after this splat (AriaBusyValue). A host
+            // aria-busy cannot override Busy, and Busy=false omits the attribute.
+
             return attributes;
         }
     }
@@ -494,6 +509,12 @@
 
     private Task HandleEscape()
     {
+        // Busy first — OnEscape must never fire while locked (OVERLAY-BUSY-CONTRACT).
+        if (Busy)
+        {
+            return Task.CompletedTask;
+        }
+
         if (!CloseOnEscape)
         {
             return Task.CompletedTask;
@@ -504,6 +525,19 @@
 
     private async Task Close()
     {
+        if (Busy)
+        {
+            // Snap-back: JS resetInline already restored the panel (clears inline height;
+            // --tm-sheet-height stays Blazor-owned). StateHasChanged is a no-diff here
+            // because the snap index did not change. One C# choke point.
+            if (_snaps.Length > 0)
+            {
+                StateHasChanged();
+            }
+
+            return;
+        }
+
         await IsOpenChanged.InvokeAsync(false);
     }
 

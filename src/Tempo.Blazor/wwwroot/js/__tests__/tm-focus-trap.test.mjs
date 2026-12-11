@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
     activate, deactivate, ensureLoaded, isInnermost, isTopmost, modalOwnsEscape,
     restoreTrapFocusIfLost, syncScrollRegion, stopScrollRegion, focusIfLost, focusWithin,
-    noteReturnTarget, armPendingEscape, __resetForTests,
+    noteReturnTarget, armPendingEscape, parkBusyFocus, __resetForTests,
 } from '../tm-focus-trap.js';
 
 test.beforeEach(() => __resetForTests());
@@ -30,7 +30,7 @@ function element(parent = null) {
         // The module walks parentElement, the real DOM property; the stub stores the link as parent.
         get parentElement() { return parent; },
         _children: [],
-        attributes: new Set(),
+        attributes: new Map(),
         offsetParent: {},
         focusCalls: 0,
         isConnected: true,
@@ -51,13 +51,14 @@ function element(parent = null) {
             return null;
         },
         hasAttribute(name) { return el.attributes.has(name); },
-        // The real DOM has both; the stub records presence only (the marker assertions ask
-        // hasAttribute, the value is irrelevant).
-        setAttribute(name) { el.attributes.add(name); },
+        getAttribute(name) { return el.attributes.has(name) ? el.attributes.get(name) : null; },
+        setAttribute(name, value) {
+            el.attributes.set(name, value === undefined ? '' : String(value));
+        },
         removeAttribute(name) { el.attributes.delete(name); },
         toggleAttribute(name, force) {
             const on = force === undefined ? !el.attributes.has(name) : force;
-            if (on) el.attributes.add(name); else el.attributes.delete(name);
+            if (on) el.attributes.set(name, ''); else el.attributes.delete(name);
             return on;
         },
         get children() { return el._children; },
@@ -115,6 +116,26 @@ function installDom(body, documentElement = null) {
             for (const fn of documentListeners.get(type) ?? []) fn(event);
         },
         documentElement: documentElement ?? { classList: classList() },
+        // Pending Escape looks up a GATED busy dialog at keydown (the live C# path
+        // arms with no element). Honour :not([data-tm-focus-trap-active]).
+        querySelector(selector) {
+            if (typeof selector !== 'string' || !selector.includes('aria-busy')) return null;
+            const gatedOnly = selector.includes(':not([data-tm-focus-trap-active])');
+            const walk = (node) => {
+                const role = typeof node.getAttribute === 'function' ? node.getAttribute('role') : null;
+                const busy = typeof node.getAttribute === 'function' ? node.getAttribute('aria-busy') : null;
+                const trapActive = typeof node.hasAttribute === 'function'
+                    && node.hasAttribute('data-tm-focus-trap-active');
+                if ((role === 'dialog' || role === 'alertdialog') && busy === 'true'
+                    && (!gatedOnly || !trapActive)) return node;
+                for (const child of node.children ?? []) {
+                    const found = walk(child);
+                    if (found) return found;
+                }
+                return null;
+            };
+            return walk(body);
+        },
     };
 }
 
@@ -1596,7 +1617,11 @@ test('focusIfLost resolves ids and refuses a missing or detached target', () => 
 // ── F6 r2 G3: non-modal traps close on focus ownership, not registration order ──
 
 function escapeEvent() {
-    const e = { key: 'Escape', defaultPrevented: false };
+    const e = {
+        key: 'Escape',
+        defaultPrevented: false,
+        preventDefault() { e.defaultPrevented = true; },
+    };
     return e;
 }
 
@@ -2159,6 +2184,185 @@ test('pending Escape honours defaultPrevented and tmEscapeHandled', () => {
     document.dispatch('keydown', { key: 'Escape', defaultPrevented: true });
     document.dispatch('keydown', { key: 'Escape', defaultPrevented: false, tmEscapeHandled: true });
     assert.deepEqual(pending.calls, [], 'already-consumed Escape must not invoke the pending handler');
+});
+
+test('escHandler: trap-root aria-busy claims Escape and never invokes C#', () => {
+    const body = element();
+    const dialog = element(body);
+    const inner = element(dialog);
+    installDom(body);
+    const trapEscape = handler();
+
+    dialog.setAttribute('aria-busy', 'true');
+    activate(dialog, 'dialog', trapEscape, true, null, true);
+    document.activeElement = inner;
+
+    const busyEvent = escapeEvent();
+    document.dispatch('keydown', busyEvent);
+
+    assert.deepEqual(trapEscape.calls, [], 'Busy claims Escape — never invokeMethodAsync');
+    assert.equal(busyEvent.defaultPrevented, true);
+    assert.equal(busyEvent.tmEscapeHandled, true);
+
+    dialog.setAttribute('aria-busy', 'false');
+    const stale = escapeEvent();
+    document.dispatch('keydown', stale);
+    assert.deepEqual(trapEscape.calls, ['HandleFocusTrapEscapeAsync'],
+        'aria-busy="false" is not a Busy stamp; a later Escape after un-busy may close');
+
+    trapEscape.calls.length = 0;
+    dialog.removeAttribute('aria-busy');
+    document.dispatch('keydown', escapeEvent());
+    assert.deepEqual(trapEscape.calls, ['HandleFocusTrapEscapeAsync'],
+        'omitted aria-busy after un-busy must not replay the busy key — a new Escape closes');
+});
+
+test('escHandler: inner aria-busy does not swallow Escape', () => {
+    const body = element();
+    const dialog = element(body);
+    const status = element(dialog);
+    installDom(body);
+    const trapEscape = handler();
+
+    status.setAttribute('aria-busy', 'true');
+    activate(dialog, 'dialog', trapEscape, true, null, true);
+    document.activeElement = status;
+    document.dispatch('keydown', escapeEvent());
+
+    assert.deepEqual(trapEscape.calls, ['HandleFocusTrapEscapeAsync'],
+        'the trap reads aria-busy on the trap root only (OVERLAY-BUSY-CONTRACT)');
+});
+
+test('armPendingEscape: trap-root aria-busy claims Escape and does not fire after un-busy', () => {
+    const body = element();
+    const dialog = element(body);
+    installDom(body);
+    const pending = handler();
+
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-busy', 'true');
+    armPendingEscape('dialog', pending);
+
+    const busyEvent = escapeEvent();
+    document.dispatch('keydown', busyEvent);
+    assert.deepEqual(pending.calls, [], 'pending Busy claims Escape — never invokeMethodAsync');
+    assert.equal(busyEvent.defaultPrevented, true);
+    assert.equal(busyEvent.tmEscapeHandled, true);
+
+    dialog.removeAttribute('aria-busy');
+    document.dispatch('keydown', escapeEvent());
+    assert.deepEqual(pending.calls, ['HandleFocusTrapEscapeAsync'],
+        'un-busy must not replay the busy key; a new Escape may close');
+});
+
+test('noteReturnTarget pending Escape looks up aria-busy at keydown without an arm-time element', () => {
+    const body = element();
+    const dialog = element(body);
+    installDom(body);
+    const pending = handler();
+
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-busy', 'true');
+    noteReturnTarget('dialog', pending);
+
+    const busyEvent = escapeEvent();
+    document.dispatch('keydown', busyEvent);
+    assert.deepEqual(pending.calls, [],
+        'live C# path arms noteReturnTarget(id, handler) before the trap root exists; busy at keydown must not invoke C#');
+    assert.equal(busyEvent.defaultPrevented, true);
+    assert.equal(busyEvent.tmEscapeHandled, true);
+
+    dialog.removeAttribute('aria-busy');
+    document.dispatch('keydown', escapeEvent());
+    assert.deepEqual(pending.calls, ['HandleFocusTrapEscapeAsync'],
+        'un-busy must not replay the busy key; a new Escape may close');
+});
+
+test('parkBusyFocus: disabled activeElement inside a busy trap parks on the root', () => {
+    const body = element();
+    const dialog = element(body);
+    const inner = element(dialog);
+    installDom(body);
+
+    dialog.setAttribute('aria-busy', 'true');
+    inner.setAttribute('disabled', '');
+    document.activeElement = inner;
+
+    parkBusyFocus(dialog);
+    assert.equal(document.activeElement, dialog,
+        'Busy false→true parks focus on the trap root when the inside control is/becomes disabled');
+    assert.equal(dialog.focusCalls, 1);
+});
+
+test('parkBusyFocus: a still-focusable inside control is not moved', () => {
+    const body = element();
+    const dialog = element(body);
+    const inner = element(dialog);
+    installDom(body);
+
+    dialog.setAttribute('aria-busy', 'true');
+    inner.setAttribute('tabindex', '0');
+    document.activeElement = inner;
+
+    parkBusyFocus(dialog);
+    assert.equal(document.activeElement, inner,
+        'only a disabled/non-focusable inside control is parked');
+    assert.equal(dialog.focusCalls, 0);
+});
+
+test('parkBusyFocus: body is lost focus and parks on the innermost connected trap', () => {
+    const body = element();
+    const dialog = element(body);
+    installDom(body);
+
+    dialog.setAttribute('aria-busy', 'true');
+    activate(dialog, 'dialog', handler(), true, null, true);
+    dialog.focusCalls = 0;
+    document.activeElement = body;
+
+    parkBusyFocus(dialog);
+    assert.equal(document.activeElement, dialog,
+        'activeElement === body is lost focus; park on this root when it is innermost');
+    assert.equal(dialog.focusCalls, 1);
+});
+
+test('parkBusyFocus: a nested outer trap does not steal a body park', () => {
+    const body = element();
+    const outer = element(body);
+    const inner = element(outer);
+    installDom(body);
+
+    outer.setAttribute('aria-busy', 'true');
+    inner.setAttribute('aria-busy', 'true');
+    activate(outer, 'outer', handler(), true, null, true);
+    activate(inner, 'inner', handler(), true, null, true);
+    outer.focusCalls = 0;
+    inner.focusCalls = 0;
+    document.activeElement = body;
+
+    parkBusyFocus(outer);
+    assert.equal(document.activeElement, body,
+        'an outer trap must not park when it is not innermost');
+    assert.equal(outer.focusCalls, 0);
+});
+
+test('findBusyDialogRoot: an active busy trap does not steal pending Escape', () => {
+    const body = element();
+    const activeBusy = element(body);
+    installDom(body);
+    const pending = handler();
+    const trapEscape = handler();
+
+    activeBusy.setAttribute('role', 'dialog');
+    activeBusy.setAttribute('aria-busy', 'true');
+    activate(activeBusy, 'active', trapEscape, true, null, true);
+    armPendingEscape('pending', pending);
+
+    document.dispatch('keydown', escapeEvent());
+    assert.deepEqual(pending.calls, ['HandleFocusTrapEscapeAsync'],
+        'pending Escape matches only a gated busy root; an active trap is data-tm-focus-trap-active');
+    assert.deepEqual(trapEscape.calls, [],
+        'the pending listener owns this key; the already-active trap must not also fire');
 });
 
 test('a later non-modal trap that CANNOT close on Escape does not block the modal\'s', () => {

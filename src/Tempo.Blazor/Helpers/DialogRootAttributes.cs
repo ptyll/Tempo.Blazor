@@ -24,6 +24,7 @@ internal static class DialogRootAttributes
         "tabindex",
         "aria-labelledby",
         "aria-describedby",
+        "aria-busy",
         "data-restore-target",
         "data-restore-focus",
         "data-initial-focus",

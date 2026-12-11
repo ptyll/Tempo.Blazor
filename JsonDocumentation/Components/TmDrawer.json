@@ -20,6 +20,13 @@
       "description": "Fires when the drawer should open or close."
     },
     {
+      "name": "Busy",
+      "type": "bool",
+      "isRequired": false,
+      "default": "false",
+      "description": "When true, the drawer is locked: Escape, overlay click, swipe dismiss and × no-op, and aria-busy=\"true\" is stamped on the focus-scope root after AdditionalAttributes (last-write wins, no warning). Default false. The host still drops IsOpen; Tempo does not announce — put a role=status / aria-live region inside. Overlay-busy contract (2.19.0)."
+    },
+    {
       "name": "Position",
       "type": "DrawerPosition",
       "isRequired": false,

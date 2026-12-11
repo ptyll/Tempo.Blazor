@@ -222,9 +222,14 @@
   font-size: var(--tm-font-size-xl);
 }
 
-.tm-modal-close:hover {
+.tm-modal-close:hover:not(:disabled) {
   background: var(--tm-bg-muted);
   color: var(--tm-text-primary);
+}
+
+.tm-modal-close:disabled {
+  opacity: var(--tm-opacity-disabled);
+  cursor: not-allowed;
 }
 
 /* The touch floor `breakpoints.css` applies to icon controls also has to move the optical offset, so

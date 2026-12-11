@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
 using FluentAssertions;
@@ -333,9 +334,22 @@ public class ComponentDocumentationFreshnessTests
     /// entry of its own (those are attributed to the base's page, as the merge pipeline does).
     /// </summary>
     private static string[] ExpectedParameters(ComponentEntry component, HashSet<string> documentedTypes)
+        => ExpectedParameters(component, documentedTypes, hostFacingOnly: false);
+
+    /// <summary>
+    /// Overlay files are the host-facing page. <c>[EditorBrowsable(Never)]</c> plumbing
+    /// (overlay-owned <c>AriaBusy</c> / <c>ExposeSemanticsWhileGated</c>) is omitted there
+    /// on purpose; the scanner still emits it in the generated bundle.
+    /// </summary>
+    private static string[] ExpectedHostFacingParameters(ComponentEntry component, HashSet<string> documentedTypes)
+        => ExpectedParameters(component, documentedTypes, hostFacingOnly: true);
+
+    private static string[] ExpectedParameters(
+        ComponentEntry component, HashSet<string> documentedTypes, bool hostFacingOnly)
         => component.Types.SelectMany(t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance))
             .Where(IsParameter)
             .Where(p => p.GetCustomAttribute<ParameterAttribute>()!.CaptureUnmatchedValues is false)
+            .Where(p => !hostFacingOnly || !IsOverlayOwnedPlumbing(p))
             .Where(p => p.DeclaringType is null
                         || component.Types.Contains(p.DeclaringType)
                         || !documentedTypes.Contains(BaseName(p.DeclaringType.Name)))
@@ -343,6 +357,9 @@ public class ComponentDocumentationFreshnessTests
             .Distinct(StringComparer.Ordinal)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToArray();
+
+    private static bool IsOverlayOwnedPlumbing(PropertyInfo property)
+        => property.GetCustomAttribute<EditorBrowsableAttribute>()?.State == EditorBrowsableState.Never;
 
     /// <summary>
     /// The guard's denominator is the documentation list itself: every visible
@@ -450,6 +467,8 @@ public class ComponentDocumentationFreshnessTests
     /// entry — documented nowhere a maintainer can edit. This is the fourth combination the
     /// 2026-09-22 review (N201) found unguarded: the overlay set itself must name every settable
     /// parameter, merged across <c>Components/</c> and <c>Packages/&lt;id&gt;/items/</c>.
+    /// Overlay-owned plumbing (<c>[EditorBrowsable(Never)]</c>, e.g. <c>TmFocusScope.AriaBusy</c>)
+    /// is host-hidden by deleting it from the overlay; the scanner still emits it in the bundle.
     /// </summary>
     [Fact]
     public void Overlay_Covers_Every_Component_Parameter()
@@ -461,7 +480,7 @@ public class ComponentDocumentationFreshnessTests
             .Where(c => !UndocumentedComponents.Contains(c.Name))
             .SelectMany(c =>
             {
-                var expected = ExpectedParameters(c, documentedTypes);
+                var expected = ExpectedHostFacingParameters(c, documentedTypes);
                 if (!docs.TryGetValue(c.Name, out var entry))
                 {
                     return expected.Select(name =>
@@ -515,6 +534,7 @@ public class ComponentDocumentationFreshnessTests
                 .Where(IsParameter)
                 .Where(p => p.DeclaringType == ancestor)
                 .Where(p => p.GetCustomAttribute<ParameterAttribute>()!.CaptureUnmatchedValues is false)
+                .Where(p => !IsOverlayOwnedPlumbing(p))
                 .Where(p => !documentedMembers[BaseName(ancestor.Name)].Contains(p.Name))
                 .Select(p => $"{BaseName(ancestor.Name)}.{p.Name}"))
             .Distinct(StringComparer.Ordinal)

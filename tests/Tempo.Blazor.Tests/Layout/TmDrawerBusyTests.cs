@@ -9,24 +9,21 @@ using Tempo.Blazor.Tests.Localization;
 namespace Tempo.Blazor.Tests.Layout;
 
 /// <summary>
-/// Fáze 1 red repro (plan 48c82ec9). <c>TmDrawer</c> has no <c>Busy</c> on 2.18.0;
-/// overlay click, Escape, swipe dismiss (<c>HandleSheetDismissedAsync</c>) and ×
-/// all close unconditionally. Un-skip in Fáze 2 (51eac52c). Behavioural bodies
-/// use <c>AddAttribute("Busy")</c> so they compile on 2.18.
+/// Overlay-busy contract (plan 48c82ec9 Fáze 2). <c>TmDrawer.Busy</c> stamps
+/// <c>aria-busy</c> after AdditionalAttributes splat and vetoes Escape / overlay /
+/// swipe / ×. <c>HandleEscape</c> checks Busy before <c>OnEscape</c>.
+/// Behavioural bodies use <c>AddAttribute("Busy")</c> (Fáze 1 compiled on 2.18).
 /// </summary>
 public class TmDrawerBusyTests : LocalizationTestBase
 {
-    private const string SkipUntilPhase2 =
-        "Fáze 2 (51eac52c): TmDrawer.Busy stamps aria-busy and vetoes Escape/overlay/swipe/×; un-skip in overlay-a11y-i-busy phase";
-
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void Busy_Parameter_Exists()
     {
         typeof(TmDrawer).GetProperty("Busy").Should().NotBeNull(
             "TmDrawer.Busy is the 2.19 overlay lock, same contract as TmDialog/TmModal");
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void Busy_StampsAriaBusyOnFocusScope()
     {
         var cut = Render(b =>
@@ -43,7 +40,7 @@ public class TmDrawerBusyTests : LocalizationTestBase
             "Busy stamps aria-busy on the trap root AFTER AdditionalAttributes splat (TmDrawer.razor:302)");
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void Busy_VetoesEscape()
     {
         var isOpen = true;
@@ -64,7 +61,7 @@ public class TmDrawerBusyTests : LocalizationTestBase
         isOpen.Should().BeTrue("Busy vetoes HandleEscape");
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void Busy_DoesNotInvokeOnEscape()
     {
         var escapes = 0;
@@ -86,7 +83,7 @@ public class TmDrawerBusyTests : LocalizationTestBase
             "HandleEscape checks Busy before OnEscape; OnEscape is never invoked while busy");
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void Busy_VetoesOverlayClick()
     {
         var isOpen = true;
@@ -107,7 +104,7 @@ public class TmDrawerBusyTests : LocalizationTestBase
         isOpen.Should().BeTrue("Busy vetoes HandleOverlayClick");
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void Busy_DisablesBuiltInClose()
     {
         var cut = Render(b =>
@@ -125,7 +122,7 @@ public class TmDrawerBusyTests : LocalizationTestBase
             "Busy disables the built-in ×");
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void Busy_VetoesSwipeDismiss()
     {
         var isOpen = true;
@@ -149,5 +146,66 @@ public class TmDrawerBusyTests : LocalizationTestBase
         isOpen.Should().BeTrue("Busy vetoes HandleSheetDismissedAsync (swipe)");
         cut.Find(".tm-drawer").GetAttribute("data-snap-index").Should().Be(snap,
             "a vetoed swipe snaps back to the current SnapIndex (C# re-asserts _snapIndex)");
+        cut.Find(".tm-drawer__panel").GetAttribute("style").Should().Contain("--tm-sheet-height",
+            "JS resetInline clears inline height only; --tm-sheet-height stays Blazor-owned");
+        var height = cut.Find(".tm-drawer__panel").GetAttribute("style");
+        cut.Find(".tm-drawer__panel").GetAttribute("style").Should().Be(height,
+            "a Busy swipe leave --tm-sheet-height unchanged");
+    }
+
+    [Fact]
+    public void BusyFalse_AfterBusy_UnlocksCloseAndAllowsEscapeAndOverlayClose()
+    {
+        var isOpen = true;
+        var escapes = 0;
+        var cut = Render(b =>
+        {
+            b.OpenComponent<TmDrawer>(0);
+            b.AddAttribute(1, "IsOpen", true);
+            b.AddAttribute(2, "Busy", true);
+            b.AddAttribute(3, "Title", "T");
+            b.AddAttribute(4, "LayoutMode", TmLayoutMode.Desktop);
+            b.AddAttribute(5, "ShowCloseButton", true);
+            b.AddAttribute(6, "CloseOnOverlayClick", true);
+            b.AddAttribute(7, "IsOpenChanged", EventCallback.Factory.Create<bool>(this, v => isOpen = v));
+            b.AddAttribute(8, "OnEscape", EventCallback.Factory.Create(this, () => escapes++));
+            b.CloseComponent();
+        });
+
+        // bUnit 2 dropped SetParametersAndRender; a partial SetParametersAsync leaves the rest.
+        cut.InvokeAsync(() => cut.FindComponent<TmDrawer>().Instance.SetParametersAsync(
+                ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(TmDrawer.Busy)] = false })))
+            .GetAwaiter().GetResult();
+
+        cut.Find(".tm-drawer__close").HasAttribute("disabled").Should().BeFalse(
+            "un-busy re-enables the built-in ×");
+        cut.Find(".tm-focus-scope").HasAttribute("aria-busy").Should().BeFalse(
+            "Busy=false omits aria-busy (never \"false\")");
+
+        cut.InvokeAsync(() => cut.FindComponent<TmFocusScope>().Instance.HandleFocusTrapEscapeAsync())
+            .GetAwaiter().GetResult();
+        escapes.Should().Be(1, "un-busy Escape reaches OnEscape again");
+        isOpen.Should().BeTrue("a bound OnEscape takes Escape; the drawer does not Close on its own");
+
+        cut.Find(".tm-drawer__overlay").Click();
+        isOpen.Should().BeFalse("un-busy overlay click raises IsOpenChanged(false)");
+    }
+
+    [Fact]
+    public void BusyFalse_HostAdditionalAttributesAriaBusy_DoesNotRender()
+    {
+        var cut = Render(b =>
+        {
+            b.OpenComponent<TmDrawer>(0);
+            b.AddAttribute(1, "IsOpen", true);
+            b.AddAttribute(2, "Busy", false);
+            b.AddAttribute(3, "Title", "T");
+            b.AddAttribute(4, "LayoutMode", TmLayoutMode.Desktop);
+            b.AddAttribute(5, "aria-busy", "true");
+            b.CloseComponent();
+        });
+
+        cut.Find(".tm-focus-scope").HasAttribute("aria-busy").Should().BeFalse(
+            "TmFocusScope writes AriaBusyValue after splat; Busy=false omits aria-busy");
     }
 }

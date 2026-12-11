@@ -2049,6 +2049,7 @@ Modální okno.
 | Parametr | Typ | Výchozí | Popis |
 |----------|-----|---------|-------|
 | `Show` | `bool` | `false` | Zobrazit modal |
+| `Busy` | `bool` | `false` | Zámek overlay (2.19.0): Escape / overlay / swipe / × no-op, Cancel disabled, OK loading, `aria-busy="true"` na kořeni `TmFocusScope` (i gated). Host pořád shodí `Show`; Tempo neoznamuje |
 | `Title` | `string` | `""` | Nadpis |
 | `Subtitle` | `string?` | `null` | Podnadpis |
 | `Icon` | `string?` | `null` | Ikona v záhlaví |
@@ -2077,7 +2078,7 @@ Modální okno.
 | `AdditionalAttributes` | `Dictionary<string, object>?` | `null` | Další HTML atributy na **overlay** (`.tm-modal-overlay`), ne na `role=dialog` |
 | `AriaLabelledBy` | `string?` | `null` | Id prvku, který pojmenovává modal (`aria-labelledby` na `TmFocusScope`). Null/whitespace = vygenerované id titulku; scroll-region dál používá `_titleId` |
 | `AriaDescribedBy` | `string?` | `null` | Id prvku, který modal popisuje. Spojí se s id subtitle (host id první) |
-| `DialogAttributes` | `IReadOnlyDictionary<string, object>?` | `null` | Atributy na kořeni `TmFocusScope` (`role=dialog` po promote). Reserved klíče se zahodí a zaloguje se varování; `class` se připojí; `id`/`data-testid` přepíší |
+| `DialogAttributes` | `IReadOnlyDictionary<string, object>?` | `null` | Atributy na kořeni `TmFocusScope` (`role=dialog` po promote). Reserved klíče (`role`, `aria-modal`, `tabindex`, `aria-labelledby`, `aria-describedby`, `aria-busy`, …) se zahodí a zaloguje se varování; `class` se připojí; `id`/`data-testid` přepíší. Host `aria-busy` patří do `Busy` |
 
 #### Příklady
 
@@ -2144,6 +2145,7 @@ Zjednodušený dialog (alert, confirm, prompt).
 | Parametr | Typ | Výchozí | Popis |
 |----------|-----|---------|-------|
 | `Show` | `bool` | `false` | Zobrazit dialog |
+| `Busy` | `bool` | `false` | Zámek overlay (2.19.0): Escape / overlay / swipe no-op, Cancel disabled, OK loading, `aria-busy="true"` na kořeni `TmFocusScope` (i gated). Host pořád shodí `Show`; Tempo neoznamuje |
 | `Type` | `DialogType` | `Alert` | Typ: `Alert`, `Confirm`, `Prompt`, `Custom` |
 | `Variant` | `DialogVariant` | `Info` | Barva: `Info`, `Success`, `Warning`, `Error` |
 | `Title` | `string` | `""` | Nadpis |
@@ -2168,7 +2170,7 @@ Zjednodušený dialog (alert, confirm, prompt).
 | `AdditionalAttributes` | `Dictionary<string, object>?` | `null` | Další HTML atributy na **overlay** (`.tm-modal-overlay`), ne na `role=dialog` |
 | `AriaLabelledBy` | `string?` | `null` | Id prvku, který pojmenovává dialog (`aria-labelledby` na `TmFocusScope`). Null/whitespace = vygenerované id titulku |
 | `AriaDescribedBy` | `string?` | `null` | Id prvku, který dialog popisuje — verbatim na scope. `Message` se nikdy auto-nepopisuje |
-| `DialogAttributes` | `IReadOnlyDictionary<string, object>?` | `null` | Atributy na kořeni `TmFocusScope`. Reserved klíče se zahodí a zaloguje se varování; `class` se připojí; `id`/`data-testid` přepíší |
+| `DialogAttributes` | `IReadOnlyDictionary<string, object>?` | `null` | Atributy na kořeni `TmFocusScope` (`role=dialog` po promote). Reserved klíče (`role`, `aria-modal`, `tabindex`, `aria-labelledby`, `aria-describedby`, `aria-busy`, …) se zahodí a zaloguje se varování; `class` se připojí; `id`/`data-testid` přepíší. Host `aria-busy` patří do `Busy` |
 
 #### Příklady
 
@@ -4657,6 +4659,7 @@ Vysouvací panel (drawer).
 | Parametr | Typ | Výchozí | Popis |
 |----------|-----|---------|-------|
 | `IsOpen` | `bool` | `false` | Otevřeno |
+| `Busy` | `bool` | `false` | Zámek overlay (2.19.0): Escape / overlay / swipe / × no-op, `aria-busy="true"` na kořeni po splat `AdditionalAttributes` (last-write, bez varování). Host pořád shodí `IsOpen`; Tempo neoznamuje |
 | `IsOpenChanged` | `EventCallback<bool>` | — | Změna stavu |
 | `Position` | `DrawerPosition` | `Right` | Pozice: `Right`, `Left` |
 | `Width` | `string` | `"400px"` | Šířka |
