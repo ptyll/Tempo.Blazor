@@ -15,7 +15,12 @@
         "dotnet add package Tempo.Blazor.EmailTemplates"
       ]
     },
-    "dependencies": [],
+    "dependencies": [
+      {
+        "name": "Microsoft.Extensions.Validation",
+        "version": "10.0.16"
+      }
+    ],
     "projectReferences": [
       "../Tempo.Blazor/Tempo.Blazor.csproj",
       "../Tempo.Blazor.EmailTemplates.Abstractions/Tempo.Blazor.EmailTemplates.Abstractions.csproj",
@@ -38,7 +43,12 @@
         "dotnet add package Tempo.Blazor.EmailTemplates"
       ]
     },
-    "dependencies": []
+    "dependencies": [
+      {
+        "name": "Microsoft.Extensions.Validation",
+        "version": "10.0.16"
+      }
+    ]
   },
   "items": [
     {
