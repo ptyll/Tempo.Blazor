@@ -69,8 +69,8 @@
 
 | Položka | Kód | Tempo soubor:řádek | BeautyFans shim soubor:řádek | Stav | Cílová fáze |
 |---|---|---|---|---|---|
-| Nested OverlayPanel v modalu: promote **nereparentuje**; trap `contains()` | `e471b558` | komentář trap `:347–350`; 2.17 matrix `/overlay` green | `ownedPopovers` v `dialogTabStops` `dom.js:515` | jen dokumentace / fixture-only do RED (žádné `ownedPopovers` API bez RED, kde panel opustí strom) | 4 |
-| Agenda Debug diagnostika | `dbb36a67` | `TmSchedulerAgendaView` má `EventTemplate` `:106`; žádný Debug surface | — | jen dokumentace (diagnostika ve Fázi 4, ne API) | 4 |
+| Nested OverlayPanel v modalu: promote **nereparentuje**; trap `contains()` | `e471b558` | `tm-focus-trap.js` `contains()`; `/overlay` `overlay-nested-filter` + `overlay-dialog-submenu`; node two-layer Escape/pointer/`suppressNextOverlayClick`; `OverlayNestedTwoLevelsInModalE2ETests` | `ownedPopovers` v `dialogTabStops` `dom.js:515` | **hotovo** fixture + tests (GREEN, žádné `ownedPopovers` API) | 4 |
+| Agenda Debug diagnostika | `dbb36a67` | `TmSchedulerAgendaView` `EventTemplate` + DEBUG `AgendaEventTemplateProbe` / `ILogger` warning once per instance | — | **hotovo** (DEBUG only, ne API) | 4 |
 
 ### Fáze 5 — Vstupy: TagPicker DOM, TmSelect 390, ImmediateByDefault (`5e00e4e6`, `3959d2ef`, `83bd9915`)
 

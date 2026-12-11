@@ -611,3 +611,17 @@ test('promote shows a nested popover without reparenting it', () => {
     }
     finally { cleanup(); }
 });
+
+test('two nested promotes re-raise pinned roots after each show', () => {
+    const { root, order } = stage();
+    const toast = root('toast', true);
+    try {
+        pinRoot(toast);
+        promote(root('modal'));
+        promote(root('outer'));
+        promote(root('inner'));
+        assert.deepEqual(order(), ['modal', 'outer', 'inner', 'toast'],
+            'each promote shows that panel then re-raises pins, so the toast stays topmost');
+    }
+    finally { cleanup(); }
+});

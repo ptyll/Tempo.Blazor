@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added - nested overlay fixtures and Agenda EventTemplate DEBUG diagnostic (2.19.0)
+
+- **Popover in popover in modal (fixture + tests).** `/overlay` hosts a filter `TmPopover` (`overlay-nested-filter`) with a `TmDatePicker` inside, and a composed two-`TmPopover` submenu in the Custom dialog (`overlay-dialog-menu` / `overlay-dialog-submenu`). `TmContextMenuItem` has no submenu API — do not add one. Promote still does **not** reparent; nested panels stay descendants of the modal trap. No `ownedPopovers` / `data-tm-owner`. Escape peels one layer; an outside pointerdown on **popovers** dismisses every panel the pointer landed outside (`suppressNextOverlayClick` still eats that gesture's dimmed-overlay click so the modal stays). On a 390 Auto viewport the same fixtures are nested `TmDrawer` sheets — a drawer overlay click peels the innermost sheet. Guards: `overlay-lifecycle.test.mjs`, `tm-top-layer.test.mjs`, `OverlayNestedTwoLevelsInModalE2ETests` (WASM/Server/Auto, 1440 and 390).
+- **Agenda `EventTemplate` DEBUG diagnostic.** `TmSchedulerAgendaView` walks the template `RenderTreeFrame`s after render (no JS) and logs **one** `ILogger` warning per instance when the fragment contains a block or interactive element. A phrasing `span` is silent. Release builds skip the probe. Docs: [docs/overlays.md](docs/overlays.md), [docs/scheduler.md](docs/scheduler.md).
+
 ### Fixed - overlay Tab trap on document capture (2.19.0)
 
 - **Tab wrap** in `tm-focus-trap.js` is now a **document-capture** listener (`FOCUS-TRAP-TAB-DOCUMENT-CAPTURE`). Tab with focus on `<body>` (or any node outside every active trap) wraps into the **topmost** modal trap (highest seq among modal traps including pending) instead of leaving the overlay (UC-SUB-006). The element keydown remains as the in-scope wrap. Capture returns when focus/`e.target` sits inside any trap so a capture+target pair cannot wrap twice (`tmTabHandled`).

@@ -101,17 +101,21 @@ Tab wrap is a **document-capture** listener (`FOCUS-TRAP-TAB-DOCUMENT-CAPTURE`, 
 so Tab with focus on `<body>` (or any node outside every active trap) still cycles into
 the **topmost** modal trap (highest seq among modal traps including pending, same rule
 as Escape). The element keydown remains as the in-scope wrap. A non-descendant popover
-counts as outside the trap (Fáze 4 will address reparented panels). Inner widget Tab
-handlers at first/last stop are pre-empted by document capture only for out-of-scope
-focus; in-scope they still see the event unless the element wrap claims it.
+counts as outside the trap. Inner widget Tab handlers at first/last stop are
+pre-empted by document capture only for out-of-scope focus; in-scope they still
+see the event unless the element wrap claims it.
 
-Fáze 4 measured
-that Tempo does **not** reparent a nested `TmOverlayPanel`: `showPopover()` paints
-it in the top layer while it stays a descendant of the modal trap, so
-`element.contains(active)` already treats the popup as inside. BeautyFans
-`ownedPopovers` (`aria-controls` / `popovertarget`) stay host shims — adding an
-ownership helper without a reparented RED would be a new public contract the
-2.17 decision forbids.
+Fáze 4 measured that Tempo does **not** reparent a nested `TmOverlayPanel`:
+`showPopover()` paints it in the top layer while it stays a descendant of the
+modal trap, so `element.contains(active)` already treats the popup as inside.
+A second nested panel (filter popover → DatePicker, or a composed submenu of
+two `TmPopover`s) is still a descendant — no `ownedPopovers` / `data-tm-owner`
+API. BeautyFans `ownedPopovers` (`aria-controls` / `popovertarget`) stay host
+shims — adding an ownership helper without a reparented RED would be a new
+public contract the 2.17 decision forbids. Guards:
+`overlay-lifecycle.test.mjs` (two-layer Escape / outside pointerdown /
+`suppressNextOverlayClick`), `tm-top-layer.test.mjs` (promote order with pins),
+`OverlayNestedTwoLevelsInModalE2ETests`.
 
 ## Overlay Busy (2.19.0, `OVERLAY-BUSY-CONTRACT`)
 
@@ -395,6 +399,27 @@ FilterableDropdown (`overlay-modal-filterable`), EntityPicker (`overlay-modal-en
 (`overlay-modal-multiselect`), plus a Custom `TmDialog` with MultiSelect
 (`overlay-open-dialog` / `overlay-dialog-multiselect`). WASM covers every in-modal
 input; Server covers MultiSelect + DatePicker.
+
+Fáze 4 two-level fixtures on the same page:
+
+- **TmModal → filter popover → DatePicker** (`overlay-nested-filter` /
+  `overlay-nested-filter-datepicker`). Escape peels the calendar, then the
+  filter, then the modal. A pointerdown on the filter body
+  (`overlay-nested-filter-body`) closes only the calendar; a pointerdown on
+  the dimmed overlay dismisses every **popover** the pointer landed outside
+  and `suppressNextOverlayClick` still eats that gesture's click so the modal
+  stays. `TmContextMenuItem` has no submenu parameter — do not add one.
+- **TmDialog → composed submenu** (`overlay-dialog-menu` /
+  `overlay-dialog-submenu`): two `TmPopover` layers with `Role="dialog"`
+  (named by `Title`), not a ContextMenu API and not `Role="menu"`. Each
+  panel opens on top of the previous one. Inbox (`overlay-dialog-submenu-inbox`)
+  is a dead end: it closes both panels and writes a localized result
+  (`overlay-dialog-submenu-result`).
+- On a **390** viewport Auto presents the filter and the DatePicker as nested
+  `TmDrawer` sheets over the modal sheet (`OverlayNestedTwoLevelsInModalE2ETests`
+  keyboard + dimmed mouse). Sheet dismissal is the drawer's overlay click, not
+  `overlay.js` — one gesture peels the innermost sheet. One-level
+  calendar-in-modal-sheet remains `DatePicker_At390_InModalSheet_OpensNestedSheet`.
 
 On a 390 viewport a DatePicker inside the overlay modal presents as a nested
 bottom sheet (`DatePicker_At390_InModalSheet_OpensNestedSheet`). That spec waits

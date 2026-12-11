@@ -3,6 +3,8 @@
 @using Tempo.Blazor.Components.Icons
 @using Tempo.Blazor.Models
 @using System.Globalization
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Logging
 
 <div class="tm-scheduler-agenda">
     @if (_groupedEvents.Count == 0)
@@ -101,14 +103,61 @@
     /// Optional custom event renderer used inside each agenda row.
     /// The row chrome (the colour dot) stays; the time, title and description are replaced.
     /// The row is a native <c>&lt;button&gt;</c>, so the template must be phrasing content only —
-    /// no nested buttons or other interactive elements.
+    /// no nested buttons or other interactive elements. A DEBUG build logs one ILogger warning
+    /// per instance when the template contains a block or interactive element; Release is unchanged.
     /// </summary>
     [Parameter] public RenderFragment<TmScheduleEvent>? EventTemplate { get; set; }
+
+#if DEBUG
+    /// <summary>
+    /// Optional. Resolved through <see cref="IServiceProvider"/> so hosts that never register
+    /// a logger still render. One warning per instance when a DEBUG build finds a block or
+    /// interactive element in <see cref="EventTemplate"/>. Release builds skip the probe.
+    /// </summary>
+    [Inject] private IServiceProvider Services { get; set; } = default!;
+
+    private bool _eventTemplateWarned;
+#endif
 
     protected override void OnParametersSet()
     {
         BuildGroupedEvents();
     }
+
+#if DEBUG
+    protected override void OnAfterRender(bool firstRender)
+    {
+        WarnIfEventTemplateIsNotPhrasing();
+    }
+
+    private void WarnIfEventTemplateIsNotPhrasing()
+    {
+        if (_eventTemplateWarned || EventTemplate is null || _groupedEvents.Count == 0)
+        {
+            return;
+        }
+
+        TmScheduleEvent? sample = null;
+        foreach (var group in _groupedEvents)
+        {
+            if (group.Value.Count > 0)
+            {
+                sample = group.Value[0];
+                break;
+            }
+        }
+
+        if (sample is null) return;
+        if (!AgendaEventTemplateProbe.ContainsBlockOrInteractive(EventTemplate, sample))
+        {
+            return;
+        }
+
+        _eventTemplateWarned = true;
+        Services.GetService<ILogger<TmSchedulerAgendaView>>()?.LogWarning(
+            "TmSchedulerAgendaView: EventTemplate must be phrasing content only — the agenda row is a native <button>. Block elements (div, p, ul, table, …) and interactive elements (a[href], button, input, select, textarea, [tabindex]) nest illegally.");
+    }
+#endif
 
     private string AgendaEventLabel(TmScheduleEvent e)
         => SchedulerA11y.EventLabel(Loc, e, CultureInfo.CurrentUICulture);

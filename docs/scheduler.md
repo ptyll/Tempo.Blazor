@@ -309,7 +309,16 @@ capture rolls it back. Both gestures commit through the same path as the HTML5 d
 `EventTemplate` replaces the inner content of an event in every view. The positioning wrapper and the
 resize handle stay, and the template must not contain its own focusable element — the wrapper is
 already the button. In Agenda the row is a native `<button>`, so the template must be **phrasing
-content only** (no nested buttons or other interactive elements). On the timeline the default time
+content only** (no nested buttons or other interactive elements). A DEBUG build walks the
+template's `RenderTreeFrame`s after render (no JS) and logs **one** `ILogger` warning per
+component instance when it finds a block element (`div`, `p`, `ul`, `table`, …) or an
+interactive one (`a[href]`, `button`, `input`, `select`, `textarea`, `[tabindex]`). A
+phrasing `span` is silent; an `<a>` without `href` is silent; a re-render of the same
+instance does not log again. Markup is scanned with
+`<(div|p|ul|ol|table|section|article|h[1-6])[\s>/]` so `<path` is not a false
+`<p>`. Nested components are a name heuristic (`Button` / `Input` / `Select` /
+`TextArea` / `Checkbox` / `Toggle` / `Picker` in the type name) — not a closed
+type list. Release builds skip the probe. On the timeline the default time
 and title spans stay direct children of the card; `span.tm-scheduler-event-content` is a host opt-in.
 
 The month overflow is a button (`.tm-scheduler-month-more`). Its visible label is the plural family

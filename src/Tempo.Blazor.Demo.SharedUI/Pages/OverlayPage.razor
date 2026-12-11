@@ -221,6 +221,32 @@
                     </p>
                 }
             </div>
+            @* Fáze 4: popover in popover in modal — a filter TmPopover hosts a TmDatePicker.
+               Promote never reparents, so both panels stay descendants of the modal trap.
+               On a 390 viewport Auto presents both as nested sheets. *@
+            <div class="mb-3">
+                <p class="text-sm text-slate-600 dark:text-slate-400 mb-2">
+                    @Loc["TmDemo_OverlayNestedFilterHint"]
+                </p>
+                <TmPopover Title="@Loc["TmDemo_OverlayNestedFilterTitle"]"
+                           Role="dialog"
+                           TrapFocus="true"
+                           TriggerAriaLabel="@Loc["TmDemo_OverlayNestedFilterTrigger"]"
+                           data-testid="overlay-nested-filter">
+                    <TriggerContent>
+                        <span>@Loc["TmDemo_OverlayNestedFilterTrigger"]</span>
+                    </TriggerContent>
+                    <ChildContent>
+                        <p class="text-sm text-slate-600 dark:text-slate-400 mb-2"
+                           data-testid="overlay-nested-filter-body">
+                            @Loc["TmDemo_OverlayNestedFilterDateLabel"]
+                        </p>
+                        <TmDatePicker @bind-Value="_nestedFilterDate"
+                                      Label="@Loc["TmDemo_OverlayNestedFilterDateLabel"]"
+                                      data-testid="overlay-nested-filter-datepicker" />
+                    </ChildContent>
+                </TmPopover>
+            </div>
         </TmModal>
         <TmDialog Show="_dialogOpen"
                   Type="DialogType.Custom"
@@ -246,6 +272,50 @@
                           data-testid="overlay-open-nested-modal">
                     @Loc["TmDemo_OverlayModalNestedButton"]
                 </TmButton>
+            </div>
+            @* Fáze 4: TmContextMenu has no submenu parameter — compose two TmPopover layers. *@
+            <div class="mt-3">
+                <p class="text-sm text-slate-600 dark:text-slate-400 mb-2">
+                    @Loc["TmDemo_OverlayDialogSubmenuHint"]
+                </p>
+                <TmPopover Title="@Loc["TmDemo_OverlayDialogSubmenuTitle"]"
+                           Role="dialog"
+                           IsOpen="_dialogMenuOpen"
+                           IsOpenChanged="v => _dialogMenuOpen = v"
+                           TriggerAriaLabel="@Loc["TmDemo_OverlayDialogSubmenuTrigger"]"
+                           data-testid="overlay-dialog-menu">
+                    <TriggerContent>
+                        <span>@Loc["TmDemo_OverlayDialogSubmenuTrigger"]</span>
+                    </TriggerContent>
+                    <ChildContent>
+                        <TmPopover Title="@Loc["TmDemo_OverlayDialogSubmenuMoveTo"]"
+                                   Role="dialog"
+                                   Position="PopoverPosition.Right"
+                                   IsOpen="_dialogSubmenuOpen"
+                                   IsOpenChanged="v => _dialogSubmenuOpen = v"
+                                   TriggerAriaLabel="@Loc["TmDemo_OverlayDialogSubmenuMoveTo"]"
+                                   data-testid="overlay-dialog-submenu">
+                            <TriggerContent>
+                                <span>@Loc["TmDemo_OverlayDialogSubmenuMoveTo"]</span>
+                            </TriggerContent>
+                            <ChildContent>
+                                <button type="button"
+                                        class="tm-btn tm-btn-ghost tm-btn-sm"
+                                        data-testid="overlay-dialog-submenu-inbox"
+                                        @onclick="HandleDialogSubmenuInbox">
+                                    @Loc["TmDemo_OverlayDialogSubmenuInbox"]
+                                </button>
+                            </ChildContent>
+                        </TmPopover>
+                    </ChildContent>
+                </TmPopover>
+                @if (!string.IsNullOrEmpty(_dialogSubmenuResult))
+                {
+                    <p class="text-sm text-slate-600 dark:text-slate-400 mt-2"
+                       data-testid="overlay-dialog-submenu-result">
+                        @Loc["TmDemo_OverlayDialogSubmenuResult", _dialogSubmenuResult]
+                    </p>
+                }
             </div>
         </TmDialog>
         <TmModal Show="_nestedModalOpen"
@@ -435,6 +505,7 @@
         _confirmDialogOpen = true;
     }
     private DateOnly? _modalDate;
+    private DateOnly? _nestedFilterDate;
     private TimeOnly? _modalTime = new(9, 0);
     private SelectOption<string>? _modalFilterValue;
     private int _modalPersonId;
@@ -443,12 +514,22 @@
     private IReadOnlyList<string> _dialogMultiSelectValues = [];
     private IReadOnlyList<string> _nestedMultiSelectValues = [];
     private bool _nestedModalOpen;
+    private bool _dialogMenuOpen;
+    private bool _dialogSubmenuOpen;
+    private string? _dialogSubmenuResult;
     private string? _modalDropdownValue;
     private string? _modalMenuAction;
     private int _modalProductId;
 
     private void HandleModalDropdownSelect(string value) =>
         _modalDropdownValue = _focusOptions.FirstOrDefault(o => o.Value == value)?.Label ?? value;
+
+    private void HandleDialogSubmenuInbox()
+    {
+        _dialogSubmenuOpen = false;
+        _dialogMenuOpen = false;
+        _dialogSubmenuResult = Loc["TmDemo_OverlayDialogSubmenuInbox"];
+    }
 
     private sealed record OverlayDemoProduct(int Id, string Name, string Category, decimal Price);
 

@@ -949,3 +949,133 @@ test('disarm removes the capture click listener with {capture:true}', async () =
         'removeEventListener must be called with {capture:true} (the same capture flag add used)');
     close(fx.key);
 });
+
+// ── Fáze 4: two overlay layers (popover in popover) ──────────────────────────
+
+function mkDismissRef(bucket, tag) {
+    return {
+        invokeMethodAsync: async () => {
+            bucket.push(tag);
+            return true;
+        },
+    };
+}
+
+test('Escape peels the inner popup, then the outer popup, and never a third host layer', async () => {
+    let onKeyDown;
+    installDomStubs({ captureKeydown: fn => { onKeyDown = fn; } });
+    const dismissed = [];
+    open('f4-outer', stubPanel(), stubAnchor(), mkDismissRef(dismissed, 'outer'), {});
+    open('f4-inner', stubPanel(), stubAnchor(), mkDismissRef(dismissed, 'inner'), {});
+
+    const pressEscape = () => onKeyDown({
+        key: 'Escape',
+        preventDefault() {},
+        stopImmediatePropagation() {},
+    });
+
+    pressEscape();
+    await new Promise(r => setTimeout(r, 0));
+    assert.deepEqual(dismissed, ['inner'], 'the first Escape peels only the inner popup');
+
+    pressEscape();
+    await new Promise(r => setTimeout(r, 0));
+    assert.deepEqual(dismissed, ['inner', 'outer'], 'the second Escape peels the outer popup');
+
+    pressEscape();
+    await new Promise(r => setTimeout(r, 0));
+    assert.deepEqual(dismissed, ['inner', 'outer'],
+        'a third Escape is a no-op in overlay.js — the modal host is not a tracked panel');
+
+    close('f4-inner');
+    close('f4-outer');
+});
+
+function openTwoLayerClickFixture() {
+    const { doc, win, removed } = installClickSuppressorDom();
+    const overlay = {};
+    const dimmed = closestFor(overlay, null);
+    const inside = closestFor(overlay, {});
+    const innerTarget = { id: 'inner-body' };
+    const outerTarget = { id: 'outer-body' };
+    const innerPanel = {
+        ...stubPanel(),
+        contains(t) { return t === innerTarget || t === innerPanel; },
+    };
+    const outerPanel = {
+        ...stubPanel(),
+        contains(t) {
+            return t === innerTarget || t === outerTarget || t === innerPanel || t === outerPanel;
+        },
+    };
+    const innerAnchor = stubAnchor();
+    innerAnchor.contains = () => false;
+    const outerAnchor = stubAnchor();
+    outerAnchor.contains = () => false;
+    const dismissed = [];
+    open('f4-outer', outerPanel, outerAnchor, mkDismissRef(dismissed, 'outer'), {});
+    open('f4-inner', innerPanel, innerAnchor, mkDismissRef(dismissed, 'inner'), {});
+    const onPointerDown = doc.pointerdown?.[0]?.fn;
+    assert.equal(typeof onPointerDown, 'function', 'two open() calls still share one capture pointerdown');
+    const clickCount = () => win.click?.length ?? 0;
+    const fireClick = (target) => {
+        let stopped = 0;
+        let prevented = 0;
+        const handlers = [...(win.click ?? [])];
+        for (const { fn } of handlers) {
+            fn({
+                target,
+                stopImmediatePropagation() { stopped++; },
+                preventDefault() { prevented++; },
+            });
+        }
+        return { stopped, prevented, handlers: handlers.length };
+    };
+    return {
+        dimmed, inside, innerTarget, outerTarget, dismissed, onPointerDown, clickCount, fireClick,
+        primary(target, pointerId = 1) {
+            return { target, button: 0, pointerId };
+        },
+        closeAll() {
+            close('f4-inner');
+            close('f4-outer');
+        },
+        removed,
+    };
+}
+
+test('outside pointerdown closes only the layers the pointer landed outside', async () => {
+    const fx = openTwoLayerClickFixture();
+
+    fx.onPointerDown(fx.primary(fx.innerTarget));
+    await new Promise(r => setTimeout(r, 0));
+    assert.deepEqual(fx.dismissed, [],
+        'a pointerdown inside the inner panel is inside both layers (inner is a descendant)');
+
+    fx.onPointerDown(fx.primary(fx.outerTarget));
+    await new Promise(r => setTimeout(r, 0));
+    assert.deepEqual(fx.dismissed, ['inner'],
+        'a pointerdown on the outer panel (outside the inner) peels only the inner layer');
+
+    fx.closeAll();
+});
+
+test('suppressNextOverlayClick across two layers still eats one dimmed click and leaves the host', async () => {
+    const fx = openTwoLayerClickFixture();
+    fx.onPointerDown(fx.primary(fx.dimmed));
+    await new Promise(r => setTimeout(r, 0));
+    assert.deepEqual(fx.dismissed, ['inner', 'outer'],
+        'a pointerdown outside both panels dismisses every panel the pointer landed outside');
+    assert.equal(fx.clickCount(), 1,
+        'two dismissals in one gesture still arm the suppressor once');
+
+    const eaten = fx.fireClick(fx.dimmed);
+    assert.equal(eaten.stopped, 1, 'the dimmed-overlay click of the same gesture must be eaten');
+    assert.equal(eaten.prevented, 1);
+
+    const inside = fx.fireClick(fx.inside);
+    assert.equal(inside.stopped, 0,
+        'a click inside .tm-modal-container is not eaten — the suppressor is one-shot');
+
+    fx.closeAll();
+});

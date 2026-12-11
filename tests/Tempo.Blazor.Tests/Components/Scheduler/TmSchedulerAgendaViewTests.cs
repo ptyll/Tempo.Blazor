@@ -2,6 +2,11 @@ using System.Globalization;
 using Bunit;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
+#if DEBUG
+using Microsoft.AspNetCore.Components.Rendering;
+#endif
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Tempo.Blazor.Components.Scheduler;
 using Tempo.Blazor.Models;
 using Tempo.Blazor.Tests.Localization;
@@ -195,6 +200,164 @@ public class TmSchedulerAgendaViewTests : LocalizationTestBase
         row.QuerySelectorAll(".tm-scheduler-agenda-event-title").Should().BeEmpty();
         row.QuerySelector(".tm-scheduler-agenda-event-dot").Should().NotBeNull(
             "the row chrome (dot) stays; only the inner content is replaced");
+    }
+
+#if DEBUG
+    /// <summary>
+    /// DEBUG-only: a block element inside EventTemplate (a native button row) logs one warning
+    /// per component instance. A phrasing span is silent. A re-render of the same instance
+    /// does not log again. <c>a[href]</c>, <c>button</c> and <c>[tabindex]</c> warn;
+    /// an <c>a</c> without href is silent. Markup <c>&lt;path</c> must not trip the block regex.
+    /// </summary>
+    [Fact]
+    public void EventTemplate_BlockElement_LogsOneWarning_SpanLogsNone()
+    {
+        var log = new CapturingLogger<TmSchedulerAgendaView>();
+        Services.AddSingleton<ILogger<TmSchedulerAgendaView>>(log);
+        var events = new List<TmScheduleEvent>
+        {
+            Evt("Standup", new DateTime(2025, 6, 10, 9, 0, 0), new DateTime(2025, 6, 10, 9, 30, 0))
+        };
+
+        var spanCut = Render<TmSchedulerAgendaView>(p => p
+            .Add(c => c.CurrentDate, new DateTime(2025, 6, 1))
+            .Add(c => c.Events, events)
+            .Add(c => c.EventTemplate, (RenderFragment<TmScheduleEvent>)(e => builder =>
+            {
+                builder.OpenElement(0, "span");
+                builder.AddContent(1, e.Title);
+                builder.CloseElement();
+            })));
+        spanCut.Find(".tm-scheduler-agenda-event");
+        log.Warnings.Should().BeEmpty("a phrasing span is legal inside the native button");
+
+        var divCut = Render<TmSchedulerAgendaView>(p => p
+            .Add(c => c.CurrentDate, new DateTime(2025, 6, 1))
+            .Add(c => c.Events, events)
+            .Add(c => c.EventTemplate, (RenderFragment<TmScheduleEvent>)(e => builder =>
+            {
+                builder.OpenElement(0, "div");
+                builder.AddContent(1, e.Title);
+                builder.CloseElement();
+            })));
+        divCut.Find(".tm-scheduler-agenda-event");
+        log.Warnings.Should().ContainSingle()
+            .Which.Should().Contain("phrasing content");
+
+        divCut.Render();
+        log.Warnings.Should().ContainSingle("a re-render of the same instance logs once");
+    }
+
+    [Fact]
+    public void EventTemplate_InteractiveHeuristics_WarnOnHrefButtonTabIndex_SilentAnchorWithoutHref()
+    {
+        var log = new CapturingLogger<TmSchedulerAgendaView>();
+        Services.AddSingleton<ILogger<TmSchedulerAgendaView>>(log);
+        var events = new List<TmScheduleEvent>
+        {
+            Evt("Standup", new DateTime(2025, 6, 10, 9, 0, 0), new DateTime(2025, 6, 10, 9, 30, 0))
+        };
+        var sample = events[0];
+
+        RenderTemplate(events, (b, e) =>
+        {
+            b.OpenElement(0, "a");
+            b.AddAttribute(1, "href", "/event");
+            b.AddContent(2, e.Title);
+            b.CloseElement();
+        });
+        log.Warnings.Should().ContainSingle("a[href] is interactive inside the native button");
+        log.Warnings.Clear();
+
+        RenderTemplate(events, (b, e) =>
+        {
+            b.OpenElement(0, "button");
+            b.AddAttribute(1, "type", "button");
+            b.AddContent(2, e.Title);
+            b.CloseElement();
+        });
+        log.Warnings.Should().ContainSingle("a nested button is interactive");
+        log.Warnings.Clear();
+
+        RenderTemplate(events, (b, e) =>
+        {
+            b.OpenElement(0, "span");
+            b.AddAttribute(1, "tabindex", "0");
+            b.AddContent(2, e.Title);
+            b.CloseElement();
+        });
+        log.Warnings.Should().ContainSingle("[tabindex] makes phrasing content a tab stop");
+        log.Warnings.Clear();
+
+        RenderTemplate(events, (b, e) =>
+        {
+            b.OpenElement(0, "a");
+            b.AddContent(1, e.Title);
+            b.CloseElement();
+        });
+        log.Warnings.Should().BeEmpty("an anchor without href is phrasing, not a link");
+
+        AgendaEventTemplateProbe.ContainsBlockOrInteractive(
+            e => b => b.AddMarkupContent(0, "<svg><path d='M0 0'></path></svg>"),
+            sample).Should().BeFalse("the block markup regex must not treat <path as <p");
+        AgendaEventTemplateProbe.ContainsBlockOrInteractive(
+            e => b => b.AddMarkupContent(0, "<div>block</div>"),
+            sample).Should().BeTrue("a markup <div> is still a block");
+    }
+
+    private void RenderTemplate(List<TmScheduleEvent> events, Action<RenderTreeBuilder, TmScheduleEvent> build)
+    {
+        var cut = Render<TmSchedulerAgendaView>(p => p
+            .Add(c => c.CurrentDate, new DateTime(2025, 6, 1))
+            .Add(c => c.Events, events)
+            .Add(c => c.EventTemplate, (RenderFragment<TmScheduleEvent>)(e => builder => build(builder, e))));
+        cut.Find(".tm-scheduler-agenda-event");
+    }
+#else
+    /// <summary>
+    /// Release builds skip the EventTemplate probe: a block template must not log.
+    /// The publish workflow runs <c>dotnet test -c Release</c>.
+    /// </summary>
+    [Fact]
+    public void EventTemplate_BlockElement_LogsNoWarning_InRelease()
+    {
+        var log = new CapturingLogger<TmSchedulerAgendaView>();
+        Services.AddSingleton<ILogger<TmSchedulerAgendaView>>(log);
+        var events = new List<TmScheduleEvent>
+        {
+            Evt("Standup", new DateTime(2025, 6, 10, 9, 0, 0), new DateTime(2025, 6, 10, 9, 30, 0))
+        };
+
+        var cut = Render<TmSchedulerAgendaView>(p => p
+            .Add(c => c.CurrentDate, new DateTime(2025, 6, 1))
+            .Add(c => c.Events, events)
+            .Add(c => c.EventTemplate, (RenderFragment<TmScheduleEvent>)(e => builder =>
+            {
+                builder.OpenElement(0, "div");
+                builder.AddContent(1, e.Title);
+                builder.CloseElement();
+            })));
+        cut.Find(".tm-scheduler-agenda-event");
+        log.Warnings.Should().BeEmpty("Release builds skip the EventTemplate probe");
+    }
+#endif
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+            {
+                Warnings.Add(formatter(state, exception));
+            }
+        }
     }
 
     /// <summary>
