@@ -88,3 +88,9 @@
     font-size: var(--tm-font-size-xs);
     color: var(--tm-text-secondary);
 }
+
+/* Icon-only kebab (TmDropdown → tm-btn md by default). Match the Sm Run button beside it.
+   ::deep: the trigger is TmDropdown's markup, outside this component's CSS scope. */
+.tm-gantt-reports-panel__item ::deep .tm-dropdown-trigger.tm-btn {
+    height: var(--tm-input-height-sm);
+}

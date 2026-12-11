@@ -113,7 +113,7 @@
 
 /* ── Disabled ──────────────────────────────────────────── */
 .tm-accordion-item--disabled .tm-accordion-item__header {
-    opacity: 0.5;
+    opacity: var(--tm-opacity-disabled);
     cursor: not-allowed;
 }
 

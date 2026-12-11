@@ -87,7 +87,7 @@
 
 .tm-overlay-panel-sheet__done:disabled {
     color: var(--tm-text-secondary);
-    cursor: default;
+    cursor: not-allowed;
 }
 
 .tm-overlay-panel-sheet__done:disabled:hover {

@@ -94,7 +94,7 @@
 
 .tm-expression-editor__var:disabled {
     cursor: not-allowed;
-    opacity: 0.5;
+    opacity: var(--tm-opacity-disabled);
 }
 
 .tm-expression-editor__var-name {

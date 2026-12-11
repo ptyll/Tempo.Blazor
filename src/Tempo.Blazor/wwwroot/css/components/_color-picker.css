@@ -9,7 +9,7 @@
 }
 
 .tm-color-picker--disabled {
-    opacity: 0.62;
+    opacity: var(--tm-opacity-disabled);
     pointer-events: none;
 }
 

@@ -49,7 +49,7 @@
 .tm-lightbox-prev:hover,
 .tm-lightbox-next:hover  { background: var(--tm-lightbox-control-bg-hover); }
 .tm-lightbox-delete:hover { background: var(--tm-color-danger); }
-.tm-lightbox-prev:disabled, .tm-lightbox-next:disabled { opacity: 0.3; cursor: not-allowed; }
+.tm-lightbox-prev:disabled, .tm-lightbox-next:disabled { opacity: var(--tm-opacity-disabled); cursor: not-allowed; }
 /* Keyboard focus ring, two-tone: a white outline over the dark chrome plus a dark outer ring,
    so the indicator also reads where a light image edge passes underneath. There is no
    --tm-color-black token, so the outer tone is the overlay dimmer — the existing contrast

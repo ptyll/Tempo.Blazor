@@ -217,6 +217,9 @@
   padding-inline: var(--tm-segmented-full-width-padding-inline);
 }
 
+/* Fáze 8 (plan ff043b2e): the tray dim is 0.75 ON TOP of the option's --tm-text-disabled ink.
+   Converting this to --tm-opacity-disabled (0.5) would double-dim a disabled tray. Keep the
+   shipped 0.75; the disabled-idiom ratchet lists this selector as a documented exception. */
 .tm-segmented--disabled {
   opacity: 0.75;
 }

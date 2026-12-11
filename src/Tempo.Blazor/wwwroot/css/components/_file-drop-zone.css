@@ -100,7 +100,7 @@
 /* ── Disabled ── */
 
 .tm-file-drop-zone--disabled {
-    opacity: 0.5;
+    opacity: var(--tm-opacity-disabled);
     pointer-events: none;
 }
 

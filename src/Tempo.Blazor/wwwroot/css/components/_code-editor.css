@@ -34,7 +34,7 @@
 }
 
 .tm-code-editor--disabled .tm-code-editor__body {
-    opacity: 0.6;
+    opacity: var(--tm-opacity-disabled);
     background: var(--tm-bg-muted);
 }
 
@@ -161,7 +161,7 @@
 
 .tm-code-editor__format:disabled {
     cursor: not-allowed;
-    opacity: 0.5;
+    opacity: var(--tm-opacity-disabled);
 }
 
 /* ── Prism token palette (no external Prism theme needed) ───────── */

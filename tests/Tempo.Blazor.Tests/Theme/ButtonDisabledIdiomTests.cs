@@ -219,9 +219,10 @@ public sealed class ButtonDisabledIdiomTests
     /// carries the state and <c>opacity: 1</c> protects its contrast. <c>:not(…)</c> guards are
     /// stripped before the markers are looked for, so a <c>:hover:not(:disabled)</c> selector is an
     /// ENABLED-state rule and never trips the ratchet. The sweep covers <c>_button.css</c> AND every
-    /// <c>.tm-btn</c> disabled rule in the other core stylesheets; a repo-wide ratchet over the ~40
-    /// remaining literal-alpha disabled rules is deliberately NOT introduced here (tracked as a backlog
-    /// tech-debt item instead).
+    /// <c>.tm-btn</c> disabled rule in the other core stylesheets. The fáze 6 repo-wide ratchet
+    /// (<see cref="CoreCss_DisabledRules_SpeakTheSharedDisabledIdiom"/>) extends the same idiom to
+    /// every remaining core disabled rule (literal alpha / <c>cursor: default</c>), with a
+    /// shrink-only frozen exception list.
     /// </summary>
     [Fact]
     public void CoreCss_TmBtnDisabledRules_SpeakTheSharedDisabledIdiom()
@@ -269,6 +270,103 @@ public sealed class ButtonDisabledIdiomTests
             + "AI-PACKAGE-DISABLED-IDIOM extended to the core by fáze 4e): --tm-opacity-disabled (or the "
             + "documented opacity: 1 undim with ink tokens) and cursor: not-allowed. Offences:\n"
             + string.Join("\n", offences));
+    }
+
+    /// <summary>
+    /// Fáze 6 repo-wide ratchet: a DISABLED rule of a core stylesheet may not dim with a LITERAL
+    /// alpha or keep <c>cursor: default</c>. The shared idiom is <c>opacity: var(--tm-opacity-disabled)</c>
+    /// + <c>cursor: not-allowed</c>. Documented undims (<c>opacity: 1</c>) and hidden inputs
+    /// (<c>opacity: 0</c>) are not dims. Forced-colors blocks are stripped (GrayText at full opacity).
+    /// <c>:not(…)</c> guards are stripped so a <c>:hover:not(:disabled)</c> rule never trips.
+    /// The frozen exception list is shrink-only (target empty): a new offence fails, a vanished
+    /// exception must be removed from the list.
+    /// </summary>
+    [Fact]
+    public void CoreCss_DisabledRules_SpeakTheSharedDisabledIdiom()
+    {
+        var offences = CollectDisabledIdiomOffences();
+        var frozen = FrozenDisabledIdiomExceptions;
+
+        offences.Should().BeSubsetOf(frozen,
+            "a disabled rule drifted from the shared idiom (literal opacity or cursor: default). "
+            + "New offences are not allowed; convert them to --tm-opacity-disabled / not-allowed. "
+            + "New:\n{0}",
+            string.Join("\n", offences.Except(frozen, StringComparer.Ordinal)));
+
+        frozen.Should().BeSubsetOf(offences,
+            "the frozen exception list is shrink-only — an exception that no longer fires must be "
+            + "removed. Stale:\n{0}",
+            string.Join("\n", frozen.Except(offences, StringComparer.Ordinal)));
+    }
+
+    /// <summary>
+    /// Documented non-idiom exceptions: widget-card / sortable-list <c>cursor: default</c>
+    /// (already-added / read-only gesture drop) and the Fáze 8 segmented tray dim
+    /// <c>opacity: 0.75</c> (sits on top of option <c>--tm-text-disabled</c> ink). Target empty;
+    /// shrink-only.
+    /// </summary>
+    private static readonly IReadOnlySet<string> FrozenDisabledIdiomExceptions =
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            "src/Tempo.Blazor/wwwroot/css/components/_dashboard.css: .tm-widget-card--disabled keeps cursor: default",
+            "src/Tempo.Blazor/wwwroot/css/components/_sortable-list.css: .tm-sortable-list--disabled .tm-sortable-list__item keeps cursor: default",
+            "src/Tempo.Blazor/wwwroot/css/components/_sortable-list.css: .tm-sortable-list--disabled .tm-sortable-list__handle keeps cursor: default",
+            // Fáze 8 (plan ff043b2e): tray dim 0.75 sits ON TOP of option --tm-text-disabled ink.
+            // --tm-opacity-disabled (0.5) would double-dim a disabled tray. Keep the shipped 0.75.
+            "src/Tempo.Blazor/wwwroot/css/components/_segmented-control.css: .tm-segmented--disabled dims with the literal opacity 0.75 — the shared idiom dims through --tm-opacity-disabled (opacity: 1 is the documented undim; opacity: 0 hides)",
+        };
+
+    private static List<string> CollectDisabledIdiomOffences()
+    {
+        var offences = new List<string>();
+        foreach (var (file, css) in CoreCss())
+        {
+            foreach (Match rule in RuleBlock.Matches(WithoutForcedColorsBlocks(css)))
+            {
+                var disabledSelectors = ThemeCss.SelectorParts(rule.Groups["selector"].Value)
+                    .Select(selector => NotGuard.Replace(selector.Replace('\'', '"'), string.Empty))
+                    .Where(IsDisabledSelector)
+                    .ToList();
+                if (disabledSelectors.Count == 0)
+                {
+                    continue;
+                }
+
+                var body = ThemeCss.Normalise(rule.Groups["body"].Value);
+                if (body.Contains("cursor: default", StringComparison.Ordinal))
+                {
+                    foreach (var selector in disabledSelectors)
+                    {
+                        offences.Add($"{file}: {selector} keeps cursor: default");
+                    }
+                }
+
+                foreach (Match literal in LiteralOpacity.Matches(body))
+                {
+                    var value = double.Parse(
+                        literal.Groups["value"].Value, NumberStyles.Float, CultureInfo.InvariantCulture);
+                    if (value is 0.0 or 1.0)
+                    {
+                        continue;
+                    }
+
+                    offences.Add(
+                        $"{file}: {string.Join(", ", disabledSelectors)} dims with the literal "
+                        + $"opacity {literal.Groups["value"].Value} — the shared idiom dims through "
+                        + "--tm-opacity-disabled (opacity: 1 is the documented undim; opacity: 0 hides)");
+                }
+            }
+        }
+
+        return offences;
+    }
+
+    private static bool IsDisabledSelector(string selector)
+    {
+        return selector.Contains(":disabled", StringComparison.Ordinal)
+            || selector.Contains("[disabled]", StringComparison.Ordinal)
+            || selector.Contains("[aria-disabled", StringComparison.Ordinal)
+            || selector.Contains("-disabled", StringComparison.Ordinal);
     }
 
     /// <summary>

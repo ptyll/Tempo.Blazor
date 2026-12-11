@@ -43,7 +43,7 @@
 }
 
 .tm-menu__item--disabled .tm-menu__link {
-  opacity: 0.4;
+  opacity: var(--tm-opacity-disabled);
   cursor: not-allowed;
 }
 

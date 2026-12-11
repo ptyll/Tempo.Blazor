@@ -276,7 +276,7 @@
     outline-offset: -2px;
 }
 .tm-multiselect__option--disabled {
-    opacity: 0.5;
+    opacity: var(--tm-opacity-disabled);
     cursor: not-allowed;
     pointer-events: none;
 }

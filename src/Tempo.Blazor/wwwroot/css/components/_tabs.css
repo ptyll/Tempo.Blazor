@@ -242,7 +242,7 @@
 .tm-tab--disabled {
     color: var(--tm-text-disabled);
     cursor: not-allowed;
-    opacity: 0.6;
+    opacity: var(--tm-opacity-disabled);
 }
 
 /* ── Tab icon ──────────────────────────────────────────── */

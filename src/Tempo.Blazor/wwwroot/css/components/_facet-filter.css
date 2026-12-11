@@ -280,7 +280,7 @@
 
 .tm-facet-filter__panel-clear:disabled {
   color: var(--tm-text-secondary);
-  cursor: default;
+  cursor: not-allowed;
 }
 
 .tm-facet-filter__panel-clear:focus-visible {

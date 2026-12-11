@@ -791,7 +791,7 @@
   gap: var(--tm-space-1);
 }
 .tm-pagination-disabled {
-  opacity: 0.5;
+  opacity: var(--tm-opacity-disabled);
   pointer-events: none;
 }
 .tm-pagination-btn,
@@ -816,7 +816,7 @@
   border-color: var(--tm-color-gray-300); 
 }
 .tm-pagination-btn:disabled { 
-  opacity: 0.4; 
+  opacity: var(--tm-opacity-disabled); 
   cursor: not-allowed; 
   background: var(--tm-bg-surface-secondary);
 }

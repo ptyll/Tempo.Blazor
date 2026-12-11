@@ -94,7 +94,7 @@
 }
 
 .tm-deadline__icon-btn:disabled {
-    opacity: 0.4;
+    opacity: var(--tm-opacity-disabled);
     cursor: not-allowed;
 }
 

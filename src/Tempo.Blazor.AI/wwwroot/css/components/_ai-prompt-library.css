@@ -331,9 +331,20 @@
 }
 
 /* Use is ARIA-disabled rather than natively disabled, so it stays in the tab order and can explain itself when it
-   is pressed. A pointer user gets the same story from the cursor before they click. */
+   is pressed. A pointer user gets the same story from the cursor before they click. The dim sits on the CONTENT
+   (icon + label), never on the box — opacity on the button would take the focus outline down with it (WCAG 1.4.11). */
 .tm-prompt-library__use[aria-disabled="true"] {
     cursor: not-allowed;
+}
+
+.tm-prompt-library__use[aria-disabled="true"] > * {
+    opacity: var(--tm-opacity-disabled);
+}
+
+/* TmButton wraps the label in .tm-btn-label { display: contents }, which generates no box —
+   opacity on that span is a no-op. Restore a box so the shared content-dim reaches the words. */
+.tm-prompt-library__use[aria-disabled="true"] > .tm-btn-label {
+    display: inline-block;
 }
 
 /* ── A coarse pointer ───────────────────────────────────────────────────── */
@@ -427,5 +438,10 @@
     .tm-prompt-library__row[aria-current="true"],
     .tm-prompt-library__validation {
         border-color: CanvasText;
+    }
+
+    /* Opacity over GrayText would only lower the contrast the mode guarantees. */
+    .tm-prompt-library__use[aria-disabled="true"] > * {
+        opacity: 1;
     }
 }

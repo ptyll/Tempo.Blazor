@@ -134,7 +134,7 @@
 
 .tm-entity-picker__chip-remove:disabled {
     cursor: not-allowed;
-    opacity: 0.5;
+    opacity: var(--tm-opacity-disabled);
 }
 
 /* ── Recent + create-new ───────────────────────────────── */
@@ -166,7 +166,7 @@
 
 /* ── Disabled ──────────────────────────────────────────── */
 .tm-entity-picker--disabled .tm-entity-picker__input {
-    opacity: 0.6;
+    opacity: var(--tm-opacity-disabled);
     background-color: var(--tm-bg-muted);
     cursor: not-allowed;
 }

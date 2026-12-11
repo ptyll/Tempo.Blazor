@@ -65,7 +65,7 @@
 /* ── Disabled state ────────────────────────────────────── */
 .tm-split-button--disabled .tm-split-button__primary,
 .tm-split-button--disabled .tm-split-button__toggle {
-    opacity: 0.6;
+    opacity: var(--tm-opacity-disabled);
     cursor: not-allowed;
 }
 

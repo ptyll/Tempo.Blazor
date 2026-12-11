@@ -24,7 +24,7 @@
       "name": "Icon",
       "type": "string?",
       "isRequired": false,
-      "description": "Optional leading icon on the trigger button."
+      "description": "Optional leading icon on the trigger button. An icon-only trigger (Icon set, no Text, OutlineTrigger off) paints as a Tempo ghost button (tm-btn tm-btn-ghost); with ShowChevron off it also takes tm-btn-icon. Icon+text triggers keep a bare .tm-dropdown-trigger (TG-031)."
     },
     {
       "name": "ShowChevron",
@@ -110,7 +110,7 @@
       "type": "bool",
       "isRequired": false,
       "default": "false",
-      "description": "Renders the trigger as an outline button (tm-btn tm-btn-outline). Default false."
+      "description": "Applies the outline button style to the trigger (tm-btn tm-btn-outline tm-btn-sm). Opt-in; the default text-only trigger stays a bare button. Wins over the icon ghost chrome. Default false."
     }
   ],
   "cssClasses": [

@@ -53,7 +53,7 @@
 .tm-dynamic-form__input:disabled,
 .tm-dynamic-form__textarea:disabled,
 .tm-dynamic-form__select:disabled {
-    opacity: 0.6;
+    opacity: var(--tm-opacity-disabled);
     background-color: var(--tm-bg-muted);
     cursor: not-allowed;
 }

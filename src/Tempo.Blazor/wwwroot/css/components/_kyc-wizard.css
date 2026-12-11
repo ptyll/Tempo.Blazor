@@ -237,7 +237,7 @@
 }
 
 .tm-kyc__btn:disabled {
-    opacity: 0.5;
+    opacity: var(--tm-opacity-disabled);
     cursor: not-allowed;
 }
 
@@ -271,7 +271,7 @@
 }
 
 .tm-kyc__icon-btn:disabled {
-    opacity: 0.5;
+    opacity: var(--tm-opacity-disabled);
     cursor: not-allowed;
 }
 

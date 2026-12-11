@@ -214,7 +214,7 @@
 }
 
 .tm-data-import__btn:disabled {
-    opacity: 0.5;
+    opacity: var(--tm-opacity-disabled);
     cursor: not-allowed;
 }
 

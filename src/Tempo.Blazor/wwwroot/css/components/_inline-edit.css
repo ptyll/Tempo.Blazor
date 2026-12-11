@@ -60,8 +60,8 @@
 
 /* Disabled */
 .tm-inline-edit--disabled .tm-inline-edit-display {
-    cursor: default;
-    opacity: 0.6;
+    cursor: not-allowed;
+    opacity: var(--tm-opacity-disabled);
 }
 
 .tm-inline-edit--disabled .tm-inline-edit-display:hover {

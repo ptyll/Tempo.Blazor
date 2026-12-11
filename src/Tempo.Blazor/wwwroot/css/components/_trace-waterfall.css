@@ -91,7 +91,7 @@
 
 .tm-trace-waterfall__zoom-btn:disabled {
   color: var(--tm-text-disabled);
-  cursor: default;
+  cursor: not-allowed;
 }
 
 .tm-trace-waterfall__zoom-btn--reset {

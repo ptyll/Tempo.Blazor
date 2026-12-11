@@ -59,7 +59,7 @@
 }
 
 .tm-rte-toolbar .tm-rte-btn:disabled {
-  opacity: 0.5;
+  opacity: var(--tm-opacity-disabled);
   cursor: not-allowed;
 }
 
@@ -110,6 +110,15 @@
 .tm-rte-color-btn span,
 .tm-rte-highlight-btn span {
   font-weight: var(--tm-font-weight-bold);
+}
+
+/* The Full editor's highlight toolbar glyph is a labelled control, not hiliteColor
+   content. Raw yellow under inherited dark secondary ink measured 1.38:1. Heat-ink
+   (#1f2937 in both themes) on heat-1 holds AA; gray-900 would invert to white in dark. */
+.tm-rte-highlight-btn .tm-rte-highlight-glyph {
+  background-color: var(--tm-color-heat-1);
+  color: var(--tm-color-heat-ink);
+  padding: 0 var(--tm-space-0-5);
 }
 
 /* Color picker dropdown */

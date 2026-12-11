@@ -20,7 +20,7 @@
   border-color: var(--tm-color-primary);
   box-shadow: var(--tm-focus-ring);
 }
-.tm-time-input--disabled { opacity: 0.5; pointer-events: none; }
+.tm-time-input--disabled { opacity: var(--tm-opacity-disabled); pointer-events: none; }
 
 .tm-time-input--invalid {
   border-color: var(--tm-color-danger);

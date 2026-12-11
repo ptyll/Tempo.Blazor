@@ -483,8 +483,8 @@
     display: none;
 }
 
-/* The trigger is a bare button (core paints only its colour) — the sheet bar owns its hit area
-   and chrome through the strictly-narrower runner chain. */
+/* The trigger is icon-only (core now paints tm-btn ghost/icon). The sheet bar still owns the
+   hit area through min-height/min-width --tm-touch-target on this strictly-narrower chain. */
 .tm-signing-form-runner__more .tm-dropdown-trigger {
     display: inline-flex;
     align-items: center;

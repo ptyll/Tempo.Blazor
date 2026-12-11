@@ -68,7 +68,7 @@
 
 .tm-decimal-input__increment:disabled,
 .tm-decimal-input__decrement:disabled {
-    opacity: 0.4;
+    opacity: var(--tm-opacity-disabled);
     cursor: not-allowed;
 }
 
@@ -122,7 +122,7 @@
 
 /* ── Disabled state ────────────────────────────────────── */
 .tm-decimal-input__control--disabled {
-    opacity: 0.6;
+    opacity: var(--tm-opacity-disabled);
     background-color: var(--tm-bg-muted);
     cursor: not-allowed;
 }

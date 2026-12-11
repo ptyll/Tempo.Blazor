@@ -52,7 +52,7 @@
 }
 
 .tm-fab__main:disabled {
-  opacity: 0.5;
+  opacity: var(--tm-opacity-disabled);
   cursor: not-allowed;
 }
 
@@ -93,7 +93,7 @@
 }
 
 .tm-fab__item--disabled {
-  opacity: 0.4;
+  opacity: var(--tm-opacity-disabled);
   cursor: not-allowed;
 }
 

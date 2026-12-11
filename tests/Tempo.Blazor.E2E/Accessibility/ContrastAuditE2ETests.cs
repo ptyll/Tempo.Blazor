@@ -396,6 +396,151 @@ public sealed class ContrastAuditE2ETests : WasmTestBase
 
         await ShotAsync(page, page.Locator("section:has(.tm-change-diff)").First,
             "changediff-prefers-contrast-more");
-        await page.CloseAsync();
+        await page.Context.CloseAsync();
+    }
+
+    // ── Fáze 6 contrast + disabled idiom fixtures ────────────────────────────
+
+    [TestMethod]
+    public async Task Fase6_Danger_Highlight_Timeline_IconDropdown_PromptUse_HoldAa_In_BothThemes_And_Viewports()
+    {
+        foreach (var (width, height, viewport) in new[] { (1440, 1000, "desktop"), (390, 844, "phone") })
+        {
+            var page = await OpenAsync("/buttons", width, height);
+            var danger = page.GetByTestId("button-variant-danger");
+            await danger.WaitForAsync();
+
+            foreach (var dark in new[] { false, true })
+            {
+                if (dark)
+                {
+                    await ToggleDarkAsync(page);
+                }
+
+                var theme = dark ? "dark" : "light";
+                await RatioAsync(danger, $"danger solid ({viewport}, {theme})");
+                await ShotAsync(page, page.GetByTestId("buttons-variants-card"),
+                    $"fase6-danger-{theme}-{viewport}");
+            }
+
+            await page.Context.CloseAsync();
+
+            page = await OpenAsync("/richtext", width, height);
+            var glyph = page.GetByTestId("rich-editor-full").Locator(".tm-rte-highlight-glyph");
+            await glyph.WaitForAsync();
+
+            foreach (var dark in new[] { false, true })
+            {
+                if (dark)
+                {
+                    await ToggleDarkAsync(page);
+                }
+
+                var theme = dark ? "dark" : "light";
+                await RatioAsync(glyph, $"highlight glyph ({viewport}, {theme})");
+                await ShotAsync(page, page.GetByTestId("rich-editor-full"),
+                    $"fase6-highlight-{theme}-{viewport}");
+            }
+
+            await page.Context.CloseAsync();
+
+            page = await OpenAsync("/feedback", width, height);
+            var timestamp = page.GetByTestId("feedback-timeline-section").Locator(".tm-timeline-timestamp").First;
+            await timestamp.WaitForAsync();
+
+            foreach (var dark in new[] { false, true })
+            {
+                if (dark)
+                {
+                    await ToggleDarkAsync(page);
+                }
+
+                var theme = dark ? "dark" : "light";
+                await RatioAsync(timestamp, $"timeline timestamp ({viewport}, {theme})");
+                await ShotAsync(page, page.GetByTestId("feedback-timeline-section"),
+                    $"fase6-timeline-{theme}-{viewport}");
+            }
+
+            await page.Context.CloseAsync();
+
+            page = await OpenAsync("/pickers", width, height);
+            var iconTrigger = page.GetByTestId("pickers-dropdown-icon").Locator(".tm-dropdown-trigger");
+            await iconTrigger.WaitForAsync();
+
+            foreach (var dark in new[] { false, true })
+            {
+                if (dark)
+                {
+                    await ToggleDarkAsync(page);
+                }
+
+                var theme = dark ? "dark" : "light";
+                var classes = await iconTrigger.GetAttributeAsync("class") ?? string.Empty;
+                Assert.IsTrue(classes.Contains("tm-btn", StringComparison.Ordinal)
+                    && classes.Contains("tm-btn-ghost", StringComparison.Ordinal)
+                    && classes.Contains("tm-btn-icon", StringComparison.Ordinal),
+                    $"icon dropdown trigger must paint as tm-btn tm-btn-ghost tm-btn-icon ({viewport}, {theme}); was '{classes}'");
+                await RatioAsync(iconTrigger, $"icon dropdown trigger ({viewport}, {theme})");
+                await ShotAsync(page,
+                    page.Locator(".showcase-card", new() { Has = page.GetByTestId("pickers-dropdown-icon") }),
+                    $"fase6-dropdown-icon-{theme}-{viewport}");
+            }
+
+            await page.Context.CloseAsync();
+
+            page = await OpenAsync("/ai-agents", width, height);
+            var prompts = page.GetByTestId("ai-agents-prompts-section");
+            await prompts.ScrollIntoViewIfNeededAsync();
+            var use = page.Locator("[data-testid='ai-agents-prompts'] [data-testid='prompt-library-use']");
+            // Phone is a drill-down: the detail (and Use) render only after a template row is opened.
+            if (!await use.IsVisibleAsync())
+            {
+                await page.Locator("[data-testid='ai-agents-prompts'] [data-testid='prompt-library-template']")
+                    .First.ClickAsync();
+            }
+
+            await use.WaitForAsync();
+            // Demo opens on a filled template (Use is available). Clear a required field so the
+            // action is ARIA-disabled and the content dim is the thing we measure.
+            var product = page.Locator("[data-testid='ai-agents-prompts'] "
+                                       + "[data-testid='prompt-library-variable'][data-variable='product']");
+            await product.ClickAsync();
+            await page.Keyboard.PressAsync("Control+A");
+            await page.Keyboard.PressAsync("Backspace");
+            await Assertions.Expect(use).ToHaveAttributeAsync("aria-disabled", "true");
+
+            foreach (var dark in new[] { false, true })
+            {
+                if (dark)
+                {
+                    await ToggleDarkAsync(page);
+                }
+
+                var theme = dark ? "dark" : "light";
+                var cursor = await use.EvaluateAsync<string>("el => getComputedStyle(el).cursor");
+                Assert.AreEqual("not-allowed", cursor,
+                    $"unavailable Use must keep not-allowed ({viewport}, {theme})");
+                var childOpacity = await use.EvaluateAsync<string>(
+                    "el => { const child = el.firstElementChild; return child ? getComputedStyle(child).opacity : ''; }");
+                Assert.AreEqual("0.5", childOpacity,
+                    $"unavailable Use must dim CONTENT through --tm-opacity-disabled ({viewport}, {theme}); was '{childOpacity}'");
+                var labelOpacity = await use.EvaluateAsync<string>(
+                    """
+                    el => {
+                      const label = el.querySelector('.tm-btn-label');
+                      if (!label) return '';
+                      const style = getComputedStyle(label);
+                      return `${style.display}|${style.opacity}`;
+                    }
+                    """);
+                Assert.IsTrue(labelOpacity.EndsWith("|0.5", StringComparison.Ordinal)
+                    && !labelOpacity.StartsWith("contents|", StringComparison.Ordinal),
+                    $"unavailable Use label must have a box (not display:contents) and dim at 0.5 ({viewport}, {theme}); was '{labelOpacity}'");
+                await ShotAsync(page, page.GetByTestId("ai-agents-prompts"),
+                    $"fase6-prompt-use-{theme}-{viewport}");
+            }
+
+            await page.Context.CloseAsync();
+        }
     }
 }

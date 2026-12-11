@@ -111,8 +111,14 @@ The anchor variant is unchanged, so link-buttons need no migration.
   over the shipped bundle (token, cursor, no `pointer-events` on the button), the anchor rule, the
   component-owned aria-disabled contract (no base-rule dim on a `<button>`, the token on the anchor),
   the forced-colors block, the ratchet over every core stylesheet (no literal dim, no
-  `cursor: default` in a `.tm-btn` disabled rule) and the pointer-events ratchet (`pointer-events:
-  none` on a disabled `.tm-btn` selector only ever on the `a.tm-btn` anchor form).
+  `cursor: default` in a `.tm-btn` disabled rule), the pointer-events ratchet (`pointer-events:
+  none` on a disabled `.tm-btn` selector only ever on the `a.tm-btn` anchor form), and the fáze 6
+  repo-wide ratchet (`CoreCss_DisabledRules_SpeakTheSharedDisabledIdiom`) that converts remaining
+  core disabled rules onto `--tm-opacity-disabled` / `cursor: not-allowed`. Documented undims
+  (`opacity: 1`) and hidden inputs (`opacity: 0`) are not dims. The frozen exception list is
+  shrink-only (widget-card "already added" and sortable-list read-only `cursor: default`;
+   segmented-control `--disabled` keeps the Fáze 8 tray dim `0.75` on top of option
+   `--tm-text-disabled` ink); target empty.
 - E2E (WASM `/buttons`, card `buttons-disabled-idiom-card`):
   `tests/Tempo.Blazor.E2E/TmButtonDisabledIdiomE2ETests.cs` — computed opacity/cursor/pointer-events,
   the decisive `elementFromPoint` hit-test (including the `title`-carrying button), a forced click

@@ -21,7 +21,7 @@
 }
 
 .tm-file-manager--disabled {
-    opacity: 0.6;
+    opacity: var(--tm-opacity-disabled);
     pointer-events: none;
 }
 
@@ -63,7 +63,7 @@
 }
 
 .tm-file-manager__toolbar-button:disabled {
-    opacity: 0.4;
+    opacity: var(--tm-opacity-disabled);
     cursor: not-allowed;
 }
 

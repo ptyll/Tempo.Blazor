@@ -114,4 +114,4 @@
 }
 .tm-checkbox-text { font-size: var(--tm-font-size-sm); color: var(--tm-text-primary); line-height: var(--tm-line-height-tight); }
 .tm-checkbox-help { font-size: var(--tm-font-size-xs); color: var(--tm-text-secondary); padding-left: 1.5rem; }
-.tm-checkbox-disabled .tm-checkbox-label { cursor: not-allowed; opacity: 0.5; }
+.tm-checkbox-disabled .tm-checkbox-label { cursor: not-allowed; opacity: var(--tm-opacity-disabled); }

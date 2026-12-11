@@ -11,7 +11,7 @@
 <div @ref="_wrapperRef" class="tm-dropdown-wrapper @(Disabled ? "tm-dropdown-disabled" : "") @Class" @attributes="AdditionalAttributes">
     <button type="button"
             @ref="_triggerRef"
-            class="tm-dropdown-trigger @(OutlineTrigger ? "tm-btn tm-btn-outline tm-btn-sm" : "")"
+            class="tm-dropdown-trigger @TriggerClass"
             disabled="@Disabled"
             aria-expanded="@(Disabled ? null : _isOpen ? "true" : "false")"
             aria-haspopup="true"
@@ -68,7 +68,12 @@
     /// </summary>
     [Parameter] public string? AriaLabel { get; set; }
 
-    /// <summary>Optional leading icon on the trigger button.</summary>
+    /// <summary>
+    /// Optional leading icon on the trigger button. An icon-only trigger (Icon set, no
+    /// <see cref="Text"/>, <see cref="OutlineTrigger"/> off) paints as a Tempo ghost button
+    /// (<c>tm-btn tm-btn-ghost</c>); with <see cref="ShowChevron"/> off it also takes
+    /// <c>tm-btn-icon</c>. Icon+text triggers keep a bare <c>.tm-dropdown-trigger</c>.
+    /// </summary>
     [Parameter] public string? Icon { get; set; }
 
     /// <summary>
@@ -121,7 +126,10 @@
     /// <summary>Disables the dropdown.</summary>
     [Parameter] public bool Disabled { get; set; }
 
-    /// <summary>Applies the outline button style to the trigger.</summary>
+    /// <summary>
+    /// Applies the outline button style to the trigger (<c>tm-btn tm-btn-outline tm-btn-sm</c>).
+    /// Opt-in; the default text-only trigger stays a bare button. Wins over the icon ghost chrome.
+    /// </summary>
     [Parameter] public bool OutlineTrigger { get; set; }
 
     /// <summary>Additional HTML attributes.</summary>
@@ -142,6 +150,31 @@
     /// <summary>The Disabled value seen by the previous parameter pass: the menu closes only on a
     /// transition into disabled, not on every re-render of an already disabled dropdown.</summary>
     private bool _lastDisabled;
+
+    /// <summary>
+    /// OutlineTrigger is opt-in outlined small. TG-031: only an ICON-ONLY trigger (Icon set, no
+    /// Text, OutlineTrigger off) takes Tempo ghost chrome so focus-visible / hover / dark match
+    /// .tm-btn; without a chevron it also squares via tm-btn-icon. Icon+text and text-only
+    /// defaults stay a bare .tm-dropdown-trigger.
+    /// </summary>
+    private string TriggerClass
+    {
+        get
+        {
+            if (OutlineTrigger)
+            {
+                return "tm-btn tm-btn-outline tm-btn-sm";
+            }
+
+            // Icon+text keeps the previous bare trigger (DataTable Export, Diagram Insert, …).
+            if (string.IsNullOrEmpty(Icon) || !string.IsNullOrEmpty(Text))
+            {
+                return string.Empty;
+            }
+
+            return ShowChevron ? "tm-btn tm-btn-ghost" : "tm-btn tm-btn-ghost tm-btn-icon";
+        }
+    }
 
     protected override void OnParametersSet()
     {

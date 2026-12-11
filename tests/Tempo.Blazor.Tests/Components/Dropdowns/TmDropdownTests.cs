@@ -454,4 +454,50 @@ public class TmDropdownTests : LocalizationTestBase
         selected.Should().Be("all");
         cut.FindAll(".tm-dropdown-menu").Should().NotBeEmpty("KeepOpen skips the close");
     }
+
+    [Fact]
+    public void IconOnlyTrigger_PaintsAsGhostIconButton()
+    {
+        var cut = Render<TmDropdown>(p => p
+            .Add(c => c.Icon, "more-horizontal")
+            .Add(c => c.Text, "")
+            .Add(c => c.ShowChevron, false)
+            .Add(c => c.AriaLabel, "More actions"));
+
+        var classes = cut.Find("button.tm-dropdown-trigger").ClassList;
+        classes.Should().Contain("tm-btn");
+        classes.Should().Contain("tm-btn-ghost");
+        classes.Should().Contain("tm-btn-icon");
+        classes.Should().NotContain("tm-btn-outline");
+    }
+
+    [Fact]
+    public void IconWithTextTrigger_KeepsTheBareTrigger_WithoutGhostChrome()
+    {
+        var cut = Render<TmDropdown>(p => p
+            .Add(c => c.Icon, "more-horizontal")
+            .Add(c => c.Text, "Actions"));
+
+        var classes = cut.Find("button.tm-dropdown-trigger").ClassList;
+        classes.Should().NotContain("tm-btn");
+        classes.Should().NotContain("tm-btn-ghost");
+        classes.Should().NotContain("tm-btn-icon");
+        classes.Should().NotContain("tm-btn-outline");
+    }
+
+    [Fact]
+    public void IconOnlyTrigger_WithChevron_PaintsAsGhostWithoutIconModifier()
+    {
+        var cut = Render<TmDropdown>(p => p
+            .Add(c => c.Icon, "more-horizontal")
+            .Add(c => c.Text, "")
+            .Add(c => c.ShowChevron, true)
+            .Add(c => c.AriaLabel, "More actions"));
+
+        var classes = cut.Find("button.tm-dropdown-trigger").ClassList;
+        classes.Should().Contain("tm-btn");
+        classes.Should().Contain("tm-btn-ghost");
+        classes.Should().NotContain("tm-btn-icon");
+        classes.Should().NotContain("tm-btn-outline");
+    }
 }

@@ -47,9 +47,12 @@
   color: var(--tm-text-primary);
 }
 
+/* Secondary, not tertiary: an internal-note row paints --tm-color-warning-subtle under the
+   timestamp, and dark tertiary on that wash measured 4.36:1. Secondary holds AA on page,
+   surface and the internal card in both themes. */
 .tm-timeline-timestamp {
   font-size: var(--tm-font-size-xs);
-  color: var(--tm-text-tertiary);
+  color: var(--tm-text-secondary);
 }
 
 .tm-timeline-internal-badge {

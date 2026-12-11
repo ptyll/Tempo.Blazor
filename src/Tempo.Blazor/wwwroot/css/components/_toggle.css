@@ -28,4 +28,4 @@
 .tm-toggle-wrapper.tm-toggle-checked .tm-toggle-track { background-color: var(--tm-color-primary); }
 .tm-toggle-wrapper.tm-toggle-checked .tm-toggle-slider { transform: translateX(1.125rem); }
 .tm-toggle-label-text { font-size: var(--tm-font-size-sm); color: var(--tm-text-primary); }
-.tm-toggle-wrapper.tm-toggle-disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+.tm-toggle-wrapper.tm-toggle-disabled { opacity: var(--tm-opacity-disabled); cursor: not-allowed; pointer-events: none; }

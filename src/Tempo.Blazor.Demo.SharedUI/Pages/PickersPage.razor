@@ -421,10 +421,15 @@
         
         <div class="showcase-card">
             <h3 class="text-sm font-medium text-slate-700 dark:text-slate-300 mb-4">Dropdown</h3>
-            <TmDropdown Text="@(_dropdownVal ?? "Select action")" OnSelect="@(v => _dropdownVal = v)">
+            <TmDropdown Text="@(_dropdownVal ?? "Select action")" OnSelect="@(v => _dropdownVal = v)" data-testid="pickers-dropdown">
                 <TmDropdownItem Value="edit" Icon="@IconNames.Edit">Edit</TmDropdownItem>
                 <TmDropdownItem Value="clone" Icon="@IconNames.Copy">Clone</TmDropdownItem>
                 <TmDropdownItem Value="delete" Icon="@IconNames.Trash">Delete</TmDropdownItem>
+            </TmDropdown>
+            <TmDropdown Text="" ShowChevron="false" Icon="more-horizontal" AriaLabel="More actions"
+                        OnSelect="@(v => _dropdownVal = v)" data-testid="pickers-dropdown-icon">
+                <TmDropdownItem Value="edit" Icon="@IconNames.Edit">Edit</TmDropdownItem>
+                <TmDropdownItem Value="clone" Icon="@IconNames.Copy">Clone</TmDropdownItem>
             </TmDropdown>
             @if (_dropdownVal is not null)
             {

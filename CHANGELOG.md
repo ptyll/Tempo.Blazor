@@ -2,6 +2,61 @@
 
 ## Unreleased
 
+### Breaking / Migration – TmDropdown ICON-ONLY trigger paints as a Tempo ghost button (2.19.0)
+
+TG-031: only an **icon-only** trigger (`Icon` set, `Text` empty, `OutlineTrigger` off) takes Tempo ghost chrome. Icon+text triggers (DataTable Export, Diagram Insert/Export, Wireframe Align/Export, Scheduler resource picker, …) keep the previous bare `.tm-dropdown-trigger`. PDF comment ⋯ is **text** `"⋯"` with no `Icon` — unchanged. Gantt portfolio ⋯ is a **demo** page, not a built-in consumer.
+
+Built-in icon-only users that change: Gantt reports ⋯ (`TmGanttReportsPanel`), DocumentEditor alignment picker, Modeling editor mobile More, Signing form-runner More, Notion comment entry menu, Notion DB table row ⋯. Hosts with their own icon-only `TmDropdown` (Icon, empty Text) pick up the same chrome.
+
+- **Before (icon-only):** `<button type="button" class="tm-dropdown-trigger">…</button>`
+- **After (icon-only, no chevron):** `<button type="button" class="tm-dropdown-trigger tm-btn tm-btn-ghost tm-btn-icon">…</button>`
+- **After (icon-only, chevron on):** `<button type="button" class="tm-dropdown-trigger tm-btn tm-btn-ghost">…</button>`
+- **Unchanged — icon+text:** `<button type="button" class="tm-dropdown-trigger">` (e.g. DataTable Export)
+- **Unchanged — text-only default / PDF ⋯:** `<button type="button" class="tm-dropdown-trigger">`
+- **Unchanged — OutlineTrigger:** `<button type="button" class="tm-dropdown-trigger tm-btn tm-btn-outline tm-btn-sm">`
+
+```html
+<!-- Before — icon-only (Gantt reports ⋯, DocumentEditor alignment, …) -->
+<button type="button" class="tm-dropdown-trigger">…</button>
+
+<!-- After — icon-only, ShowChevron=false -->
+<button type="button" class="tm-dropdown-trigger tm-btn tm-btn-ghost tm-btn-icon">…</button>
+
+<!-- Unchanged — icon+text (DataTable Export, Diagram Insert, …) -->
+<button type="button" class="tm-dropdown-trigger"><!-- download icon --><span>Export</span></button>
+
+<!-- Unchanged — PDF comment ⋯ (Text="⋯", no Icon) -->
+<button type="button" class="tm-dropdown-trigger"><span>⋯</span></button>
+
+<!-- Unchanged — OutlineTrigger -->
+<button type="button" class="tm-dropdown-trigger tm-btn tm-btn-outline tm-btn-sm">Export</button>
+```
+
+### Breaking / Migration – core disabled rules speak `--tm-opacity-disabled` (2.19.0)
+
+- **Before:** ~63 core component disabled rules dimmed with a literal alpha (`opacity: 0.5` / `0.4` / `0.6` / …) or kept `cursor: default` on an unavailable control.
+- **After:** those rules dim through `opacity: var(--tm-opacity-disabled)` and use `cursor: not-allowed`. Documented undims stay `opacity: 1` (dashboard Create/Rename primary, data-table export-scope, mobile-action-bar primary). Hidden file-drop input stays `opacity: 0`. Widget-card `--disabled` ("already added") and sortable-list `--disabled` (read-only gesture drop) keep `cursor: default`. Rating `--readonly` stays `cursor: default`; rating `--disabled` is `not-allowed`. Forced-colors GrayText at `opacity: 1` is unchanged. **TmColorPicker** `--disabled` moved from the literal `0.62` to `--tm-opacity-disabled` (0.5). **TmSegmentedControl** `--disabled` keeps the Fáze 8 tray dim `0.75` (on top of option `--tm-text-disabled` ink; converting to 0.5 would double-dim) — listed on the frozen exception list.
+- Hosts that overrode a literal (`opacity: 0.5`) on a Tempo disabled selector must retarget the token (or keep the override — a more specific host rule still wins).
+- There is no `docs/theming.md`: theming is `tokens.css` / `tokens-dark.css`, [docs/css-token-aliases.md](docs/css-token-aliases.md) and the Theming section of AGENTS.md. A separate theming.md is not needed for this phase.
+
+### Breaking / Migration – RichEditorFull highlight toolbar glyph (2.19.0)
+
+- **Before:** the Full editor's highlight control painted `<span style="background-color: yellow; padding: 0 2px;">H</span>`. In dark the glyph inherited `--tm-text-secondary` (`#cbd5e1`) on `#ffff00` → **1.38:1**.
+- **After:** `<span class="tm-rte-highlight-glyph">H</span>` paints `--tm-color-heat-ink` (`#1f2937` in both themes) on `--tm-color-heat-1` (`#fde68a`) → **11.79:1**. Padding is `--tm-space-0-5`. This is the toolbar glyph, not `execCommand hiliteColor` content and not mention chips. Never `--tm-color-gray-900` (inverts to white in dark).
+
+### Fixed – TmPromptLibrary Use dims content, not the box (2.19.0)
+
+- Unavailable Use (`aria-disabled="true"`, still focusable) now dims `> *` through `--tm-opacity-disabled` and keeps `cursor: not-allowed` on the button. Opacity on the box would take the focus outline down with it (WCAG 1.4.11). `.tm-btn-label` is `display: contents` (no box), so unavailable Use also sets `> .tm-btn-label { display: inline-block }` for the label opacity to take. Forced colours drop the content dim (`opacity: 1`). TmToolCallCard retry is a raw `<button>` with a `<span>` (not `.tm-btn-label`) — the same `> *` dim already reaches its label.
+
+### Verified – Danger solid dark already AA; hover pair gated (2.19.0)
+
+- Dark danger rest `#0f172a` on `#f87171` = **6.45:1**; hover on `#fca5a5` = **9.41:1**. Light white on `#dc2626` = **4.83:1**. No `_button.css` change. `DangerTokens_KeepTheirInkAtAa` now also gates the dark hover pair.
+
+### Breaking / Migration – TmTimeline timestamp ink (2.19.0)
+
+- **Before:** `.tm-timeline-timestamp` painted `--tm-text-tertiary`. Light gray-500 on white **4.83:1**, on warning-subtle `#fffbeb` **4.66:1**. Dark slate-400 on page **6.96:1** and surface **5.71:1**, but on the internal-note wash (`rgba(245, 158, 11, 0.15)` over `#1e293b`) **4.36:1** — under AA.
+- **After:** the timestamp paints `--tm-text-secondary` (light gray-600 `#4b5563`, dark slate-300 `#cbd5e1`) so page, surface and the internal card all hold ≥4.5:1. Hosts that restyled the timestamp as tertiary keep their override.
+
 ### Breaking / Migration – TmTagPicker AllowCreate combobox outside listbox (2.19.0)
 
 - **Before (AllowCreate):** the overlay panel was `role="listbox"` with `aria-multiselectable` on `.tm-tag-picker-dropdown`. The search `<input class="tm-tag-picker-search">` lived **inside** that listbox (no `role=combobox`). The create row `.tm-tag-create-option` had **no** `role="option"`. A query that matched nothing kept the remaining unselected tags so ArrowDown could still walk them.

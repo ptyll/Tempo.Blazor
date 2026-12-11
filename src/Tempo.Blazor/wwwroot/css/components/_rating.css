@@ -30,13 +30,13 @@
   height: 1.5rem;
 }
 
-.tm-rating--disabled .tm-rating__star,
 .tm-rating--readonly .tm-rating__star {
   cursor: default;
 }
 
 .tm-rating--disabled .tm-rating__star {
-  opacity: 0.4;
+  cursor: not-allowed;
+  opacity: var(--tm-opacity-disabled);
 }
 
 .tm-rating--disabled {

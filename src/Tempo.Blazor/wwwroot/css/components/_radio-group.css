@@ -5,7 +5,7 @@
 .tm-radio-group-options { display: flex; flex-direction: column; gap: var(--tm-space-2); }
 .tm-radio-group-horizontal .tm-radio-group-options { flex-direction: row; flex-wrap: wrap; gap: var(--tm-space-4); }
 .tm-radio-option { display: flex; align-items: flex-start; gap: var(--tm-space-2); cursor: pointer; }
-.tm-radio-disabled { opacity: 0.5; cursor: not-allowed; }
+.tm-radio-disabled { opacity: var(--tm-opacity-disabled); cursor: not-allowed; }
 .tm-radio-input { position: absolute; opacity: 0; width: 0; height: 0; }
 .tm-radio-custom {
   position: relative;

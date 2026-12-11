@@ -149,8 +149,13 @@ Use is rendered only with a bound `OnUse` and is **ARIA-disabled** (`aria-disabl
 attribute) while the assembly is invalid: a natively disabled button leaves the tab order, so a keyboard user tabbing
 past it would never hear why it is unavailable. The action therefore stays reachable — pressing it marks the form as
 attempted, which reveals the summary (the button's `aria-describedby`) and announces it in the live region — while
-`UseAsync` refuses to send an incomplete prompt, so one never reaches a host. Copy writes the assembled prompt with
-`navigator.clipboard.writeText` and announces the result — a refused clipboard write never claims success.
+`UseAsync` refuses to send an incomplete prompt, so one never reaches a host. The unavailable look dims the **content**
+(`.__use[aria-disabled="true"] > * { opacity: var(--tm-opacity-disabled) }`), never the button box — opacity on the
+box would take the focus outline down with it (WCAG 1.4.11). `.tm-btn-label` is `display: contents`, so unavailable Use
+also sets `> .tm-btn-label { display: inline-block }` for that opacity to reach the words. Forced colours drop that
+content dim (`opacity: 1`). Copy
+writes the assembled prompt with `navigator.clipboard.writeText` and announces the result — a refused clipboard write
+never claims success.
 
 The component owns exactly ONE polite live region. It carries the copy result and the validation summary ("Fill in the
 required variables: …") and nothing else: the per-field errors are not `role="alert"` (they are described by their

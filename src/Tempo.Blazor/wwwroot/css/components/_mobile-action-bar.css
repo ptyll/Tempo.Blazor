@@ -133,7 +133,7 @@
 
 .tm-mobile-action-bar__bar .tm-mobile-action-bar__action:disabled,
 .tm-mobile-action-bar__bar .tm-mobile-action-bar__more:disabled {
-  opacity: 0.5;
+  opacity: var(--tm-opacity-disabled);
   cursor: not-allowed;
 }
 
@@ -263,7 +263,7 @@
 }
 
 .tm-mobile-action-bar__menu-item:disabled {
-  opacity: 0.5;
+  opacity: var(--tm-opacity-disabled);
   cursor: not-allowed;
 }
 

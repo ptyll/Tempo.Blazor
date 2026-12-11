@@ -187,6 +187,81 @@ public sealed partial class TokenContrastTests
             .Should().BeGreaterThanOrEqualTo(4.5,
                 "dark ink on the dark danger fill must hold AA — measured {0:0.00}:1",
                 ThemeCss.Ratio("var(--tm-text-inverse)", "var(--tm-color-danger)", dark: true));
+        ThemeCss.Ratio("var(--tm-text-inverse)", "var(--tm-color-danger-hover)", dark: true)
+            .Should().BeGreaterThanOrEqualTo(4.5,
+                "dark ink on the dark danger hover must hold AA — measured {0:0.00}:1",
+                ThemeCss.Ratio("var(--tm-text-inverse)", "var(--tm-color-danger-hover)", dark: true));
+    }
+
+    /// <summary>
+    /// Fáze 6 (TG-033): the Full editor's highlight toolbar glyph is a labelled control, not
+    /// <c>execCommand hiliteColor</c> content. Raw <c>yellow</c> under inherited dark secondary ink
+    /// measured 1.38:1. The glyph paints heat-ink on heat-1 in both themes (≥4.5:1) — never
+    /// <c>--tm-color-gray-900</c>, which inverts to white in dark.
+    /// </summary>
+    [Fact]
+    public void RichEditorHighlightGlyph_PaintsHeatInkOnHeatFill_AtAaInBothThemes()
+    {
+        ThemeCss.Property("_editor-toolbar.css", ".tm-rte-highlight-btn .tm-rte-highlight-glyph", "color")
+            .Should().Be("var(--tm-color-heat-ink)",
+                "the H glyph must pin heat-ink (#1f2937 in both themes, 11.79:1 on heat-1 #fde68a), never inherited secondary and never gray-900");
+        ThemeCss.Property("_editor-toolbar.css", ".tm-rte-highlight-btn .tm-rte-highlight-glyph", "background-color")
+            .Should().Be("var(--tm-color-heat-1)",
+                "the highlight swatch is the heat-1 token, never a raw yellow literal");
+
+        foreach (var dark in new[] { false, true })
+        {
+            var theme = dark ? "dark" : "light";
+            ThemeCss.Ratio("var(--tm-color-heat-ink)", "var(--tm-color-heat-1)", dark)
+                .Should().BeGreaterThanOrEqualTo(4.5,
+                    "heat-ink on heat-1 must hold AA in {0} — measured {1:0.00}:1",
+                    theme,
+                    ThemeCss.Ratio("var(--tm-color-heat-ink)", "var(--tm-color-heat-1)", dark));
+        }
+
+        File.ReadAllText(Path.Combine(ThemeCss.RepositoryRoot().FullName,
+                "src", "Tempo.Blazor", "Components", "Activity", "EditorToolbar.razor"))
+            .Should().NotContain("background-color: yellow",
+                "the glyph fill belongs in CSS tokens, not an inline yellow");
+    }
+
+    /// <summary>
+    /// Fáze 6 (TG-034): the timeline timestamp sits on page, surface AND the internal-note
+    /// (warning-subtle) card. Dark tertiary on that wash measured 4.36:1 — under AA — so the
+    /// timestamp speaks secondary ink. This gate pins the token and the three backgrounds.
+    /// </summary>
+    [Fact]
+    public void TimelineTimestamp_HoldsAa_OnPageSurfaceAndInternalCard_InBothThemes()
+    {
+        ThemeCss.Property("_timeline.css", ".tm-timeline-timestamp", "color")
+            .Should().Be("var(--tm-text-secondary)",
+                "the timestamp speaks secondary, never tertiary: dark tertiary on the internal-note wash is 4.36:1");
+
+        foreach (var dark in new[] { false, true })
+        {
+            var theme = dark ? "dark" : "light";
+            foreach (var background in new[] { "var(--tm-bg-page)", "var(--tm-bg-surface)" })
+            {
+                ThemeCss.Ratio("var(--tm-text-secondary)", background, dark)
+                    .Should().BeGreaterThanOrEqualTo(4.5,
+                        "secondary on {0} must hold AA in {1} — measured {2:0.00}:1",
+                        background, theme,
+                        ThemeCss.Ratio("var(--tm-text-secondary)", background, dark));
+            }
+
+            // Dark warning-subtle is a translucent rgba wash; light is opaque #fffbeb.
+            var tokens = ThemeCss.TokenGraph(dark);
+            var warning = ThemeCss.ResolveColour("var(--tm-color-warning-subtle)", tokens);
+            var warningPainted = warning.StartsWith('#')
+                ? warning
+                : OverScrim("var(--tm-color-warning-subtle)", tokens,
+                    ThemeCss.ResolveColour("var(--tm-bg-surface)", tokens));
+            var ink = ThemeCss.ResolveColour("var(--tm-text-secondary)", tokens);
+            ThemeCss.Contrast(ink, warningPainted)
+                .Should().BeGreaterThanOrEqualTo(4.5,
+                    "secondary on the internal-note (warning-subtle) card must hold AA in {0} — measured {1:0.00}:1",
+                    theme, ThemeCss.Contrast(ink, warningPainted));
+        }
     }
 
     /// <summary>

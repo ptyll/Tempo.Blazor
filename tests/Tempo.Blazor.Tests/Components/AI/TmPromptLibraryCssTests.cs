@@ -266,5 +266,28 @@ public sealed class TmPromptLibraryCssTests
     {
         Declarations($".{Prefix}__use[aria-disabled=\"true\"]").Should().Contain("cursor: not-allowed",
             "the action stays focusable (aria-disabled, not disabled), so a pointer user needs the cue too");
+        Declarations($".{Prefix}__use[aria-disabled=\"true\"]").Should().NotContain("opacity:",
+            "opacity on the button box would take the focus outline down with it (WCAG 1.4.11)");
+        Declarations($".{Prefix}__use[aria-disabled=\"true\"] > *").Should().Contain(
+            "opacity: var(--tm-opacity-disabled)",
+            "the dim sits on the CONTENT (icon + label), never on the box — the same idiom TmToolCallCard retry speaks");
+        Declarations($".{Prefix}__use[aria-disabled=\"true\"] > .tm-btn-label").Should().Contain(
+            "display: inline-block",
+            ".tm-btn-label is display:contents (no box), so opacity on that span is a no-op until a box is restored");
+    }
+
+    [Fact]
+    public void ForcedColors_KeepTheUnavailableActionAtFullOpacity()
+    {
+        var block = Block("@media (forced-colors: active)");
+        var children = Regex.Match(
+            block,
+            Regex.Escape($".{Prefix}__use[aria-disabled=\"true\"] > *") + @"\s*\{([^}]*)\}",
+            RegexOptions.Compiled,
+            RegexTimeout);
+
+        children.Success.Should().BeTrue(
+            "forced colours must drop the content dim — opacity over GrayText would only lower the contrast the mode guarantees");
+        ThemeCss.Normalise(children.Groups[1].Value).Should().Contain("opacity: 1");
     }
 }

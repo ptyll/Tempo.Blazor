@@ -141,7 +141,7 @@
 .tm-command-palette-item--disabled,
 .tm-command-palette-item > button:disabled {
   cursor: not-allowed;
-  opacity: 0.65;
+  opacity: var(--tm-opacity-disabled);
 }
 /* A disabled action stays in the list (aria-disabled): the title and the icon step back to the secondary ink, the reason keeps its
    readable ink (no opacity - a faded reason would fall under 4.5:1) and the pointer says "not here". */
