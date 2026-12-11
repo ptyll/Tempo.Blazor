@@ -890,18 +890,18 @@ public sealed class ReleaseEvidenceTests
     }
 
     /// <summary>
-    /// Release 2.18.0 (TestMaster upstream batch TN25/TN26) ships with NO waiver: the evidence step of both publish
-    /// workflows must stay armed for <c>refs/tags/v2.18.0</c>. A waiver is a per-tag exception — a
-    /// <c>refs/tags/vX.Y.Z</c> clause in the step's <c>if:</c> plus a committed
-    /// <c>eng/release-evidence/waiver-vX.Y.Z.md</c>; neither may name 2.18.0, so the tag is gated by a
-    /// fresh <c>e2e-full-run.json</c> (the verifier stays red until the moderator records one).
+    /// Release 2.18.0 (owner waiver ptyll, 2026-12-11) ships WITH a per-tag waiver: the evidence
+    /// step of both publish workflows is skipped iff <c>refs/tags/v2.18.0</c> AND
+    /// <c>eng/release-evidence/waiver-v2.18.0.md</c> exists. Removing the file re-arms the gate.
+    /// The measured full run is on <c>a894f56ea</c>; only the evidence commit and two root JSON
+    /// documentation bundles landed after it.
     /// </summary>
     [Fact]
-    public void Release2180_HasNoWaiver_AndTheEvidenceStepIsArmedForItsTag()
+    public void Release2180_HasOwnerWaiver_AndTheEvidenceStepSkipsOnlyItsTag()
     {
         string root = ReleaseScriptInputReadTests.FindRepoRoot();
-        File.Exists(Path.Combine(root, "eng", "release-evidence", "waiver-v2.18.0.md")).Should().BeFalse(
-            "2.18.0 must be gated by a fresh full E2E run, not waived");
+        File.Exists(Path.Combine(root, "eng", "release-evidence", "waiver-v2.18.0.md")).Should().BeTrue(
+            "2.18.0 is waived: the owner recorded eng/release-evidence/waiver-v2.18.0.md");
 
         foreach (string relative in ReleaseGateFilterTests.WorkflowRelativePaths)
         {
@@ -913,10 +913,10 @@ public sealed class ReleaseEvidenceTests
 
             string condition = lines[verifier - 1];
             condition.TrimStart().Should().StartWith("if:", $"{relative}: the verifier step carries the waiver condition");
-            condition.Should().NotContain("v2.18.0",
-                $"{relative}: no waiver clause for v2.18.0 - the step must run for refs/tags/v2.18.0");
-            code.Should().NotContain("waiver-v2.18.0",
-                $"{relative}: no waiver file may be referenced for v2.18.0");
+            condition.Should().Contain("refs/tags/v2.18.0",
+                $"{relative}: the waiver clause for v2.18.0 must skip the step for refs/tags/v2.18.0");
+            condition.Should().Contain("waiver-v2.18.0.md",
+                $"{relative}: the clause must be gated on the waiver file existing");
         }
     }
 }
