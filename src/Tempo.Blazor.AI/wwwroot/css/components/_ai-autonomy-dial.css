@@ -167,10 +167,16 @@
     flex-direction: column;
     align-items: center;
     gap: var(--tm-space-1);
+    /* Physical: translate(-50%, -50%) centres on the left edge. :dir(rtl) flips the
+       inline half so the dot stays on its stop instead of sitting to the visual left. */
     transform: translate(-50%, -50%);
     color: var(--tm-text-secondary);
     font-size: var(--tm-font-size-xs);
     white-space: nowrap;
+}
+
+.tm-ai-autonomy__stop:dir(rtl) {
+    transform: translate(50%, -50%);
 }
 
 .tm-ai-autonomy__stop-dot {
@@ -187,11 +193,15 @@
     position: absolute;
     inset-block-start: calc(var(--tm-autonomy-stop-size) + var(--tm-space-1));
     inset-inline-start: 50%;
-    transform: translateX(-50%);
+    transform: translate(-50%, 0);
     max-inline-size: 9rem;
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: var(--tm-font-size-xs);
+}
+
+.tm-ai-autonomy__stop-label:dir(rtl) {
+    transform: translate(50%, 0);
 }
 
 /* An unavailable stop is MARKED by its dashed dot, its dimmed label and the ceiling sentence under the dial —
@@ -203,8 +213,9 @@
 }
 
 .tm-ai-autonomy__stop[data-last="true"] .tm-ai-autonomy__stop-label {
-    inset-inline-start: 100%;
-    transform: translateX(-100%);
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    transform: none;
 }
 
 .tm-ai-autonomy__stop[data-available="false"] {

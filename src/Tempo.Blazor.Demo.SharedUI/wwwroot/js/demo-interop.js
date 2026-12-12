@@ -8,6 +8,12 @@
 /** Mirrors the chosen demo culture into a cookie so a Server host sees it on the next full request. */
 export function setCultureCookie(culture) {
   document.cookie = `tm-demo-culture=${encodeURIComponent(culture)};path=/;max-age=31536000;samesite=lax`;
+  // A Server round-trip is too late for the first paint of the next page; flip html.dir now.
+  // ar-XA is the demo/test-only RTL fixture (.NET TextInfo.IsRightToLeft). Never persist "ar".
+  try {
+    const rtl = typeof culture === 'string' && /^ar(-|$)/i.test(culture);
+    document.documentElement.dir = rtl ? 'rtl' : 'ltr';
+  } catch (e) { /* document may be unavailable during prerender */ }
 }
 
 /** Focuses an element by id (no-op when it is not in the DOM). */

@@ -7940,7 +7940,7 @@
   "TmScheduledRuns_ViewTable": "Tabulka",
   "TmScheduledRuns_DayPrevious": "Předchozí den",
   "TmScheduledRuns_DayNext": "Následující den",
-  "TmScheduledRuns_Instructions": "Běh přesunete přetažením jeho úchytu do jiného okna, otevřením nabídky Přesunout, nebo klávesami Alt+šipka vlevo/vpravo (sousední okno) a Alt+šipka nahoru/dolů (sousední den).",
+  "TmScheduledRuns_Instructions": "Běh přesunete přetažením jeho úchytu do jiného okna, otevřením nabídky Přesunout, nebo klávesami Alt+šipka: sousední okno po časové ose a nahoru nebo dolů sousední den.",
   "TmScheduledRuns_EmptyWindows": "Žádná okna k plánování.",
   "TmScheduledRuns_EmptyRuns": "Žádné běhy k naplánování.",
   "TmScheduledRuns_EmptyWindow": "V tomto okně nic není naplánováno.",

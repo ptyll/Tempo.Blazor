@@ -161,4 +161,25 @@ public sealed class TmAutonomyDialCssTests
         css.Should().Contain("overflow-wrap: anywhere",
             "an explanation wraps instead of being clipped by a narrow card");
     }
+
+    [Fact]
+    public void StopLabels_FlipPhysicalTranslateInRtl()
+    {
+        var css = DialCss();
+
+        css.Should().NotContain("translateX(",
+            "translateX is physical: a stop label centred with it sits on the wrong side of its dot in RTL");
+        css.Should().Contain("transform: translate(-50%, -50%)",
+            "LTR centres the stop on its left edge");
+        css.Should().Contain(".tm-ai-autonomy__stop:dir(rtl)",
+            ":dir(rtl) flips the physical half-size so the dot stays on its stop");
+        css.Should().Contain("transform: translate(50%, -50%)",
+            "RTL centres the stop on its right edge");
+        css.Should().Contain(".tm-ai-autonomy__stop-label:dir(rtl)",
+            "the mid-track label follows the same physical flip");
+        css.Should().Contain("transform: translate(50%, 0)",
+            "RTL centres the mid-track label on its stop");
+        css.Should().Contain("inset-inline-end: 0",
+            "the last stop grows inward from inline-end, never from a physical right edge");
+    }
 }

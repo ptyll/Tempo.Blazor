@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 using Tempo.Blazor.AI.Formatting;
 using Tempo.Blazor.AI.Models;
+
 using Tempo.Blazor.Localization;
 
 namespace Tempo.Blazor.Components.AI;
@@ -33,7 +34,7 @@ namespace Tempo.Blazor.Components.AI;
 /// <c>aria-rowindex</c>, so what a screen reader counts is the grid, not the window.
 /// </para>
 /// </summary>
-public partial class TmFanOutGrid : TmComponentBase, IDisposable
+public partial class TmFanOutGrid : TmComponentBase, IAsyncDisposable, IDisposable
 {
     /// <summary>The column count used when a host does not set one.</summary>
     private const int DefaultColumns = 4;
@@ -58,10 +59,16 @@ public partial class TmFanOutGrid : TmComponentBase, IDisposable
 
     [Inject] private IServiceProvider ServiceProvider { get; set; } = default!;
 
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
     private TimeProvider _clock = TimeProvider.System;
     private AiElapsedTicker? _ticker;
     private DateTimeOffset _now;
     private bool _disposed;
+    private ElementReference _rootRef;
+    private RtlProbe? _rtlProbe;
+    private bool _isRtl;
+    private bool _rtlProbed;
 
     private List<FanOutTask> _tasks = [];
     private List<FanOutTask> _visible = [];
@@ -391,6 +398,15 @@ public partial class TmFanOutGrid : TmComponentBase, IDisposable
             _pendingFocusTaskId = null;
             await FocusTileAfterRenderAsync(pending);
         }
+
+        // Probe once: without JS the grid keeps 2.18 LTR reading-order arrows. In RTL ArrowRight
+        // walks backward through the host's list (visual inline-start) while Up/Down stay row walks.
+        if (!_rtlProbed)
+        {
+            _rtlProbed = true;
+            _rtlProbe ??= new RtlProbe(JS);
+            _isRtl = await _rtlProbe.IsRtlAsync(_rootRef);
+        }
     }
 
     /// <inheritdoc />
@@ -404,6 +420,17 @@ public partial class TmFanOutGrid : TmComponentBase, IDisposable
         _disposed = true;
         _ticker?.Dispose();
         _ticker = null;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+        if (_rtlProbe is { } rtl)
+        {
+            _rtlProbe = null;
+            await rtl.DisposeAsync();
+        }
     }
 
     // ── View computation ─────────────────────────────────────────────────────
@@ -787,10 +814,11 @@ public partial class TmFanOutGrid : TmComponentBase, IDisposable
         var columns = EffectiveColumns;
         var rowStart = index - (index % columns);
 
+        var alongReading = _isRtl ? -1 : 1;
         int? target = args.Key switch
         {
-            "ArrowRight" => Wrap(index + 1, count),
-            "ArrowLeft" => Wrap(index - 1, count),
+            "ArrowRight" => Wrap(index + alongReading, count),
+            "ArrowLeft" => Wrap(index - alongReading, count),
             "ArrowDown" => Wrap(index + columns, count),
             "ArrowUp" => Wrap(index - columns, count),
             "Home" => args.CtrlKey ? 0 : rowStart,

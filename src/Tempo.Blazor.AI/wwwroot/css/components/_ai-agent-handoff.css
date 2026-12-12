@@ -247,6 +247,10 @@
     stroke-linejoin: round;
 }
 
+:dir(rtl) .tm-ai-handoff__route-arrow svg {
+    transform: scaleX(-1);
+}
+
 .tm-ai-handoff__at {
     color: var(--tm-text-secondary);
     font-size: var(--tm-font-size-xs);

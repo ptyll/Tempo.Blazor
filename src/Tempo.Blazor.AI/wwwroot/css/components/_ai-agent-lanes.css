@@ -175,14 +175,19 @@
 }
 
 .tm-ai-agent-lanes__tick--end .tm-ai-agent-lanes__tick-label {
-    inset-inline-start: auto;
-    inset-inline-end: var(--tm-space-1);
+    /* Physical: ticks are painted with left after a C# X-mirror, so "grow inward from the
+       trailing edge" is always the physical right, never inline-end. */
+    left: auto;
+    right: var(--tm-space-1);
 }
 
 .tm-ai-agent-lanes__tick-label {
     position: absolute;
     inset-block-start: var(--tm-space-1);
-    inset-inline-start: var(--tm-space-1);
+    /* Physical: ticks are painted with left after a C# X-mirror. Growing to the
+       right of the line (default) or to the left (--end) keeps the label inside
+       the track on the overflow edge in both directions. */
+    left: var(--tm-space-1);
     color: var(--tm-text-muted);
     font-size: var(--tm-font-size-xs);
     font-variant-numeric: tabular-nums;
@@ -457,19 +462,22 @@
     inset-block: 0;
     z-index: 2;
     inline-size: 2px;
+    /* Logical: skip the sticky agent column. Combined with a physical left (C# NowPx)
+       this keeps the line on the track in both directions. */
+    margin-inline-start: var(--tm-agent-lanes-label-width);
     background-color: var(--tm-agent-lanes-now);
     pointer-events: none;
 }
 
 .tm-ai-agent-lanes__now--end .tm-ai-agent-lanes__now-label {
-    inset-inline-start: auto;
-    inset-inline-end: var(--tm-space-1);
+    left: auto;
+    right: var(--tm-space-1);
 }
 
 .tm-ai-agent-lanes__now-label {
     position: absolute;
     inset-block-start: 0;
-    inset-inline-start: var(--tm-space-1);
+    left: var(--tm-space-1);
     padding-inline: var(--tm-space-1);
     border-radius: var(--tm-radius-sm);
     background-color: var(--tm-bg-surface);

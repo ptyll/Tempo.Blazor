@@ -42,14 +42,32 @@
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200")">
         FR
     </button>
+    <button @onclick='() => SetCultureAsync("ar-XA")'
+            data-testid="language-switcher-ar-xa"
+            lang="ar-XA"
+            aria-label="Pseudo-RTL (ar-XA)"
+            aria-pressed="@(IsActiveCulture("ar-XA") ? "true" : "false")"
+            class="px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 @(IsActiveCulture("ar-XA")
+                ? "bg-white dark:bg-slate-700 text-primary-600 dark:text-primary-400 shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200")">
+        RTL
+    </button>
 </div>
 
 @code {
-    private readonly string _currentCulture =
-        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+    private bool IsActiveCulture(string lang)
+    {
+        var current = System.Globalization.CultureInfo.CurrentUICulture;
+        if (string.Equals(current.Name, lang, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
 
-    private bool IsActiveCulture(string lang) =>
-        string.Equals(_currentCulture, lang, StringComparison.OrdinalIgnoreCase);
+        // Shipped languages are two-letter codes (en/cs/sk/fr). ar-XA must compare Name:
+        // TwoLetterISOLanguageName would collapse it into "ar".
+        return lang.Length == 2
+            && string.Equals(current.TwoLetterISOLanguageName, lang, StringComparison.OrdinalIgnoreCase);
+    }
 
     private async Task SetCultureAsync(string culture)
     {

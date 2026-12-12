@@ -247,6 +247,11 @@
     color: var(--tm-text-secondary);
 }
 
+/* Collapsed groups paint ChevronRight; flip it toward inline-end in RTL. */
+:dir(rtl) .tm-ai-memory__group-toggle[aria-expanded="false"] .tm-ai-memory__group-chevron {
+    transform: scaleX(-1);
+}
+
 .tm-ai-memory__group-name {
     overflow: hidden;
     text-overflow: ellipsis;

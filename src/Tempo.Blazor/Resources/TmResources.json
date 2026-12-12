@@ -7772,7 +7772,7 @@
   "TmScheduledRuns_ViewTable": "Table",
   "TmScheduledRuns_DayPrevious": "Previous day",
   "TmScheduledRuns_DayNext": "Next day",
-  "TmScheduledRuns_Instructions": "Move a run by dragging its handle into another window, by opening the run's Move menu, or with Alt+Left/Right on the previous/next window and Alt+Up/Down on the previous/next day.",
+  "TmScheduledRuns_Instructions": "Move a run by dragging its handle into another window, by opening the run's Move menu, or with Alt plus an arrow key: along the time axis for a neighbouring window, and up or down for a neighbouring day.",
   "TmScheduledRuns_EmptyWindows": "No run windows to schedule in.",
   "TmScheduledRuns_EmptyRuns": "No runs to schedule.",
   "TmScheduledRuns_EmptyWindow": "Nothing scheduled in this window.",

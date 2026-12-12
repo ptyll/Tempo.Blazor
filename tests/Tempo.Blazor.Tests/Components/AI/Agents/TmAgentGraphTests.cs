@@ -289,6 +289,25 @@ public class TmAgentGraphTests : LocalizationTestBase
     }
 
     [Fact]
+    public void InRtl_TheRightArrow_MovesToTheNodeOnTheVisualRight_WithoutASecondKeySwap()
+    {
+        JSInterop.SetupModule("./_content/Tempo.Blazor/js/tm-rtl.js")
+            .Setup<string>("directionOf", _ => true)
+            .SetResult("rtl");
+
+        var cut = RenderGraph();
+
+        var planner = Node(cut, "planner");
+        planner.Focus();
+        planner.KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
+
+        Node(cut, "human").GetAttribute("tabindex").Should().Be("0",
+            "after the columns are mirrored, the human sits to the visual right of the planner — physical CenterX already encodes that");
+        Node(cut, "search").GetAttribute("tabindex").Should().Be("-1",
+            "search sits to the visual left; swapping ArrowRight on top of the mirrored X would double-flip back to search");
+    }
+
+    [Fact]
     public void TheLeftArrow_MovesBack_AlongTheSameConnection()
     {
         var cut = RenderGraph(selectedNodeId: null);

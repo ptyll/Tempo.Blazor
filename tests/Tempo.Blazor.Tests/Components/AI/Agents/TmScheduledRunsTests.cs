@@ -572,6 +572,35 @@ public class TmScheduledRunsTests : LocalizationTestBase
     }
 
     [Fact]
+    public async Task InRtl_AltArrowRightMovesTheRunToThePreviousWindow_WhileUpAndDownStayDaySteps()
+    {
+        JSInterop.SetupModule("./_content/Tempo.Blazor/js/tm-rtl.js")
+            .Setup<string>("directionOf", _ => true)
+            .SetResult("rtl");
+
+        ScheduledRunMoveRequest? raised = null;
+        var cut = RenderRuns(p => p.Add(c => c.OnMove, Capture(request => raised = request)));
+
+        await cut.InvokeAsync(() => cut.Instance.OnTransferAsync(
+            new SortableTransferArgs("w-mon-am", 0, "w-mon-pm", 0, SortableReorderSource.Pointer)));
+        raised = null;
+
+        await MoveKey(cut, "r1", "ArrowRight");
+        cut.WaitForAssertion(() => raised.Should().NotBeNull());
+
+        raised!.From!.Id.Should().Be("w-mon-pm");
+        raised.To.Id.Should().Be("w-mon-am",
+            "later time sits to the visual left in RTL, so ArrowRight (visual right) is the previous window");
+
+        raised = null;
+        await MoveKey(cut, "r1", "ArrowDown");
+        cut.WaitForAssertion(() => raised.Should().NotBeNull());
+
+        raised!.To.Id.Should().Be("w-tue-am",
+            "ArrowDown is a day step — Up/Down do not swap with the writing direction");
+    }
+
+    [Fact]
     public async Task AltArrowLeftMovesTheRunToThePreviousWindow()
     {
         ScheduledRunMoveRequest? raised = null;

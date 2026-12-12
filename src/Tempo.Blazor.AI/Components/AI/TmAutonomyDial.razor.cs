@@ -5,6 +5,7 @@ using Microsoft.JSInterop;
 using Tempo.Blazor.AI.Models;
 using Tempo.Blazor.Components.Inputs;
 
+
 namespace Tempo.Blazor.Components.AI;
 
 /// <summary>
@@ -46,6 +47,9 @@ public partial class TmAutonomyDial : TmComponentBase, IAsyncDisposable
     private bool _focusSliderAfterRender;
     private bool _focusConfirmAfterRender;
     private AutonomyDialInterop? _interop;
+    private RtlProbe? _rtlProbe;
+    private bool _isRtl;
+    private bool _rtlProbed;
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
@@ -312,6 +316,13 @@ public partial class TmAutonomyDial : TmComponentBase, IAsyncDisposable
             _focusSliderAfterRender = false;
             await TryFocusAsync(_slider);
         }
+
+        if (!_rtlProbed)
+        {
+            _rtlProbed = true;
+            _rtlProbe ??= new RtlProbe(JS);
+            _isRtl = await _rtlProbe.IsRtlAsync(_slider);
+        }
     }
 
     /// <summary>
@@ -325,6 +336,12 @@ public partial class TmAutonomyDial : TmComponentBase, IAsyncDisposable
         {
             await _interop.DisposeAsync();
             _interop = null;
+        }
+
+        if (_rtlProbe is not null)
+        {
+            await _rtlProbe.DisposeAsync();
+            _rtlProbe = null;
         }
     }
 
@@ -413,13 +430,21 @@ public partial class TmAutonomyDial : TmComponentBase, IAsyncDisposable
     /// <summary>The keyboard model of the slider: one grade per arrow press, Home and End to the ends of what is allowed.</summary>
     private async Task OnSliderKeyDownAsync(KeyboardEventArgs args)
     {
+        // Up/Down stay more/less (physical vertical). Left/Right follow the track fill: in RTL
+        // the fill grows from inline-end, so ArrowLeft is more. Missing JS keeps 2.18 LTR meaning.
         switch (args.Key)
         {
-            case "ArrowRight" or "ArrowUp":
+            case "ArrowUp":
                 await StepAsync(1);
                 break;
-            case "ArrowLeft" or "ArrowDown":
+            case "ArrowDown":
                 await StepAsync(-1);
+                break;
+            case "ArrowRight":
+                await StepAsync(_isRtl ? -1 : 1);
+                break;
+            case "ArrowLeft":
+                await StepAsync(_isRtl ? 1 : -1);
                 break;
             case "Home":
                 await ProposeAsync(AvailableLevels[0].Value);

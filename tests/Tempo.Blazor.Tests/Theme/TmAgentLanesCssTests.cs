@@ -210,4 +210,17 @@ public sealed class TmAgentLanesCssTests
         css.Should().Contain("--tm-agent-lanes-label-lines:");
         css.Should().Contain("overflow-wrap: anywhere");
     }
+
+    [Fact]
+    public void TickAndNowLabels_GrowFromPhysicalLeft_AndFlipInwardOnTheOverflowEdge()
+    {
+        var css = LanesCss();
+
+        css.Should().Contain(".tm-ai-agent-lanes__tick-label");
+        css.Should().Contain("left: var(--tm-space-1)",
+            "ticks are painted with physical left after a C# X-mirror, so the label must grow from physical left");
+        css.Should().Contain(".tm-ai-agent-lanes__tick--end .tm-ai-agent-lanes__tick-label");
+        css.Should().Contain(".tm-ai-agent-lanes__now-label");
+        css.Should().Contain(".tm-ai-agent-lanes__now--end .tm-ai-agent-lanes__now-label");
+    }
 }

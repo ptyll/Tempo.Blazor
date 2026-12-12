@@ -638,4 +638,60 @@ public class AgentGraphLayoutTests
         stopwatch.ElapsedMilliseconds.Should().BeLessThan(50,
             "200 nodes / 500 edges must build in under 50 ms so the WASM page stays interactive");
     }
+
+    // ── RTL geometry (phase 8) ───────────────────────────────────────────────
+
+    [Fact]
+    public void InRtl_TheKindDecidesTheColumn_ToolsResourcesAgentsHuman_LeftToRight()
+    {
+        var layout = AgentGraphLayout.Build(Snapshot(
+        [
+            Node("human", AgentGraphNodeKind.Human),
+            Node("planner", AgentGraphNodeKind.Agent),
+            Node("ledger", AgentGraphNodeKind.Resource),
+            Node("search", AgentGraphNodeKind.Tool),
+        ]), new AgentGraphLayoutOptions { Rtl = true });
+
+        var human = Placement(layout, "human");
+        var agent = Placement(layout, "planner");
+        var resource = Placement(layout, "ledger");
+        var tool = Placement(layout, "search");
+
+        human.Layer.Should().Be(0, "the person asking still occupies layer 0 — RTL mirrors X, not the layer index");
+        agent.Layer.Should().Be(1);
+        resource.Layer.Should().Be(2);
+        tool.Layer.Should().Be(3);
+
+        tool.X.Should().BeLessThan(resource.X,
+            "in RTL the tool column sits on the LEFT so reading still starts at the human on the right");
+        resource.X.Should().BeLessThan(agent.X);
+        agent.X.Should().BeLessThan(human.X);
+        human.X.Should().BeGreaterThan(tool.X);
+    }
+
+    [Fact]
+    public void InRtl_AForwardEdge_LeavesTheInlineStartOfItsSource_AndEntersTheInlineEndOfItsTarget()
+    {
+        var layout = AgentGraphLayout.Build(Snapshot(
+        [
+            Node("planner", AgentGraphNodeKind.Agent),
+            Node("search", AgentGraphNodeKind.Tool),
+        ],
+        [Edge("e1", "planner", "search")]), new AgentGraphLayoutOptions { Rtl = true });
+
+        var edge = layout.Edges.Single();
+        var from = Placement(layout, "planner");
+        var to = Placement(layout, "search");
+        var points = Points(edge);
+
+        points[0].X.Should().BeApproximately(from.X, 0.01,
+            "a forward call in RTL leaves the LEFT (inline-start) edge of its source");
+        points[0].Y.Should().BeApproximately(from.Y + (from.HeightPx / 2), 0.01);
+        points[^1].X.Should().BeApproximately(to.X + to.WidthPx, 0.01,
+            "and enters the RIGHT (inline-end) edge of its target");
+        points[^1].Y.Should().BeApproximately(to.Y + (to.HeightPx / 2), 0.01);
+        points[1].X.Should().BeLessThan(points[0].X, "the curve leaves toward the earlier column (to the left)");
+        points[2].X.Should().BeGreaterThan(points[^1].X, "and arrives from the left");
+        edge.IsBackEdge.Should().BeFalse("mirroring X must not invert the forward/back classification");
+    }
 }

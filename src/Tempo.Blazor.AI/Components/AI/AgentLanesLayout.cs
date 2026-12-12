@@ -15,6 +15,12 @@ internal sealed record AgentLanesLayoutOptions
 
     /// <summary>The height of one sub-row of a lane in pixels. Must be positive; anything else falls back to 48.</summary>
     public double RowHeightPx { get; init; } = 48;
+
+    /// <summary>
+    /// When <c>true</c>, block X, ticks, the now line and handoff points are mirrored after the LTR
+    /// placement so later time sits toward inline-end (the left). Demo and test RTL only — not a public API.
+    /// </summary>
+    public bool Rtl { get; init; }
 }
 
 /// <summary>How a tick's label has to be formatted: seconds and minutes need the clock, days need the date.</summary>
@@ -274,10 +280,10 @@ internal static class AgentLanesLayout
         }
 
         var widthPx = Math.Max(1, (alignedEnd - alignedStart).TotalHours * pixelsPerHour);
-        var ticks = BuildTicks(alignedStart, alignedEnd, step, offset, pixelsPerHour);
+        var ticks = BuildTicks(alignedStart, alignedEnd, step, offset, pixelsPerHour, widthPx, settings.Rtl);
 
         var (lanes, placements, heightPx) = BuildLanesGeometry(
-            laneAgents, laneKeys, blocks, alignedStart, widthPx, pixelsPerHour, rowHeight, now);
+            laneAgents, laneKeys, blocks, alignedStart, widthPx, pixelsPerHour, rowHeight, now, settings.Rtl);
 
         var placementsById = new Dictionary<string, AgentLanesBlockPlacement>(StringComparer.Ordinal);
         foreach (var placement in placements)
@@ -286,10 +292,11 @@ internal static class AgentLanesLayout
         }
 
         var (handoffs, unresolved) = BuildHandoffs(
-            snapshot?.Handoffs, lanes, placementsById, alignedStart, widthPx, pixelsPerHour, rowHeight);
+            snapshot?.Handoffs, lanes, placementsById, alignedStart, widthPx, pixelsPerHour, rowHeight, settings.Rtl);
 
-        var nowPx = (now - alignedStart).TotalHours * pixelsPerHour;
-        var hasNowLine = nowPx >= 0 && nowPx <= widthPx;
+        var nowPx = XOf(now, alignedStart, widthPx, pixelsPerHour, settings.Rtl);
+        var ltrNowPx = (now - alignedStart).TotalHours * pixelsPerHour;
+        var hasNowLine = ltrNowPx >= 0 && ltrNowPx <= widthPx;
 
         return new AgentLanesLayoutResult
         {
@@ -468,21 +475,24 @@ internal static class AgentLanesLayout
         return floored == value.ToOffset(offset) ? floored : floored + step;
     }
 
-    /// <summary>Every labelled tick of the aligned range, left to right.</summary>
+    /// <summary>Every labelled tick of the aligned range, left to right (mirrored when <paramref name="rtl"/>).</summary>
     private static List<AgentLanesTick> BuildTicks(
         DateTimeOffset start,
         DateTimeOffset end,
         TimeSpan step,
         TimeSpan offset,
-        double pixelsPerHour)
+        double pixelsPerHour,
+        double widthPx,
+        bool rtl)
     {
         var ticks = new List<AgentLanesTick>();
         for (var time = start; time <= end && ticks.Count < MaxTicks; time += step)
         {
+            var offsetPx = (time - start).TotalHours * pixelsPerHour;
             ticks.Add(new AgentLanesTick
             {
                 Time = time.ToOffset(offset),
-                OffsetPx = (time - start).TotalHours * pixelsPerHour,
+                OffsetPx = rtl ? widthPx - offsetPx : offsetPx,
             });
         }
 
@@ -498,7 +508,8 @@ internal static class AgentLanesLayout
         double widthPx,
         double pixelsPerHour,
         double rowHeight,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        bool rtl)
     {
         var byLane = new Dictionary<int, List<AgentLaneBlock>>();
         foreach (var block in blocks)
@@ -542,6 +553,10 @@ internal static class AgentLanesLayout
                 var left = Math.Clamp((start - rangeStart).TotalHours * pixelsPerHour, 0, widthPx);
                 var rawWidth = (effectiveEnd - start).TotalHours * pixelsPerHour;
                 var width = Math.Clamp(Math.Max(MinBlockWidthPx, rawWidth), 0, Math.Max(0, widthPx - left));
+                if (rtl)
+                {
+                    left = widthPx - (left + width);
+                }
 
                 var placement = new AgentLanesBlockPlacement
                 {
@@ -586,9 +601,9 @@ internal static class AgentLanesLayout
     }
 
     /// <summary>
-    /// Builds one connector per resolvable handoff: from the handed-over block's right edge (or the source lane at
+    /// Builds one connector per resolvable handoff: from the handed-over block's later edge (or the source lane at
     /// the moment of the handoff) to the target lane at that moment, bent at the horizontal midpoint so the arrow
-    /// never cuts through a lane it does not belong to.
+    /// never cuts through a lane it does not belong to. In RTL the later edge is the LEFT edge after the X mirror.
     /// </summary>
     private static (List<AgentHandoffLine> Lines, int Unresolved) BuildHandoffs(
         IReadOnlyList<AgentHandoffLink>? links,
@@ -597,7 +612,8 @@ internal static class AgentLanesLayout
         DateTimeOffset rangeStart,
         double widthPx,
         double pixelsPerHour,
-        double rowHeight)
+        double rowHeight,
+        bool rtl)
     {
         var lines = new List<AgentHandoffLine>();
         var unresolved = 0;
@@ -620,14 +636,18 @@ internal static class AgentLanesLayout
             if (!string.IsNullOrWhiteSpace(link.FromBlockId)
                 && placementsById.TryGetValue(link.FromBlockId, out var source))
             {
-                from = new AgentLanesPoint { X = source.LeftPx + source.WidthPx, Y = source.TopPx + (rowHeight / 2) };
+                from = new AgentLanesPoint
+                {
+                    X = rtl ? source.LeftPx : source.LeftPx + source.WidthPx,
+                    Y = source.TopPx + (rowHeight / 2),
+                };
             }
             else if (!string.IsNullOrWhiteSpace(link.FromAgentId)
                      && lanesByAgent.TryGetValue(link.FromAgentId, out var sourceLane))
             {
                 from = new AgentLanesPoint
                 {
-                    X = XOf(link.At, rangeStart, widthPx, pixelsPerHour),
+                    X = XOf(link.At, rangeStart, widthPx, pixelsPerHour, rtl),
                     Y = sourceLane.TopPx + (sourceLane.HeightPx / 2),
                 };
             }
@@ -639,7 +659,7 @@ internal static class AgentLanesLayout
 
             var to = new AgentLanesPoint
             {
-                X = XOf(link.At, rangeStart, widthPx, pixelsPerHour),
+                X = XOf(link.At, rangeStart, widthPx, pixelsPerHour, rtl),
                 Y = targetLane.TopPx + (targetLane.HeightPx / 2),
             };
 
@@ -658,7 +678,15 @@ internal static class AgentLanesLayout
         return (lines, unresolved);
     }
 
-    /// <summary>The pixel position of an instant, clamped into the drawn content.</summary>
-    private static double XOf(DateTimeOffset at, DateTimeOffset rangeStart, double widthPx, double pixelsPerHour)
-        => Math.Clamp((at - rangeStart).TotalHours * pixelsPerHour, 0, widthPx);
+    /// <summary>The pixel position of an instant, clamped into the drawn content (mirrored when <paramref name="rtl"/>).</summary>
+    private static double XOf(
+        DateTimeOffset at,
+        DateTimeOffset rangeStart,
+        double widthPx,
+        double pixelsPerHour,
+        bool rtl = false)
+    {
+        var x = Math.Clamp((at - rangeStart).TotalHours * pixelsPerHour, 0, widthPx);
+        return rtl ? widthPx - x : x;
+    }
 }

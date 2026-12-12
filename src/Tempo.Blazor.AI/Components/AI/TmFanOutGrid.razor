@@ -17,7 +17,8 @@
 
    ONE polite live region announces a filter change, a moved focus after a filter, and a retry / cancel request;
    everything else is carried by the buttons themselves. *@
-<section class="@RootClass"
+<section @ref="_rootRef"
+         class="@RootClass"
          data-testid="@RootTestId("fan-out")"
          data-filter="@FilterSlug"
          data-columns="@EffectiveColumns.ToString(CultureInfo.InvariantCulture)"

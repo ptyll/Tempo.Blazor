@@ -166,3 +166,33 @@ Every graphical surface has a text or table alternative a keyboard reaches, and 
   (`AiAgentVisualizationsServerPerformanceE2ETests`, the same budget plus a per-second shape check — a circuit that
   folded ticks into one burst after a round trip fails it while the ten-second total still looks right). Both are
   excluded from the full E2E lane by their `Performance` category.
+
+## Right-to-left (demo/test only)
+
+No shipped culture (`en` / `cs` / `sk` / `fr`) is RTL. The demo language switcher offers a **pseudo-RTL** fixture
+`ar-XA` (persist the full name, never `"ar"`) so `/ai-agent-visualizations` can be judged under `dir=rtl`. It is not a
+supported package language and ships no resource table.
+
+Hosts put `dir=rtl` on `<html>` before first paint: Server binds `CurrentUICulture.TextInfo.IsRightToLeft`; WASM and
+InteractiveAuto boot from `tm-demo-culture` the same way they boot the indigo theme; `demo-interop.js` also sets
+`document.documentElement.dir` when the culture cookie is written.
+
+Surfaces that draw with **physical SVG / C# X** (the agent graph, the lanes time axis, the handoff route chevron)
+mirror geometry after an LTR placement so later time and the tool column sit toward inline-end. Lanes then paint those
+coordinates with physical `left` so a logical `inset-inline-start` cannot flip them a second time. CSS that is already
+logical (`inset-inline-*`, `scroll-snap-type: inline`) follows `dir` on its own. Parallel-attempts keep
+`overflow-x: auto`. Selected rails are overlay `::before`, not `border-inline-start`. Keyboard:
+
+| Surface | Left / Right in RTL | Up / Down |
+|---|---|---|
+| Agent graph | Follow physical `CenterX` after the X-mirror — **no second key swap** | Unchanged |
+| Fan-out grid | Reverse APG reading order (`ArrowRight` walks backward through the host's list) | Still a row walk |
+| Autonomy dial | `ArrowLeft` is more (the track fills from inline-end) | Still more / less |
+| Scheduled runs | Swap the time-axis step (`ArrowRight` is the previous window) | Still a day step |
+| Run tree | **Do not swap** — APG treegrid expand / collapse |
+
+Direction is probed **once** after first paint through public `tm-rtl.js` `directionOf`. Without JavaScript, on
+prerender, and in bUnit without a handler, every surface keeps the 2.18 LTR arrow meaning. The RTL sweep
+(`AiAgentVisualizationsRtlE2ETests` on WASM, Server and InteractiveAuto) screenshots every surface at 1440
+(light and dark) and 390 (light and dark) under `ar-XA`, asserts axe, checks Left/Right on the fan-out grid,
+autonomy dial and scheduled runs, and compares LTR geometry against the same page without `dir=rtl`.

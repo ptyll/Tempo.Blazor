@@ -7856,7 +7856,7 @@
   "TmScheduledRuns_ViewTable": "Tableau",
   "TmScheduledRuns_DayPrevious": "Jour précédent",
   "TmScheduledRuns_DayNext": "Jour suivant",
-  "TmScheduledRuns_Instructions": "Déplacez une exécution en faisant glisser sa poignée dans une autre fenêtre, via son menu Déplacer, ou avec Alt+flèche gauche/droite (fenêtre voisine) et Alt+flèche haut/bas (jour voisin).",
+  "TmScheduledRuns_Instructions": "Déplacez une exécution en faisant glisser sa poignée dans une autre fenêtre, via son menu Déplacer, ou avec Alt et une flèche : fenêtre voisine sur l'axe du temps, jour voisin vers le haut ou le bas.",
   "TmScheduledRuns_EmptyWindows": "Aucune fenêtre de planification.",
   "TmScheduledRuns_EmptyRuns": "Aucune exécution à planifier.",
   "TmScheduledRuns_EmptyWindow": "Rien de planifié dans cette fenêtre.",

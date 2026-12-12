@@ -104,9 +104,13 @@ public sealed class TmParallelAttemptsCssTests
         css.Should().Contain("container-name: tm-ai-parallel-attempts");
         css.Should().Contain("@container tm-ai-parallel-attempts",
             "the narrow presentation is a CONTAINER query: two surfaces in one row decide for themselves");
-        css.Should().Contain("scroll-snap-type: x mandatory", "a phone gets one attempt at a time, with no JavaScript");
+        css.Should().Contain("scroll-snap-type: inline mandatory",
+            "a phone gets one attempt at a time, with no JavaScript, and the snap axis follows the reading direction");
         css.Should().Contain("scroll-snap-align: start");
-        css.Should().Contain("overflow-x: auto", "the track scrolls its columns instead of the page");
+        css.Should().Contain("overflow-x: auto",
+            "the track scrolls on the physical x axis; scroll-snap-type: inline still follows dir");
+        css.Should().NotContain("overflow-inline:",
+            "overflow-inline is not the carousel overflow this surface ships");
     }
 
     [Fact]

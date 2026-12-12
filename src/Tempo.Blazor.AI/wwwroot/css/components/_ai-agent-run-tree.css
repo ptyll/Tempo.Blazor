@@ -158,6 +158,7 @@
 /* ── Rows ────────────────────────────────────────────────────────────────────────────────────── */
 
 .tm-ai-agent-run-tree__row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--tm-space-2);
@@ -178,7 +179,19 @@
 
 .tm-ai-agent-run-tree__row[aria-selected="true"] {
     background-color: var(--tm-color-primary-subtle);
-    box-shadow: inset 3px 0 0 var(--tm-color-primary);
+}
+
+/* Overlay rail: a border would shift the row. z-index stays above a sticky name
+   cell so the accent is never covered. */
+.tm-ai-agent-run-tree__row[aria-selected="true"]::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 2;
+    inline-size: 3px;
+    background-color: var(--tm-color-primary);
+    pointer-events: none;
 }
 
 /* An INSET outline, because the row lives in a scroller: an outward ring is clipped exactly where it is
@@ -217,6 +230,12 @@
 .tm-ai-agent-run-tree__toggle:focus-visible {
     outline: 2px solid var(--tm-color-primary);
     outline-offset: 2px;
+}
+
+/* Collapsed rows paint ChevronRight; flip it toward inline-end in RTL. Expanded
+   rows use ChevronDown and must not mirror. */
+:dir(rtl) .tm-ai-agent-run-tree__row[aria-expanded="false"] .tm-ai-agent-run-tree__toggle {
+    transform: scaleX(-1);
 }
 
 .tm-ai-agent-run-tree__toggle-spacer {

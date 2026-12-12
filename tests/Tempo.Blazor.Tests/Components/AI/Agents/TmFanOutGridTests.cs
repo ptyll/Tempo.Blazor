@@ -563,6 +563,26 @@ public class TmFanOutGridTests : LocalizationTestBase
     }
 
     [Fact]
+    public void InRtl_ArrowRightWalksReadingOrderBackward_WhileArrowDownStillWalksARow()
+    {
+        JSInterop.SetupModule("./_content/Tempo.Blazor/js/tm-rtl.js")
+            .Setup<string>("directionOf", _ => true)
+            .SetResult("rtl");
+
+        var cut = RenderGrid(tasks: [Task("a"), Task("b"), Task("c"), Task("d"), Task("e"), Task("f")], columns: 3);
+        var refs = References(cut);
+
+        Tile(cut, "a").Focus();
+        Tile(cut, "a").KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
+        FocusTargets()[^1].Should().Be(refs["f"],
+            "RTL reverses APG reading order: ArrowRight from the first tile wraps to the last");
+
+        Tile(cut, "a").KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        FocusTargets()[^1].Should().Be(refs["d"],
+            "ArrowDown is a row walk — the physical vertical axis does not swap");
+    }
+
+    [Fact]
     public void TheArrowKeys_WrapAtTheEdges_SoTheGridIsNeverADeadEnd()
     {
         var cut = RenderGrid(tasks: [Task("a"), Task("b"), Task("c"), Task("d")], columns: 2);

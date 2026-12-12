@@ -162,14 +162,21 @@ try
     var early = Tempo.Blazor.Demo.EarlyCulture.ReadStoredCulture("tm-demo-culture");
     if (!string.IsNullOrEmpty(early))
     {
-        var earlyCulture = new CultureInfo(early);
-        CultureInfo.DefaultThreadCurrentCulture = earlyCulture;
-        CultureInfo.DefaultThreadCurrentUICulture = earlyCulture;
-        CultureInfo.CurrentCulture = earlyCulture;
-        CultureInfo.CurrentUICulture = earlyCulture;
+        try
+        {
+            var earlyCulture = new CultureInfo(early);
+            CultureInfo.DefaultThreadCurrentCulture = earlyCulture;
+            CultureInfo.DefaultThreadCurrentUICulture = earlyCulture;
+            CultureInfo.CurrentCulture = earlyCulture;
+            CultureInfo.CurrentUICulture = earlyCulture;
+        }
+        catch (CultureNotFoundException exception)
+        {
+            Console.Error.WriteLine($"Unknown demo culture '{early}': {exception.Message}");
+        }
     }
 }
-catch
+catch (JSException)
 {
     // localStorage is unavailable this early (prerender) — the post-build read below still applies it.
 }
@@ -186,18 +193,25 @@ try
     var storedCulture = await js.InvokeAsync<string?>("localStorage.getItem", "tm-demo-culture");
     if (!string.IsNullOrEmpty(storedCulture))
     {
-        var culture = new CultureInfo(storedCulture);
-        // DefaultThread* only reaches threads started afterwards. Blazor WebAssembly renders on this
-        // thread, so the current culture has to move too or the switch never changes a string.
-        CultureInfo.DefaultThreadCurrentCulture = culture;
-        CultureInfo.DefaultThreadCurrentUICulture = culture;
-        CultureInfo.CurrentCulture = culture;
-        CultureInfo.CurrentUICulture = culture;
-        // The renderer does not inherit the startup thread's culture, so the layout reapplies this.
-        Tempo.Blazor.Demo.SharedUI.Layout.DemoCulture.Applied = culture;
+        try
+        {
+            var culture = new CultureInfo(storedCulture);
+            // DefaultThread* only reaches threads started afterwards. Blazor WebAssembly renders on this
+            // thread, so the current culture has to move too or the switch never changes a string.
+            CultureInfo.DefaultThreadCurrentCulture = culture;
+            CultureInfo.DefaultThreadCurrentUICulture = culture;
+            CultureInfo.CurrentCulture = culture;
+            CultureInfo.CurrentUICulture = culture;
+            // The renderer does not inherit the startup thread's culture, so the layout reapplies this.
+            Tempo.Blazor.Demo.SharedUI.Layout.DemoCulture.Applied = culture;
+        }
+        catch (CultureNotFoundException exception)
+        {
+            Console.Error.WriteLine($"Unknown demo culture '{storedCulture}': {exception.Message}");
+        }
     }
 }
-catch
+catch (JSException)
 {
     // localStorage not available (e.g. during prerendering) – use default culture
 }

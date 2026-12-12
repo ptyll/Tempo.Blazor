@@ -303,4 +303,33 @@ public class AgentLanesLayoutTests
         layout.Unit.Should().Be(AgentLanesTickUnit.Days);
         layout.SpansMultipleDays.Should().BeTrue("a label has to carry the date once the run crosses midnight");
     }
+
+    // ── RTL geometry (phase 8) ───────────────────────────────────────────────
+
+    [Fact]
+    public void Build_InRtl_AHandoffFromABlock_StartsAtTheBlocksInlineEnd()
+    {
+        var snapshot = Snapshot(Block("a", "planner", 0, 30)) with
+        {
+            Handoffs = [new AgentHandoffLink("writer", Nine.AddMinutes(25)) { FromBlockId = "a", Label = "Plan ready" }],
+        };
+
+        var layout = AgentLanesLayout.Build(
+            snapshot,
+            Now,
+            new AgentLanesLayoutOptions { PixelsPerHour = 120, RowHeightPx = 48, Rtl = true });
+
+        var line = layout.Handoffs.Should().ContainSingle().Subject;
+        var source = Placement(layout, "a");
+
+        line.From.X.Should().BeApproximately(source.LeftPx, 0.001,
+            "in RTL the block's later edge is its LEFT edge — the handoff leaves there, not LeftPx + WidthPx");
+        line.From.Y.Should().BeApproximately(source.TopPx + 24, 0.001, "the arrow still leaves the block's centre line");
+        line.To.X.Should().BeApproximately(layout.WidthPx - ((Nine.AddMinutes(25) - layout.RangeStart).TotalHours * 120), 0.001,
+            "the target instant is mirrored so later time still sits toward inline-end (the left)");
+        line.To.Y.Should().BeApproximately(layout.Lanes[1].TopPx + (layout.Lanes[1].HeightPx / 2), 0.001);
+        line.Points.Should().HaveCount(4);
+        line.Points[0].Should().Be(line.From);
+        line.Points[^1].Should().Be(line.To);
+    }
 }

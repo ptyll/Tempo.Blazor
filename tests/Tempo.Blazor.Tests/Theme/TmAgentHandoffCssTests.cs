@@ -212,4 +212,15 @@ public sealed class TmAgentHandoffCssTests
         css.Should().Contain("--tm-handoff-lost-ink:",
             "the lost ink is a knob the forced-colors block can hand back to the system");
     }
+
+    [Fact]
+    public void TheRouteArrow_MirrorsInRtl()
+    {
+        var css = HandoffCss();
+
+        css.Should().Contain(":dir(rtl)",
+            "the LTR SVG geometry (M0 4 H13) is physical; :dir(rtl) flips the painted arrow even when dir is CSS-driven");
+        css.Should().Contain("scaleX(-1)",
+            "a horizontal scale is the flip: the chevron then points toward inline-end");
+    }
 }

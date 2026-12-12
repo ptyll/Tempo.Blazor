@@ -193,6 +193,28 @@ public class TmAutonomyDialTests : LocalizationTestBase
     }
 
     [Fact]
+    public void InRtl_ArrowLeftStepsMore_WhileArrowUpStillStepsMore()
+    {
+        JSInterop.SetupModule("./_content/Tempo.Blazor/js/tm-rtl.js")
+            .Setup<string>("directionOf", _ => true)
+            .SetResult("rtl");
+
+        var cut = RenderDial(value: 0);
+
+        Press(cut, "ArrowLeft");
+
+        _reportedValue.Should().Be(1,
+            "in RTL the track fills from inline-end, so ArrowLeft is more autonomy");
+        ValueNow(cut).Should().Be("1");
+
+        Press(cut, "ArrowUp");
+
+        _reportedValue.Should().Be(2,
+            "ArrowUp stays more even in RTL — Up/Down are physical vertical keys");
+        ValueNow(cut).Should().Be("2");
+    }
+
+    [Fact]
     public void TheUpAndDownArrows_AreTheSameMove()
     {
         var cut = RenderDial(value: 1);
@@ -660,6 +682,9 @@ public class TmAutonomyDialTests : LocalizationTestBase
     public void TheSlider_HandsItsScrollGuardToTheModule()
     {
         JSInterop.Mode = JSRuntimeMode.Strict;
+        JSInterop.SetupModule("./_content/Tempo.Blazor/js/tm-rtl.js")
+            .Setup<string>("directionOf", _ => true)
+            .SetResult("ltr");
         var module = JSInterop.SetupModule("./_content/Tempo.Blazor.AI/js/tm-autonomy-dial.js");
         module.SetupVoid("attachDialKeys", _ => true).SetVoidResult();
 
@@ -679,6 +704,9 @@ public class TmAutonomyDialTests : LocalizationTestBase
     public async Task ARenderThatKeepsTheSlider_DoesNotAttachASecondGuard()
     {
         JSInterop.Mode = JSRuntimeMode.Strict;
+        JSInterop.SetupModule("./_content/Tempo.Blazor/js/tm-rtl.js")
+            .Setup<string>("directionOf", _ => true)
+            .SetResult("ltr");
         var module = JSInterop.SetupModule("./_content/Tempo.Blazor.AI/js/tm-autonomy-dial.js");
         module.SetupVoid("attachDialKeys", _ => true).SetVoidResult();
 
@@ -698,6 +726,9 @@ public class TmAutonomyDialTests : LocalizationTestBase
     public async Task DisposingTheDial_ReleasesTheGuard()
     {
         JSInterop.Mode = JSRuntimeMode.Strict;
+        JSInterop.SetupModule("./_content/Tempo.Blazor/js/tm-rtl.js")
+            .Setup<string>("directionOf", _ => true)
+            .SetResult("ltr");
         var module = JSInterop.SetupModule("./_content/Tempo.Blazor.AI/js/tm-autonomy-dial.js");
         module.SetupVoid("attachDialKeys", _ => true).SetVoidResult();
         module.SetupVoid("detachDialKeys", _ => true).SetVoidResult();
@@ -731,6 +762,9 @@ public class TmAutonomyDialTests : LocalizationTestBase
     public void TheSegmentedPresentation_AttachesNoGuard()
     {
         JSInterop.Mode = JSRuntimeMode.Strict;
+        JSInterop.SetupModule("./_content/Tempo.Blazor/js/tm-rtl.js")
+            .Setup<string>("directionOf", _ => true)
+            .SetResult("ltr");
         var module = JSInterop.SetupModule("./_content/Tempo.Blazor.AI/js/tm-autonomy-dial.js");
         module.SetupVoid("attachDialKeys", _ => true).SetVoidResult();
 

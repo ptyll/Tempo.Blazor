@@ -146,12 +146,19 @@ try
     var storedCulture = await js.InvokeAsync<string?>("localStorage.getItem", "tm-demo-culture");
     if (!string.IsNullOrEmpty(storedCulture))
     {
-        var culture = new CultureInfo(storedCulture);
-        CultureInfo.DefaultThreadCurrentCulture = culture;
-        CultureInfo.DefaultThreadCurrentUICulture = culture;
+        try
+        {
+            var culture = new CultureInfo(storedCulture);
+            CultureInfo.DefaultThreadCurrentCulture = culture;
+            CultureInfo.DefaultThreadCurrentUICulture = culture;
+        }
+        catch (CultureNotFoundException exception)
+        {
+            Console.Error.WriteLine($"Unknown demo culture '{storedCulture}': {exception.Message}");
+        }
     }
 }
-catch
+catch (JSException)
 {
     // localStorage not available - use default culture
 }

@@ -133,7 +133,25 @@ public sealed class TmConflictRadarCssTests
         css.Should().Contain(".tm-ai-radar__row--conflict");
         css.Should().Contain(".tm-ai-radar__conflict-text",
             "the conflict is a word plus an icon; the tint only agrees with it");
-        css.Should().Contain("box-shadow: inset 3px 0 0 0 var(--tm-color-danger)");
+        css.Should().Contain(".tm-ai-radar__row--conflict .tm-ai-radar__cell--file::before",
+            "the rail lives on the sticky file cell, so a tr::before cannot become an extra table cell");
+        css.Should().NotContain(".tm-ai-radar__row--conflict::before",
+            "a ::before on the <tr> is an extra table cell and shifts the columns");
+        css.Should().Contain("inset-inline-start: 0",
+            "the overlay rail sits on the inline-start edge in both directions");
+        css.Should().Contain("inline-size: 3px",
+            "the rail is a 3 px overlay, never a border that would shift layout");
+        css.Should().Contain("z-index: 2",
+            "the rail stays above the sticky file column");
+        ThemeCss.RuleDeclarations(css, ".tm-ai-radar__row--conflict")
+            .Should().NotContain("position: relative",
+                "the <tr> is not a containing block; the sticky file cell is");
+        css.Should().NotContain("border-inline-start: 3px solid var(--tm-color-danger)",
+            "a border would shift the row; the overlay ::before is the rail");
+        css.Should().NotContain("inset 3px 0 0 0 var(--tm-color-danger)",
+            "a physical inset shadow stays on the left in RTL");
+        css.Should().NotContain("inset 3px 0 0 0 CanvasText",
+            "forced-colors must follow the same overlay rail");
     }
 
     [Fact]

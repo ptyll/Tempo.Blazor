@@ -7,6 +7,7 @@ using Microsoft.JSInterop;
 using Tempo.Blazor.AI.Models;
 using Tempo.Blazor.Components.Inputs;
 
+
 namespace Tempo.Blazor.Components.AI;
 
 /// <summary>
@@ -51,6 +52,9 @@ public partial class TmAgentGraph : TmComponentBase, IAsyncDisposable, IDisposab
 
     private TimeProvider _clock = TimeProvider.System;
     private AgentGraphInterop? _interop;
+    private RtlProbe? _rtlProbe;
+    private bool _isRtl;
+    private bool _rtlProbed;
     private AgentRenderThrottle _throttle = new();
     private AgentEventStream<AgentGraphCall>? _stream;
 
@@ -396,6 +400,22 @@ public partial class TmAgentGraph : TmComponentBase, IAsyncDisposable, IDisposab
                 await _interop.AttachAsync(_viewportRef, _self);
             }
         }
+
+        // First paint stays LTR (no JS, prerender, bUnit without a handler) so the 2.18 keyboard
+        // tests keep their meaning. Once directionOf answers rtl the columns are mirrored and
+        // CenterX already encodes the visual right — keys are NOT swapped on top of that.
+        if (!_rtlProbed)
+        {
+            _rtlProbed = true;
+            _rtlProbe ??= new RtlProbe(JS);
+            var rtl = await _rtlProbe.IsRtlAsync(_viewportRef);
+            if (rtl != _isRtl)
+            {
+                _isRtl = rtl;
+                Recompute();
+                Paint();
+            }
+        }
     }
 
     private TimeProvider ResolveClock()
@@ -408,7 +428,11 @@ public partial class TmAgentGraph : TmComponentBase, IAsyncDisposable, IDisposab
     /// <summary>Recomputes the layout of the current view and refreshes the per-node render handles.</summary>
     private void Recompute()
     {
-        _layout = AgentGraphLayout.Build(_view, new AgentGraphLayoutOptions { NodePositions = NodePositions });
+        _layout = AgentGraphLayout.Build(_view, new AgentGraphLayoutOptions
+        {
+            NodePositions = NodePositions,
+            Rtl = _isRtl,
+        });
 
         // A node that is STILL in the graph keeps its handle, because the handle owns the element reference the focus
         // move uses: rebuilding it would drop that reference until the next paint, and a paint the gate holds back

@@ -67,6 +67,10 @@
                 if (localStorage.getItem('tm-demo-color-theme') === 'indigo') {
                     document.documentElement.setAttribute('data-tm-theme', 'indigo');
                 }
+                var culture = localStorage.getItem('tm-demo-culture');
+                if (culture && /^ar(-|$)/i.test(culture)) {
+                    document.documentElement.setAttribute('dir', 'rtl');
+                }
             } catch (e) { }
         })();
     </script>

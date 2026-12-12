@@ -346,7 +346,7 @@
 
 @container tm-ai-parallel-attempts (width <= 640px) {
     .tm-ai-parallel-attempts__track {
-        scroll-snap-type: x mandatory;
+        scroll-snap-type: inline mandatory;
     }
 
     .tm-ai-parallel-attempts__attempt {

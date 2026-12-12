@@ -178,9 +178,9 @@ app.Use(async (context, next) =>
         {
             applied = new System.Globalization.CultureInfo(cultureName);
         }
-        catch (System.Globalization.CultureNotFoundException)
+        catch (System.Globalization.CultureNotFoundException exception)
         {
-            // Unknown cookie value — keep the default culture.
+            app.Logger.LogWarning(exception, "Unknown tm-demo-culture cookie value '{Culture}'", cultureName);
         }
     }
 

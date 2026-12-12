@@ -35,6 +35,12 @@ internal sealed record AgentGraphLayoutOptions
     /// names no supplied node is ignored. Null means "no node is pinned".
     /// </summary>
     public IReadOnlyDictionary<string, AgentGraphPosition>? NodePositions { get; init; }
+
+    /// <summary>
+    /// When <c>true</c>, node X coordinates are mirrored after the LTR column placement so the human column sits on
+    /// the right. Forward/back classification still follows layer, not X. Demo and test RTL only — not a public API.
+    /// </summary>
+    public bool Rtl { get; init; }
 }
 
 /// <summary>One node as it is painted: which column and row it occupies and the box it fills.</summary>
@@ -286,24 +292,33 @@ internal static class AgentGraphLayout
             }
         }
 
-        var paths = BuildPaths(edges, placements, maxCallCount);
-        var groups = BuildGroups(placements, groupPadding);
-
-        var width = 0d;
-        var height = 0d;
+        // The canvas width is the LTR content plus the trailing margin. RTL mirroring has to use this
+        // stable width (X' = canvasWidth − (X + Width)) BEFORE the paths are built, otherwise a
+        // forward edge classified by X would invert after the flip.
+        var contentRight = 0d;
+        var contentBottom = 0d;
         foreach (var placement in placements.Values)
         {
-            width = Math.Max(width, placement.Right);
-            height = Math.Max(height, placement.Bottom);
+            contentRight = Math.Max(contentRight, placement.Right);
+            contentBottom = Math.Max(contentBottom, placement.Bottom);
         }
+
+        var canvasWidth = contentRight + margin;
+        if (settings.Rtl)
+        {
+            placements = MirrorX(placements, canvasWidth);
+        }
+
+        var paths = BuildPaths(edges, placements, maxCallCount);
+        var groups = BuildGroups(placements, groupPadding);
 
         return new AgentGraphLayoutResult
         {
             Nodes = columns.SelectMany(column => column.Select(id => placements[id])).ToList(),
             Edges = paths,
             Groups = groups,
-            WidthPx = width + margin,
-            HeightPx = height + margin,
+            WidthPx = canvasWidth,
+            HeightPx = contentBottom + margin,
             LayerCount = columns.Count,
             MaxCallCount = maxCallCount,
             BackEdgeCount = isBackEdge.Count,
@@ -768,7 +783,9 @@ internal static class AgentGraphLayout
             var from = placements[edge.From];
             var to = placements[edge.To];
             var selfLoop = string.Equals(edge.From, edge.To, StringComparison.Ordinal);
-            var forward = !selfLoop && to.X > from.X + 1;
+            // Layer, not X: after an RTL mirror the later column sits to the LEFT, so an X comparison
+            // would mark every forward call as a back edge.
+            var forward = !selfLoop && to.Layer > from.Layer;
 
             string path;
             if (selfLoop)
@@ -781,11 +798,17 @@ internal static class AgentGraphLayout
             }
             else if (forward)
             {
+                // LTR: leave the right edge, enter the left. RTL (X mirrored): leave the left
+                // (inline-start), enter the right (inline-end). The half-delta is signed, so one
+                // formula covers both.
+                var startX = from.X < to.X ? from.Right : from.X;
+                var endX = from.X < to.X ? to.X : to.Right;
+                var half = (endX - startX) / 2;
                 path = Curve(
-                    from.Right, from.CenterY,
-                    from.Right + ((to.X - from.Right) / 2), from.CenterY,
-                    to.X - ((to.X - from.Right) / 2), to.CenterY,
-                    to.X, to.CenterY);
+                    startX, from.CenterY,
+                    startX + half, from.CenterY,
+                    endX - half, to.CenterY,
+                    endX, to.CenterY);
             }
             else
             {
@@ -889,6 +912,23 @@ internal static class AgentGraphLayout
         }
 
         return boxes;
+    }
+
+    /// <summary>
+    /// Mirrors every node about the canvas so layer 0 (human) sits on the right. The canvas width is
+    /// the LTR max-right plus margin, computed before this call.
+    /// </summary>
+    private static Dictionary<string, AgentGraphNodePlacement> MirrorX(
+        Dictionary<string, AgentGraphNodePlacement> placements,
+        double canvasWidth)
+    {
+        var mirrored = new Dictionary<string, AgentGraphNodePlacement>(placements.Count, StringComparer.Ordinal);
+        foreach (var (id, placement) in placements)
+        {
+            mirrored[id] = placement with { X = canvasWidth - (placement.X + placement.WidthPx) };
+        }
+
+        return mirrored;
     }
 
     /// <summary>A positive, finite pixel value, or the fallback.</summary>

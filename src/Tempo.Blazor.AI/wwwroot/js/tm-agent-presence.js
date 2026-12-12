@@ -73,13 +73,29 @@ export function anchorSelector(anchorId) {
 }
 
 /**
- * Where a marker belongs, in pixels relative to the content's padding box. The anchor's own top-left corner is the
- * cursor's tip, which is what a reader reads as "here".
- * @param {{left:number,top:number,width:number,height:number}|null} contentRect the content box
- * @param {{left:number,top:number}|null} anchorRect the anchor's box
+ * The writing direction of an element, matching core `tm-rtl.js` `directionOf`:
+ * "rtl" only when the computed style says so, otherwise "ltr".
+ * @param {Element|null} element the element to probe
+ * @returns {"rtl"|"ltr"}
+ */
+export function directionOf(element) {
+    try {
+        return globalThis.getComputedStyle?.(element)?.direction === 'rtl' ? 'rtl' : 'ltr';
+    } catch {
+        return 'ltr';
+    }
+}
+
+/**
+ * Where a marker belongs, in pixels relative to the content's padding box. In LTR the
+ * cursor's tip is the anchor's top-left; in RTL it is the top-right, measured from the
+ * content's physical right so CSS `inset-inline-start` does not double-flip.
+ * @param {{left:number,top:number,right?:number,width:number,height:number}|null} contentRect the content box
+ * @param {{left:number,top:number,right?:number}|null} anchorRect the anchor's box
+ * @param {"rtl"|"ltr"} [direction="ltr"] the content's writing direction
  * @returns {{x:number,y:number}|null} the offsets, or null when either box cannot be measured
  */
-export function resolveAnchorPosition(contentRect, anchorRect) {
+export function resolveAnchorPosition(contentRect, anchorRect, direction = 'ltr') {
     if (!contentRect || !anchorRect) {
         return null;
     }
@@ -96,7 +112,14 @@ export function resolveAnchorPosition(contentRect, anchorRect) {
         return null;
     }
 
-    const x = Number(anchorRect.left) - left;
+    const rtl = direction === 'rtl';
+    const contentRight = Number.isFinite(Number(contentRect.right))
+        ? Number(contentRect.right)
+        : left + width;
+    const anchorRight = Number.isFinite(Number(anchorRect.right))
+        ? Number(anchorRect.right)
+        : Number(anchorRect.left) + sizeOf(anchorRect.width);
+    const x = rtl ? contentRight - anchorRight : Number(anchorRect.left) - left;
     const y = Number(anchorRect.top) - top;
     if (!Number.isFinite(x) || !Number.isFinite(y)) {
         return null;
@@ -348,6 +371,7 @@ export function attachPresence(root, content, options = {}) {
         }
 
         const contentRect = content.getBoundingClientRect();
+        const direction = directionOf(content);
         for (const marker of markersOf(root)) {
             const anchorId = marker.getAttribute?.(ANCHOR_ATTRIBUTE);
             if (!anchorId) {
@@ -363,7 +387,7 @@ export function attachPresence(root, content, options = {}) {
             }
 
             const anchorRect = anchor.getBoundingClientRect();
-            const position = resolveAnchorPosition(contentRect, anchorRect);
+            const position = resolveAnchorPosition(contentRect, anchorRect, direction);
             if (!placeMarker(marker, position)) {
                 hideMarker(marker);
                 continue;

@@ -228,4 +228,14 @@ public sealed class TmMemoryPanelCssTests
         css.Should().Contain("min-inline-size: 0",
             "a card in a grid column must not grow to its content and scroll the page sideways");
     }
+
+    [Fact]
+    public void ACollapsedChevron_MirrorsInRtl()
+    {
+        var css = MemoryCss();
+
+        css.Should().Contain(":dir(rtl) .tm-ai-memory__group-toggle[aria-expanded=\"false\"] .tm-ai-memory__group-chevron",
+            "a collapsed ChevronRight flips toward inline-end in RTL");
+        css.Should().Contain("transform: scaleX(-1)");
+    }
 }

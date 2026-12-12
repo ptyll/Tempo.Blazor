@@ -7,6 +7,7 @@ using Tempo.Blazor.AI.Formatting;
 using Tempo.Blazor.AI.Models;
 using Tempo.Blazor.Components.Inputs;
 
+
 namespace Tempo.Blazor.Components.AI;
 
 /// <summary>
@@ -47,6 +48,10 @@ public partial class TmAgentLanes : TmComponentBase, IAsyncDisposable, IDisposab
     private TimeProvider _clock = TimeProvider.System;
     private AiElapsedTicker? _ticker;
     private AgentLanesInterop? _interop;
+    private RtlProbe? _rtlProbe;
+    private bool _isRtl;
+    private bool _rtlProbed;
+    private double _trailingTickOffsetPx;
     private AgentRenderThrottle _throttle = new();
     private AgentEventStream<AgentLaneEvent>? _stream;
 
@@ -297,13 +302,20 @@ public partial class TmAgentLanes : TmComponentBase, IAsyncDisposable, IDisposab
 
     private string CanvasStyle => $"inline-size: calc(var(--tm-agent-lanes-label-width) + {Px(_layout.WidthPx)});";
 
-    private string NowOffsetText => $"calc(var(--tm-agent-lanes-label-width) + {Px(_layout.NowPx)})";
+    /// <summary>
+    /// Track-relative physical <c>left</c>. The label column is skipped with
+    /// <c>margin-inline-start: var(--tm-agent-lanes-label-width)</c> on the now rule, so the
+    /// extra offset follows <c>dir</c> instead of being baked into a physical left.
+    /// </summary>
+    private string NowOffsetText => Px(_layout.NowPx);
 
     /// <summary>
-    /// The now label flips to the LEFT of the line when the line is close to the content's trailing edge, so the
-    /// label can never stick out of the canvas and create a scrollbar the fit-to-width scale just removed.
+    /// The now label grows inward from the physical overflow edge it sits on: default <c>left</c> when
+    /// the line is near the physical left, <c>--end</c> (physical right) when it is near the physical
+    /// right. After an RTL X-mirror the latest time is on the left, so the label stays inside the track.
     /// </summary>
-    private string NowClass => _layout.WidthPx - _layout.NowPx < 80 ? "tm-ai-agent-lanes__now--end" : string.Empty;
+    private string NowClass
+        => _layout.NowPx > _layout.WidthPx - 80 ? "tm-ai-agent-lanes__now--end" : string.Empty;
 
     private IReadOnlyList<SegmentedOption<AgentLanesViewMode>> ViewOptions =>
     [
@@ -430,6 +442,21 @@ public partial class TmAgentLanes : TmComponentBase, IAsyncDisposable, IDisposab
                 await _interop.AttachAsync(_viewportRef, _self);
             }
         }
+
+        // First paint stays LTR so existing geometry tests keep their meaning. Once directionOf
+        // answers rtl the C# coordinates are mirrored and painted with physical left.
+        if (!_rtlProbed)
+        {
+            _rtlProbed = true;
+            _rtlProbe ??= new RtlProbe(JS);
+            var rtl = await _rtlProbe.IsRtlAsync(_viewportRef);
+            if (rtl != _isRtl)
+            {
+                _isRtl = rtl;
+                Recompute();
+                Paint();
+            }
+        }
     }
 
     private TimeProvider ResolveClock()
@@ -536,7 +563,23 @@ public partial class TmAgentLanes : TmComponentBase, IAsyncDisposable, IDisposab
         _layout = AgentLanesLayout.Build(
             _view,
             _clock.GetUtcNow(),
-            new AgentLanesLayoutOptions { PixelsPerHour = _pixelsPerHour, RowHeightPx = RowHeight });
+            new AgentLanesLayoutOptions
+            {
+                PixelsPerHour = _pixelsPerHour,
+                RowHeightPx = RowHeight,
+                Rtl = _isRtl,
+            });
+
+        var trailing = 0d;
+        foreach (var tick in _layout.Ticks)
+        {
+            if (tick.OffsetPx > trailing)
+            {
+                trailing = tick.OffsetPx;
+            }
+        }
+
+        _trailingTickOffsetPx = trailing;
     }
 
     // ── Public API ───────────────────────────────────────────────────────────
@@ -952,14 +995,26 @@ public partial class TmAgentLanes : TmComponentBase, IAsyncDisposable, IDisposab
         ? "tm-ai-agent-lanes__block-label tm-ai-agent-lanes__block-label--wrap"
         : "tm-ai-agent-lanes__block-label";
 
+    /// <summary>
+    /// Physical <c>left</c> because the C# coordinates are already mirrored in RTL. A logical
+    /// <c>inset-inline-start</c> would flip them a second time under <c>dir=rtl</c>.
+    /// </summary>
     private string BlockStyle(AgentLanesBlockPlacement placement)
-        => $"inset-inline-start:{Px(placement.LeftPx)};inline-size:{Px(placement.WidthPx)};inset-block-start:{Px(placement.RowIndex * RowHeight)};";
+        => $"left:{Px(placement.LeftPx)};inline-size:{Px(placement.WidthPx)};inset-block-start:{Px(placement.RowIndex * RowHeight)};";
 
     private string Points(AgentHandoffLine line)
         => string.Join(' ', line.Points.Select(point => Number(point.X) + "," + Number(point.Y)));
 
     private string Instant(DateTimeOffset value)
         => value.ToString(FormatCulture.DateTimeFormat.ShortTimePattern, FormatCulture);
+
+    /// <summary>
+    /// The tick whose label must grow inward from the physical right of the track. After an RTL X-mirror that
+    /// is the earliest time (largest <see cref="AgentLanesTick.OffsetPx"/>), not the last tick in time order.
+    /// The max offset is computed once with the layout, never per tick.
+    /// </summary>
+    private bool IsTrailingTick(AgentLanesTick tick)
+        => _layout.Ticks.Count > 0 && tick.OffsetPx >= _trailingTickOffsetPx - 0.5;
 
     private string TickText(AgentLanesTick tick)
     {
@@ -1081,6 +1136,12 @@ public partial class TmAgentLanes : TmComponentBase, IAsyncDisposable, IDisposab
         {
             _interop = null;
             await interop.DisposeAsync();
+        }
+
+        if (_rtlProbe is { } rtl)
+        {
+            _rtlProbe = null;
+            await rtl.DisposeAsync();
         }
     }
 

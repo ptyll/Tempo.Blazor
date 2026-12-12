@@ -226,6 +226,12 @@ public partial class TmAgentGraph
             _interop = null;
             await interop.DisposeAsync();
         }
+
+        if (_rtlProbe is { } rtl)
+        {
+            _rtlProbe = null;
+            await rtl.DisposeAsync();
+        }
     }
 
     /// <summary>

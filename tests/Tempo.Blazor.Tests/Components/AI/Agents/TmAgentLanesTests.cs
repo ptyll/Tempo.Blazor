@@ -460,6 +460,9 @@ public class TmAgentLanesTests : LocalizationTestBase
     public void FitToWidth_MeasuresTheScrollportThroughThePackageModule_AndProjectsTheRoom()
     {
         JSInterop.Mode = JSRuntimeMode.Strict;
+        JSInterop.SetupModule("./_content/Tempo.Blazor/js/tm-rtl.js")
+            .Setup<string>("directionOf", _ => true)
+            .SetResult("ltr");
         var module = JSInterop.SetupModule("./_content/Tempo.Blazor.AI/js/tm-agent-lanes.js");
         // The gesture handle is a JS OBJECT, so it gets its own module handler (bUnit refuses a bare
         // Setup<IJSObjectReference>) and its detach is declared or strict mode fails the assertion at dispose.

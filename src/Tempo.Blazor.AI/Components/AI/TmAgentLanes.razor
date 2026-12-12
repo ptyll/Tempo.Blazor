@@ -192,8 +192,8 @@
                         @for (var index = 0; index < Layout.Ticks.Count; index++)
                         {
                             var tick = Layout.Ticks[index];
-                            <span class="tm-ai-agent-lanes__tick @(index == Layout.Ticks.Count - 1 ? "tm-ai-agent-lanes__tick--end" : string.Empty)"
-                                  style="inset-inline-start:@Px(tick.OffsetPx)"
+                            <span class="tm-ai-agent-lanes__tick @(IsTrailingTick(tick) ? "tm-ai-agent-lanes__tick--end" : string.Empty)"
+                                  style="left:@Px(tick.OffsetPx)"
                                   data-testid="@TestId("agent-lanes-tick")">
                                 <span class="tm-ai-agent-lanes__tick-label">@TickText(tick)</span>
                             </span>
@@ -304,7 +304,7 @@
                     {
                         <div class="tm-ai-agent-lanes__now @NowClass"
                              aria-hidden="true"
-                             style="inset-inline-start:@NowOffsetText"
+                             style="left:@NowOffsetText"
                              data-testid="@TestId("agent-lanes-now")">
                             <span class="tm-ai-agent-lanes__now-label">@Loc["TmAgentLanes_Now"]</span>
                         </div>

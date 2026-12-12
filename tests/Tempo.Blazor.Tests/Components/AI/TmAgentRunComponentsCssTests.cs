@@ -177,7 +177,20 @@ public sealed class TmAgentRunComponentsCssTests
     {
         // A selected row is not only a tint: it keeps an accent edge (and, under forced colors, a Highlight
         // outline), so a reader who cannot see the tint still sees the selection.
-        Stylesheet("_ai-agent-run-tree.css").Should().Contain(".tm-ai-agent-run-tree__row[aria-selected=\"true\"]");
+        var tree = Stylesheet("_ai-agent-run-tree.css");
+        tree.Should().Contain(".tm-ai-agent-run-tree__row[aria-selected=\"true\"]");
+        tree.Should().Contain(".tm-ai-agent-run-tree__row[aria-selected=\"true\"]::before",
+            "the selected rail is an overlay, so it never shifts the row");
+        tree.Should().Contain("inset-inline-start: 0",
+            "the overlay rail sits on the inline-start edge in both directions");
+        tree.Should().Contain("inline-size: 3px",
+            "the rail is a 3 px overlay, never a border that would shift layout");
+        tree.Should().NotContain("border-inline-start: 3px solid var(--tm-color-primary)",
+            "a border would shift the row; the overlay ::before is the rail");
+        tree.Should().NotContain("inset 3px 0 0 var(--tm-color-primary)",
+            "a physical inset shadow stays on the left in RTL");
+        tree.Should().Contain(":dir(rtl) .tm-ai-agent-run-tree__row[aria-expanded=\"false\"] .tm-ai-agent-run-tree__toggle",
+            "a collapsed ChevronRight flips toward inline-end in RTL");
     }
 
     /// <summary>

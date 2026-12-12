@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Tempo.Blazor.AI.Models;
 using Tempo.Blazor.Components.DataDisplay;
+
 using Tempo.Blazor.Components.Inputs;
 using Tempo.Blazor.Components.Navigation;
 using Tempo.Blazor.Localization;
@@ -73,6 +74,9 @@ public partial class TmScheduledRuns : TmComponentBase, IAsyncDisposable
     private ElementReference _rootRef;
     private ScheduledRunsInterop? _interop;
     private DotNetObjectReference<TmScheduledRuns>? _self;
+    private RtlProbe? _rtlProbe;
+    private bool _isRtl;
+    private bool _rtlProbed;
 
     // ── Parameters ───────────────────────────────────────────────────────────
 
@@ -242,6 +246,13 @@ public partial class TmScheduledRuns : TmComponentBase, IAsyncDisposable
             _self ??= DotNetObjectReference.Create(this);
             await _interop.AttachAsync(_rootRef, _self);
         }
+
+        if (!_rtlProbed)
+        {
+            _rtlProbed = true;
+            _rtlProbe ??= new RtlProbe(JSRuntime);
+            _isRtl = await _rtlProbe.IsRtlAsync(_rootRef);
+        }
     }
 
     /// <summary>Releases the shared keyboard guard of the surface.</summary>
@@ -251,6 +262,12 @@ public partial class TmScheduledRuns : TmComponentBase, IAsyncDisposable
         {
             await _interop.DisposeAsync();
             _interop = null;
+        }
+
+        if (_rtlProbe is not null)
+        {
+            await _rtlProbe.DisposeAsync();
+            _rtlProbe = null;
         }
 
         _self?.Dispose();
@@ -512,10 +529,13 @@ public partial class TmScheduledRuns : TmComponentBase, IAsyncDisposable
 
         // The module already filtered the chord (Alt only, no Ctrl/Meta/Shift); the mapping below is the ONE place
         // that decides what each key means, so a future key joins here and nowhere else.
+        // Later time sits to the visual left in RTL, so Left/Right swap via directionOf.
+        // Up/Down are day steps and stay physical.
+        var alongTime = _isRtl ? -1 : 1;
         var windowStep = key switch
         {
-            "ArrowLeft" => -1,
-            "ArrowRight" => 1,
+            "ArrowLeft" => -alongTime,
+            "ArrowRight" => alongTime,
             _ => 0,
         };
         var dayStep = key switch

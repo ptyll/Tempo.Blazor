@@ -291,7 +291,20 @@
 
 .tm-ai-radar__row--conflict {
     background-color: var(--tm-radar-conflict-fill);
-    box-shadow: inset 3px 0 0 0 var(--tm-color-danger);
+}
+
+/* Overlay rail on the sticky file cell (the containing block). A ::before on
+   the <tr> is an extra table cell in the CSS table model and shifts columns.
+   z-index stays above the file-column content so the accent is never covered. */
+.tm-ai-radar__row--conflict .tm-ai-radar__cell--file::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 2;
+    inline-size: 3px;
+    background-color: var(--tm-color-danger);
+    pointer-events: none;
 }
 
 .tm-ai-radar__row--conflict .tm-ai-radar__file-name {
@@ -579,7 +592,10 @@
 
     .tm-ai-radar__row--conflict {
         background-color: Canvas;
-        box-shadow: inset 3px 0 0 0 CanvasText;
+    }
+
+    .tm-ai-radar__row--conflict .tm-ai-radar__cell--file::before {
+        background-color: CanvasText;
     }
 
     .tm-ai-radar__row--conflict .tm-ai-radar__file-name,

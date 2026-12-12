@@ -18,6 +18,7 @@ import {
     anchorSelector,
     applyPlacement,
     attachPresence,
+    directionOf,
     offsetValue,
     placeMarker,
     resolveAnchorPosition,
@@ -206,6 +207,31 @@ test('resolveAnchorPosition subtracts the content box and keeps the anchor top-l
 
     assert.deepEqual(position, { x: 100, y: 50, width: 10, height: 10 },
         'the anchor box travels with the offsets: the label placement needs its block size');
+});
+
+test('resolveAnchorPosition measures from the right edges in RTL', () => {
+    const position = resolveAnchorPosition(
+        { left: 20, top: 40, right: 420, width: 400, height: 300 },
+        { left: 120, top: 90, right: 130, width: 10, height: 10 },
+        'rtl');
+
+    assert.deepEqual(position, { x: 290, y: 50, width: 10, height: 10 },
+        'RTL x is content.right − anchor.right so inset-inline-start is distance from the physical right');
+});
+
+test('directionOf answers rtl only when the computed style says so', () => {
+    assert.equal(directionOf(null), 'ltr');
+    const original = globalThis.getComputedStyle;
+    globalThis.getComputedStyle = () => ({ direction: 'rtl' });
+    try {
+        assert.equal(directionOf({}), 'rtl');
+    } finally {
+        if (original) {
+            globalThis.getComputedStyle = original;
+        } else {
+            delete globalThis.getComputedStyle;
+        }
+    }
 });
 
 test('resolveAnchorPosition refuses a box it cannot trust', () => {

@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+### Breaking / Migration – AI visualization RTL mirroring (2.19.0)
+
+- **Before:** every AI visualization assumed LTR. Graph columns were human → tool left-to-right; lanes ticks/blocks/now used `inset-inline-start` over LTR C# X; parallel-attempts scrolled on `overflow-x` / `scroll-snap-type: x`; conflict-radar and run-tree selected rails were `box-shadow: inset 3px 0 0`; autonomy stop labels used `translateX(-50%)`; the demo language switcher had EN/CS/SK/FR only and `<html>` had no `dir`.
+- **After:** SVG/C# geometry (graph columns, lanes time axis, handoff route chevron) is mirrored under `dir=rtl`. Lanes paint mirrored X with physical `left` so CSS cannot double-flip; tick/now labels grow from physical `left` and the overflow-edge tick uses `--end` (`left:auto; right:…`). Parallel-attempts keep `overflow-x: auto` with `scroll-snap-type: inline`. Conflict and run-tree selected rails are overlay `::before` rails (`inset-inline-start: 0`, no layout shift). Autonomy stop/label use physical `translate(-50%, …)` with `:dir(rtl)` `translate(50%, …)`. Graph ArrowLeft/Right follow physical `CenterX` after the X-mirror (no second key swap). Fan-out reverses APG reading order; autonomy Left/Right swap while Up/Down stay more/less; scheduled-runs Left/Right swap while Up/Down stay day steps; the run tree keeps APG expand/collapse. Direction is probed once through public `tm-rtl.js`; missing JS / prerender keep 2.18 LTR arrow meaning.
+- Demo/test-only culture `ar-XA` (persist the full name, never `"ar"`) adds a language-switcher RTL button (`language-switcher-ar-xa`). Server binds `dir=rtl` on `<html>` from `TextInfo.IsRightToLeft`; WASM/Auto boot `dir` from `tm-demo-culture` (the Auto client loads all globalization data so `ar-XA` resolves). `demo-interop.js` sets `document.documentElement.dir` on cookie write. It is **not** a supported package language.
+
+```html
+<!-- Before -->
+<html lang="en">
+  <div data-testid="language-switcher">…EN CS SK FR…</div>
+  <section class="tm-ai-agent-lanes">
+    <span class="tm-ai-agent-lanes__tick" style="inset-inline-start:…px"></span>
+  </section>
+
+<!-- After — ar-XA demo/test only -->
+<html lang="ar" dir="rtl">
+  <div data-testid="language-switcher">
+    …EN CS SK FR…
+    <button data-testid="language-switcher-ar-xa" lang="ar-XA">RTL</button>
+  </div>
+  <section class="tm-ai-agent-lanes">
+    <span class="tm-ai-agent-lanes__tick" style="left:…px"></span>
+  </section>
+</html>
+```
+
 ### Breaking / Migration – DocumentEditor equation/symbol palette DOM (2.19.0)
 
 - The equation and symbol ribbon panels keep applying a choice immediately (G8) and still restore canvas focus on Escape. They now filter by localized label, English/invariant name, preset and glyph through core `TmSearchInput` (`document-equation-search` / `document-symbol-search`) and remember the last eight choices per user in `localStorage` (`tm-document-equation-recent` / `tm-document-symbol-recent`) under a "Recently used" heading.
