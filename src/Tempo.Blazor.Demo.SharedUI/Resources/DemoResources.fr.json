@@ -1456,6 +1456,7 @@
   "TmAiAgentVizDemo_EventBlockRetired": "bloc retiré",
   "TmAiAgentVizDemo_ResetAnnounce": "L'exécution est revenue à son instantané initial.",
   "TmAiAgentVizDemo_LanesHint": "La même exécution sur un axe de temps : un bloc par travail, le verdict porté par un bloc, les flèches de passation entre les agents et l'instant présent comme ligne vivante. Le commutateur de la surface rend la même disposition en deux tableaux.",
+  "TmAiAgentVizDemo_WrapLaneLabels": "Revenir à la ligne sur les libellés",
   "TmAiAgentVizDemo_GraphHint": "Les agents, les outils qu'ils appellent et le registre qu'ils lisent comme un seul réseau. C'est la seule surface alimentée par le chemin incrémental : chaque appel rapporté par le simulateur voyage comme son propre événement AgentGraphCall et fait pulser l'arête empruntée.",
   "TmAiAgentVizDemo_FanOutHint": "Quarante unités de travail sur quatre ouvriers, avec la reprise d'une unité en échec et une file qui boucle au lieu de croître. La présentation en tableau de la page est l'alternative textuelle.",
   "TmAiAgentVizDemo_AttemptsHint": "Trois brouillons pour la même tâche, notés et votés. La page n'enregistre que le brouillon confirmé par le lecteur ; la présentation en tableau liste les mêmes scores en texte.",

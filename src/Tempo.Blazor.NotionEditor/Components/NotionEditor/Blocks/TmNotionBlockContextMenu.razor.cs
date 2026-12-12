@@ -39,6 +39,8 @@ public partial class TmNotionBlockContextMenu : ComponentBase
     [Parameter] public ElementReference Anchor { get; set; }
 
     [Parameter] public EventCallback          OnClose              { get; set; }
+    /// <summary>Raised when the Add block item in this menu is activated.</summary>
+    [Parameter] public EventCallback          OnAddClicked         { get; set; }
     [Parameter] public EventCallback          OnDelete             { get; set; }
     [Parameter] public EventCallback          OnDuplicate          { get; set; }
     [Parameter] public EventCallback<BlockType> OnTurnInto         { get; set; }
@@ -157,6 +159,12 @@ public partial class TmNotionBlockContextMenu : ComponentBase
     };
 
     // ── Action handlers ───────────────────────────────────────────────────────
+
+    private async Task HandleAddClickedAsync()
+    {
+        await OnClose.InvokeAsync();
+        await OnAddClicked.InvokeAsync();
+    }
 
     private async Task HandleDeleteAsync()
     {

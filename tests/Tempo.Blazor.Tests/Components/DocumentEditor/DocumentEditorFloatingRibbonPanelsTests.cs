@@ -118,7 +118,9 @@ public sealed class DocumentEditorFloatingRibbonPanelsTests : LocalizationTestBa
         cut.Find("[data-testid='document-equation-radical'] .tm-document-math__rad").Should().NotBeNull();
         cut.Find("[data-testid='document-equation-superscript'] sup").Should().NotBeNull();
         cut.Find("[data-testid='document-equation-matrix'] .tm-document-math__matrix").Should().NotBeNull();
-        cut.FindAll("[data-testid='document-equation-menu'] .tm-document-palette-grid[data-columns='6']").Should().HaveCount(2);
+        cut.FindAll("[data-testid='document-equation-menu'] .tm-document-palette-grid[data-columns='6']").Should().HaveCountGreaterThanOrEqualTo(2);
+        cut.Find("[data-testid='document-equation-binomial']").Should().NotBeNull("the gallery ships richer equation templates");
+        cut.Find("[data-testid='document-equation-search']").Should().NotBeNull("the gallery is searchable");
     }
 
     [Fact]
@@ -144,12 +146,126 @@ public sealed class DocumentEditorFloatingRibbonPanelsTests : LocalizationTestBa
         OpenTab(cut, "insert");
         cut.Find("[data-testid='document-toolbar-symbol']").Click();
 
-        cut.FindAll("[data-testid='document-symbol-menu'] .tm-document-palette-grid[data-columns='8']").Should().HaveCount(2);
+        cut.FindAll("[data-testid='document-symbol-menu'] .tm-document-palette-grid[data-columns='8']").Should().HaveCountGreaterThanOrEqualTo(2);
         cut.FindAll(".tm-document-palette-grid__heading").Select(h => h.TextContent).Should().Contain(["Special characters", "Emoji"]);
         foreach (var testId in new[] { "non-breaking-space", "optional-hyphen", "em-dash", "en-dash" })
         {
             cut.FindAll($"[data-testid='document-symbol-{testId}']").Should().ContainSingle();
         }
+        cut.Find("[data-testid='document-symbol-search']").Should().NotBeNull("the symbol palette is searchable");
+        cut.FindAll("[data-testid='document-symbol-menu'] .tm-document-palette-grid--symbols .tm-document-palette-grid__item")
+            .Should().HaveCountGreaterThan(12, "the symbol set is larger than the original specials + emoji");
+    }
+
+    [Fact]
+    public void Equation_SearchFiltersTiles_ToMatchingLabels()
+    {
+        var cut = Render();
+        OpenTab(cut, "math");
+        cut.Find("[data-testid='document-toolbar-equation']").Click();
+
+        cut.Find("[data-testid='document-equation-search']").Input("frac");
+
+        cut.FindAll("[data-testid='document-equation-fraction']").Should().ContainSingle();
+        cut.FindAll("[data-testid='document-equation-radical']").Should().BeEmpty();
+        cut.Find("[data-testid='document-equation-menu']").TextContent.Should().Contain("Structures");
+    }
+
+    [Fact]
+    public void Equation_InsertRemembersTheChoice_InRecentlyUsed()
+    {
+        var cut = Render(p => p.Add(x => x.OnInsertEquation, EventCallback.Factory.Create<string>(this, _ => { })));
+        OpenTab(cut, "math");
+        cut.Find("[data-testid='document-toolbar-equation']").Click();
+        cut.Find("[data-testid='document-equation-fraction']").Click();
+
+        cut.Find("[data-testid='document-toolbar-equation']").Click();
+
+        var recent = cut.Find("[data-testid='document-equation-recent']");
+        recent.TextContent.Should().Contain("Recently used");
+        recent.QuerySelector("[data-testid='document-equation-recent-fraction']").Should().NotBeNull();
+        recent.QuerySelectorAll("[data-testid='document-equation-fraction']").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Equation_Search_AnnouncesResultCount_AndShowsEmptyText()
+    {
+        var cut = Render();
+        OpenTab(cut, "math");
+        cut.Find("[data-testid='document-toolbar-equation']").Click();
+
+        var status = cut.Find("[data-testid='document-equation-status']");
+        status.GetAttribute("role").Should().Be("status");
+        status.GetAttribute("aria-live").Should().Be("polite");
+        status.TextContent.Should().Contain("results");
+        cut.FindAll("[data-testid='document-equation-empty']").Should().BeEmpty();
+
+        cut.Find("[data-testid='document-equation-search']").Input("zzzz-no-match");
+
+        cut.Find("[data-testid='document-equation-status']").TextContent.Should().Be("No matching items");
+        cut.Find("[data-testid='document-equation-empty']").TextContent.Should().Be("No matching items");
+        cut.Find("[data-testid='document-equation-empty']").GetAttribute("aria-hidden").Should().Be("true");
+        cut.FindAll("[data-testid='document-equation-status']").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Equation_SearchMatchesEnglishName_AndGlyph()
+    {
+        var cut = Render();
+        OpenTab(cut, "math");
+        cut.Find("[data-testid='document-toolbar-equation']").Click();
+
+        cut.Find("[data-testid='document-equation-search']").Input("phi");
+        cut.FindAll("[data-testid='document-equation-phi']").Should().ContainSingle();
+
+        cut.Find("[data-testid='document-equation-search']").Input("∅");
+        cut.FindAll("[data-testid='document-equation-empty-set']").Should().ContainSingle();
+        cut.FindAll("[data-testid='document-equation-phi']").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Equation_ArrowDownFromSearch_FocusesFirstTile()
+    {
+        var cut = Render();
+        OpenTab(cut, "math");
+        cut.Find("[data-testid='document-toolbar-equation']").Click();
+
+        var search = cut.Find("[data-testid='document-equation-search']");
+        var focusBefore = JSInterop.Invocations.Count(invocation => invocation.Identifier == "Blazor._internal.domWrapper.focus");
+        await search.KeyDownAsync(new KeyboardEventArgs { Key = "ArrowDown" });
+
+        var focusCalls = JSInterop.Invocations
+            .Where(invocation => invocation.Identifier == "Blazor._internal.domWrapper.focus")
+            .ToList();
+        focusCalls.Should().HaveCountGreaterThan(focusBefore, "ArrowDown from search must move focus onto the first tile");
+        focusCalls[^1].Arguments[0].Should().BeOfType<ElementReference>();
+        cut.Find("[data-testid='document-equation-quadratic']").GetAttribute("tabindex").Should().Be("0");
+    }
+
+    [Fact]
+    public void Symbol_SearchPlaceholder_IsSymbolSearch()
+    {
+        var cut = Render();
+        OpenTab(cut, "insert");
+        cut.Find("[data-testid='document-toolbar-symbol']").Click();
+
+        cut.Find("[data-testid='document-symbol-search']").GetAttribute("placeholder").Should().Be("Search symbols");
+        cut.Find("[data-testid='document-symbol-status']").GetAttribute("role").Should().Be("status");
+        cut.Find("[data-testid='document-symbol-status']").GetAttribute("aria-live").Should().Be("polite");
+    }
+
+    [Fact]
+    public void Symbols_SearchFiltersTiles_ToMatchingLabels()
+    {
+        var cut = Render();
+        OpenTab(cut, "insert");
+        cut.Find("[data-testid='document-toolbar-symbol']").Click();
+
+        cut.Find("[data-testid='document-symbol-search']").Input("em dash");
+
+        cut.FindAll("[data-testid='document-symbol-em-dash']").Should().ContainSingle();
+        cut.FindAll("[data-testid='document-symbol-en-dash']").Should().BeEmpty();
+        cut.FindAll("[data-testid='document-emoji-rocket']").Should().BeEmpty();
     }
 
     // ─── table grid ──────────────────────────────────────────────────────────

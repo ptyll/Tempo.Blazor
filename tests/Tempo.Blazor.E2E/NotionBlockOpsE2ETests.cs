@@ -152,9 +152,9 @@ public class NotionBlockOpsE2ETests : WasmTestBase
 
         await OpenContextMenuAsync(page);
 
-        // Click Duplicate — the first menu item (F-14: it owns the initial focus; Delete sits at
-        // the end of the menu).
-        var duplicateBtn = page.Locator(".tm-notion-ctx__item").First;
+        // Click Duplicate — Add block is first (narrow one-grip handle); Duplicate is second.
+        // Delete still sits at the end of the menu (F-14).
+        var duplicateBtn = page.Locator(".tm-notion-ctx__item").Nth(1);
         await duplicateBtn.ClickAsync();
         await page.WaitForTimeoutAsync(800);
 

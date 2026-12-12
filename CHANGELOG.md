@@ -2,6 +2,78 @@
 
 ## Unreleased
 
+### Breaking / Migration – DocumentEditor equation/symbol palette DOM (2.19.0)
+
+- The equation and symbol ribbon panels keep applying a choice immediately (G8) and still restore canvas focus on Escape. They now filter by localized label, English/invariant name, preset and glyph through core `TmSearchInput` (`document-equation-search` / `document-symbol-search`) and remember the last eight choices per user in `localStorage` (`tm-document-equation-recent` / `tm-document-symbol-recent`) under a "Recently used" heading.
+- Recents persist **after** insert. Recent tiles have unique ids `document-equation-recent-{id}` / `document-symbol-recent-{id}` / `document-emoji-recent-{id}` (the catalogue tiles keep `document-equation-{id}` / `document-symbol-{id}`).
+- Each palette has one persistent polite `role="status"` (`document-equation-status` / `document-symbol-status`) with `Loc.Plural("TmDocumentEditor_PaletteResultCount", n)` or `"No matching items"`, plus a visible empty paragraph (`document-equation-empty` / `document-symbol-empty`, `aria-hidden`) when the catalogue is empty.
+- Equation structures add binomial, cases, definite integral, n-ary union, overline and vector. Special characters add euro, yen, degree, ellipsis, bullet and trademark; emoji add thumbs-up, heart, star, fire and light bulb. French Cases is `"Accolade"`.
+
+```html
+<!-- Before — untitled search, no recents, smaller catalogues -->
+<div data-testid="document-equation-menu">
+  <section data-testid="document-equation-structures">…fraction radical…</section>
+</div>
+
+<!-- After -->
+<div data-testid="document-equation-menu">
+  <input type="search" data-testid="document-equation-search" />
+  <div role="status" aria-live="polite" data-testid="document-equation-status">12 results</div>
+  <section data-testid="document-equation-recent">
+    <button data-testid="document-equation-recent-fraction">…</button>
+  </section>
+  <section data-testid="document-equation-structures">…binomial cases…</section>
+</div>
+```
+
+### Breaking / Migration – Notion block handle is one grip on a narrow page (2.19.0)
+
+- **Before:** `.tm-notion-handle__btn` / `__drag` were `width/height: 22px` and the handle sat at `right: 100%` of the block, so a 390 px card clipped three 22 px targets.
+- **After:** fine pointers size the grip to `--tm-space-6` (24 px); `(pointer: coarse)` grows it to `--tm-touch-target` (44 px). The handle uses `inset-inline-end: 100%` (RTL-safe). `TmNotionPage` is a size container (`container-name: tm-notion-page`); `padding-inline-start` is `max(page padding, var(--tm-notion-handle-reserve, <internal>))`. The internal fallback is a **three-target** reserve on a wide page (`3×24 px + gaps` for a fine pointer, `3×44 px + gaps` under `(pointer: coarse)`) and a **one-target** reserve inside `@container tm-notion-page (max-width: 640px)`. Package variables **do not declare** `--tm-notion-handle-reserve`, so a host override still applies. Below 640 px add and drag collapse and the menu grip is the one remaining target (also the drag handle; first menu item is Add block). Page content and the block still do not clip (`overflow: hidden` stays off).
+
+```css
+/* Before */
+.tm-notion-handle { right: 100%; }
+.tm-notion-handle__btn { width: 22px; height: 22px; }
+
+/* After */
+.tm-notion-handle { inset-inline-end: 100%; }
+.tm-notion-handle__btn { min-inline-size: var(--tm-space-6); min-block-size: var(--tm-space-6); }
+@media (pointer: coarse) {
+  .tm-notion-handle__btn { min-inline-size: var(--tm-touch-target); min-block-size: var(--tm-touch-target); }
+}
+.tm-notion-page__content {
+  padding-inline-start: max(var(--tm-notion-page-padding-x), var(--tm-notion-handle-reserve, calc((3 * var(--tm-space-6)) + (2 * var(--tm-space-0-5)) + var(--tm-space-1))));
+}
+@media (pointer: coarse) {
+  .tm-notion-page__content {
+    padding-inline-start: max(var(--tm-notion-page-padding-x), var(--tm-notion-handle-reserve, calc((3 * var(--tm-touch-target)) + (2 * var(--tm-space-0-5)) + var(--tm-space-1))));
+  }
+}
+@container tm-notion-page (max-width: 640px) {
+  .tm-notion-page__content {
+    padding-inline-start: max(var(--tm-notion-page-padding-x-narrow, 1rem), var(--tm-notion-handle-reserve, calc(var(--tm-space-6) + var(--tm-space-1))));
+  }
+}
+```
+
+### Added – TmAgentLanes `LabelLines` (2.19.0)
+
+- **Before:** always one-line ellipsis.
+- **After:** `LabelLines="2"` (or any positive int). Null (the default) ellipsizes to one line. A positive value wraps and clamps to that many lines (values below 1 become 1). Pair with `RowHeight` so a wrapping label still fits the block. Wrapping labels use `overflow-wrap: anywhere`. The surface still declares no transition or animation.
+
+```html
+<!-- Before / default -->
+<section class="tm-ai-agent-lanes" data-testid="agent-lanes">
+  <span class="tm-ai-agent-lanes__block-label">Draft the release notes…</span>
+</section>
+
+<!-- After — LabelLines="2" -->
+<section class="tm-ai-agent-lanes tm-ai-agent-lanes--label-wrap" data-testid="agent-lanes" data-label-lines="2" style="…--tm-agent-lanes-label-lines:2;">
+  <span class="tm-ai-agent-lanes__block-label tm-ai-agent-lanes__block-label--wrap">Draft the release notes for the multi-agent run…</span>
+</section>
+```
+
 ### Breaking / Migration – TmDropdown ICON-ONLY trigger paints as a Tempo ghost button (2.19.0)
 
 TG-031: only an **icon-only** trigger (`Icon` set, `Text` empty, `OutlineTrigger` off) takes Tempo ghost chrome. Icon+text triggers (DataTable Export, Diagram Insert/Export, Wireframe Align/Export, Scheduler resource picker, …) keep the previous bare `.tm-dropdown-trigger`. PDF comment ⋯ is **text** `"⋯"` with no `Icon` — unchanged. Gantt portfolio ⋯ is a **demo** page, not a built-in consumer.

@@ -173,6 +173,14 @@ public partial class TmAgentLanes : TmComponentBase, IAsyncDisposable, IDisposab
     /// </summary>
     [Parameter] public double LabelWidth { get; set; } = 176;
 
+    /// <summary>
+    /// How many lines the activity on a timeline block may occupy. Null (the default) ellipsizes to one line.
+    /// A positive value wraps and clamps to that many lines (values below 1 become 1). The full text stays on
+    /// <c>title</c> and the accessible name either way. Pair this with <see cref="RowHeight"/> so a wrapping
+    /// label still fits the block.
+    /// </summary>
+    [Parameter] public int? LabelLines { get; set; }
+
     /// <summary>Whether the vertical "now" line is painted (timeline only). Default <c>true</c>.</summary>
     [Parameter] public bool ShowNowLine { get; set; } = true;
 
@@ -229,9 +237,28 @@ public partial class TmAgentLanes : TmComponentBase, IAsyncDisposable, IDisposab
         _pixelsPerHour / DefaultPixelsPerHour * 100,
         MidpointRounding.AwayFromZero);
 
-    private string RootClass => string.IsNullOrWhiteSpace(Class)
-        ? "tm-ai-agent-lanes"
-        : "tm-ai-agent-lanes " + Class;
+    private bool LabelWraps => LabelLines is not null;
+
+    private int EffectiveLabelLines => Math.Max(1, LabelLines ?? 1);
+
+    private string RootClass
+    {
+        get
+        {
+            var builder = new StringBuilder("tm-ai-agent-lanes");
+            if (LabelWraps)
+            {
+                builder.Append(" tm-ai-agent-lanes--label-wrap");
+            }
+
+            if (!string.IsNullOrWhiteSpace(Class))
+            {
+                builder.Append(' ').Append(Class);
+            }
+
+            return builder.ToString();
+        }
+    }
 
     private string RootStyle
     {
@@ -241,6 +268,12 @@ public partial class TmAgentLanes : TmComponentBase, IAsyncDisposable, IDisposab
             builder.Append(Px(Math.Max(0, LabelWidth)));
             builder.Append(";--tm-agent-lanes-row-height:");
             builder.Append(Px(Math.Max(1, RowHeight)));
+            if (LabelWraps)
+            {
+                builder.Append(";--tm-agent-lanes-label-lines:");
+                builder.Append(EffectiveLabelLines.ToString(CultureInfo.InvariantCulture));
+            }
+
             builder.Append(';');
             return builder.ToString();
         }
@@ -704,6 +737,8 @@ public partial class TmAgentLanes : TmComponentBase, IAsyncDisposable, IDisposab
         ShowHandoffs,
         RowHeight,
         LabelWidth,
+        LabelLines,
+        EffectiveLabelLines,
         DetailTemplate,
         Class,
         Culture);
@@ -913,6 +948,10 @@ public partial class TmAgentLanes : TmComponentBase, IAsyncDisposable, IDisposab
         return builder.ToString();
     }
 
+    private string BlockLabelClass => LabelWraps
+        ? "tm-ai-agent-lanes__block-label tm-ai-agent-lanes__block-label--wrap"
+        : "tm-ai-agent-lanes__block-label";
+
     private string BlockStyle(AgentLanesBlockPlacement placement)
         => $"inset-inline-start:{Px(placement.LeftPx)};inline-size:{Px(placement.WidthPx)};inset-block-start:{Px(placement.RowIndex * RowHeight)};";
 
@@ -1062,6 +1101,8 @@ public partial class TmAgentLanes : TmComponentBase, IAsyncDisposable, IDisposab
         bool ShowHandoffs,
         double RowHeight,
         double LabelWidth,
+        int? LabelLines,
+        int EffectiveLabelLines,
         RenderFragment<AgentLaneBlock>? DetailTemplate,
         string? Class,
         CultureInfo? Culture);

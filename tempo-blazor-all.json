@@ -16726,7 +16726,7 @@
               "name": "Icon",
               "type": "string?",
               "isRequired": false,
-              "description": "Optional leading icon on the trigger button."
+              "description": "Optional leading icon on the trigger button. An icon-only trigger (Icon set, no Text, OutlineTrigger off) paints as a Tempo ghost button (tm-btn tm-btn-ghost); with ShowChevron off it also takes tm-btn-icon. Icon+text triggers keep a bare .tm-dropdown-trigger (TG-031)."
             },
             {
               "name": "InitialMode",
@@ -16766,7 +16766,7 @@
               "name": "OutlineTrigger",
               "type": "bool",
               "isRequired": false,
-              "description": "Renders the trigger as an outline button (tm-btn tm-btn-outline). Default false.",
+              "description": "Applies the outline button style to the trigger (tm-btn tm-btn-outline tm-btn-sm). Opt-in; the default text-only trigger stays a bare button. Wins over the icon ghost chrome. Default false.",
               "default": "false"
             },
             {
@@ -37496,7 +37496,7 @@
               "name": "AllowCreate",
               "type": "bool",
               "isRequired": false,
-              "description": "When true, shows an option to create a new tag inline. The overlay becomes a labelled dialog with the search combobox OUTSIDE an inner listbox (axe aria-required-children); the create row is the last role=option. A query that matches nothing shows only the create row; reopening clears the search so the full unselected list returns. Without AllowCreate the panel stays role=listbox (DOM unchanged)."
+              "description": "When true, shows an option to create a new tag inline. The overlay becomes a labelled dialog with the search combobox OUTSIDE an inner listbox (axe aria-required-children); the create row is the last role=option. A query that matches nothing shows only the create row; reopening clears the search so the full unselected list returns. Typing a match auto-highlights the first option so Enter picks it; Enter with no highlight creates when the create row is shown. Enter on the search field never submits a host form. Without AllowCreate the panel stays role=listbox (DOM unchanged)."
             },
             {
               "name": "AllTags",
@@ -39964,6 +39964,10 @@
           "kind": "JavaScript"
         },
         {
+          "path": "src/Tempo.Blazor/wwwroot/js/tm-tag-picker-search.js",
+          "kind": "JavaScript"
+        },
+        {
           "path": "src/Tempo.Blazor/wwwroot/js/tm-textarea-expand.js",
           "kind": "JavaScript"
         },
@@ -40153,6 +40157,10 @@
         },
         {
           "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-splitter.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-tag-picker-search.test.mjs",
           "kind": "JavaScript"
         },
         {
@@ -43176,6 +43184,13 @@
               "isRequired": false,
               "default": "3",
               "description": "The heading level of the rendered title, clamped to 2–6. Default 3."
+            },
+            {
+              "name": "LabelLines",
+              "type": "int?",
+              "isRequired": false,
+              "description": "How many lines the activity on a timeline block may occupy. Null (the default) ellipsizes to one line. A positive value wraps and clamps to that many lines (values below 1 become 1). The full text stays on title and the accessible name either way. Pair with RowHeight so a wrapping label still fits the block.",
+              "default": "null"
             },
             {
               "name": "LabelWidth",
@@ -69446,7 +69461,7 @@
           "kind": "Component",
           "category": "Document Editor",
           "namespace": "Tempo.Blazor.Components.DocumentEditor",
-          "description": "A titled grid of equally sized choices (style gallery, equation structures and symbols, symbol palette): one section with a visible heading that names its group, a fixed column count, a roving tab stop and arrow keys that respect the columns. Every choice is a native button and applies at once.",
+          "description": "A titled grid of equally sized choices (style gallery, equation structures and symbols, symbol palette): one section with a visible heading that names its group, a fixed column count, a roving tab stop and arrow keys that respect the columns. Every choice is a native button and applies at once. Hosts (TmDocumentEditorToolbar equation/symbol menus) add search and a recently-used section around this grid — the grid itself stays a titled list of choices.",
           "packageId": "Tempo.Blazor.DocumentEditor",
           "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentPaletteGrid.razor",
           "documentationStatus": "merged",
@@ -79686,6 +79701,12 @@
               "type": "double?",
               "isRequired": false,
               "description": "Viewport left of the handle the menu anchors to. Null keeps the DOM anchor."
+            },
+            {
+              "name": "OnAddClicked",
+              "type": "EventCallback",
+              "isRequired": false,
+              "description": "Raised when the first menu item inserts a block below. The narrow one-grip handle uses this so Add stays available without a second 44 px target."
             },
             {
               "name": "OnBackgroundChange",

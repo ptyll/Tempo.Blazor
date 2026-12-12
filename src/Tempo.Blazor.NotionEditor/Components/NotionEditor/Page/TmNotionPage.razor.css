@@ -15,6 +15,8 @@
     color:            var(--tm-text-primary);
     font-family:      var(--tm-notion-font-sans);
     position:         relative;
+    container-type: inline-size;
+    container-name: tm-notion-page;
 }
 
 /* ── Settings button (top-right absolute overlay) ────────────── */
@@ -43,8 +45,8 @@
     width:          100%;
     max-width:      var(--tm-notion-page-max-width, 900px);
     margin-inline:  auto;
-    padding-left:   var(--tm-notion-page-padding-x);
-    padding-right:  var(--tm-notion-page-padding-x);
+    padding-inline-start: max(var(--tm-notion-page-padding-x), var(--tm-notion-handle-reserve, calc((3 * var(--tm-space-6)) + (2 * var(--tm-space-0-5)) + var(--tm-space-1))));
+    padding-inline-end:   var(--tm-notion-page-padding-x);
     padding-bottom: var(--tm-notion-page-padding-bottom, 8rem);
 }
 
@@ -155,8 +157,18 @@
 
 .tm-notion-page--full-width .tm-notion-page__content {
     max-width:     var(--tm-notion-page-max-width-full, 100%);
-    padding-left:  var(--tm-notion-page-padding-x-narrow, 1rem);
-    padding-right: var(--tm-notion-page-padding-x-narrow, 1rem);
+    padding-inline-start: max(var(--tm-notion-page-padding-x-narrow, 1rem), var(--tm-notion-handle-reserve, calc((3 * var(--tm-space-6)) + (2 * var(--tm-space-0-5)) + var(--tm-space-1))));
+    padding-inline-end:   var(--tm-notion-page-padding-x-narrow, 1rem);
+}
+
+@media (pointer: coarse) {
+    .tm-notion-page__content {
+        padding-inline-start: max(var(--tm-notion-page-padding-x), var(--tm-notion-handle-reserve, calc((3 * var(--tm-touch-target)) + (2 * var(--tm-space-0-5)) + var(--tm-space-1))));
+    }
+
+    .tm-notion-page--full-width .tm-notion-page__content {
+        padding-inline-start: max(var(--tm-notion-page-padding-x-narrow, 1rem), var(--tm-notion-handle-reserve, calc((3 * var(--tm-touch-target)) + (2 * var(--tm-space-0-5)) + var(--tm-space-1))));
+    }
 }
 
 /* ── Small text mode ──────────────────────────────────────────── */
@@ -244,12 +256,25 @@
 
 /* ── Responsive ────────────────────────────────────────────────── */
 
-@media (max-width: 640px) {
-    .tm-notion-page__content {
-        padding-left:  var(--tm-notion-page-padding-x-narrow, 1rem);
-        padding-right: var(--tm-notion-page-padding-x-narrow, 1rem);
+/* Inner padding for the block handle (inset-inline-end: 100%). Wide pages reserve
+   three targets (add + drag + menu) plus gaps; a narrow page keeps one grip.
+   The host may set --tm-notion-handle-reserve; these rules never write it. */
+@container tm-notion-page (max-width: 640px) {
+    .tm-notion-page__content,
+    .tm-notion-page--full-width .tm-notion-page__content {
+        padding-inline-start: max(var(--tm-notion-page-padding-x-narrow, 1rem), var(--tm-notion-handle-reserve, calc(var(--tm-space-6) + var(--tm-space-1))));
+        padding-inline-end: var(--tm-notion-page-padding-x-narrow, 1rem);
     }
 
+    @media (pointer: coarse) {
+        .tm-notion-page__content,
+        .tm-notion-page--full-width .tm-notion-page__content {
+            padding-inline-start: max(var(--tm-notion-page-padding-x-narrow, 1rem), var(--tm-notion-handle-reserve, calc(var(--tm-touch-target) + var(--tm-space-1))));
+        }
+    }
+}
+
+@media (max-width: 640px) {
     .tm-notion-page__aggregate-conflict {
         grid-template-columns: auto minmax(0, 1fr);
     }

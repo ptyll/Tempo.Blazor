@@ -226,6 +226,18 @@
     box-shadow: none;
 }
 
+/* The sheet reset above drops the popover max-height so a short picker can size to content.
+   Slash (the full catalogue) and the block context menu then paint thousands of pixels; Playwright
+   reads that unclipped border box, and the Phase 7 390 px contract is that the menu itself stays
+   inside the viewport. Cap the menu node (the E2E selector) so the sheet scrolls inside it. */
+.tm-overlay-panel-sheet__content > .tm-notion-floating-menu__body.tm-notion-slash,
+.tm-overlay-panel-sheet__content > .tm-notion-floating-menu__body.tm-notion-slash > .tm-notion-slash__body,
+.tm-overlay-panel-sheet__content > .tm-notion-floating-menu__body.tm-notion-ctx-panel,
+.tm-overlay-panel-sheet__content > .tm-notion-floating-menu__body.tm-notion-ctx-panel > .tm-notion-ctx {
+    max-height: min(60dvh, calc(100dvh - 12rem));
+    overflow-y: auto;
+}
+
 /* The sheet measures the rendered option. The generic touch-target rule below is 44px and
    matches the same node, so the slash option has to win on its own — a wrapper min-height
    never reaches the row the test reads. */

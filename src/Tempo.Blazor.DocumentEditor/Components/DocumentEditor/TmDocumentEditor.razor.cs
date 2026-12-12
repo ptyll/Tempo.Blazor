@@ -3125,7 +3125,7 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
         await RouteToCanvasEngineAsync(command, payload, focus: true);
     }
 
-    private static (string Command, object Payload) BuildEquationCommandPayload(string? preset)
+    internal static (string Command, object Payload) BuildEquationCommandPayload(string? preset)
     {
         var key = string.Concat((preset ?? string.Empty).Where(char.IsLetterOrDigit)).ToLowerInvariant();
         return key switch
@@ -3155,9 +3155,59 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             "notequal" => ("insertMathSymbol", new { symbol = "≠" }),
             "product" => ("insertEquation", new { linear = "\\prod", displayMode = "display" }),
             "quadratic" => ("insertEquation", new { linear = "x=(-b±sqrt(b^2-4ac))/(2a)", displayMode = "display" }),
+            "binomial" => ("insertDelimiter", new
+            {
+                open = "(",
+                close = ")",
+                content = new
+                {
+                    elements = new object[]
+                    {
+                        new
+                        {
+                            type = "fraction",
+                            fractionType = "noBar",
+                            numerator = MathRun("n"),
+                            denominator = MathRun("k"),
+                        },
+                    },
+                },
+            }),
+            "cases" => ("insertDelimiter", new
+            {
+                open = "{",
+                close = "",
+                content = new
+                {
+                    elements = new object[]
+                    {
+                        new
+                        {
+                            type = "matrix",
+                            rows = new object[]
+                            {
+                                new { cells = new object[] { MathRun("a") } },
+                                new { cells = new object[] { MathRun("b") } },
+                            },
+                        },
+                    },
+                },
+            }),
+            "definiteintegral" => ("insertEquation", new { linear = "\\int_a^b", displayMode = "display" }),
+            "nary" => ("insertNary", new { @operator = "⋃", displayMode = "display" }),
+            "overline" => ("insertBar", new { position = "over", baseText = "x" }),
+            "vector" => ("insertAccent", new { accent = "⃗", baseText = "v" }),
+            "omega" => ("insertMathSymbol", new { symbol = "\\omega" }),
+            "sigma" => ("insertMathSymbol", new { symbol = "\\sigma" }),
+            "phi" => ("insertMathSymbol", new { symbol = "φ" }),
+            "times" => ("insertMathSymbol", new { symbol = "×" }),
+            "approx" => ("insertMathSymbol", new { symbol = "≈" }),
+            "emptyset" => ("insertMathSymbol", new { symbol = "∅" }),
             _ => ("insertEquation", new { linear = "x" })
         };
     }
+
+    private static object MathRun(string text) => new { elements = new object[] { new { type = "run", text } } };
 
     private async Task InsertSymbolAsync(string preset)
     {
@@ -3187,6 +3237,17 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
             "warning" => ("insertEmoji", new { codePoint = 0x26A0 }),
             "rocket" => ("insertEmoji", new { codePoint = 0x1F680 }),
             "calendar" => ("insertEmoji", new { codePoint = 0x1F4C5 }),
+            "euro" => ("insertSymbol", new { codePoint = 0x20AC }),
+            "yen" => ("insertSymbol", new { codePoint = 0x00A5 }),
+            "degree" => ("insertSymbol", new { codePoint = 0x00B0 }),
+            "ellipsis" => ("insertSymbol", new { codePoint = 0x2026 }),
+            "bullet" => ("insertSymbol", new { codePoint = 0x2022 }),
+            "trademark" => ("insertSymbol", new { codePoint = 0x2122 }),
+            "thumbsup" => ("insertEmoji", new { codePoint = 0x1F44D }),
+            "heart" => ("insertEmoji", new { codePoint = 0x2764 }),
+            "star" => ("insertEmoji", new { codePoint = 0x2B50 }),
+            "fire" => ("insertEmoji", new { codePoint = 0x1F525 }),
+            "lightbulb" => ("insertEmoji", new { codePoint = 0x1F4A1 }),
             _ => ("insertEmDash", new { })
         };
     }

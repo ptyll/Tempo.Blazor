@@ -157,6 +157,25 @@ Every drag has a tap or keyboard path:
   Alt+Shift+Arrow resizes. On a mobile layout a tap opens the date sheet instead of dragging.
 - **Page tree reorder** — the row menu and the keyboard path; the drag grip is the bonus.
 
+## Block handle at a narrow width
+
+The start-side block handle (`TmNotionBlockHandle`) sits at `inset-inline-end: 100%` of the block,
+so it lives in the page content's start padding rather than overlapping the text (logical properties
+keep this on the start side in RTL). `TmNotionPage` is a size container
+(`container-name: tm-notion-page`). The content box sets
+`padding-inline-start: max(page padding, var(--tm-notion-handle-reserve, <internal>))`
+and never writes `--tm-notion-handle-reserve` itself, so a host override still applies.
+The internal fallback is a three-target reserve on a wide page (`3 × --tm-space-6` plus
+gaps for a fine pointer, `3 × --tm-touch-target` plus gaps under `(pointer: coarse)`)
+and a one-target reserve inside `@container tm-notion-page (max-width: 640px)`.
+Package variables do not declare the token.
+
+On a narrow page (≤ 640 px of that container) add and drag collapse and the menu grip is the one
+remaining target — it is also the drag handle and its first item is Add block. Fine pointers size
+the grip to `--tm-space-6` (24 px); `(pointer: coarse)` grows it to `--tm-touch-target` (44 px).
+Neither the page content nor the block uses `overflow: hidden`. Slash and block menus stay in
+`TmOverlayPanel` portals so they remain inside the viewport at 390.
+
 ## Tokens and palettes
 
 Package tokens are `--tm-notion-*`, declared on `:root` **and** `.tm-notion-editor` so a nested

@@ -108,6 +108,7 @@ draw for, so every geometric rule is unit-tested (`AgentLanesLayoutTests`).
 | `MinPixelsPerHour` / `MaxPixelsPerHour` | `double` | `24` / `2400` | The allowed window. |
 | `RowHeight` | `double` | `48` | One sub-row, leaving a 44 px block inside it. |
 | `LabelWidth` | `double` | `176` | The sticky agent column; "fit to width" subtracts it from the room the reader has. |
+| `LabelLines` | `int?` | `null` | How many lines the activity on a timeline block may occupy. Null (the default) ellipsizes to one line. A positive value wraps and clamps to that many lines (values below 1 become 1). Pair with `RowHeight` so a wrapping label still fits the block. The full text stays on `title` and the accessible name either way. |
 | `ShowNowLine` | `bool` | `true` | The vertical "now" line. |
 | `ShowHandoffs` | `bool` | `true` | The handoff arrows (the table keeps them either way). |
 | `Culture` | `CultureInfo?` | `CurrentCulture` | The shape of every timestamp, never the values. |

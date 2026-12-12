@@ -1456,6 +1456,7 @@
   "TmAiAgentVizDemo_EventBlockRetired": "blok uvoľnený",
   "TmAiAgentVizDemo_ResetAnnounce": "Beh je späť na úvodnom snímku.",
   "TmAiAgentVizDemo_LanesHint": "Rovnaký beh na jednej časovej osi: blok na kus práce, verdikt na bloku, šípky odovzdania medzi agentmi a aktuálny okamih ako živá linka. Prepínač plochy vykreslí rovnaký obsah ako dve tabuľky.",
+  "TmAiAgentVizDemo_WrapLaneLabels": "Zalamovať popisky pruhov",
   "TmAiAgentVizDemo_GraphHint": "Agenti, nástroje, ktoré volajú, a ledger, ktorý čítajú, ako jedna sieť. Toto je jediná plocha napájaná inkrementálnou cestou: každé volanie, ktoré simulátor ohlási, letí ako vlastná udalosť AgentGraphCall a pulzuje hranou, po ktorej išlo.",
   "TmAiAgentVizDemo_FanOutHint": "Štyridsať jednotiek práce na štyroch workeroch, s opakovaním zlyhanej jednotky a frontom, ktorý sa opakuje namiesto rastu. Tabuľková prezentácia stránky je textová alternatíva.",
   "TmAiAgentVizDemo_AttemptsHint": "Tri návrhy rovnakého zadania, obodované a s hlasmi. Stránka zaznamená len návrh, ktorý čitateľ potvrdí; tabuľková prezentácia vypíše rovnaké skóre ako text.",

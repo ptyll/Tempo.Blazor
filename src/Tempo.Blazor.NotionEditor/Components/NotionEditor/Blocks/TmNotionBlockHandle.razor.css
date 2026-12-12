@@ -1,14 +1,14 @@
 /* ═══════════════════════════════════════════════════════════════
-   TmNotionBlockHandle — left-side block handle (scoped)
+   TmNotionBlockHandle — start-side block handle (scoped)
    ═══════════════════════════════════════════════════════════════ */
 
 /* ── Handle wrapper ───────────────────────────────────────────── */
 
 .tm-notion-handle {
     position:    absolute;
-    right:       100%;
-    top:         3px;
-    padding-right: 4px;
+    inset-inline-end: 100%;
+    inset-block-start: 3px;
+    padding-inline-end: var(--tm-space-1);
     display:     flex;
     align-items: center;
     gap:         2px;
@@ -37,13 +37,14 @@
 
 /* ── Shared button style ──────────────────────────────────────── */
 
-.tm-notion-handle__btn {
+.tm-notion-handle__btn,
+.tm-notion-handle__drag {
     display:         flex;
     align-items:     center;
     justify-content: center;
-    width:           22px;
-    height:          22px;
-    border:          none;
+    min-inline-size: var(--tm-space-6);
+    min-block-size: var(--tm-space-6);
+    border: none;
     background:      transparent;
     color:           var(--tm-text-tertiary);
     border-radius:   var(--tm-radius-sm);
@@ -62,16 +63,7 @@
 /* ── Drag grip ────────────────────────────────────────────────── */
 
 .tm-notion-handle__drag {
-    display:         flex;
-    align-items:     center;
-    justify-content: center;
-    width:           22px;
-    height:          22px;
-    border-radius:   var(--tm-radius-sm);
-    color:           var(--tm-text-tertiary);
-    cursor:          grab;
-    flex-shrink:     0;
-    transition:      background var(--tm-notion-anim-fast), color var(--tm-notion-anim-fast);
+    cursor: grab;
 }
 
 .tm-notion-handle__drag:hover {
@@ -87,4 +79,21 @@
 
 .tm-notion-handle__menu-anchor {
     position: relative;
+}
+
+@media (pointer: coarse) {
+    .tm-notion-handle__btn,
+    .tm-notion-handle__drag {
+        min-inline-size: var(--tm-touch-target);
+        min-block-size: var(--tm-touch-target);
+    }
+}
+
+/* A narrow page keeps ONE grip (the menu, which is also the drag handle and
+   whose first item is Add block). Wide layouts keep add + drag + menu. */
+@container tm-notion-page (max-width: 640px) {
+    .tm-notion-handle__add,
+    .tm-notion-handle__drag {
+        display: none;
+    }
 }

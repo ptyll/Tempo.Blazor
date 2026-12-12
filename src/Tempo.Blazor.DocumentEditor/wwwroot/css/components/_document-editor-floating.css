@@ -133,6 +133,10 @@
     padding-inline: 0;
 }
 
+.tm-document-palette-search {
+    margin-block-end: var(--tm-space-2);
+}
+
 /* ── A titled grid of choices ──────────────────────────────────────────────── */
 .tm-document-palette-grid {
     display: grid;
@@ -195,12 +199,18 @@
 
 .tm-document-palette-grid__label {
     max-inline-size: 100%;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
     hyphens: auto;
     color: var(--tm-color-text-secondary);
     font-size: var(--tm-font-size-xs);
     line-height: var(--tm-line-height-tight);
-    overflow-wrap: anywhere;
+}
+
+.tm-document-palette-status {
+    min-block-size: var(--tm-space-4);
+    margin-block: var(--tm-space-1) var(--tm-space-2);
+    color: var(--tm-color-text-secondary);
+    font-size: var(--tm-font-size-sm);
 }
 
 .tm-document-palette-grid__glyph {

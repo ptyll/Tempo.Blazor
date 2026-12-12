@@ -2,7 +2,7 @@
   "itemName": "DocumentPaletteGrid",
   "kind": "Component",
   "category": "Document Editor",
-  "description": "A titled grid of equally sized choices (style gallery, equation structures and symbols, symbol palette): one section with a visible heading that names its group, a fixed column count, a roving tab stop and arrow keys that respect the columns. Every choice is a native button and applies at once.",
+  "description": "A titled grid of equally sized choices (style gallery, equation structures and symbols, symbol palette): one section with a visible heading that names its group, a fixed column count, a roving tab stop and arrow keys that respect the columns. Every choice is a native button and applies at once. Hosts (TmDocumentEditorToolbar equation/symbol menus) add search and a recently-used section around this grid — the grid itself stays a titled list of choices.",
   "packageId": "Tempo.Blazor.DocumentEditor",
   "namespace": "Tempo.Blazor.Components.DocumentEditor",
   "sourcePath": "src/Tempo.Blazor.DocumentEditor/Components/DocumentEditor/DocumentPaletteGrid.razor",

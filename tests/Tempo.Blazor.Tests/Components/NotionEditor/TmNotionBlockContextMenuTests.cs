@@ -270,6 +270,8 @@ public sealed class TmNotionBlockContextMenuTests : LocalizationTestBase
             "Delete is the last top-level item");
         items[0].ClassList.Should().NotContain("tm-notion-ctx__item--danger",
             "the initial focus lands on the first non-destructive item");
+        items[0].TextContent.Should().Contain("Add block below",
+            "the narrow one-grip handle offers Add as the first menu item");
     }
 
     [Fact]

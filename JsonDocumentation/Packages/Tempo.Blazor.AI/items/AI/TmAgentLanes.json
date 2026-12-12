@@ -130,6 +130,13 @@
       "description": "The width of the sticky agent column in pixels. Default 176. It is a parameter rather than a stylesheet-only value because \"fit to width\" subtracts it from the room the reader has."
     },
     {
+      "name": "LabelLines",
+      "type": "int?",
+      "isRequired": false,
+      "default": "null",
+      "description": "How many lines the activity on a timeline block may occupy. Null (the default) ellipsizes to one line. A positive value wraps and clamps to that many lines (values below 1 become 1). The full text stays on title and the accessible name either way. Pair with RowHeight so a wrapping label still fits the block."
+    },
+    {
       "name": "ShowNowLine",
       "type": "bool",
       "isRequired": false,

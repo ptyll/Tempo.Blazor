@@ -25,8 +25,16 @@
      @onkeydown:stopPropagation="true"
      @onclick:stopPropagation="true">
 
-    @* Duplicate — the first item owns the initial focus (F-14): Delete sits at the end of the
-       menu (Notion convention), so Enter right after opening can never delete the block. *@
+    @* Add block — first so the narrow one-grip handle can offer Add without a second 44 px target.
+       Enter right after opening still cannot delete the block (Delete stays last). *@
+    <button class="tm-notion-ctx__item" type="button" role="menuitem" @onclick="HandleAddClickedAsync">
+        <svg class="tm-notion-ctx__icon" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+        </svg>
+        @Loc["TmNotionBlock_AddBlock"]
+    </button>
+
+    @* Duplicate *@
     <button class="tm-notion-ctx__item" type="button" role="menuitem" @onclick="HandleDuplicateAsync">
         <svg class="tm-notion-ctx__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <rect x="9" y="9" width="13" height="13" rx="2" stroke="currentColor" stroke-width="1.5"/>

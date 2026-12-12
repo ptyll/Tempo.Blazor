@@ -12,6 +12,7 @@
 @using Tempo.Blazor.Components.DocumentEditor.Features
 @using Tempo.Blazor.Components.DocumentEditor.Registry
 @using Tempo.Blazor.DocumentEditor.Models
+@inject IJSRuntime JS
 
 <header class="@ToolbarClass"
         role="group"
@@ -1326,7 +1327,13 @@
     private DocumentRibbonButton? _tableButton;
     private DocumentRibbonButton? _imageButton;
     private DocumentRibbonButton? _equationButton;
+    private DocumentPaletteGrid<DocumentEquationPaletteItem>? _equationRecentGrid;
+    private DocumentPaletteGrid<DocumentEquationPaletteItem>? _equationStructureGrid;
+    private DocumentPaletteGrid<DocumentEquationPaletteItem>? _equationSymbolGrid;
     private DocumentRibbonButton? _symbolButton;
+    private DocumentPaletteGrid<DocumentSymbolPaletteItem>? _symbolRecentGrid;
+    private DocumentPaletteGrid<DocumentSymbolPaletteItem>? _symbolCharacterGrid;
+    private DocumentPaletteGrid<DocumentSymbolPaletteItem>? _emojiGrid;
     private DocumentRibbonButton? _pageLayoutButton;
     private DocumentRibbonButton? _headerFooterFieldsButton;
     private DocumentRibbonButton? _headerFooterPresetsButton;
@@ -1348,6 +1355,14 @@
     // True when the open panel was requested from the core "More" menu (its item had collapsed): the trigger is hidden then,
     // so the panel anchors to the ribbon row instead.
     private bool _floatingFromMenu;
+    private string _equationSearch = string.Empty;
+    private string _symbolSearch = string.Empty;
+    private List<string> _recentEquationPresets = [];
+    private List<string> _recentSymbolPresets = [];
+    private bool _paletteRecentsLoaded;
+    private const string EquationRecentStorageKey = "tm-document-equation-recent";
+    private const string SymbolRecentStorageKey = "tm-document-symbol-recent";
+    private const int PaletteRecentMax = 8;
     private bool _tableGridPickerOpen => _floating == ToolbarFloating.Table;
     private bool _equationMenuOpen => _floating == ToolbarFloating.Equation;
     private bool _symbolMenuOpen => _floating == ToolbarFloating.Symbol;
@@ -1372,6 +1387,69 @@
         "#dbeafe", "#e0e7ff", "#f3e8ff", "#f3f4f6", "#d1d5db", "#9ca3af"
     ];
     private static readonly double[] LineSpacingOptions = [1, 1.15, 1.5, 2];
+    private static readonly Dictionary<string, string> EnglishPaletteLabels = new(StringComparer.Ordinal)
+    {
+        ["TmDocumentEditor_EquationQuadratic"] = "Quadratic formula",
+        ["TmDocumentEditor_EquationFraction"] = "Fraction",
+        ["TmDocumentEditor_EquationRadical"] = "Radical",
+        ["TmDocumentEditor_EquationSuperscript"] = "Superscript",
+        ["TmDocumentEditor_EquationSubscript"] = "Subscript",
+        ["TmDocumentEditor_EquationSum"] = "Sum",
+        ["TmDocumentEditor_EquationProduct"] = "Product",
+        ["TmDocumentEditor_EquationMatrix"] = "Matrix",
+        ["TmDocumentEditor_EquationLimit"] = "Limit",
+        ["TmDocumentEditor_EquationAccent"] = "Accent",
+        ["TmDocumentEditor_EquationBorderBox"] = "Boxed",
+        ["TmDocumentEditor_EquationBinomial"] = "Binomial",
+        ["TmDocumentEditor_EquationCases"] = "Cases",
+        ["TmDocumentEditor_EquationDefiniteIntegral"] = "Definite integral",
+        ["TmDocumentEditor_EquationNary"] = "N-ary union",
+        ["TmDocumentEditor_EquationOverline"] = "Overline",
+        ["TmDocumentEditor_EquationVector"] = "Vector",
+        ["TmDocumentEditor_EquationAlpha"] = "Alpha",
+        ["TmDocumentEditor_EquationBeta"] = "Beta",
+        ["TmDocumentEditor_EquationPi"] = "Pi",
+        ["TmDocumentEditor_EquationInfinity"] = "Infinity",
+        ["TmDocumentEditor_EquationPlusMinus"] = "Plus-minus",
+        ["TmDocumentEditor_EquationIntegral"] = "Integral",
+        ["TmDocumentEditor_EquationGamma"] = "Gamma",
+        ["TmDocumentEditor_EquationDelta"] = "Delta",
+        ["TmDocumentEditor_EquationTheta"] = "Theta",
+        ["TmDocumentEditor_EquationLambda"] = "Lambda",
+        ["TmDocumentEditor_EquationRightArrow"] = "Right arrow",
+        ["TmDocumentEditor_EquationLessEqual"] = "Less than or equal",
+        ["TmDocumentEditor_EquationGreaterEqual"] = "Greater than or equal",
+        ["TmDocumentEditor_EquationNotEqual"] = "Not equal",
+        ["TmDocumentEditor_EquationOmega"] = "Omega",
+        ["TmDocumentEditor_EquationSigma"] = "Sigma",
+        ["TmDocumentEditor_EquationPhi"] = "Phi",
+        ["TmDocumentEditor_EquationTimes"] = "Times",
+        ["TmDocumentEditor_EquationApprox"] = "Approximately equal",
+        ["TmDocumentEditor_EquationEmptySet"] = "Empty set",
+        ["TmDocumentEditor_SymbolEmDash"] = "Em dash",
+        ["TmDocumentEditor_SymbolEnDash"] = "En dash",
+        ["TmDocumentEditor_SymbolNonBreakingSpace"] = "Non-breaking space",
+        ["TmDocumentEditor_SymbolOptionalHyphen"] = "Optional hyphen",
+        ["TmDocumentEditor_SymbolSection"] = "Section sign",
+        ["TmDocumentEditor_SymbolCopyright"] = "Copyright",
+        ["TmDocumentEditor_SymbolRegistered"] = "Registered",
+        ["TmDocumentEditor_SymbolEuro"] = "Euro",
+        ["TmDocumentEditor_SymbolYen"] = "Yen",
+        ["TmDocumentEditor_SymbolDegree"] = "Degree",
+        ["TmDocumentEditor_SymbolEllipsis"] = "Ellipsis",
+        ["TmDocumentEditor_SymbolBullet"] = "Bullet",
+        ["TmDocumentEditor_SymbolTrademark"] = "Trademark",
+        ["TmDocumentEditor_EmojiCheck"] = "Check",
+        ["TmDocumentEditor_EmojiSparkles"] = "Sparkles",
+        ["TmDocumentEditor_EmojiWarning"] = "Warning",
+        ["TmDocumentEditor_EmojiRocket"] = "Rocket",
+        ["TmDocumentEditor_EmojiCalendar"] = "Calendar",
+        ["TmDocumentEditor_EmojiThumbsUp"] = "Thumbs up",
+        ["TmDocumentEditor_EmojiHeart"] = "Heart",
+        ["TmDocumentEditor_EmojiStar"] = "Star",
+        ["TmDocumentEditor_EmojiFire"] = "Fire",
+        ["TmDocumentEditor_EmojiLightbulb"] = "Light bulb",
+    };
     private static readonly DocumentEquationPaletteItem[] EquationStructurePaletteItems =
     [
         new("quadratic", "quadratic", "TmDocumentEditor_EquationQuadratic", SymbolKey: "TmDocumentEditor_EquationSymbolQuadratic"),
@@ -1384,7 +1462,13 @@
         new("matrix", "matrix", "TmDocumentEditor_EquationMatrix", IconName: "table-2"),
         new("limit", "limit", "TmDocumentEditor_EquationLimit", SymbolKey: "TmDocumentEditor_EquationSymbolLimit"),
         new("accent", "accent", "TmDocumentEditor_EquationAccent", SymbolKey: "TmDocumentEditor_EquationSymbolAccent"),
-        new("borderBox", "border-box", "TmDocumentEditor_EquationBorderBox", IconName: "square")
+        new("borderBox", "border-box", "TmDocumentEditor_EquationBorderBox", IconName: "square"),
+        new("binomial", "binomial", "TmDocumentEditor_EquationBinomial", SymbolKey: "TmDocumentEditor_EquationSymbolBinomial"),
+        new("cases", "cases", "TmDocumentEditor_EquationCases", SymbolKey: "TmDocumentEditor_EquationSymbolCases"),
+        new("definiteIntegral", "definite-integral", "TmDocumentEditor_EquationDefiniteIntegral", SymbolKey: "TmDocumentEditor_EquationSymbolDefiniteIntegral"),
+        new("nary", "nary", "TmDocumentEditor_EquationNary", SymbolKey: "TmDocumentEditor_EquationSymbolNary"),
+        new("overline", "overline", "TmDocumentEditor_EquationOverline", SymbolKey: "TmDocumentEditor_EquationSymbolOverline"),
+        new("vector", "vector", "TmDocumentEditor_EquationVector", SymbolKey: "TmDocumentEditor_EquationSymbolVector")
     ];
 
     private static readonly DocumentEquationPaletteItem[] EquationSymbolPaletteItems =
@@ -1402,7 +1486,13 @@
         new("rightArrow", "right-arrow", "TmDocumentEditor_EquationRightArrow", SymbolKey: "TmDocumentEditor_EquationSymbolRightArrow"),
         new("lessEqual", "less-equal", "TmDocumentEditor_EquationLessEqual", SymbolKey: "TmDocumentEditor_EquationSymbolLessEqual"),
         new("greaterEqual", "greater-equal", "TmDocumentEditor_EquationGreaterEqual", SymbolKey: "TmDocumentEditor_EquationSymbolGreaterEqual"),
-        new("notEqual", "not-equal", "TmDocumentEditor_EquationNotEqual", SymbolKey: "TmDocumentEditor_EquationSymbolNotEqual")
+        new("notEqual", "not-equal", "TmDocumentEditor_EquationNotEqual", SymbolKey: "TmDocumentEditor_EquationSymbolNotEqual"),
+        new("omega", "omega", "TmDocumentEditor_EquationOmega", SymbolKey: "TmDocumentEditor_EquationSymbolOmega"),
+        new("sigma", "sigma", "TmDocumentEditor_EquationSigma", SymbolKey: "TmDocumentEditor_EquationSymbolSigma"),
+        new("phi", "phi", "TmDocumentEditor_EquationPhi", SymbolKey: "TmDocumentEditor_EquationSymbolPhi"),
+        new("times", "times", "TmDocumentEditor_EquationTimes", SymbolKey: "TmDocumentEditor_EquationSymbolTimes"),
+        new("approx", "approx", "TmDocumentEditor_EquationApprox", SymbolKey: "TmDocumentEditor_EquationSymbolApprox"),
+        new("emptySet", "empty-set", "TmDocumentEditor_EquationEmptySet", SymbolKey: "TmDocumentEditor_EquationSymbolEmptySet")
     ];
 
     private static readonly DocumentSymbolPaletteItem[] SymbolPaletteItems =
@@ -1413,7 +1503,13 @@
         new("optionalHyphen", "optional-hyphen", "TmDocumentEditor_SymbolGlyphOptionalHyphen", "TmDocumentEditor_SymbolOptionalHyphen"),
         new("section", "section", "TmDocumentEditor_SymbolGlyphSection", "TmDocumentEditor_SymbolSection"),
         new("copyright", "copyright", "TmDocumentEditor_SymbolGlyphCopyright", "TmDocumentEditor_SymbolCopyright"),
-        new("registered", "registered", "TmDocumentEditor_SymbolGlyphRegistered", "TmDocumentEditor_SymbolRegistered")
+        new("registered", "registered", "TmDocumentEditor_SymbolGlyphRegistered", "TmDocumentEditor_SymbolRegistered"),
+        new("euro", "euro", "TmDocumentEditor_SymbolGlyphEuro", "TmDocumentEditor_SymbolEuro"),
+        new("yen", "yen", "TmDocumentEditor_SymbolGlyphYen", "TmDocumentEditor_SymbolYen"),
+        new("degree", "degree", "TmDocumentEditor_SymbolGlyphDegree", "TmDocumentEditor_SymbolDegree"),
+        new("ellipsis", "ellipsis", "TmDocumentEditor_SymbolGlyphEllipsis", "TmDocumentEditor_SymbolEllipsis"),
+        new("bullet", "bullet", "TmDocumentEditor_SymbolGlyphBullet", "TmDocumentEditor_SymbolBullet"),
+        new("trademark", "trademark", "TmDocumentEditor_SymbolGlyphTrademark", "TmDocumentEditor_SymbolTrademark")
     ];
 
     private static readonly DocumentSymbolPaletteItem[] EmojiPaletteItems =
@@ -1422,7 +1518,12 @@
         new("sparkles", "sparkles", "TmDocumentEditor_EmojiGlyphSparkles", "TmDocumentEditor_EmojiSparkles"),
         new("warning", "warning", "TmDocumentEditor_EmojiGlyphWarning", "TmDocumentEditor_EmojiWarning"),
         new("rocket", "rocket", "TmDocumentEditor_EmojiGlyphRocket", "TmDocumentEditor_EmojiRocket"),
-        new("calendar", "calendar", "TmDocumentEditor_EmojiGlyphCalendar", "TmDocumentEditor_EmojiCalendar")
+        new("calendar", "calendar", "TmDocumentEditor_EmojiGlyphCalendar", "TmDocumentEditor_EmojiCalendar"),
+        new("thumbsUp", "thumbs-up", "TmDocumentEditor_EmojiGlyphThumbsUp", "TmDocumentEditor_EmojiThumbsUp"),
+        new("heart", "heart", "TmDocumentEditor_EmojiGlyphHeart", "TmDocumentEditor_EmojiHeart"),
+        new("star", "star", "TmDocumentEditor_EmojiGlyphStar", "TmDocumentEditor_EmojiStar"),
+        new("fire", "fire", "TmDocumentEditor_EmojiGlyphFire", "TmDocumentEditor_EmojiFire"),
+        new("lightbulb", "lightbulb", "TmDocumentEditor_EmojiGlyphLightbulb", "TmDocumentEditor_EmojiLightbulb")
     ];
     private static readonly int[] ParagraphSpacingOptions = [0, 6, 12, 18, 24];
     private static readonly DocumentRibbonTab[] BaseRibbonTabs =
@@ -1955,6 +2056,9 @@
         hash.Add(_optimisticParagraphAlignmentExpiresAt.UtcTicks);
         hash.Add(_optimisticLineSpacing ?? double.MinValue); hash.Add(_optimisticLineSpacingExpiresAt.UtcTicks);
         hash.Add(_optimisticBulletListActive); hash.Add(_optimisticNumberedListActive); hash.Add(_optimisticListExpiresAt.UtcTicks);
+        hash.Add(_equationSearch); hash.Add(_symbolSearch);
+        hash.Add(string.Join('\u001f', _recentEquationPresets));
+        hash.Add(string.Join('\u001f', _recentSymbolPresets));
         return hash.ToHashCode();
     }
 
@@ -2707,36 +2811,79 @@
                                      Align="@FloatingAlign"
                                      OnClose="@(reason => HandleFloatingClosedAsync(ToolbarFloating.Equation, reason))"
                                      OnRestoreFocus="OnRestoreFocus">
-                <DocumentPaletteGrid TItem="DocumentEquationPaletteItem"
-                                     Heading="@Loc["TmDocumentEditor_EquationStructures"]"
-                                     Columns="6"
-                                     Items="EquationStructurePaletteItems"
-                                     SectionTestId="document-equation-structures"
-                                     TestIdPrefix="@TestIdPrefix"
-                                     Class="tm-document-palette-grid--math"
-                                     ItemTestId="@(item => $"document-equation-{item.TestId}")"
-                                     ItemTitle="@(item => Loc[item.LabelKey])"
-                                     OnSelect="@(item => InsertEquationPresetAsync(item.Preset))">
-                    <ItemContent Context="item">
-                        <span class="tm-document-math" data-math="@item.Preset" aria-hidden="true">@EquationPreview(item)</span>
-                        <span class="tm-document-palette-grid__label">@Loc[item.LabelKey]</span>
-                    </ItemContent>
-                </DocumentPaletteGrid>
-                <DocumentPaletteGrid TItem="DocumentEquationPaletteItem"
-                                     Heading="@Loc["TmDocumentEditor_EquationSymbols"]"
-                                     Columns="6"
-                                     Items="EquationSymbolPaletteItems"
-                                     SectionTestId="document-equation-symbols"
-                                     TestIdPrefix="@TestIdPrefix"
-                                     Class="tm-document-palette-grid--math"
-                                     ItemTestId="@(item => $"document-equation-{item.TestId}")"
-                                     ItemTitle="@(item => Loc[item.LabelKey])"
-                                     OnSelect="@(item => InsertEquationPresetAsync(item.Preset))">
-                    <ItemContent Context="item">
-                        <span class="tm-document-math tm-document-math--symbol" aria-hidden="true">@Loc[item.SymbolKey!]</span>
-                        <span class="tm-document-palette-grid__label">@Loc[item.LabelKey]</span>
-                    </ItemContent>
-                </DocumentPaletteGrid>
+                <TmSearchInput Value="@_equationSearch"
+                               ValueChanged="OnEquationSearchChanged"
+                               OnKeyDown="OnEquationSearchKeyDown"
+                               Placeholder="@Loc["TmDocumentEditor_PaletteSearch"]"
+                               Class="tm-document-palette-search"
+                               data-testid="@TestId("document-equation-search")" />
+                <div class="tm-document-palette-status tm-sr-only"
+                     role="status"
+                     aria-live="polite"
+                     data-testid="@TestId("document-equation-status")">@EquationPaletteStatus</div>
+                @if (EquationPaletteMatchCount == 0)
+                {
+                    <p class="tm-document-palette-status"
+                       aria-hidden="true"
+                       data-testid="@TestId("document-equation-empty")">@Loc["TmDocumentEditor_PaletteNoMatching"]</p>
+                }
+                @if (FilteredRecentEquationItems.Count > 0)
+                {
+                    <DocumentPaletteGrid TItem="DocumentEquationPaletteItem"
+                                         @ref="_equationRecentGrid"
+                                         Heading="@Loc["TmDocumentEditor_RecentlyUsed"]"
+                                         Columns="6"
+                                         Items="FilteredRecentEquationItems"
+                                         SectionTestId="document-equation-recent"
+                                         TestIdPrefix="@TestIdPrefix"
+                                         Class="tm-document-palette-grid--math"
+                                         ItemTestId="@(item => $"document-equation-recent-{item.TestId}")"
+                                         ItemTitle="@(item => Loc[item.LabelKey])"
+                                         OnSelect="@(item => InsertEquationPresetAsync(item.Preset))">
+                        <ItemContent Context="item">
+                            <span class="tm-document-math" data-math="@item.Preset" aria-hidden="true">@EquationPreview(item)</span>
+                            <span class="tm-document-palette-grid__label">@Loc[item.LabelKey]</span>
+                        </ItemContent>
+                    </DocumentPaletteGrid>
+                }
+                @if (FilteredEquationStructureItems.Count > 0)
+                {
+                    <DocumentPaletteGrid TItem="DocumentEquationPaletteItem"
+                                         @ref="_equationStructureGrid"
+                                         Heading="@Loc["TmDocumentEditor_EquationStructures"]"
+                                         Columns="6"
+                                         Items="FilteredEquationStructureItems"
+                                         SectionTestId="document-equation-structures"
+                                         TestIdPrefix="@TestIdPrefix"
+                                         Class="tm-document-palette-grid--math"
+                                         ItemTestId="@(item => $"document-equation-{item.TestId}")"
+                                         ItemTitle="@(item => Loc[item.LabelKey])"
+                                         OnSelect="@(item => InsertEquationPresetAsync(item.Preset))">
+                        <ItemContent Context="item">
+                            <span class="tm-document-math" data-math="@item.Preset" aria-hidden="true">@EquationPreview(item)</span>
+                            <span class="tm-document-palette-grid__label">@Loc[item.LabelKey]</span>
+                        </ItemContent>
+                    </DocumentPaletteGrid>
+                }
+                @if (FilteredEquationSymbolItems.Count > 0)
+                {
+                    <DocumentPaletteGrid TItem="DocumentEquationPaletteItem"
+                                         @ref="_equationSymbolGrid"
+                                         Heading="@Loc["TmDocumentEditor_EquationSymbols"]"
+                                         Columns="6"
+                                         Items="FilteredEquationSymbolItems"
+                                         SectionTestId="document-equation-symbols"
+                                         TestIdPrefix="@TestIdPrefix"
+                                         Class="tm-document-palette-grid--math"
+                                         ItemTestId="@(item => $"document-equation-{item.TestId}")"
+                                         ItemTitle="@(item => Loc[item.LabelKey])"
+                                         OnSelect="@(item => InsertEquationPresetAsync(item.Preset))">
+                        <ItemContent Context="item">
+                            <span class="tm-document-math tm-document-math--symbol" aria-hidden="true">@Loc[item.SymbolKey!]</span>
+                            <span class="tm-document-palette-grid__label">@Loc[item.LabelKey]</span>
+                        </ItemContent>
+                    </DocumentPaletteGrid>
+                }
             </TmDocumentFloatingPanel>
         }
 
@@ -2755,36 +2902,79 @@
                                      Align="@FloatingAlign"
                                      OnClose="@(reason => HandleFloatingClosedAsync(ToolbarFloating.Symbol, reason))"
                                      OnRestoreFocus="OnRestoreFocus">
-                <DocumentPaletteGrid TItem="DocumentSymbolPaletteItem"
-                                     Heading="@Loc["TmDocumentEditor_SymbolCharacters"]"
-                                     Columns="8"
-                                     Items="SymbolPaletteItems"
-                                     SectionTestId="document-symbol-characters"
-                                     TestIdPrefix="@TestIdPrefix"
-                                     Class="tm-document-palette-grid--symbols"
-                                     ItemTestId="@(item => $"document-symbol-{item.TestId}")"
-                                     ItemTitle="@(item => Loc[item.LabelKey])"
-                                     OnSelect="@(item => InsertSymbolPresetAsync(item.Preset))">
-                    <ItemContent Context="item">
-                        <span class="tm-document-palette-grid__glyph" aria-hidden="true">@Loc[item.GlyphKey]</span>
-                        <span class="tm-document-palette-grid__label">@Loc[item.LabelKey]</span>
-                    </ItemContent>
-                </DocumentPaletteGrid>
-                <DocumentPaletteGrid TItem="DocumentSymbolPaletteItem"
-                                     Heading="@Loc["TmDocumentEditor_EmojiPicker"]"
-                                     Columns="8"
-                                     Items="EmojiPaletteItems"
-                                     SectionTestId="document-symbol-emoji"
-                                     TestIdPrefix="@TestIdPrefix"
-                                     Class="tm-document-palette-grid--symbols"
-                                     ItemTestId="@(item => $"document-emoji-{item.TestId}")"
-                                     ItemTitle="@(item => Loc[item.LabelKey])"
-                                     OnSelect="@(item => InsertSymbolPresetAsync(item.Preset))">
-                    <ItemContent Context="item">
-                        <span class="tm-document-palette-grid__glyph tm-document-palette-grid__glyph--emoji" aria-hidden="true">@Loc[item.GlyphKey]</span>
-                        <span class="tm-document-palette-grid__label">@Loc[item.LabelKey]</span>
-                    </ItemContent>
-                </DocumentPaletteGrid>
+                <TmSearchInput Value="@_symbolSearch"
+                               ValueChanged="OnSymbolSearchChanged"
+                               OnKeyDown="OnSymbolSearchKeyDown"
+                               Placeholder="@Loc["TmDocumentEditor_SymbolSearch"]"
+                               Class="tm-document-palette-search"
+                               data-testid="@TestId("document-symbol-search")" />
+                <div class="tm-document-palette-status tm-sr-only"
+                     role="status"
+                     aria-live="polite"
+                     data-testid="@TestId("document-symbol-status")">@SymbolPaletteStatus</div>
+                @if (SymbolPaletteMatchCount == 0)
+                {
+                    <p class="tm-document-palette-status"
+                       aria-hidden="true"
+                       data-testid="@TestId("document-symbol-empty")">@Loc["TmDocumentEditor_PaletteNoMatching"]</p>
+                }
+                @if (FilteredRecentSymbolItems.Count > 0)
+                {
+                    <DocumentPaletteGrid TItem="DocumentSymbolPaletteItem"
+                                         @ref="_symbolRecentGrid"
+                                         Heading="@Loc["TmDocumentEditor_RecentlyUsed"]"
+                                         Columns="8"
+                                         Items="FilteredRecentSymbolItems"
+                                         SectionTestId="document-symbol-recent"
+                                         TestIdPrefix="@TestIdPrefix"
+                                         Class="tm-document-palette-grid--symbols"
+                                         ItemTestId="@(item => IsEmojiPaletteItem(item) ? $"document-emoji-recent-{item.TestId}" : $"document-symbol-recent-{item.TestId}")"
+                                         ItemTitle="@(item => Loc[item.LabelKey])"
+                                         OnSelect="@(item => InsertSymbolPresetAsync(item.Preset))">
+                        <ItemContent Context="item">
+                            <span class="tm-document-palette-grid__glyph @(IsEmojiPaletteItem(item) ? "tm-document-palette-grid__glyph--emoji" : null)" aria-hidden="true">@Loc[item.GlyphKey]</span>
+                            <span class="tm-document-palette-grid__label">@Loc[item.LabelKey]</span>
+                        </ItemContent>
+                    </DocumentPaletteGrid>
+                }
+                @if (FilteredSymbolCharacterItems.Count > 0)
+                {
+                    <DocumentPaletteGrid TItem="DocumentSymbolPaletteItem"
+                                         @ref="_symbolCharacterGrid"
+                                         Heading="@Loc["TmDocumentEditor_SymbolCharacters"]"
+                                         Columns="8"
+                                         Items="FilteredSymbolCharacterItems"
+                                         SectionTestId="document-symbol-characters"
+                                         TestIdPrefix="@TestIdPrefix"
+                                         Class="tm-document-palette-grid--symbols"
+                                         ItemTestId="@(item => $"document-symbol-{item.TestId}")"
+                                         ItemTitle="@(item => Loc[item.LabelKey])"
+                                         OnSelect="@(item => InsertSymbolPresetAsync(item.Preset))">
+                        <ItemContent Context="item">
+                            <span class="tm-document-palette-grid__glyph" aria-hidden="true">@Loc[item.GlyphKey]</span>
+                            <span class="tm-document-palette-grid__label">@Loc[item.LabelKey]</span>
+                        </ItemContent>
+                    </DocumentPaletteGrid>
+                }
+                @if (FilteredEmojiItems.Count > 0)
+                {
+                    <DocumentPaletteGrid TItem="DocumentSymbolPaletteItem"
+                                         @ref="_emojiGrid"
+                                         Heading="@Loc["TmDocumentEditor_EmojiPicker"]"
+                                         Columns="8"
+                                         Items="FilteredEmojiItems"
+                                         SectionTestId="document-symbol-emoji"
+                                         TestIdPrefix="@TestIdPrefix"
+                                         Class="tm-document-palette-grid--symbols"
+                                         ItemTestId="@(item => $"document-emoji-{item.TestId}")"
+                                         ItemTitle="@(item => Loc[item.LabelKey])"
+                                         OnSelect="@(item => InsertSymbolPresetAsync(item.Preset))">
+                        <ItemContent Context="item">
+                            <span class="tm-document-palette-grid__glyph tm-document-palette-grid__glyph--emoji" aria-hidden="true">@Loc[item.GlyphKey]</span>
+                            <span class="tm-document-palette-grid__label">@Loc[item.LabelKey]</span>
+                        </ItemContent>
+                    </DocumentPaletteGrid>
+                }
             </TmDocumentFloatingPanel>
         }
 
@@ -3146,6 +3336,18 @@
                 return @<span class="tm-document-math__accent">a</span>;
             case "borderBox":
                 return @<span class="tm-document-math__box">a</span>;
+            case "binomial":
+                return @<span class="tm-document-math__frac"><span>n</span><span>k</span></span>;
+            case "cases":
+                return @<span class="tm-document-math__matrix"><span class="tm-document-math__bracket">{</span><span class="tm-document-math__cells"><span>a</span><span>b</span></span></span>;
+            case "definiteIntegral":
+                return @<span class="tm-document-math__limits"><span>b</span><span class="tm-document-math__big">&#x222B;</span><span>a</span></span>;
+            case "nary":
+                return @<span class="tm-document-math__limits"><span>n</span><span class="tm-document-math__big">&#x22C3;</span><span>i</span></span>;
+            case "overline":
+                return @<span class="tm-document-math__accent">x&#x0304;</span>;
+            case "vector":
+                return @<span class="tm-document-math__accent">v&#x20D7;</span>;
             default:
                 return @<span>@Loc[item.SymbolKey ?? "TmDocumentEditor_EquationSymbolQuadratic"]</span>;
         }
@@ -4186,6 +4388,10 @@
     {
         _floating = kind;
         _floatingFromMenu = fromMenu;
+        if (kind is ToolbarFloating.Equation or ToolbarFloating.Symbol)
+        {
+            _ = EnsurePaletteRecentsLoadedAsync();
+        }
     }
 
     private void ToggleFloating(ToolbarFloating kind, bool fromMenu = false)
@@ -4273,10 +4479,202 @@
         }
     }
 
+    private IReadOnlyList<DocumentEquationPaletteItem> FilteredEquationStructureItems
+        => FilterEquationItems(EquationStructurePaletteItems, _equationSearch);
+
+    private IReadOnlyList<DocumentEquationPaletteItem> FilteredEquationSymbolItems
+        => FilterEquationItems(EquationSymbolPaletteItems, _equationSearch);
+
+    private IReadOnlyList<DocumentEquationPaletteItem> FilteredRecentEquationItems
+        => FilterEquationItems(ResolveRecentEquations(), _equationSearch);
+
+    private IReadOnlyList<DocumentSymbolPaletteItem> FilteredSymbolCharacterItems
+        => FilterSymbolItems(SymbolPaletteItems, _symbolSearch);
+
+    private IReadOnlyList<DocumentSymbolPaletteItem> FilteredEmojiItems
+        => FilterSymbolItems(EmojiPaletteItems, _symbolSearch);
+
+    private IReadOnlyList<DocumentSymbolPaletteItem> FilteredRecentSymbolItems
+        => FilterSymbolItems(ResolveRecentSymbols(), _symbolSearch);
+
+    private static bool IsEmojiPaletteItem(DocumentSymbolPaletteItem item)
+        => EmojiPaletteItems.Any(emoji => string.Equals(emoji.Preset, item.Preset, StringComparison.Ordinal));
+
+    private int EquationPaletteMatchCount
+        => FilteredEquationStructureItems.Count + FilteredEquationSymbolItems.Count;
+
+    private int SymbolPaletteMatchCount
+        => FilteredSymbolCharacterItems.Count + FilteredEmojiItems.Count;
+
+    private string EquationPaletteStatus => PaletteStatus(EquationPaletteMatchCount);
+
+    private string SymbolPaletteStatus => PaletteStatus(SymbolPaletteMatchCount);
+
+    private string PaletteStatus(int count)
+        => count == 0
+            ? Loc["TmDocumentEditor_PaletteNoMatching"]
+            : Loc.Plural("TmDocumentEditor_PaletteResultCount", count);
+
+    private IReadOnlyList<DocumentEquationPaletteItem> FilterEquationItems(IEnumerable<DocumentEquationPaletteItem> items, string query)
+    {
+        var needle = query.Trim();
+        if (needle.Length == 0)
+        {
+            return items.ToList();
+        }
+
+        return items.Where(item => EquationPaletteMatches(item, needle)).ToList();
+    }
+
+    private IReadOnlyList<DocumentSymbolPaletteItem> FilterSymbolItems(IEnumerable<DocumentSymbolPaletteItem> items, string query)
+    {
+        var needle = query.Trim();
+        if (needle.Length == 0)
+        {
+            return items.ToList();
+        }
+
+        return items.Where(item => SymbolPaletteMatches(item, needle)).ToList();
+    }
+
+    private bool EquationPaletteMatches(DocumentEquationPaletteItem item, string query)
+        => PaletteMatches(Loc[item.LabelKey], query)
+           || PaletteMatches(EnglishPaletteLabel(item.LabelKey), query)
+           || PaletteMatches(item.Preset, query)
+           || (item.SymbolKey is { } symbolKey && PaletteMatches(Loc[symbolKey], query));
+
+    private bool SymbolPaletteMatches(DocumentSymbolPaletteItem item, string query)
+        => PaletteMatches(Loc[item.LabelKey], query)
+           || PaletteMatches(EnglishPaletteLabel(item.LabelKey), query)
+           || PaletteMatches(item.Preset, query)
+           || PaletteMatches(Loc[item.GlyphKey], query);
+
+    private static bool PaletteMatches(string label, string query)
+        => !string.IsNullOrEmpty(label) && label.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    private static string EnglishPaletteLabel(string key)
+        => EnglishPaletteLabels.TryGetValue(key, out var english) ? english : string.Empty;
+
+    private Task OnEquationSearchKeyDown(KeyboardEventArgs args)
+        => FocusFirstPaletteTileAsync(args, _equationRecentGrid, _equationStructureGrid, _equationSymbolGrid);
+
+    private Task OnSymbolSearchKeyDown(KeyboardEventArgs args)
+        => FocusFirstPaletteTileAsync(args, _symbolRecentGrid, _symbolCharacterGrid, _emojiGrid);
+
+    private static async Task FocusFirstPaletteTileAsync<TItem>(KeyboardEventArgs args, params DocumentPaletteGrid<TItem>?[] grids)
+    {
+        if (!string.Equals(args.Key, "ArrowDown", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        foreach (var grid in grids)
+        {
+            if (grid is null || grid.Items.Count == 0)
+            {
+                continue;
+            }
+
+            await grid.FocusFirstAsync();
+            return;
+        }
+    }
+
+    private IEnumerable<DocumentEquationPaletteItem> ResolveRecentEquations()
+    {
+        var catalog = EquationStructurePaletteItems.Concat(EquationSymbolPaletteItems).ToArray();
+        foreach (var preset in _recentEquationPresets)
+        {
+            var match = catalog.FirstOrDefault(item => string.Equals(item.Preset, preset, StringComparison.Ordinal));
+            if (match is not null)
+            {
+                yield return match;
+            }
+        }
+    }
+
+    private IEnumerable<DocumentSymbolPaletteItem> ResolveRecentSymbols()
+    {
+        var catalog = SymbolPaletteItems.Concat(EmojiPaletteItems).ToArray();
+        foreach (var preset in _recentSymbolPresets)
+        {
+            var match = catalog.FirstOrDefault(item => string.Equals(item.Preset, preset, StringComparison.Ordinal));
+            if (match is not null)
+            {
+                yield return match;
+            }
+        }
+    }
+
+    private void OnEquationSearchChanged(string value) => _equationSearch = value ?? string.Empty;
+
+    private void OnSymbolSearchChanged(string value) => _symbolSearch = value ?? string.Empty;
+
+    private async Task RememberPalettePresetAsync(List<string> recents, string storageKey, string preset)
+    {
+        recents.RemoveAll(existing => string.Equals(existing, preset, StringComparison.Ordinal));
+        recents.Insert(0, preset);
+        if (recents.Count > PaletteRecentMax)
+        {
+            recents.RemoveRange(PaletteRecentMax, recents.Count - PaletteRecentMax);
+        }
+
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", storageKey, string.Join("\u001f", recents));
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException)
+        {
+        }
+    }
+
+    private async Task EnsurePaletteRecentsLoadedAsync()
+    {
+        if (_paletteRecentsLoaded)
+        {
+            return;
+        }
+
+        _paletteRecentsLoaded = true;
+        MergePaletteRecents(_recentEquationPresets, await ReadPaletteRecentsAsync(EquationRecentStorageKey));
+        MergePaletteRecents(_recentSymbolPresets, await ReadPaletteRecentsAsync(SymbolRecentStorageKey));
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private static void MergePaletteRecents(List<string> recents, IReadOnlyList<string> stored)
+    {
+        foreach (var preset in stored)
+        {
+            if (!recents.Contains(preset, StringComparer.Ordinal))
+            {
+                recents.Add(preset);
+            }
+        }
+    }
+
+    private async Task<List<string>> ReadPaletteRecentsAsync(string storageKey)
+    {
+        try
+        {
+            var raw = await JS.InvokeAsync<string?>("localStorage.getItem", storageKey);
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return [];
+            }
+
+            return raw.Split("\u001f", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException)
+        {
+            return [];
+        }
+    }
+
     private async Task InsertEquationPresetAsync(string preset)
     {
         CloseToolbarFloatingUi();
         await OnInsertEquation.InvokeAsync(preset);
+        await RememberPalettePresetAsync(_recentEquationPresets, EquationRecentStorageKey, preset);
     }
 
     private void ToggleSymbolMenu()
@@ -4299,6 +4697,7 @@
     {
         CloseToolbarFloatingUi();
         await OnInsertSymbol.InvokeAsync(preset);
+        await RememberPalettePresetAsync(_recentSymbolPresets, SymbolRecentStorageKey, preset);
     }
 
     private void ToggleHeaderFooterFieldMenu() => ToggleFloating(ToolbarFloating.HeaderFooterFields);

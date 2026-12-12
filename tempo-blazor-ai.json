@@ -622,6 +622,13 @@
           "description": "The heading level of the rendered title, clamped to 2–6. Default 3."
         },
         {
+          "name": "LabelLines",
+          "type": "int?",
+          "isRequired": false,
+          "description": "How many lines the activity on a timeline block may occupy. Null (the default) ellipsizes to one line. A positive value wraps and clamps to that many lines (values below 1 become 1). The full text stays on title and the accessible name either way. Pair with RowHeight so a wrapping label still fits the block.",
+          "default": "null"
+        },
+        {
           "name": "LabelWidth",
           "type": "double",
           "isRequired": false,

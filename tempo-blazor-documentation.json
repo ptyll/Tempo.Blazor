@@ -16724,7 +16724,7 @@
           "name": "Icon",
           "type": "string?",
           "isRequired": false,
-          "description": "Optional leading icon on the trigger button."
+          "description": "Optional leading icon on the trigger button. An icon-only trigger (Icon set, no Text, OutlineTrigger off) paints as a Tempo ghost button (tm-btn tm-btn-ghost); with ShowChevron off it also takes tm-btn-icon. Icon+text triggers keep a bare .tm-dropdown-trigger (TG-031)."
         },
         {
           "name": "InitialMode",
@@ -16764,7 +16764,7 @@
           "name": "OutlineTrigger",
           "type": "bool",
           "isRequired": false,
-          "description": "Renders the trigger as an outline button (tm-btn tm-btn-outline). Default false.",
+          "description": "Applies the outline button style to the trigger (tm-btn tm-btn-outline tm-btn-sm). Opt-in; the default text-only trigger stays a bare button. Wins over the icon ghost chrome. Default false.",
           "default": "false"
         },
         {
@@ -37494,7 +37494,7 @@
           "name": "AllowCreate",
           "type": "bool",
           "isRequired": false,
-          "description": "When true, shows an option to create a new tag inline. The overlay becomes a labelled dialog with the search combobox OUTSIDE an inner listbox (axe aria-required-children); the create row is the last role=option. A query that matches nothing shows only the create row; reopening clears the search so the full unselected list returns. Without AllowCreate the panel stays role=listbox (DOM unchanged)."
+          "description": "When true, shows an option to create a new tag inline. The overlay becomes a labelled dialog with the search combobox OUTSIDE an inner listbox (axe aria-required-children); the create row is the last role=option. A query that matches nothing shows only the create row; reopening clears the search so the full unselected list returns. Typing a match auto-highlights the first option so Enter picks it; Enter with no highlight creates when the create row is shown. Enter on the search field never submits a host form. Without AllowCreate the panel stays role=listbox (DOM unchanged)."
         },
         {
           "name": "AllTags",
@@ -39962,6 +39962,10 @@
       "kind": "JavaScript"
     },
     {
+      "path": "src/Tempo.Blazor/wwwroot/js/tm-tag-picker-search.js",
+      "kind": "JavaScript"
+    },
+    {
       "path": "src/Tempo.Blazor/wwwroot/js/tm-textarea-expand.js",
       "kind": "JavaScript"
     },
@@ -40151,6 +40155,10 @@
     },
     {
       "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-splitter.test.mjs",
+      "kind": "JavaScript"
+    },
+    {
+      "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-tag-picker-search.test.mjs",
       "kind": "JavaScript"
     },
     {

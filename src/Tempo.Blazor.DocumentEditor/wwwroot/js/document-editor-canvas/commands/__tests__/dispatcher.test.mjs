@@ -289,6 +289,84 @@ test('math template commands create empty editable slots and activate the first 
     }
 });
 
+test('phase 7 equation presets insert nary union, no-bar binomial, cases delimiter, overline bar, phi and emptyset', () => {
+    let model = createModel();
+    let selection = range(0, 0);
+    const runtime = createCanvasCommandRuntime({
+        getModel: () => model,
+        getSelection: () => selection,
+        history: createHistoryStore(),
+        commit(change) {
+            model = change.model;
+            selection = change.selection;
+        },
+    });
+
+    const nary = runtime.execCommand('insertNary', { id: 'phase7-nary-run', mathId: 'phase7-nary', operator: '⋃' });
+    assert.equal(nary.handled, true);
+    assert.equal(model.body.blocks[0].content.runs.find(run => run.id === 'phase7-nary-run').math.content.elements[0].operator, '⋃');
+
+    const binomial = runtime.execCommand('insertDelimiter', {
+        id: 'phase7-binomial-run',
+        mathId: 'phase7-binomial',
+        open: '(',
+        close: ')',
+        content: {
+            elements: [{
+                type: 'fraction',
+                fractionType: 'noBar',
+                numerator: { elements: [{ type: 'run', text: 'n' }] },
+                denominator: { elements: [{ type: 'run', text: 'k' }] },
+            }],
+        },
+    });
+    assert.equal(binomial.handled, true);
+    const binomialElement = model.body.blocks[0].content.runs.find(run => run.id === 'phase7-binomial-run').math.content.elements[0];
+    assert.equal(binomialElement.type, 'delimiter');
+    assert.equal(binomialElement.open, '(');
+    assert.equal(binomialElement.close, ')');
+    assert.equal(binomialElement.content.elements[0].type, 'fraction');
+    assert.equal(binomialElement.content.elements[0].fractionType, 'noBar');
+
+    const cases = runtime.execCommand('insertDelimiter', {
+        id: 'phase7-cases-run',
+        mathId: 'phase7-cases',
+        open: '{',
+        close: '',
+        content: {
+            elements: [{
+                type: 'matrix',
+                rows: [
+                    { cells: [{ elements: [{ type: 'run', text: 'a' }] }] },
+                    { cells: [{ elements: [{ type: 'run', text: 'b' }] }] },
+                ],
+            }],
+        },
+    });
+    assert.equal(cases.handled, true);
+    const casesElement = model.body.blocks[0].content.runs.find(run => run.id === 'phase7-cases-run').math.content.elements[0];
+    assert.equal(casesElement.type, 'delimiter');
+    assert.equal(casesElement.open, '{');
+    assert.equal(casesElement.close, '');
+    assert.equal(casesElement.content.elements[0].type, 'matrix');
+    assert.equal(casesElement.content.elements[0].rows.length, 2);
+    assert.equal(casesElement.content.elements[0].rows[0].cells.length, 1);
+
+    const overline = runtime.execCommand('insertBar', { id: 'phase7-overline-run', mathId: 'phase7-overline', position: 'over', baseText: 'x' });
+    assert.equal(overline.handled, true);
+    const barElement = model.body.blocks[0].content.runs.find(run => run.id === 'phase7-overline-run').math.content.elements[0];
+    assert.equal(barElement.type, 'bar');
+    assert.equal(barElement.position, 'over');
+
+    const phi = runtime.execCommand('insertMathSymbol', { id: 'phase7-phi-run', mathId: 'phase7-phi', symbol: 'φ' });
+    assert.equal(phi.handled, true);
+    assert.match(mathToAccessibleText(model.body.blocks[0].content.runs.find(run => run.id === 'phase7-phi-run').math.content), /φ/);
+
+    const emptyset = runtime.execCommand('insertMathSymbol', { id: 'phase7-emptyset-run', mathId: 'phase7-emptyset', symbol: '∅' });
+    assert.equal(emptyset.handled, true);
+    assert.match(mathToAccessibleText(model.body.blocks[0].content.runs.find(run => run.id === 'phase7-emptyset-run').math.content), /∅/);
+});
+
 test('math symbol command inserts greek operator arrow and relation symbols through undoable transactions', () => {
     const symbols = [
         ['\\alpha', 'α'],

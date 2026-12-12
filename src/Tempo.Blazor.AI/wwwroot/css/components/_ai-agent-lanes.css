@@ -20,6 +20,7 @@
        inline from its parameters. */
     --tm-agent-lanes-label-width: 11rem;
     --tm-agent-lanes-row-height: 3rem;
+    --tm-agent-lanes-label-lines: 2;
     --tm-agent-lanes-axis-height: 2rem;
     --tm-agent-lanes-block-fill: var(--tm-bg-surface-secondary);
     --tm-agent-lanes-block-border: var(--tm-border-color);
@@ -391,6 +392,21 @@
     min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.tm-ai-agent-lanes--label-wrap .tm-ai-agent-lanes__block {
+    white-space: normal;
+    align-items: flex-start;
+}
+
+.tm-ai-agent-lanes__block-label--wrap {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    text-overflow: clip;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--tm-agent-lanes-label-lines, 2);
 }
 
 .tm-ai-agent-lanes__block-status {

@@ -2626,6 +2626,12 @@
           "description": "Viewport left of the handle the menu anchors to. Null keeps the DOM anchor."
         },
         {
+          "name": "OnAddClicked",
+          "type": "EventCallback",
+          "isRequired": false,
+          "description": "Raised when the first menu item inserts a block below. The narrow one-grip handle uses this so Add stays available without a second 44 px target."
+        },
+        {
           "name": "OnBackgroundChange",
           "type": "EventCallback<string?>",
           "isRequired": false

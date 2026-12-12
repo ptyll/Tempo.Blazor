@@ -89,7 +89,8 @@ public class TmAgentLanesTests : LocalizationTestBase
         bool showTitle = true,
         int headingLevel = 3,
         double pixelsPerHour = 600,
-        TimeSpan? renderThrottle = null)
+        TimeSpan? renderThrottle = null,
+        int? labelLines = null)
     {
         _selectedId = null;
         _viewMode = null;
@@ -136,6 +137,11 @@ public class TmAgentLanesTests : LocalizationTestBase
             if (renderThrottle is not null)
             {
                 parameters.Add(component => component.RenderThrottle, renderThrottle.Value);
+            }
+
+            if (labelLines is not null)
+            {
+                parameters.Add(component => component.LabelLines, labelLines);
             }
         });
     }
@@ -212,6 +218,51 @@ public class TmAgentLanesTests : LocalizationTestBase
         blocks[0].GetAttribute("aria-pressed").Should().Be("false");
         blocks[0].GetAttribute("data-status").Should().Be("succeeded");
         blocks[0].GetAttribute("data-kind").Should().Be("task");
+        blocks[0].GetAttribute("title").Should().Be("Work a", "the tooltip keeps the full activity even when the visible label ellipsizes");
+    }
+
+    [Fact]
+    public void DefaultBlockLabel_DoesNotWrap()
+    {
+        var cut = RenderLanes();
+
+        var root = cut.Find("[data-testid='agent-lanes']");
+        root.ClassList.Should().NotContain("tm-ai-agent-lanes--label-wrap");
+        root.GetAttribute("data-label-lines").Should().BeNull();
+        Blocks(cut)[0].QuerySelector(".tm-ai-agent-lanes__block-label")!
+            .ClassList.Should().NotContain("tm-ai-agent-lanes__block-label--wrap");
+    }
+
+    [Fact]
+    public void LabelLines_PutsTheFullActivityOnTheBlock_AndKeepsTheAccessibleName()
+    {
+        var longLabel = "Draft the release notes for the multi-agent run that spans several hours";
+        var cut = RenderLanes(
+            Snapshot(Block("a", label: longLabel)),
+            labelLines: 2);
+
+        var root = cut.Find("[data-testid='agent-lanes']");
+        root.ClassList.Should().Contain("tm-ai-agent-lanes--label-wrap");
+        root.GetAttribute("data-label-lines").Should().Be("2");
+        root.GetAttribute("style").Should().Contain("--tm-agent-lanes-label-lines:2");
+
+        var block = Blocks(cut)[0];
+        block.QuerySelector(".tm-ai-agent-lanes__block-label")!.TextContent.Should().Be(longLabel);
+        block.QuerySelector(".tm-ai-agent-lanes__block-label")!
+            .ClassList.Should().Contain("tm-ai-agent-lanes__block-label--wrap");
+        block.GetAttribute("title").Should().Be(longLabel);
+        block.GetAttribute("aria-label").Should().Contain(longLabel);
+    }
+
+    [Fact]
+    public void LabelLines_BelowOne_ClampsToOne()
+    {
+        var cut = RenderLanes(labelLines: 0);
+
+        var root = cut.Find("[data-testid='agent-lanes']");
+        root.ClassList.Should().Contain("tm-ai-agent-lanes--label-wrap");
+        root.GetAttribute("data-label-lines").Should().Be("1");
+        root.GetAttribute("style").Should().Contain("--tm-agent-lanes-label-lines:1");
     }
 
     [Fact]

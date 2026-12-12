@@ -22,6 +22,7 @@
          data-testid="@RootTestId("agent-lanes")"
          data-view="@ViewModeSlug"
          data-zoom="@ZoomPercent.ToString(CultureInfo.InvariantCulture)"
+         data-label-lines="@(LabelWraps ? EffectiveLabelLines.ToString(CultureInfo.InvariantCulture) : null)"
          @attributes="AdditionalAttributes">
 
     <div class="tm-ai-agent-lanes__header">
@@ -275,7 +276,7 @@
                                         <span class="tm-ai-agent-lanes__block-kind" aria-hidden="true">
                                             <TmIcon Name="@AgentLanePresentation.KindIcon(placement.Block.Kind)" Size="IconSize.Xs" />
                                         </span>
-                                        <span class="tm-ai-agent-lanes__block-label">@BlockText(placement.Block)</span>
+                                        <span class="@BlockLabelClass">@BlockText(placement.Block)</span>
                                         @if (placement.Block.Status is { } status && AgentStatusPresentation.IsKnown(status))
                                         {
                                             <span class="tm-ai-agent-lanes__block-status" aria-hidden="true">

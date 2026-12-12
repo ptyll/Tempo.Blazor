@@ -41,6 +41,12 @@
       "isRequired": false
     },
     {
+      "name": "OnAddClicked",
+      "type": "EventCallback",
+      "isRequired": false,
+      "description": "Raised when the first menu item inserts a block below. The narrow one-grip handle uses this so Add stays available without a second 44 px target."
+    },
+    {
       "name": "OnDelete",
       "type": "EventCallback",
       "isRequired": false

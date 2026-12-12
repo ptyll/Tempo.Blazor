@@ -19,6 +19,7 @@ public sealed class TmAgentLanesCssTests
     private static readonly string[] Emitted =
     [
         "tm-ai-agent-lanes",
+        "tm-ai-agent-lanes--label-wrap",
         "tm-ai-agent-lanes__header",
         "tm-ai-agent-lanes__title",
         "tm-ai-agent-lanes__toolbar",
@@ -65,6 +66,7 @@ public sealed class TmAgentLanesCssTests
         "tm-ai-agent-lanes__block--selected",
         "tm-ai-agent-lanes__block-kind",
         "tm-ai-agent-lanes__block-label",
+        "tm-ai-agent-lanes__block-label--wrap",
         "tm-ai-agent-lanes__block-status",
         "tm-ai-agent-lanes__block-marker",
         "tm-ai-agent-lanes__block-marker-icon",
@@ -193,5 +195,19 @@ public sealed class TmAgentLanesCssTests
         css.Should().Contain("--tm-agent-lanes-label-width:",
             "the component writes the knob inline from its parameter, so the partial declares its fallback");
         css.Should().Contain("--tm-agent-lanes-row-height:");
+    }
+
+    [Fact]
+    public void DefaultBlockLabel_Ellipsizes_AndWrapIsOptIn()
+    {
+        var css = LanesCss();
+
+        css.Should().Contain(".tm-ai-agent-lanes__block-label");
+        css.Should().Contain("text-overflow: ellipsis");
+        css.Should().Contain(".tm-ai-agent-lanes--label-wrap");
+        css.Should().Contain("white-space: normal");
+        css.Should().Contain("-webkit-line-clamp: var(--tm-agent-lanes-label-lines");
+        css.Should().Contain("--tm-agent-lanes-label-lines:");
+        css.Should().Contain("overflow-wrap: anywhere");
     }
 }

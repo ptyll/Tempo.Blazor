@@ -5,8 +5,9 @@ using Tempo.Blazor.NotionEditor.Interfaces;
 namespace Tempo.Blazor.Components.NotionEditor.Blocks;
 
 /// <summary>
-/// Left-side block handle: add-below button, drag grip, and options menu trigger.
-/// Positioned absolutely to the left of the parent block.
+/// Start-side block handle: add-below, drag grip, and options menu. On a narrow page the
+/// three collapse to one grip (the menu, which is also the drag handle and whose first
+/// item is Add block). Positioned absolutely before the parent block.
 /// </summary>
 public partial class TmNotionBlockHandle : ComponentBase
 {

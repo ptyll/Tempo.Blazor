@@ -482,12 +482,17 @@ function createMathRun(payload) {
 }
 
 function createNaryElement(payload) {
-    const requested = compact(payload.operator ?? payload.Operator ?? payload.kind ?? payload.Kind ?? payload.preset ?? payload.Preset ?? 'sum');
+    const raw = payload.operator ?? payload.Operator ?? payload.kind ?? payload.Kind ?? payload.preset ?? payload.Preset ?? 'sum';
+    const requested = compact(raw);
     const operator = requested === 'product' || requested === 'prod' || requested === '∏'
         ? '∏'
         : requested === 'integral' || requested === 'int' || requested === '∫'
             ? '∫'
-            : '∑';
+            : requested === 'union' || requested === 'bigcup' || requested === 'nary' || requested === '⋃'
+                ? '⋃'
+                : requested === 'sum' || requested === '∑'
+                    ? '∑'
+                    : String(raw);
     return {
         type: 'nary',
         operator,

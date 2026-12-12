@@ -2,6 +2,7 @@
 @inherits Tempo.Blazor.Components.TmComponentBase
 @typeparam TItem
 @using Microsoft.AspNetCore.Components.Web
+@using Microsoft.JSInterop
 
 @* A titled grid of equally sized choices (the style gallery, the equation structures and symbols, the symbol palette) -
    redesign 146c7e1b, phase 5. One section with a VISIBLE heading that names its group (aria-labelledby), a fixed column
@@ -136,9 +137,27 @@
         {
             await _buttons[next].FocusAsync();
         }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException)
         {
             // The grid went away between the key press and the focus move.
+        }
+    }
+
+    /// <summary>Moves keyboard focus to the first choice, for ArrowDown from the palette search field.</summary>
+    internal async Task FocusFirstAsync()
+    {
+        if (Items.Count == 0 || _buttons.Length == 0)
+        {
+            return;
+        }
+
+        _active = 0;
+        try
+        {
+            await _buttons[0].FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException)
+        {
         }
     }
 

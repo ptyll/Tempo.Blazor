@@ -1456,6 +1456,7 @@
   "TmAiAgentVizDemo_EventBlockRetired": "block retired",
   "TmAiAgentVizDemo_ResetAnnounce": "The run is back at its opening snapshot.",
   "TmAiAgentVizDemo_LanesHint": "The same run on one time axis: a block per piece of work, the verdict a block carries, the handoff arrows between the agents and the current moment as a live line. The surface's own switch renders the same layout as two tables.",
+  "TmAiAgentVizDemo_WrapLaneLabels": "Wrap lane labels",
   "TmAiAgentVizDemo_GraphHint": "Agents, the tools they call and the ledger they read as one network. This is the one surface fed the incremental path: every call the simulator reports travels as its own AgentGraphCall event and pulses the edge it used.",
   "TmAiAgentVizDemo_FanOutHint": "Forty units of work across four workers, with the retry of a failed unit and a queue that loops instead of growing. The page's table presentation is the text alternative.",
   "TmAiAgentVizDemo_AttemptsHint": "Three drafts at the same task, scored and voted on. The page records only the draft the reader confirms; the table presentation lists the same scores as text.",

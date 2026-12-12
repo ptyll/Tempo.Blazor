@@ -56,6 +56,10 @@ public partial class AiAgentRunLiveSurfaces
     [Inject]
     private TimeProvider Clock { get; set; } = default!;
 
+    private bool _wrapLaneLabels;
+
+    private void OnWrapLaneLabelsChanged(bool value) => _wrapLaneLabels = value;
+
     /// <summary>The snapshot the live surfaces render.</summary>
     private AiAgentRunState State => _state;
 

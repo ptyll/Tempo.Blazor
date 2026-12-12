@@ -4,8 +4,8 @@
 
 <div class="tm-notion-handle @(_showMenu ? "tm-notion-handle--menu-open" : "")" contenteditable="false" @onclick:stopPropagation="true">
 
-    @* ── Add block below ────────────────────────────────────────────────────── *@
-    <button class="tm-notion-handle__btn"
+    @* ── Add block below (hidden on a narrow page: the menu grip owns Add) ── *@
+    <button class="tm-notion-handle__btn tm-notion-handle__add"
             type="button"
             title="@Loc["TmNotionBlock_AddBlock"]"
             aria-label="@Loc["TmNotionBlock_AddBlock"]"
@@ -16,7 +16,7 @@
         </svg>
     </button>
 
-    @* ── Drag grip ───────────────────────────────────────────────────────────── *@
+    @* ── Drag grip (hidden on a narrow page: the menu grip is the drag handle) ── *@
     <div class="tm-notion-handle__drag"
          data-notion-drag-handle
          draggable="true"
@@ -34,10 +34,12 @@
         </svg>
     </div>
 
-    @* ── Options menu button ─────────────────────────────────────────────────── *@
+    @* ── Options menu (the one remaining 44 px target on a narrow page) ────── *@
     <div class="tm-notion-handle__menu-anchor">
-        <button class="tm-notion-handle__btn @(_showMenu ? "tm-notion-handle__btn--active" : "")"
+        <button class="tm-notion-handle__btn tm-notion-handle__menu @(_showMenu ? "tm-notion-handle__btn--active" : "")"
                 type="button"
+                data-notion-drag-handle
+                draggable="true"
                 title="@Loc["TmNotionBlockHandle_OpenMenu"]"
                 aria-label="@Loc["TmNotionBlockHandle_OpenMenu"]"
                 aria-haspopup="true"
@@ -57,6 +59,7 @@
             <TmNotionBlockContextMenu Block="Block"
                                       Anchor="_menuButtonRef"
                                       OnClose="CloseMenuAsync"
+                                      OnAddClicked="OnAddClicked"
                                       OnDelete="OnDelete"
                                       OnDuplicate="OnDuplicate"
                                       OnTurnInto="OnTurnInto"
