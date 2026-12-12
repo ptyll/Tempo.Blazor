@@ -143,7 +143,7 @@ public class TmOverlayPanelIsSheetChangedTests : LocalizationTestBase
     {
         // No scope, no forced mode: the panel renders InitialMode until its probe has measured. A mobile InitialMode is a sheet from the very first report.
         var reports = new List<bool>();
-        Render<TmOverlayPanel>(p => p
+        RenderWithoutViewportScope<TmOverlayPanel>(p => p
             .Add(c => c.IsOpen, true)
             .Add(c => c.MobilePresentation, PanelPresentation.Auto)
             .Add(c => c.InitialMode, TmLayoutMode.Mobile)

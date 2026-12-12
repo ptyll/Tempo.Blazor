@@ -33,7 +33,7 @@ public class TmModalPresentationTests : LocalizationTestBase
     [Fact]
     public void Auto_WithNoViewportScope_RendersTheInitialMode_WhichIsADialog()
     {
-        var cut = Render<TmModal>(p => p
+        var cut = RenderWithoutViewportScope<TmModal>(p => p
             .Add(m => m.Show, true)
             .Add(m => m.Title, "Create")
             .AddChildContent("<p>Body</p>"));

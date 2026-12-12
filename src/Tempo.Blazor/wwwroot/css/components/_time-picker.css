@@ -65,7 +65,7 @@
 
 .tm-time-picker__icon { margin-inline-start: auto; color: var(--tm-text-tertiary); }
 
-.tm-time-picker__popup {
+.tm-overlay-panel.tm-time-picker__popup {
   background: var(--tm-bg-surface);
   border: var(--tm-border-width) solid var(--tm-border-color);
   border-radius: var(--tm-radius-lg);

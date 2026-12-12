@@ -16,7 +16,7 @@
    position/z-index/top/left/width are NOT declared here: they come from _overlay-panel.css and
    overlay.js (Bottom + Start + 4px + MatchAnchorWidth replaces top:calc(100%+4px);left:0;width:100%).
    The panel lands in the browser top layer. */
-.tm-multi-column-combo-box__dropdown {
+.tm-overlay-panel.tm-multi-column-combo-box__dropdown {
     min-width: 320px;
     background: var(--tm-surface, #ffffff);
     border: 1px solid var(--tm-border-color, #d1d5db);

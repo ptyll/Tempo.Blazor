@@ -1,3 +1,5 @@
+using Tempo.Blazor.Abstractions.Layout;
+
 namespace Tempo.Blazor.Components.Overlay;
 
 /// <summary>Preferred side of the anchor a <see cref="TmOverlayPanel"/> opens on.</summary>
@@ -43,7 +45,10 @@ public enum PanelPresentation
 
     /// <summary>
     /// Follows the viewport scope: a bottom sheet on a mobile viewport, the anchored popover
-    /// otherwise. With no viewport scope the first frame renders <c>InitialMode</c>.
+    /// otherwise. With no viewport scope the panel stays unmounted until the first probe
+    /// measurement or a 200 ms fallback to <c>InitialMode</c>, so Auto never flashes the
+    /// guessed presentation. This is overlay Auto, not <see cref="TmLayoutMode.Auto"/>
+    /// (container measure).
     /// </summary>
     Auto
 }

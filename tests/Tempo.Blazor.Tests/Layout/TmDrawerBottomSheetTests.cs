@@ -18,7 +18,7 @@ public class TmDrawerBottomSheetTests : LocalizationTestBase
     [Fact]
     public void Bottom_RendersTheSheetWithAHandleAndAnchorsItToTheBottom()
     {
-        var cut = Render<TmDrawer>(p => p
+        var cut = RenderWithoutViewportScope<TmDrawer>(p => p
             .Add(x => x.IsOpen, true)
             .Add(x => x.Position, DrawerPosition.Bottom)
             .Add(x => x.Title, "Filters")
@@ -194,7 +194,7 @@ public class TmDrawerBottomSheetTests : LocalizationTestBase
     [Fact]
     public void Bottom_InitialMode_RendersBeforeAnyMeasurement()
     {
-        var cut = Render<TmDrawer>(p => p
+        var cut = RenderWithoutViewportScope<TmDrawer>(p => p
             .Add(x => x.IsOpen, true)
             .Add(x => x.Position, DrawerPosition.Bottom)
             .Add(x => x.InitialMode, TmLayoutMode.Mobile)

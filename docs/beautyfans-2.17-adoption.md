@@ -27,7 +27,7 @@ Každý řádek: **shim** → **náhrada v 2.17** → **ověření v BeautyFans*
 | `StudioDialog.razor` `aria-describedby` / `aria-labelledby` / `data-testid` na panelu | `TmDialog`/`TmModal` `AriaDescribedBy`, `AriaLabelledBy`, `DialogAttributes` | otevřený dialog: `getByRole('dialog')` má `aria-describedby` na existující prvek; `data-testid` na `role=dialog` jen přes `DialogAttributes` |
 | `dom.js` `labelDialog` | totéž | po promote je label na `TmFocusScope`, ne na overlay |
 | `dom.js` `installDialogTabGuard` | Tempo trap (`tm-focus-trap.js`) — Tab po overlay click drží | Tab po kliku `(8,8)` zůstane v panelu (`/modal-dialog` analog) |
-| `dom.js` `installDialogEscape` (kromě `aria-busy`) | pending Escape v `noteReturnTarget` + `CloseOnEscape` | Escape zavře i v okně před `role=dialog`; **host musí nastavit `Show=false`** (žádný `ShowChanged`) |
+| `dom.js` `installDialogEscape` (kromě `aria-busy`) | pending Escape v `noteReturnTarget` + `CloseOnEscape` | Escape zavře i v okně před `role=dialog`; 2.19 `ShowChanged(false)` před `OnClose` / `OnResult(false)` — host může `@bind-Show` |
 | `dom.js` `focusByIdAfterTrap` / `focusByIdIntoViewAfterTrap` / `focusSelectorAfterTrap` | `OnFocusRestored` na `TmDialog` **i** `TmModal` | callback po close, až po restore; nepadá, pokud trap nikdy neaktivoval |
 | `dom.js` `focusByIdAfterTrap` pro nested `RestoreFocus=false` / cíl odmontovaný při close | dodáno Fáze 10: nested hand-off do podkladové modal vrstvy + pozdní `RestoreFocusTargetId` (settle ~2 framy / 100 ms) | zavření vrstvy s `RestoreFocus=false` nad `TmModal` vrátí fokus do zbylého trapu; cíl, který se objevil po unmount, vyhraje nad openerem |
 | `StudioDialog` focus knoby (`InitialFocusId`, `RestoreFocus`) | `TmDialog` `InitialFocusTargetId` / `InitialFocusSelector` / `RestoreFocus` / `DialogRole` (Fáze 10, amendment `BF-2.17-UPSTREAM-API` §13 — stejné názvy a sémantika jako `TmModal`) | default DOM byte-identická (markup snapshot test); každý parametr předán na `TmFocusScope` |
@@ -91,8 +91,10 @@ Po:
 - `DEC-UI-NATIVE-BUTTON-OVERLAY` (Active kvůli N1): po přechodu na TmDialog s nativními
   patičkovými `TmButton` ho **supersede** — N3 je ve 2.16.
 
-TmDialog **nemá** `ShowChanged`. Escape/`OnResult(false)` `Show` neshodí — host musí
-`Show = false`.
+TmDialog **má** `ShowChanged` od 2.19 (Fáze 8b, `MODAL-SHOWCHANGED`): dismissal-only
+notifikace (`false` před `OnResult(false)` / `OnPromptResult(null)`). Tempo **nikdy**
+nepřiřazuje `Show` a **nikdy** nevolá `ShowChanged(true)`. Host bez `@bind-Show` musí
+stále shodit `Show = false` v `OnResult`/`OnClose`.
 
 **Focus parametry TmDialog JSOU ve 2.17** (Fáze 10, amendment `BF-2.17-UPSTREAM-API` §13 —
 stejné názvy a sémantika jako u `TmModal`): `InitialFocusTargetId` (`string?`, null drží
@@ -351,7 +353,7 @@ nad těmito vstupy zkontrolovat:
 | `ownedPopovers` / `dialogContains` (`dom.js:339`) | Tempo nested overlay **zůstává descendant** modal tree. Helper je pro **reparentovaný** popup. Bez RED, kde Tempo panel opustí strom, žádné `data-tm-owner`. |
 | `installDialogEscape` větev `aria-busy=true` | `TmModal`/`TmDialog` **nikdy** nenesou `aria-busy`. Busy/verifying lock je host (`StudioDialog.Busy`). Nepřidávat Escape lock do Tempa; `Busy` parametr je backlog Tempa `51eac52c-5f21-4639-8d8f-9e0f146e5216`. |
 | `StudioDialog` jako shell — zůstává jen `Busy` (a případné `Drawer`/`Layered` knoby) | Focus parametry (`InitialFocusTargetId` / `InitialFocusSelector` / `RestoreFocus` / `DialogRole`) TmDialog **dodány ve 2.17** (Fáze 10, §13) — shell lze z velké části smazat. `Busy` (aria-busy + Escape veto) Tempo nenese — backlog Tempa `51eac52c-5f21-4639-8d8f-9e0f146e5216`. |
-| `ShowChanged` / `@bind-Show` | Zamítnuto. Host shazuje `Show=false` v `OnResult`/`OnClose`. |
+| `ShowChanged` / `@bind-Show` | **Superseded ve 2.19** (`MODAL-SHOWCHANGED`). Dismissal-only `ShowChanged(false)` před `OnResult`/`OnClose`. Tempo nikdy nepřiřazuje `Show`. |
 | SubscribeModal overlay click nezavírá | Tempo demo overlay click **zelený**. Příčina: BeautyFans CSS / top-layer hit-test, ne chybějící C# handler. |
 | `installDialogMoveTracking` | Host tracking vlastního shellu (`.sad`), ne Tempo API. |
 | Create-modaly native `<fieldset>`/`<select>`/`<input type=date>` | Host volba. Tempo OverlayPanel-in-modal je green; přechod na Tm* je samostatný BF úkol. |

@@ -530,7 +530,7 @@
 
 /* Chrome only — no position/inset/z-index: the panel is positioned by overlay.js (see the
    contract in _overlay-panel.css and .tm-view-manager-panel above). */
-.tm-data-table-col-menu-panel {
+.tm-overlay-panel.tm-data-table-col-menu-panel {
   background: var(--tm-bg-surface);
   border: 1px solid var(--tm-border-color);
   border-radius: var(--tm-radius-md);
@@ -866,7 +866,7 @@
 /* The panel element is a TmOverlayPanel root: overlay.js positions it in the top layer, so no
    position/top/right/z-index here — a consumer declaration would override the panel reset and
    break top-layer positioning. */
-.tm-column-picker-panel {
+.tm-overlay-panel.tm-column-picker-panel {
   background: var(--tm-bg-surface);
   border: 1px solid var(--tm-border-color);
   border-radius: var(--tm-radius-lg);
@@ -949,7 +949,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tm-view-manager-panel {
+.tm-overlay-panel.tm-view-manager-panel {
   /* Positioning contract: the panel is a top-layer popover positioned by overlay.js in viewport
      coordinates (position:fixed from the :where() reset) — declaring position/top/right here
      would resolve those coordinates against the page origin and park the panel offscreen whenever

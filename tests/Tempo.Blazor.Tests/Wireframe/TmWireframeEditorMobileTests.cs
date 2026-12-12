@@ -35,12 +35,15 @@ public class TmWireframeEditorMobileTests : LocalizationTestBase
         Services.AddSingleton(registry);
 
         var doc = document ?? NewDocument();
-        return Render<TmWireframeEditor>(p =>
+        Action<ComponentParameterCollectionBuilder<TmWireframeEditor>> bind = p =>
         {
             p.Add(c => c.Document, doc);
             p.Add(c => c.LayoutMode, mode);
             configure?.Invoke(p);
-        });
+        };
+        return mode == TmLayoutMode.Mobile
+            ? RenderWithViewport<TmWireframeEditor>(TmLayoutMode.Mobile, bind)
+            : Render<TmWireframeEditor>(bind);
     }
 
     private static WireframeDocument NewDocument()

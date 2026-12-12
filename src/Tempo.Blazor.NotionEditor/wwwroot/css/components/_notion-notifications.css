@@ -14,7 +14,7 @@
    width + max-width are written as two declarations so the panel's own 1.5rem floor ALSO
    overrides the inherited .tm-notification-bell__dropdown cap (100vw − 2rem) on narrow
    screens — a plain width would lose to that max-width below ~416px. */
-.tm-notion-notifications__panel {
+.tm-overlay-panel.tm-notion-notifications__panel {
     width: 24rem;
     max-width: calc(100vw - 1.5rem);
     /* :where(.tm-overlay-panel) resets background, border and shadow. The bell dropdown

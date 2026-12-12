@@ -16,7 +16,7 @@ public class TmDialogPresentationTests : LocalizationTestBase
     [Fact]
     public void Auto_WithNoViewportScope_RendersACenteredDialog()
     {
-        var cut = Render<TmDialog>(p => p
+        var cut = RenderWithoutViewportScope<TmDialog>(p => p
             .Add(d => d.Show, true)
             .Add(d => d.Title, "Delete dashboard")
             .Add(d => d.Message, "This cannot be undone."));

@@ -46,10 +46,10 @@ public sealed class TmNotionOverlayMigrationTests : LocalizationTestBase
                 .Add(p => p.Left, 200)));
 
         var panel = host.Find(".tm-overlay-panel");
-        panel.ClassList.Should().Contain("tm-nmm",
-            "the mention menu keeps its stylesheet hook on the panel element");
         panel.GetAttribute("role").Should().Be("dialog");
         panel.GetAttribute("aria-label").Should().NotBeNullOrEmpty();
+        host.Find(".tm-nmm").Should().NotBeNull(
+            "the mention menu keeps its stylesheet hook on the floating-menu body (Class is not forwarded to the overlay)");
     }
 
     [Fact]

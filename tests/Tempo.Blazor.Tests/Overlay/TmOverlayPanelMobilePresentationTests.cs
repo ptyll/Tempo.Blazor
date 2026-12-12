@@ -205,7 +205,7 @@ public class TmOverlayPanelMobilePresentationTests : LocalizationTestBase
     {
         // Auto without a cascaded viewport: the PANEL's probe measures once and the resolved
         // layout is passed to the drawer — the drawer must not mount a probe of its own.
-        var cut = Render<TmOverlayPanel>(p => p
+        var cut = RenderWithoutViewportScope<TmOverlayPanel>(p => p
             .Add(c => c.IsOpen, true)
             .Add(c => c.MobilePresentation, PanelPresentation.Auto)
             .Add(c => c.InitialMode, TmLayoutMode.Mobile)

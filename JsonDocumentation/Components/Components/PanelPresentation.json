@@ -18,7 +18,7 @@
     },
     {
       "name": "Auto",
-      "description": "Follows the viewport scope: a bottom sheet on a mobile viewport, the anchored popover otherwise. With no viewport scope the first frame renders InitialMode."
+      "description": "Follows the viewport scope: a bottom sheet on a mobile viewport, the anchored popover otherwise. With no viewport scope the panel stays unmounted until the first probe measurement or a 200 ms fallback to InitialMode, so Auto never flashes the guessed presentation."
     }
   ],
   "usageExample": "<TmDropdown Text=\"Export\" MobilePresentation=\"PanelPresentation.Auto\">…</TmDropdown>"

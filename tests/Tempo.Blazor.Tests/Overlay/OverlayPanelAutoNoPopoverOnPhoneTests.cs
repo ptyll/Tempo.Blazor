@@ -19,13 +19,10 @@ namespace Tempo.Blazor.Tests.Overlay;
 /// </summary>
 public class OverlayPanelAutoNoPopoverOnPhoneTests : LocalizationTestBase
 {
-    private const string SkipReason =
-        "Fáze 8b (02002345): Auto panel without popover flash + sheet Class — docs/testmaster-upstream-2.19-inventory.md";
-
-    [Fact(Skip = SkipReason)]
+    [Fact]
     public void AutoWithoutViewport_DoesNotMountAPopoverOnTheFirstPaint()
     {
-        var cut = Render<TmOverlayPanel>(p => p
+        var cut = RenderWithoutViewportScope<TmOverlayPanel>(p => p
             .Add(c => c.IsOpen, true)
             .Add(c => c.MobilePresentation, PanelPresentation.Auto)
             .Add(c => c.Title, "Views")
@@ -40,7 +37,7 @@ public class OverlayPanelAutoNoPopoverOnPhoneTests : LocalizationTestBase
             "the hidden probe still mounts so the first measurement can arrive");
     }
 
-    [Fact(Skip = SkipReason)]
+    [Fact]
     public void Sheet_AppliesHostClassOnTheSheetContent()
     {
         var cut = Render<TmOverlayPanel>(p => p

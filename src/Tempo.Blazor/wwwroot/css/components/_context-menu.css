@@ -23,13 +23,15 @@
 /* The menu is a TmOverlayPanel: position:fixed + z-index come from _overlay-panel.css and
    overlay.js writes top/left (Bottom + End + 4px replaces the old top:100%;right:0;margin-top).
    The margin-top is gone from here so it cannot double the JS offset. */
-.tm-context-menu {
+.tm-overlay-panel.tm-context-menu {
     min-width: 10rem;
     padding: 0.25rem;
     background-color: var(--tm-bg-surface);
     border: 1px solid var(--tm-border-color);
     border-radius: var(--tm-radius-lg);
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1), 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+.tm-context-menu {
     animation: tm-fade-in 0.12s ease;
 }
 
@@ -128,7 +130,7 @@
    ═══════════════════════════════════════════════════════ */
 /* Only the shadow needs a dark variant — the danger colour and the subtle danger background
    already flip themselves in tokens-dark.css. */
-[data-theme="dark"] .tm-context-menu,
-.tm-dark .tm-context-menu {
+[data-theme="dark"] .tm-overlay-panel.tm-context-menu,
+.tm-dark .tm-overlay-panel.tm-context-menu {
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }

@@ -56,13 +56,15 @@
 /* The dropdown is a TmOverlayPanel: position:fixed + z-index come from _overlay-panel.css and
    overlay.js writes top/left/width (Bottom + Start + 4px + MatchAnchorWidth replaces
    top:calc(100%+4px);left:0;right:0). The panel lands in the browser top layer. */
-.tm-entity-picker__dropdown {
+.tm-overlay-panel.tm-entity-picker__dropdown {
     max-height: 240px;
     overflow-y: auto;
     background-color: var(--tm-bg-surface);
     border: 1px solid var(--tm-border-color);
     border-radius: var(--tm-radius-md);
     box-shadow: var(--tm-shadow-md, 0 4px 12px rgba(0, 0, 0, 0.1));
+}
+.tm-entity-picker__dropdown {
     animation: tm-fade-in 0.1s ease;
 }
 

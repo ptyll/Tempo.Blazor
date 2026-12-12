@@ -107,7 +107,7 @@ function installFakeMutationObserver() {
     return { mutationCallbacks, observeCalls, disconnectCalls };
 }
 
-test.skip('Fáze 8b (02002345): a selector match that appears after activate receives initial focus', () => {
+test('Fáze 8b (02002345): a selector match that appears after activate receives initial focus', () => {
     const body = element();
     const scope = element(body);
     scope.dataset = { initialFocusSelector: '[data-suite-name]' };
@@ -155,7 +155,7 @@ test.skip('Fáze 8b (02002345): a selector match that appears after activate rec
     }
 });
 
-test.skip('Fáze 8b (02002345): late selector must not steal focus that left the fallback', () => {
+test('Fáze 8b (02002345): late selector must not steal focus that left the fallback', () => {
     const body = element();
     const scope = element(body);
     scope.dataset = { initialFocusSelector: '[data-suite-name]' };
@@ -189,7 +189,7 @@ test.skip('Fáze 8b (02002345): late selector must not steal focus that left the
     }
 });
 
-test.skip('Fáze 8b (02002345): InitialFocusTargetId wins — no late selector observer', () => {
+test('Fáze 8b (02002345): InitialFocusTargetId wins — no late selector observer', () => {
     const body = element();
     const scope = element(body);
     scope.dataset = { initialFocusSelector: '[data-suite-name]', initialFocus: 'preferred' };
@@ -222,7 +222,7 @@ test.skip('Fáze 8b (02002345): InitialFocusTargetId wins — no late selector o
     }
 });
 
-test.skip('Fáze 8b (02002345): no late selector wait while Busy', () => {
+test('Fáze 8b (02002345): no late selector wait while Busy', () => {
     const body = element();
     const scope = element(body);
     scope.dataset = { initialFocusSelector: '[data-suite-name]' };
@@ -254,7 +254,87 @@ test.skip('Fáze 8b (02002345): no late selector wait while Busy', () => {
     }
 });
 
-test.skip('Fáze 8b (02002345): late-wait cleanup is idempotent', () => {
+test('Fáze 8b (02002345): tryMove keeps waiting when focus() does not move activeElement', () => {
+    const body = element();
+    const scope = element(body);
+    scope.dataset = { initialFocusSelector: '[data-suite-name]' };
+    const done = element(scope);
+    const late = element(scope);
+    late.focus = () => { late.focusCalls++; };
+    let match = null;
+    scope.querySelectorAll = () => match ? [done, late] : [done];
+    scope.querySelector = (selector) => selector === '[data-suite-name]' ? match : null;
+    installDom(body);
+    const { mutationCallbacks, disconnectCalls } = installFakeMutationObserver();
+    globalThis.requestAnimationFrame = (cb) => 1;
+    globalThis.setTimeout = () => 1;
+    globalThis.clearTimeout = () => {};
+    try {
+        activate(scope, 'late-noop-focus', null, false, null, true);
+        match = late;
+        mutationCallbacks[0]();
+        assert.equal(late.focusCalls, 1, 'tryMove still calls focus() on the match');
+        assert.equal(globalThis.document.activeElement, done,
+            'a no-op focus() leaves the fallback as activeElement');
+        assert.equal(disconnectCalls.length, 0,
+            'stop only after document.activeElement === match — keep observing');
+        late.focus = function () {
+            late.focusCalls++;
+            if (globalThis.document) globalThis.document.activeElement = late;
+        };
+        mutationCallbacks[0]();
+        assert.equal(late.focusCalls, 2);
+        assert.equal(globalThis.document.activeElement, late);
+        assert.ok(disconnectCalls.length >= 1, 'observer stops once focus actually lands');
+    }
+    finally {
+        deactivate('late-noop-focus');
+        delete globalThis.requestAnimationFrame;
+        delete globalThis.setTimeout;
+        delete globalThis.clearTimeout;
+        delete globalThis.MutationObserver;
+    }
+});
+
+test('Fáze 8b (02002345): tryMove re-evaluates fallback after the match is found', () => {
+    const body = element();
+    const scope = element(body);
+    scope.dataset = { initialFocusSelector: '[data-suite-name]' };
+    const done = element(scope);
+    const other = element(scope);
+    const late = element(scope);
+    let match = null;
+    scope.querySelectorAll = () => match ? [done, other, late] : [done, other];
+    scope.querySelector = (selector) => {
+        if (selector === '[data-suite-name]') {
+            other.focus();
+            return match;
+        }
+        return null;
+    };
+    installDom(body);
+    const { mutationCallbacks } = installFakeMutationObserver();
+    globalThis.requestAnimationFrame = (cb) => 1;
+    globalThis.setTimeout = () => 1;
+    globalThis.clearTimeout = () => {};
+    try {
+        activate(scope, 'late-recheck-fallback', null, false, null, true);
+        match = late;
+        mutationCallbacks[0]();
+        assert.equal(late.focusCalls, 0,
+            'tryMove must not steal focus that left the fallback between querySelector and focus()');
+        assert.equal(globalThis.document.activeElement, other);
+    }
+    finally {
+        deactivate('late-recheck-fallback');
+        delete globalThis.requestAnimationFrame;
+        delete globalThis.setTimeout;
+        delete globalThis.clearTimeout;
+        delete globalThis.MutationObserver;
+    }
+});
+
+test('Fáze 8b (02002345): late-wait cleanup is idempotent', () => {
     const body = element();
     const scope = element(body);
     scope.dataset = { initialFocusSelector: '[data-suite-name]' };

@@ -25,11 +25,24 @@ public partial class TmPdfAnnotatorTests
         TmLayoutMode mode,
         IPdfAnnotationProvider? provider = null,
         Action<Bunit.ComponentParameterCollectionBuilder<TmPdfAnnotator>>? configure = null)
-        => Render(provider, p =>
-        {
-            p.Add(x => x.LayoutMode, mode);
-            configure?.Invoke(p);
-        });
+        => mode == TmLayoutMode.Mobile
+            ? RenderWithViewport<TmPdfAnnotator>(TmLayoutMode.Mobile, p =>
+            {
+                p.Add(x => x.Url, DocUrl);
+                p.Add(x => x.DocumentId, DocId);
+                p.Add(x => x.CurrentUser, Alice);
+                if (provider is not null)
+                {
+                    p.Add(x => x.AnnotationProvider, provider);
+                }
+                p.Add(x => x.LayoutMode, mode);
+                configure?.Invoke(p);
+            })
+            : Render(provider, p =>
+            {
+                p.Add(x => x.LayoutMode, mode);
+                configure?.Invoke(p);
+            });
 
     [Fact]
     public void UsesEditorShell_CanvasAndRightRegions()

@@ -30,7 +30,7 @@ public class TmDiagramEditorMobileTests : DiagramTestBase
         DiagramDocument? doc = null,
         Action<ComponentParameterCollectionBuilder<TmDiagramEditor>>? extra = null)
     {
-        return Render<TmDiagramEditor>(p =>
+        return RenderWithViewport<TmDiagramEditor>(TmLayoutMode.Mobile, p =>
         {
             p.Add(e => e.Document, doc ?? CreateDocument());
             p.Add(e => e.LayoutMode, TmLayoutMode.Mobile);

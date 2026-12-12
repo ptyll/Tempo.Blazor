@@ -553,6 +553,12 @@ export function activate(element, id, escapeHandler, closeOnEscape, restoreTarge
     const active = document.activeElement;
     const alreadyInside = !!active && active !== element && element.contains(active);
     if (modal && !alreadyInside) {
+        // An explicit InitialFocusTarget / InitialFocusTargetId wins the choice: a late
+        // selector wait must not run beside them (FOCUS-TRAP-LATE-INITIAL-TARGET).
+        const initialId = element.dataset ? element.dataset.initialFocus : null;
+        const selector = element.dataset ? element.dataset.initialFocusSelector : null;
+        const skipLateSelector = !!(initialTarget || initialId);
+        let fallbackEl = null;
         const focusInitial = () => {
             const list = visibleFocusable(element);
             // First focusable that is not a marked scroll region (8.4): an overflowing scroller
@@ -561,7 +567,7 @@ export function activate(element, id, escapeHandler, closeOnEscape, restoreTarge
             // that only scrolling would reveal is demoted to the region itself — focusing it
             // would scroll the dialog start out of view.
             const first = firstFocusableNotScrollRegion(list);
-            const initialId = element.dataset ? element.dataset.initialFocus : null;
+            fallbackEl = first || element;
             const byId = initialId && document.getElementById ? document.getElementById(initialId) : null;
             // A component that renders only a data-tm-id marker (no real id) is still resolvable.
             const byData = !byId && initialId && document.querySelector
@@ -573,7 +579,6 @@ export function activate(element, id, escapeHandler, closeOnEscape, restoreTarge
             // environment implements querySelector (the node-test stubs do not). An invalid consumer
             // selector must not throw AFTER the inert/scroll lock landed — it degrades to the first
             // focusable exactly like a selector that matches nothing.
-            const selector = element.dataset ? element.dataset.initialFocusSelector : null;
             let bySelector = null;
             if (!initialTarget && !byId && !byData && selector && typeof element.querySelector === 'function') {
                 try {
@@ -622,6 +627,83 @@ export function activate(element, id, escapeHandler, closeOnEscape, restoreTarge
             };
             requestAnimationFrame(() => retry(1));
         }
+
+        // A selector match that is missing at activate (async content, a field that
+        // appears after the first paint) gets a trap-owned 1000 ms MutationObserver
+        // window. Move only while focus is still on the fallback (first focusable /
+        // trap root). Busy park and an explicit target skip the wait entirely; a
+        // later Busy true→false does not resume it.
+        if (!skipLateSelector
+            && selector
+            && typeof element.querySelector === 'function'
+            && element.getAttribute('aria-busy') !== 'true') {
+            let present = null;
+            try { present = element.querySelector(selector); }
+            catch { present = null; }
+            if (!present || !isFocusable(present)) {
+                startLateInitialWait(id, element, selector, fallbackEl);
+            }
+        }
+    }
+}
+
+const LATE_INITIAL_WAIT_MS = 1000;
+
+function stopLateInitialWait(trap) {
+    if (!trap) return;
+    if (trap.lateObserver) {
+        try { trap.lateObserver.disconnect(); } catch { /* already disconnected */ }
+        trap.lateObserver = null;
+    }
+    if (trap.lateTimer != null) {
+        if (typeof clearTimeout === 'function') clearTimeout(trap.lateTimer);
+        trap.lateTimer = null;
+    }
+}
+
+function startLateInitialWait(id, element, selector, fallback) {
+    if (typeof MutationObserver !== 'function') return;
+    const trap = traps.get(id);
+    if (!trap) return;
+
+    const tryMove = () => {
+        const current = traps.get(id);
+        if (!current) return;
+        // Busy arriving after activate cancels the wait; it is not resumed when Busy drops.
+        if (typeof element.getAttribute === 'function' && element.getAttribute('aria-busy') === 'true') {
+            stopLateInitialWait(current);
+            return;
+        }
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        const stillOnFallback = !active || active === element || active === fallback;
+        if (!stillOnFallback) {
+            stopLateInitialWait(current);
+            return;
+        }
+        let match = null;
+        try { match = element.querySelector(selector); }
+        catch { match = null; }
+        if (!match || !isFocusable(match)) return;
+        // Re-evaluate the fallback after the match is found: a user can leave
+        // between querySelector and focus(). Stop only after focus actually
+        // landed on the match (focus() is a no-op on some hosts).
+        const activeNow = typeof document !== 'undefined' ? document.activeElement : null;
+        const stillOnFallbackNow = !activeNow || activeNow === element || activeNow === fallback;
+        if (!stillOnFallbackNow) {
+            stopLateInitialWait(current);
+            return;
+        }
+        match.focus();
+        if (typeof document !== 'undefined' && document.activeElement === match) {
+            stopLateInitialWait(current);
+        }
+    };
+
+    const observer = new MutationObserver(tryMove);
+    observer.observe(element, { childList: true, subtree: true, attributes: true });
+    trap.lateObserver = observer;
+    if (typeof setTimeout === 'function') {
+        trap.lateTimer = setTimeout(() => stopLateInitialWait(traps.get(id)), LATE_INITIAL_WAIT_MS);
     }
 }
 
@@ -761,6 +843,7 @@ export function __resetForTests() {
     for (const id of [...pendingEscapes.keys()]) dropPendingEscape(id);
     for (const cancel of [...pendingLateRestores]) cancel();
     pendingLateRestores.clear();
+    for (const trap of traps.values()) stopLateInitialWait(trap);
     traps.clear();
     openers.clear();
     pendingEscapes.clear();
@@ -787,6 +870,7 @@ export function deactivate(id) {
 
     const trap = traps.get(id);
     if (!trap) return;
+    stopLateInitialWait(trap);
     traps.delete(id);
     if (trap.element) trap.element.removeAttribute('data-tm-focus-trap-active');
 

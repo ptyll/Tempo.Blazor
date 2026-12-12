@@ -32,12 +32,19 @@ public class TmDiagramEditorMobileReviewTests : DiagramTestBase
         DiagramDocument? doc = null,
         Action<ComponentParameterCollectionBuilder<TmDiagramEditor>>? extra = null)
     {
-        return Render<TmDiagramEditor>(p =>
-        {
-            p.Add(e => e.Document, doc ?? CreateDocument());
-            p.Add(e => e.LayoutMode, mode);
-            extra?.Invoke(p);
-        });
+        return mode == TmLayoutMode.Mobile
+            ? RenderWithViewport<TmDiagramEditor>(TmLayoutMode.Mobile, p =>
+            {
+                p.Add(e => e.Document, doc ?? CreateDocument());
+                p.Add(e => e.LayoutMode, mode);
+                extra?.Invoke(p);
+            })
+            : Render<TmDiagramEditor>(p =>
+            {
+                p.Add(e => e.Document, doc ?? CreateDocument());
+                p.Add(e => e.LayoutMode, mode);
+                extra?.Invoke(p);
+            });
     }
 
     // ── The mobile snapshot state model ─────────────────────────────────────

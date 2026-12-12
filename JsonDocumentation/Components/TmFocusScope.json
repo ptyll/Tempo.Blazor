@@ -79,7 +79,7 @@
       "name": "InitialFocusSelector",
       "type": "string?",
       "isRequired": false,
-      "description": "A CSS selector resolved inside the scope for the element that receives focus on activation — e.g. the first [role='menuitem'] of a menu sheet. An explicit InitialFocusTarget or InitialFocusTargetId wins; without any of the three, focus falls back to the first focusable (since 2.9.1)."
+      "description": "A CSS selector resolved inside the scope for the element that receives focus on activation — e.g. the first [role='menuitem'] of a menu sheet. An explicit InitialFocusTarget or InitialFocusTargetId wins; without any of the three, focus falls back to the first focusable (since 2.9.1). A match missing at activate is retried for 1000 ms (MutationObserver on the trap root) while focus is still on that fallback; Busy park skips the wait and a later Busy drop does not resume it."
     },
     {
       "name": "RestoreFocus",

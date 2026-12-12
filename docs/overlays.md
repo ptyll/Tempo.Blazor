@@ -63,7 +63,9 @@ lost during the Server ≥2 RTT before `ScopeActive` / `activate()`; `activate(i
 `deactivate(id)` consume it. That is every gated owner (TmDialog, TmModal, TmDrawer,
 TmLightbox, TmCommandPalette, TmKeyboardShortcutsHelp). A later pending outranks an
 active non-modal trap. `TmDialog`
-still has no `ShowChanged`; the host must set `Show=false`. Overlay-click defaults are
+and `TmModal` raise `ShowChanged(false)` only on dismissal (× / overlay / Escape / Cancel /
+swipe), before `OnClose` / `OnResult(false)` / `OnPromptResult(null)`. OK and Prompt submit
+never raise it; Tempo never raises `ShowChanged(true)` and never assigns `Show`. Overlay-click defaults are
 unchanged (dialog `false`, modal `true`). Overlay clicks land on `.tm-modal-overlay`
 because the container is `pointer-events: none` and the panel is `pointer-events: auto`;
 a fullscreen presentation has no dimmed backdrop (overlay `padding: 0`, panel fills the
@@ -194,7 +196,11 @@ Anchored panels carry `MobilePresentation` (`PanelPresentation`):
 - `Auto` — a content-height **bottom sheet** on a mobile viewport, the anchored
   popover otherwise. The choice resolves from the **viewport** (the `TmLayoutScopes.Viewport`
   cascade or the internal probe), because the sheet is positioned against the viewport; the
-  popover's *size* still follows the **trigger's container**. `TmDropdown` and `TmPopover` keep
+  popover's *size* still follows the **trigger's container**. With no viewport scope the
+  popover/sheet stays **unmounted** until the first probe measurement or a 200 ms fallback
+  to `InitialMode`, so Auto never flashes the guessed presentation
+  (`OVERLAY-AUTO-NO-POPOVER-FLASH`). `IsSheetChanged` still reports `InitialMode` from the
+  first parameter set, then the probe as a change. `TmDropdown` and `TmPopover` keep
   `Auto` as their wrapper default; the column picker, the date/time pickers (including
   `TmTimePicker` Popup/Auto since 2.13.0) and — since F11 —
   the deliberate `TmContextMenu` / `TmSplitButton` / `TmNotificationBell` opt-ins
@@ -237,10 +243,12 @@ its root is **promoted to the browser top layer** (`popover="manual"` + `showPop
 ancestor stacking context (a sticky `TmTopBar` under `TmBottomNavigation`, a transformed host)
 can neither confine nor cover it. The DOM order is untouched, so the nested trap and the Escape
 order are unchanged. `ChildContent` wraps in `.tm-overlay-panel-sheet__content`, which carries
-`Role` (never `dialog` — that role stays on the drawer's focus-scope root), `Id` and
-`AdditionalAttributes`, so menu/listbox ownership (axe `aria-required-parent`) and
+`Role` (never `dialog` — that role stays on the drawer's focus-scope root), `Id`, host `Class`
+and `AdditionalAttributes`, so menu/listbox ownership (axe `aria-required-parent`) and
 `aria-controls` targets survive the popover→sheet switch; menus and listboxes get their initial
-focus on the first `menuitem`/`option`, not on Done.
+focus on the first `menuitem`/`option`, not on Done. Consumer popover chrome (border / radius /
+  shadow / min-width) is scoped to `.tm-overlay-panel.<class>` so the same host `Class` on the
+  sheet content does not paint a floating-panel surface onto the drawer.
 
 `TmDropdown` and `TmPopover` forward `MobilePresentation`, `LayoutMode`, `InitialMode` and
 `ResolvedLayoutChanged`; the dropdown titles its sheet with the trigger text. Anchoring options

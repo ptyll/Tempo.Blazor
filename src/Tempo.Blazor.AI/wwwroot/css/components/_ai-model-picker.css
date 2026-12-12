@@ -126,7 +126,7 @@
 
 /* The core TmOverlayPanel reset is transparent by design (a consumer always paints its own panel), so the
    picker owns its surface: without this card the page below showed THROUGH the popup. */
-.tm-model-picker__panel {
+.tm-overlay-panel.tm-model-picker__panel {
     inline-size: min(var(--tm-model-picker-panel-width), calc(100vw - 2 * var(--tm-space-4)));
     max-block-size: calc(100dvh - 2 * var(--tm-space-4));
     overflow: auto;

@@ -18,13 +18,16 @@
 
 /* The menu is a TmOverlayPanel: position:fixed + popover="manual" + z-index come from
    _overlay-panel.css and overlay.js writes top/left — no absolute-position declarations here. */
-.tm-dropdown-menu {
+.tm-overlay-panel.tm-dropdown-menu {
   min-width: 10rem;
   background-color: var(--tm-bg-surface);
   border: 1px solid var(--tm-border-color);
   border-radius: var(--tm-radius-lg);
   box-shadow: var(--tm-shadow-lg);
   padding: var(--tm-space-1);
+}
+/* Motion stays on the host class so reduced-motion coverage does not grow `.tm-overlay-panel`. */
+.tm-dropdown-menu {
   animation: tm-fade-in var(--tm-transition-fast);
 }
 .tm-dropdown-item {

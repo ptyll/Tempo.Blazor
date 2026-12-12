@@ -307,7 +307,7 @@ public class TmSidePanelTests : LocalizationTestBase
     [Fact]
     public void Auto_WithoutAViewportScope_FallsBackToTheContainer()
     {
-        var cut = Render<TmSidePanel>(p => p
+        var cut = RenderWithoutViewportScope<TmSidePanel>(p => p
             .AddCascadingValue(new TmLayoutContext(TmLayoutMode.Auto, TmLayoutMode.Mobile))
             .Add(x => x.Open, true)
             .AddChildContent("Panel body"));
@@ -334,7 +334,7 @@ public class TmSidePanelTests : LocalizationTestBase
     [Fact]
     public async Task Auto_NoViewportScope_NarrowContainer_ProbeMeasuresDesktop_OpensASideSheet()
     {
-        var cut = Render<TmSidePanel>(p => p
+        var cut = RenderWithoutViewportScope<TmSidePanel>(p => p
             .AddCascadingValue(new TmLayoutContext(TmLayoutMode.Auto, TmLayoutMode.Mobile))
             .Add(x => x.Open, true)
             .AddChildContent("Panel body"));
@@ -353,7 +353,7 @@ public class TmSidePanelTests : LocalizationTestBase
     [Fact]
     public async Task Sheet_NoViewportScope_DesktopContainer_ProbeMeasuresMobile_OpensABottomSheet()
     {
-        var cut = Render<TmSidePanel>(p => p
+        var cut = RenderWithoutViewportScope<TmSidePanel>(p => p
             .AddCascadingValue(new TmLayoutContext(TmLayoutMode.Auto, TmLayoutMode.Desktop))
             .Add(x => x.Presentation, SidePanelPresentation.Sheet)
             .Add(x => x.Open, true)
@@ -397,7 +397,7 @@ public class TmSidePanelTests : LocalizationTestBase
     {
         // C7 follow-up: a scope-less Auto sheet freezes the guess it opened with, so a container
         // cascade that changes while the sheet is open must not move it — only the probe report may.
-        var cut = Render<TmSidePanelCascadeHost>(p => p
+        var cut = RenderWithoutViewportScope<TmSidePanelCascadeHost>(p => p
             .Add(x => x.ContainerContext, new TmLayoutContext(TmLayoutMode.Auto, TmLayoutMode.Mobile))
             .AddChildContent("Panel body"));
 

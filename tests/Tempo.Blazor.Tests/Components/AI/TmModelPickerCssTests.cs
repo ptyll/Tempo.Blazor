@@ -138,7 +138,7 @@ public sealed class TmModelPickerCssTests
     [Fact]
     public void ThePopupPaintsItsOwnSurface()
     {
-        var panel = RuleBlock(".tm-model-picker__panel");
+        var panel = RuleBlock(".tm-overlay-panel.tm-model-picker__panel");
 
         panel.Should().Contain("background",
             "the core overlay panel reset is transparent by design, so a panel that paints nothing shows the page through it");

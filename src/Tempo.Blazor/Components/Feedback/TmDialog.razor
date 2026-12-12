@@ -142,6 +142,15 @@
     [Parameter] public bool Show { get; set; }
 
     /// <summary>
+    /// Two-way notification for <c>@bind-Show</c>. Raised with <c>false</c> on dismissal
+    /// (Escape, overlay click, Cancel, swipe) BEFORE <see cref="OnResult"/>(false) /
+    /// <see cref="OnPromptResult"/>(null). OK and Prompt submit never raise it. Tempo never
+    /// assigns <see cref="Show"/> and never raises <c>ShowChanged(true)</c>.
+    /// <see cref="Busy"/> vetoes both. Unbound leaves today's behaviour byte-identical.
+    /// </summary>
+    [Parameter] public EventCallback<bool> ShowChanged { get; set; }
+
+    /// <summary>
     /// When true, the dialog is locked: Escape, overlay click and swipe dismiss no-op,
     /// Cancel is disabled, OK is loading, and <c>aria-busy="true"</c> is stamped on the
     /// focus-scope root (including while gated). Default false. The host still drops
@@ -699,6 +708,8 @@
             // sheet module already reset its inline height). One C# choke point.
             return;
         }
+
+        await ShowChanged.InvokeAsync(false);
 
         if (Type == DialogType.Prompt)
         {

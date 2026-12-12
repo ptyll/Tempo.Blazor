@@ -144,15 +144,20 @@ public sealed class DocumentEditorPhase5ReviewFixesTests : LocalizationTestBase
     [Fact]
     public void FrameRules_AreKeyedOffTheFrame_BecauseThePanelRootClassIsNotAppliedInASheet()
     {
-        // In sheet mode the core renders its own TmDrawer (.tm-overlay-panel-sheet): .tm-document-floating-panel is NOT on any element, the
-        // frame (.tm-document-floating-panel__frame) is. A rule that hangs off the panel root silently skips every phone.
+        // In sheet mode the core renders its own TmDrawer (.tm-overlay-panel-sheet): host Class lands on
+        // .tm-overlay-panel-sheet__content (OVERLAY-SHEET-CLASS), not the overlay root. Popover chrome
+        // stays on .tm-overlay-panel.tm-document-floating-panel. The frame is the DE-owned element in
+        // both modes, so kind-keyed rules hang off the frame.
         var css = FloatingCss();
         css.Should().NotContain(".tm-document-floating-panel[data-floating-kind");
         css.Should().NotContain(".tm-document-floating-panel .tm-");
 
-        var sheet = Render<TmDocumentFloatingPanel>(p => p.Add(x => x.IsOpen, true).Add(x => x.Title, "T").Add(x => x.Kind, "token")
+        var sheet = RenderWithViewport<TmDocumentFloatingPanel>(TmLayoutMode.Mobile, p => p.Add(x => x.IsOpen, true).Add(x => x.Title, "T").Add(x => x.Kind, "token")
             .Add(x => x.LayoutMode, TmLayoutMode.Mobile).AddChildContent("<p>B</p>"));
-        sheet.FindAll(".tm-document-floating-panel").Should().BeEmpty("the panel root class is not applied inside a sheet");
+        sheet.Find(".tm-overlay-panel-sheet__content.tm-document-floating-panel").Should().NotBeNull(
+            "OVERLAY-SHEET-CLASS: host Class lands on the sheet content");
+        sheet.FindAll(".tm-overlay-panel.tm-document-floating-panel").Should().BeEmpty(
+            "popover chrome does not ride the sheet drawer");
         sheet.Find(".tm-overlay-panel-sheet .tm-document-floating-panel__frame").GetAttribute("data-floating-kind").Should().Be("token");
 
         var popover = Render<TmDocumentFloatingPanel>(p => p.Add(x => x.IsOpen, true).Add(x => x.Title, "T").Add(x => x.Kind, "token")

@@ -2,6 +2,7 @@ using Bunit;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Tempo.Blazor.Abstractions.Layout;
 using Tempo.Blazor.Components.Feedback;
 using Tempo.Blazor.Components.Overlay;
 using Tempo.Blazor.Tests.Localization;
@@ -252,7 +253,7 @@ public class TmPopoverTests : LocalizationTestBase
     [Fact]
     public void MobilePresentationSheet_RendersInBottomDrawer_WithTitleAndDone()
     {
-        var cut = Render<TmPopover>(p => p
+        var cut = RenderWithViewport<TmPopover>(TmLayoutMode.Mobile, p => p
             .Add(x => x.Title, "Details")
             .Add(x => x.MobilePresentation, PanelPresentation.Sheet)
             .Add(x => x.TriggerContent, b => b.AddMarkupContent(0, "<button>Open</button>"))
@@ -263,7 +264,10 @@ public class TmPopoverTests : LocalizationTestBase
         cut.Find(".tm-overlay-panel-sheet__title").TextContent.Should().Be("Details");
         cut.Find(".tm-overlay-panel-sheet__done").TextContent.Trim().Should().Be("Done");
         cut.Find(".body-text").Should().NotBeNull();
-        cut.FindAll(".tm-popover__body").Should().BeEmpty();
+        cut.Find(".tm-overlay-panel-sheet__content.tm-popover__body").Should().NotBeNull(
+            "OVERLAY-SHEET-CLASS: host Class lands on the sheet content, not the drawer root");
+        cut.FindAll(".tm-overlay-panel.tm-popover__body").Should().BeEmpty(
+            "the sheet replaces the floating popover, it does not stack with it");
     }
 
     [Fact]

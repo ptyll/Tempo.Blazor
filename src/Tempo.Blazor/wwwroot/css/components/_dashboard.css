@@ -265,7 +265,7 @@
   position: relative;
 }
 
-.tm-dashboard-menu {
+.tm-overlay-panel.tm-dashboard-menu {
   /* 18rem keeps the longest built-in demo name ("Main Dashboard") and its row actions on one
      line; the popover also spans the trigger through MatchAnchorWidth, so shorter triggers
      never shrink the menu below this. */

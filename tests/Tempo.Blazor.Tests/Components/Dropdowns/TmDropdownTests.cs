@@ -2,6 +2,7 @@ using Bunit;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Tempo.Blazor.Abstractions.Layout;
 using Tempo.Blazor.Components.Dropdowns;
 using Tempo.Blazor.Components.Overlay;
 using Tempo.Blazor.Tests.Localization;
@@ -240,7 +241,7 @@ public class TmDropdownTests : LocalizationTestBase
     [Fact]
     public void MobilePresentationSheet_RendersInBottomDrawer_WithTitleAndDone()
     {
-        var cut = Render<TmDropdown>(p => p
+        var cut = RenderWithViewport<TmDropdown>(TmLayoutMode.Mobile, p => p
             .Add(c => c.Text, "Export")
             .Add(c => c.MobilePresentation, PanelPresentation.Sheet)
             .AddChildContent("<div class='menu-item'>CSV</div>"));
@@ -250,8 +251,10 @@ public class TmDropdownTests : LocalizationTestBase
         cut.Find(".tm-overlay-panel-sheet__title").TextContent.Should().Be("Export");
         cut.Find(".tm-overlay-panel-sheet__done").TextContent.Trim().Should().Be("Done");
         cut.Find(".menu-item").Should().NotBeNull();
-        // No floating popover in sheet mode.
-        cut.FindAll(".tm-dropdown-menu").Should().BeEmpty();
+        cut.Find(".tm-overlay-panel-sheet__content.tm-dropdown-menu").Should().NotBeNull(
+            "OVERLAY-SHEET-CLASS: host Class lands on the sheet content, not the drawer root");
+        cut.FindAll(".tm-overlay-panel.tm-dropdown-menu").Should().BeEmpty(
+            "the sheet replaces the floating popover, it does not stack with it");
     }
 
     [Fact]

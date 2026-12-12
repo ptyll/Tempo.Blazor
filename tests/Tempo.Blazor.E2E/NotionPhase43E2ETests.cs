@@ -93,7 +93,7 @@ public sealed class NotionPhase43E2ETests : NotionE2ETestBase
         Assert.AreEqual(1, await moveTo.CountAsync(), "Move to promises a dialog");
         await moveTo.ClickAsync();
 
-        var dialog = page.Locator(".tm-npsm-moveto[role='dialog']").First;
+        var dialog = page.Locator(".tm-overlay-panel[role='dialog']:has(.tm-npsm-moveto)").First;
         await dialog.WaitForAsync(Visible());
         Assert.IsFalse(string.IsNullOrWhiteSpace(await dialog.GetAttributeAsync("aria-label")), "the dialog is named");
         Assert.AreEqual(0, await page.Locator("[role='menu'] input, [role='menu'] [role='listbox'], [role='menu'] [role='combobox']").CountAsync(),
@@ -136,7 +136,7 @@ public sealed class NotionPhase43E2ETests : NotionE2ETestBase
         HookClientErrors(page);
         var menu = await OpenSettingsMenuAsync(page);
         await menu.Locator("button[role='menuitem'][aria-haspopup='dialog']").ClickAsync();
-        var dialog = page.Locator(".tm-npsm-moveto[role='dialog']").First;
+        var dialog = page.Locator(".tm-overlay-panel[role='dialog']:has(.tm-npsm-moveto)").First;
         await dialog.WaitForAsync(Visible());
 
         await page.Mouse.ClickAsync(8, 400);
@@ -154,7 +154,7 @@ public sealed class NotionPhase43E2ETests : NotionE2ETestBase
         HookClientErrors(page);
         var menu = await OpenSettingsMenuAsync(page);
         await menu.Locator("button[role='menuitem'][aria-haspopup='dialog']").ClickAsync();
-        var dialog = page.Locator(".tm-npsm-moveto[role='dialog']").First;
+        var dialog = page.Locator(".tm-overlay-panel[role='dialog']:has(.tm-npsm-moveto)").First;
         await dialog.WaitForAsync(Visible());
         var combobox = dialog.Locator("input[role='combobox']");
         await dialog.Locator("[role='listbox']").WaitForAsync(Visible());

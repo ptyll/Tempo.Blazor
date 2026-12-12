@@ -53,7 +53,7 @@ public class TmNotificationBellMobilePresentationTests : LocalizationTestBase
     [Fact]
     public void Bell_MobilePresentationSheet_RendersSheetWithLocalizedDefaultTitle()
     {
-        var cut = RenderBell(p => p.Add(x => x.MobilePresentation, PanelPresentation.Sheet));
+        var cut = RenderWithViewport<TmNotificationBell>(TmLayoutMode.Mobile, p => p.Add(x => x.MobilePresentation, PanelPresentation.Sheet));
 
         cut.Find(".tm-notification-bell__button").Click();
 
@@ -62,7 +62,9 @@ public class TmNotificationBellMobilePresentationTests : LocalizationTestBase
             "SheetTitle=null falls back to the localized TmNotificationBell_SheetTitle default");
         // The bell's own filter/mark-all actions stay reachable inside the sheet body.
         cut.Find(".tm-overlay-panel-sheet__content .tm-notification-bell__filter").Should().NotBeNull();
-        cut.FindAll(".tm-notification-bell__dropdown").Should().BeEmpty(
+        cut.Find(".tm-overlay-panel-sheet__content.tm-notification-bell__dropdown").Should().NotBeNull(
+            "OVERLAY-SHEET-CLASS: host Class lands on the sheet content, not the drawer root");
+        cut.FindAll(".tm-overlay-panel.tm-notification-bell__dropdown").Should().BeEmpty(
             "the sheet replaces the floating popover, it does not stack with it");
     }
 
@@ -105,7 +107,8 @@ public class TmNotificationBellMobilePresentationTests : LocalizationTestBase
         cut.Find(".tm-overlay-panel-sheet").Should().NotBeNull(
             "Auto resolves from the viewport scope: mobile → bottom sheet");
         cut.Find(".tm-overlay-panel-sheet__title").TextContent.Should().Be("Notifications");
-        cut.FindAll(".tm-notification-bell__dropdown").Should().BeEmpty();
+        cut.Find(".tm-overlay-panel-sheet__content.tm-notification-bell__dropdown").Should().NotBeNull();
+        cut.FindAll(".tm-overlay-panel.tm-notification-bell__dropdown").Should().BeEmpty();
     }
 
     private IRenderedComponent<TmNotificationBell> RenderBell(

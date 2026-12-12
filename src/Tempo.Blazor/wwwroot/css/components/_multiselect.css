@@ -152,7 +152,7 @@
 /* The popup is a TmOverlayPanel: position:fixed + z-index come from _overlay-panel.css and
    overlay.js writes top/left and width (Bottom + Start + 4px + MatchAnchorWidth replaces the old
    top:calc(100%+space-1);left:0;right:0). The panel lands in the browser top layer. */
-.tm-multiselect__popup {
+.tm-overlay-panel.tm-multiselect__popup {
     background: var(--tm-bg-surface);
     border: 1px solid var(--tm-border-color);
     border-radius: var(--tm-radius-md);

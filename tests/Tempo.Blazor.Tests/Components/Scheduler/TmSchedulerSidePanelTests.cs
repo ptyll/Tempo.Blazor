@@ -53,7 +53,7 @@ public class TmSchedulerSidePanelTests : LocalizationTestBase
     [Fact]
     public void SidePanel_Sheet_On_Tablet_And_Bottom_On_Mobile()
     {
-        var tablet = Render<TmScheduler>(p => p
+        var tablet = RenderWithViewport<TmScheduler>(TmLayoutMode.Tablet, p => p
             .Add(c => c.LayoutMode, TmLayoutMode.Tablet)
             .Add(c => c.CurrentDate, June)
             .Add(c => c.SidePanelOpen, true)
@@ -62,7 +62,7 @@ public class TmSchedulerSidePanelTests : LocalizationTestBase
         tablet.FindAll("aside.tm-side-panel--docked").Should().BeEmpty();
         tablet.Find(".tm-drawer").ClassList.Should().Contain("tm-drawer--right");
 
-        var mobile = Render<TmScheduler>(p => p
+        var mobile = RenderWithViewport<TmScheduler>(TmLayoutMode.Mobile, p => p
             .Add(c => c.LayoutMode, TmLayoutMode.Mobile)
             .Add(c => c.CurrentDate, June)
             .Add(c => c.SidePanelOpen, true)

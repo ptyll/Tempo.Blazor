@@ -21,7 +21,7 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── The frame ─────────────────────────────────────────────────────────────── */
-.tm-document-floating-panel {
+.tm-overlay-panel.tm-document-floating-panel {
     z-index: var(--tm-document-z-floating-ui);
     color: var(--tm-color-text);
     background: var(--tm-color-surface-elevated);
@@ -35,19 +35,19 @@
 
 /* The page layout form (a miniature, the size row, margins, columns, line numbers) is the tallest floating panel: it may use more of a tall window before its body scrolls (the core panel still caps it
    at the room its side of the anchor has). A modifier class on the panel ROOT (popover mode only: the sheet has its own cap), not a rule keyed off the kind attribute. */
-.tm-document-floating-panel--tall {
+.tm-overlay-panel.tm-document-floating-panel--tall {
     max-block-size: min(52rem, calc(100dvh - var(--tm-space-8)));
 }
 
-.tm-document-floating-panel--compact {
+.tm-overlay-panel.tm-document-floating-panel--compact {
     inline-size: min(22rem, calc(100vw - var(--tm-space-4)));
 }
 
-.tm-document-floating-panel--medium {
+.tm-overlay-panel.tm-document-floating-panel--medium {
     inline-size: min(26rem, calc(100vw - var(--tm-space-4)));
 }
 
-.tm-document-floating-panel--wide {
+.tm-overlay-panel.tm-document-floating-panel--wide {
     inline-size: min(46rem, calc(100vw - var(--tm-space-4)));
 }
 

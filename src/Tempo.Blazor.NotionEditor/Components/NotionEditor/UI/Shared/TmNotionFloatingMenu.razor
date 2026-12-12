@@ -23,14 +23,13 @@
                 InitialFocusSelector="@InitialFocusSelector"
                 SheetInitialFocusSelector="@SheetInitialFocusSelector"
                 CloseOnEscape="CloseOnEscape"
-                Class="@Class"
                 CloseOnOutsidePointerDown="true"
                 OnOpened="OnOpened"
                 OnDismissed="OnDismissed">
     @* The consumer class rides the body wrapper — the only surface rendered in BOTH the popover
-       and the sheet presentation (the core overlay never forwards Class onto the sheet content,
-       so passing it on the panel would style the popover only). E2E selectors and the scoped
-       card rules key off this wrapper. *@
+       and the sheet presentation. Overlay Class is not forwarded here: 8b puts host Class on
+       .tm-overlay-panel-sheet__content, which would double-apply popover chrome on a phone
+       sheet. E2E selectors and the scoped card rules key off this wrapper. *@
     <div class="tm-notion-floating-menu__body @Class">
         @* The sheet header carries the title (SheetTitle is always passed) — an inner copy would
            render it twice. *@

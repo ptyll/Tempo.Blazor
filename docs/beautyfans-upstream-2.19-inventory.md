@@ -127,7 +127,7 @@ Kód rozhodnutí sjednotit na `INPUT-OPTIONS-IMMEDIATE` (ADR-0008), ne nový ná
 
 ### 1. `Busy` na TmDialog, TmModal i TmDrawer
 
-**Aditivní (doporučeno):** `[Parameter] public bool Busy { get; set; }` default `false`. XML docs. Žádný `ShowChanged`. Host dál shazuje `Show`/`IsOpen`.
+**Aditivní (doporučeno):** `[Parameter] public bool Busy { get; set; }` default `false`. XML docs. Host dál vlastní `Show`/`IsOpen`. `ShowChanged` je samostatná aditivní notifikace ve 2.19 (`MODAL-SHOWCHANGED`) — jen dismissal `false`, Tempo `Show` nikdy nepřiřazuje.
 
 Kontrakt **OVERLAY-BUSY-CONTRACT** (součást `BF-2.19-UPSTREAM-API`; nikde jinde neexistuje — inlinovat sem):
 
@@ -148,9 +148,9 @@ Kontrakt **OVERLAY-BUSY-CONTRACT** (součást `BF-2.19-UPSTREAM-API`; nikde jind
 - Hosty můžou dál poslat `CloseOnEscape=false`; Busy to zaručí i bez toho.
 - JS (`tm-focus-trap.js` `escHandler`, **až po** `modalOwnsEscape` / `ownsEscape`): `if (element.getAttribute('aria-busy')==='true'){ e.preventDefault(); e.tmEscapeHandled=true; return; }` — **nikdy** `invokeMethodAsync`. Jen kořen pasti. `CloseOnEscape=false` → `escHandler` null, nic se neclaimuje.
 
-**Breaking varianta (zamítnuto):** `Busy` default `true`, nebo `@bind-Show` / `ShowChanged` který overlay zavře sám, nebo JS-only veto bez C# choke pointu.
+**Breaking varianta (zamítnuto):** `Busy` default `true`, nebo `ShowChanged` který overlay **přiřadí** `Show=false` (Tempo `Show` nikdy nepřiřazuje), nebo JS-only veto bez C# choke pointu.
 
-**Zamítnuto pojmenovaně:** trap Escape lock čistě z **host** `aria-busy` **před** Tempo Busy; `ShowChanged` / `@bind-Show`.
+**Zamítnuto pojmenovaně:** trap Escape lock čistě z **host** `aria-busy` **před** Tempo Busy. `ShowChanged` / `@bind-Show` **superseded ve 2.19** — dismissal-only notifikace, host pořád vlastní `Show`.
 
 Breaking/Migration (aditivní cesta, dokumentovat): host, který dnes splatuje `aria-busy` přes DialogAttributes, musí přejít na `Busy` (reserved name warning na TmDialog/TmModal; TmDrawer last-write bez warningu).
 

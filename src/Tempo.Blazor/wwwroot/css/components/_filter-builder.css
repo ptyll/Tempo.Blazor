@@ -1,7 +1,7 @@
 .tm-filter-builder { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tm-space-2); }
 /* Popover/Auto open the picker through TmOverlayPanel. The panel owns position and stacking;
    this class owns only the surface, so the zero-specificity overlay reset cannot win it. */
-.tm-filter-builder-panel {
+.tm-overlay-panel.tm-filter-builder-panel {
   background: var(--tm-bg-surface);
   border: 1px solid var(--tm-border-color);
   border-radius: var(--tm-radius-md);

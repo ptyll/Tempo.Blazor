@@ -1,4 +1,5 @@
 @page "/modal-dialog"
+@implements IDisposable
 @inject ITmLocalizer Loc
 @inject NavigationManager Nav
 @using Tempo.Blazor.Components.Feedback
@@ -298,6 +299,27 @@
     </div>
 </section>
 
+<!-- 2.19 @bind-Show + late InitialFocusSelector (Fáze 8b). -->
+<section class="demo-section" data-testid="bind-show-section">
+    <h2 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">@Loc["TmDemo_BindShowSection"]</h2>
+    <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_BindShowLead"]</p>
+    <div class="flex flex-wrap gap-3">
+        <TmButton OnClick="() => _showBindShowModal = true" Variant="ButtonVariant.Primary" data-testid="open-bind-show-modal">
+            @Loc["TmDemo_OpenBindShowModal"]
+        </TmButton>
+    </div>
+</section>
+
+<section class="demo-section" data-testid="late-field-section">
+    <h2 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">@Loc["TmDemo_LateFieldSection"]</h2>
+    <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_LateFieldLead"]</p>
+    <div class="flex flex-wrap gap-3">
+        <TmButton OnClick="OpenLateFieldDialog" Variant="ButtonVariant.Secondary" data-testid="open-late-field-dialog">
+            @Loc["TmDemo_OpenLateFieldDialog"]
+        </TmButton>
+    </div>
+</section>
+
 <!-- Drawer hosting a dialog (2.17 Fáze 11): the dialog's focus trap covers the drawer underneath —
      Tab stays in the dialog and Escape peels one layer at a time (dialog first, drawer stays). -->
 <section class="demo-section" data-testid="drawer-dialog-section">
@@ -468,7 +490,7 @@
           CancelButtonVariant="ButtonVariant.OutlineSecondary"
           OnResult="OnConfirmResult" />
 
-<!-- Host-controlled confirm: OnResult is recorded, Show is NOT reset (TmDialog has no ShowChanged). -->
+<!-- Host-controlled confirm: OnResult is recorded, Show is NOT reset (intentionally unbound so ShowChanged does not auto-close). -->
 <TmDialog Show="_showStickyConfirm"
           Type="DialogType.Confirm"
           Title="Sticky confirm"
@@ -632,6 +654,25 @@
     <button type="button" data-autofocus class="tm-btn tm-btn-secondary" data-testid="selector-dialog-field">
         @Loc["TmDemo_SelectorDialogField"]
     </button>
+</TmDialog>
+
+<TmModal @bind-Show="_showBindShowModal"
+         Title="@Loc["TmDemo_BindShowModalTitle"]">
+    <p data-testid="bind-show-modal-body">@Loc["TmDemo_BindShowModalBody"]</p>
+</TmModal>
+
+<TmDialog Show="_showLateFieldDialog"
+          Type="DialogType.Custom"
+          Title="@Loc["TmDemo_LateFieldDialogTitle"]"
+          InitialFocusSelector="[data-testid='late-field-dialog-field']"
+          OnResult="_ => CloseLateFieldDialog()">
+    <p class="mb-3">@Loc["TmDemo_LateFieldDialogBody"]</p>
+    @if (_lateFieldVisible)
+    {
+        <button type="button" class="tm-btn tm-btn-secondary" data-testid="late-field-dialog-field">
+            @Loc["TmDemo_LateFieldDialogField"]
+        </button>
+    }
 </TmDialog>
 
 <!-- Drawer hosting a dialog (Fáze 11): the dialog's trap covers the drawer's; Escape peels the
@@ -799,6 +840,10 @@
     private bool _showLayeredDialog;
     private bool _showLayeredRowDialog;
     private bool _showSelectorDialog;
+    private bool _showBindShowModal;
+    private bool _showLateFieldDialog;
+    private bool _lateFieldVisible;
+    private CancellationTokenSource? _lateFieldCts;
     private bool _layeredRowVisible = true;
     private int _layeredRowVersion;
     // Drawer hosting a dialog (Fáze 11)
@@ -901,6 +946,44 @@
     {
         _showLayeredRowDialog = true;
         _layeredRowVisible = false;
+    }
+
+    private void OpenLateFieldDialog()
+    {
+        _lateFieldCts?.Cancel();
+        _lateFieldCts?.Dispose();
+        _lateFieldCts = new CancellationTokenSource();
+        var token = _lateFieldCts.Token;
+        _lateFieldVisible = false;
+        _showLateFieldDialog = true;
+        _ = RevealLateFieldAsync(token);
+    }
+
+    private async Task RevealLateFieldAsync(CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(250, token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _lateFieldVisible = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void CloseLateFieldDialog()
+    {
+        _lateFieldCts?.Cancel();
+        _showLateFieldDialog = false;
+        _lateFieldVisible = false;
     }
 
     /// <summary>
@@ -1035,5 +1118,12 @@
     {
         _showPrompt = false;
         _promptResult = result;
+    }
+
+    public void Dispose()
+    {
+        _lateFieldCts?.Cancel();
+        _lateFieldCts?.Dispose();
+        _lateFieldCts = null;
     }
 }

@@ -39,7 +39,12 @@ public class TmSplitButtonMobilePresentationTests : LocalizationTestBase
     [Fact]
     public void SplitButton_MobilePresentationSheet_RendersSheetWithLocalizedDefaultTitle()
     {
-        var cut = RenderSplitButton(p => p.Add(x => x.MobilePresentation, PanelPresentation.Sheet));
+        var cut = RenderWithViewport<TmSplitButton>(TmLayoutMode.Mobile, p =>
+        {
+            p.Add(x => x.Text, "Save");
+            p.AddChildContent("<button role='menuitem'>Save as Draft</button>");
+            p.Add(x => x.MobilePresentation, PanelPresentation.Sheet);
+        });
 
         cut.Find(".tm-split-button__toggle").Click();
 
@@ -48,7 +53,9 @@ public class TmSplitButtonMobilePresentationTests : LocalizationTestBase
             "SheetTitle=null falls back to the localized TmSplitButton_SheetTitle default");
         // The menu role survives the popover→sheet switch on the content wrapper.
         cut.Find(".tm-overlay-panel-sheet__content[role='menu']").Should().NotBeNull();
-        cut.FindAll(".tm-split-button__dropdown").Should().BeEmpty(
+        cut.Find(".tm-overlay-panel-sheet__content.tm-split-button__dropdown").Should().NotBeNull(
+            "OVERLAY-SHEET-CLASS: host Class lands on the sheet content, not the drawer root");
+        cut.FindAll(".tm-overlay-panel.tm-split-button__dropdown").Should().BeEmpty(
             "the sheet replaces the floating popover, it does not stack with it");
     }
 
@@ -94,7 +101,8 @@ public class TmSplitButtonMobilePresentationTests : LocalizationTestBase
         cut.Find(".tm-overlay-panel-sheet").Should().NotBeNull(
             "Auto resolves from the viewport scope: mobile → bottom sheet");
         cut.Find(".tm-overlay-panel-sheet__title").TextContent.Should().Be("More actions");
-        cut.FindAll(".tm-split-button__dropdown").Should().BeEmpty();
+        cut.Find(".tm-overlay-panel-sheet__content.tm-split-button__dropdown").Should().NotBeNull();
+        cut.FindAll(".tm-overlay-panel.tm-split-button__dropdown").Should().BeEmpty();
     }
 
     private IRenderedComponent<TmSplitButton> RenderSplitButton(

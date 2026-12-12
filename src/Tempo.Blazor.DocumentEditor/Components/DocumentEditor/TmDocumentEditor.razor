@@ -22,9 +22,10 @@
 <LayoutContent Context="lay">
 @{ ApplyLayout(lay.Resolved); _inspectorContext = ResolveInspectorContext(); }
 @* A forced LayoutMode is a decision about the whole editor, so the viewport-level surfaces inside it (the floating root, the ribbon
-   panels, the dialogs) follow it too: they read the viewport scope, which a forced mode fills. With Auto nothing is cascaded and
-   they resolve the real viewport themselves. *@
-<CascadingValue TValue="TmLayoutContext" Name="@TmLayoutScopes.Viewport" Value="ForcedViewport" IsFixed="false">
+   panels, the dialogs) follow it too: they read the viewport scope, which a forced mode fills. With Auto the incoming viewport is
+   passed through — a null named cascade would shadow an ancestor (the app observer, a test Desktop cascade) and leave inner Auto
+   overlays unmounted until their own probe. *@
+<CascadingValue TValue="TmLayoutContext" Name="@TmLayoutScopes.Viewport" Value="CascadedViewport" IsFixed="false">
 <CascadingValue Value="_reasonCoordinator" IsFixed="true">
 <div @ref="_rootElement"
      class="@RootClass"

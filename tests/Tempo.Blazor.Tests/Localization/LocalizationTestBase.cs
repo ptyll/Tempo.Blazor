@@ -1,6 +1,9 @@
 using Bunit;
+using Bunit.Rendering;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json;
+using Tempo.Blazor.Abstractions.Layout;
 using Tempo.Blazor.Components.DocumentEditor;
 using Tempo.Blazor.DocumentEditor.Models;
 using Tempo.Blazor.DocumentEditor.Services;
@@ -9,6 +12,9 @@ using Tempo.Blazor.Services;
 
 namespace Tempo.Blazor.Tests.Localization;
 
+/// <summary>
+/// bUnit fixture with English <see cref="ITmLocalizer"/>, loose JSInterop, and a test-only
+/// Desktop viewport cascade so Auto overlays do not wait on an unanswered probe.
 /// </summary>
 public abstract class LocalizationTestBase : BunitContext
 {
@@ -30,6 +36,17 @@ public abstract class LocalizationTestBase : BunitContext
     private JSRuntimeInvocationHandler<string?>? _documentCanvasGetClipboardDebugSnapshotJson;
 
     protected LocalizationTestBase()
+        : this(cascadeDesktopViewport: true)
+    {
+    }
+
+    /// <summary>
+    /// Test-only Desktop viewport cascade so Auto overlays do not wait on an unanswered
+    /// probe (OVERLAY-AUTO-NO-POPOVER-FLASH). Pass <paramref name="cascadeDesktopViewport"/>
+    /// false for no-scope / probe-contract classes. Mixed classes keep the cascade and wrap
+    /// individual tests with <see cref="RenderWithoutViewportScope"/>.
+    /// </summary>
+    protected LocalizationTestBase(bool cascadeDesktopViewport)
     {
         Services.AddSingleton<ITmLocalizer>(BuildEnglishLocalizer());
         Services.AddSingleton<Tempo.Blazor.AI.Markdown.AiMarkdownRenderer>();
@@ -45,6 +62,64 @@ public abstract class LocalizationTestBase : BunitContext
         DefaultWaitTimeout = TimeSpan.FromSeconds(5);
         JSInterop.SetupVoid("tmColorPicker.registerEscape", _ => true).SetVoidResult();
         JSInterop.SetupVoid("tmColorPicker.unregister", _ => true).SetVoidResult();
+        if (cascadeDesktopViewport)
+        {
+            RenderTree.TryAdd<CascadingValue<TmLayoutContext>>(p => p
+                .Add(c => c.Name, TmLayoutScopes.Viewport)
+                .Add(c => c.Value, new TmLayoutContext(TmLayoutMode.Auto, TmLayoutMode.Desktop)));
+        }
+    }
+
+    /// <summary>
+    /// Overrides the test-only Desktop viewport cascade so Auto overlays see
+    /// <c>Viewport == null</c> (unmounted panel / mounted probe).
+    /// </summary>
+    protected IRenderedComponent<ContainerFragment> RenderWithoutViewportScope(RenderFragment child) =>
+        Render(builder =>
+        {
+            builder.OpenComponent<CascadingValue<TmLayoutContext>>(0);
+            builder.AddAttribute(1, "Name", TmLayoutScopes.Viewport);
+            builder.AddAttribute(2, "Value", (TmLayoutContext?)null);
+            builder.AddAttribute(3, "ChildContent", child);
+            builder.CloseComponent();
+        });
+
+    /// <summary>
+    /// Same as <see cref="RenderWithoutViewportScope(RenderFragment)"/> for a typed component
+    /// (null named Viewport shadows the Desktop cascade).
+    /// </summary>
+    protected IRenderedComponent<TComponent> RenderWithoutViewportScope<TComponent>(
+        Action<ComponentParameterCollectionBuilder<TComponent>>? parameterBuilder = null)
+        where TComponent : IComponent
+    {
+        var wrap = Render<CascadingValue<TmLayoutContext>>(p => p
+            .Add(c => c.Name, TmLayoutScopes.Viewport)
+            .Add(c => c.Value, (TmLayoutContext?)null)
+            .Add<TComponent>(c => c.ChildContent, inner =>
+            {
+                parameterBuilder?.Invoke(inner);
+            }));
+        return wrap.FindComponent<TComponent>();
+    }
+
+    /// <summary>
+    /// Shadows the test-only Desktop cascade with an explicit named Viewport so Auto
+    /// overlays resolve as a sheet (or popover) without waiting on a probe.
+    /// </summary>
+    protected IRenderedComponent<TComponent> RenderWithViewport<TComponent>(
+        TmLayoutMode resolved,
+        Action<ComponentParameterCollectionBuilder<TComponent>>? parameterBuilder = null)
+        where TComponent : IComponent
+    {
+        var wrap = Render<CascadingValue<TmLayoutContext>>(p => p
+            .Add(c => c.Name, TmLayoutScopes.Viewport)
+            .Add(c => c.Value, new TmLayoutContext(TmLayoutMode.Auto, resolved))
+            .Add(c => c.IsFixed, true)
+            .Add<TComponent>(c => c.ChildContent, inner =>
+            {
+                parameterBuilder?.Invoke(inner);
+            }));
+        return wrap.FindComponent<TComponent>();
     }
 
     /// <summary>

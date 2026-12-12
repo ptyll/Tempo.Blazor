@@ -56,7 +56,7 @@
 /* The dropdown is a TmOverlayPanel: position:fixed + z-index come from _overlay-panel.css and
    overlay.js writes top/left (Bottom + End + 8px replaces top:calc(100%+0.5rem);right:0). The
    panel lands in the browser top layer. */
-.tm-notification-bell__dropdown {
+.tm-overlay-panel.tm-notification-bell__dropdown {
     width: 360px;
     max-width: calc(100vw - 2rem);
     background: var(--tm-bg-surface);
@@ -241,8 +241,8 @@
 }
 
 /* Dark mode */
-[data-theme="dark"] .tm-notification-bell__dropdown,
-.tm-dark .tm-notification-bell__dropdown {
+[data-theme="dark"] .tm-overlay-panel.tm-notification-bell__dropdown,
+.tm-dark .tm-overlay-panel.tm-notification-bell__dropdown {
     background: var(--tm-color-surface, #1e293b);
     border-color: rgba(255,255,255,0.1);
 }

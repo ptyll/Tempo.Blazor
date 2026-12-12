@@ -398,7 +398,7 @@ public class TmMobileActionBarTests : LocalizationTestBase
     {
         // The More menu composes TmOverlayPanel: on a mobile layout it presents as the F3
         // bottom sheet (TmDrawer), never a hand-rolled copy.
-        var cut = Render<TmMobileActionBar>(p => p
+        var cut = RenderWithViewport<TmMobileActionBar>(TmLayoutMode.Mobile, p => p
             .Add(x => x.LayoutMode, TmLayoutMode.Mobile)
             .Add(x => x.Items, Actions("One", "Two", "Three", "Four")));
 
@@ -754,7 +754,7 @@ public class TmMobileActionBarTests : LocalizationTestBase
     {
         // No viewport cascade: the panel resolves to its InitialMode (mobile) and presents as the
         // bottom sheet — the exact surface where the round-2 probe found the stale value.
-        var cut = Render<TmMobileActionBar>(p => p
+        var cut = RenderWithViewport<TmMobileActionBar>(TmLayoutMode.Mobile, p => p
             .Add(x => x.LayoutMode, TmLayoutMode.Mobile)
             .Add(x => x.Items, Actions("One", "Two", "Three", "Four")));
 
@@ -772,7 +772,7 @@ public class TmMobileActionBarTests : LocalizationTestBase
     [Fact]
     public void AriaExpanded_ResetsToFalse_AfterSheetDone()
     {
-        var cut = Render<TmMobileActionBar>(p => p
+        var cut = RenderWithViewport<TmMobileActionBar>(TmLayoutMode.Mobile, p => p
             .Add(x => x.LayoutMode, TmLayoutMode.Mobile)
             .Add(x => x.Items, Actions("One", "Two", "Three", "Four")));
 

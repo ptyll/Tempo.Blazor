@@ -67,6 +67,14 @@ public sealed class OverlayA11yPhase3WasmE2ETests : WasmTestBase
     [TestMethod]
     public async Task RestoreFocusMultiId_FirstLiveIdWins_390()
         => await OverlayA11yPhase3Smoke.RunMultiIdAsync(this, 390, 844, "wasm-restore-multi-id-390");
+
+    [TestMethod]
+    public async Task LateFieldDialog_MovesFocusOnceTheFieldAppears_1440()
+        => await OverlayA11yPhase3Smoke.RunLateFieldAsync(this, 1440, 1000, "wasm-late-field-1440");
+
+    [TestMethod]
+    public async Task NoScopeDropdownAuto_At390_NeverMountsAPopover()
+        => await OverlayA11yPhase3Smoke.RunAutoNoPopoverFlashAsync(this, "wasm-auto-no-popover-390");
 }
 
 /// <summary>The same Fáze 3 overlay a11y contract on the Server demo (:7107).</summary>
@@ -85,6 +93,14 @@ public sealed class OverlayA11yPhase3ServerE2ETests : ServerTestBase
     [TestMethod]
     public async Task RestoreFocusMultiId_FirstLiveIdWins()
         => await OverlayA11yPhase3Smoke.RunMultiIdAsync(this, 1440, 1000, "server-restore-multi-id-1440");
+
+    [TestMethod]
+    public async Task LateFieldDialog_MovesFocusOnceTheFieldAppears()
+        => await OverlayA11yPhase3Smoke.RunLateFieldAsync(this, 1440, 1000, "server-late-field-1440");
+
+    [TestMethod]
+    public async Task NoScopeDropdownAuto_At390_NeverMountsAPopover()
+        => await OverlayA11yPhase3Smoke.RunAutoNoPopoverFlashAsync(this, "server-auto-no-popover-390");
 }
 
 /// <summary>The same Fáze 3 overlay a11y contract on the InteractiveAuto demo (:7108).</summary>
@@ -103,6 +119,14 @@ public sealed class OverlayA11yPhase3InteractiveAutoE2ETests : InteractiveAutoTe
     [TestMethod]
     public async Task RestoreFocusMultiId_FirstLiveIdWins()
         => await OverlayA11yPhase3Smoke.RunMultiIdAsync(this, 1440, 1000, "auto-restore-multi-id-1440");
+
+    [TestMethod]
+    public async Task LateFieldDialog_MovesFocusOnceTheFieldAppears()
+        => await OverlayA11yPhase3Smoke.RunLateFieldAsync(this, 1440, 1000, "auto-late-field-1440");
+
+    [TestMethod]
+    public async Task NoScopeDropdownAuto_At390_NeverMountsAPopover()
+        => await OverlayA11yPhase3Smoke.RunAutoNoPopoverFlashAsync(this, "auto-auto-no-popover-390");
 }
 
 internal static class OverlayA11yPhase3Smoke
@@ -353,6 +377,103 @@ internal static class OverlayA11yPhase3Smoke
                 new PageWaitForFunctionOptions { Timeout = 15_000 });
 
             await ShotPairAsync(test, page, shotName);
+        }
+        finally
+        {
+            await page.Context.CloseAsync();
+        }
+    }
+
+    public static async Task RunLateFieldAsync(PlaywrightTestBase test, int width, int height, string shotName)
+    {
+        var page = await OpenPageAsync(test, width, height);
+        try
+        {
+            var opener = page.GetByTestId("open-late-field-dialog");
+            await opener.ScrollIntoViewIfNeededAsync();
+            await opener.ClickAsync();
+
+            var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Rename" });
+            await dialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+            await PlaywrightTestBase.WaitForLayoutToSettleAsync(page, "[role='dialog'], [role='alertdialog']");
+
+            var field = page.GetByTestId("late-field-dialog-field");
+            await field.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+            await page.WaitForFunctionAsync(
+                "() => document.activeElement && document.activeElement.getAttribute('data-testid') === 'late-field-dialog-field'",
+                null,
+                new PageWaitForFunctionOptions { Timeout = 15_000 });
+
+            var violations = await RunAxeOnDialogAsync(page);
+            Assert.AreEqual(0, violations.Length,
+                $"late-field dialog must pass aria-dialog-name / aria-allowed-attr: {string.Join(" | ", violations)}");
+            await ShotPairAsync(test, page, shotName);
+        }
+        finally
+        {
+            await page.Context.CloseAsync();
+        }
+    }
+
+    public static async Task RunAutoNoPopoverFlashAsync(PlaywrightTestBase test, string shotName)
+    {
+        var context = await test.CreateContextAsync(new BrowserNewContextOptions
+        {
+            HasTouch = true,
+            IsMobile = true,
+            ViewportSize = new ViewportSize { Width = 390, Height = 844 },
+            Locale = "en-US",
+            IgnoreHTTPSErrors = true,
+        });
+        await context.AddInitScriptAsync(
+            """
+            localStorage.setItem('tm-demo-culture', 'en');
+            document.cookie = 'tm-demo-culture=en;path=/;max-age=31536000;samesite=lax';
+            window.__tmOverlayMounts = [];
+            const start = () => {
+                if (window.__tmOverlayMountObserver || !document.documentElement) return;
+                const mo = new MutationObserver(records => {
+                    for (const rec of records) {
+                        for (const node of rec.addedNodes) {
+                            if (!(node instanceof Element)) continue;
+                            if (node.matches?.('.tm-overlay-panel') || node.querySelector?.('.tm-overlay-panel')) {
+                                window.__tmOverlayMounts.push(Date.now());
+                            }
+                        }
+                    }
+                });
+                mo.observe(document.documentElement, { childList: true, subtree: true });
+                window.__tmOverlayMountObserver = mo;
+            };
+            if (document.documentElement) start();
+            else document.addEventListener('DOMContentLoaded', start);
+            """);
+        var page = await context.NewPageAsync();
+        try
+        {
+            // NoScopeLayout has no viewport scope: Auto must wait for the probe instead of
+            // flashing InitialMode (desktop popover). Dashboard under MainLayout cannot prove that.
+            await test.GotoAppReadyAsync(page, $"{test.AppBaseUrl}/overlay-no-scope");
+            var trigger = page.Locator("[data-testid='noscope-dropdown'] .tm-dropdown-trigger");
+            await trigger.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 30_000 });
+            await page.EvaluateAsync("() => { window.__tmOverlayMounts = []; }");
+            await trigger.ScrollIntoViewIfNeededAsync();
+            await trigger.TapAsync();
+
+            var sheet = page.Locator(".tm-overlay-panel-sheet");
+            await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+            await PlaywrightTestBase.WaitForLayoutToSettleAsync(page, ".tm-overlay-panel-sheet");
+
+            var popoverMounts = await page.EvaluateAsync<int>("() => (window.__tmOverlayMounts || []).length");
+            Assert.AreEqual(0, popoverMounts,
+                "Auto at 390×844 on /overlay-no-scope must never mount .tm-overlay-panel (OVERLAY-AUTO-NO-POPOVER-FLASH)");
+            Assert.AreEqual(0, await page.Locator(".tm-overlay-panel").CountAsync());
+
+            var violations = await RunAxeOnDialogAsync(page);
+            Assert.AreEqual(0, violations.Length,
+                $"noscope Auto dropdown sheet must pass aria-dialog-name / aria-allowed-attr: {string.Join(" | ", violations)}");
+            // NoScopeLayout has no theme-toggle; light evidence is enough for this probe-path.
+            await ShotAsync(test, page, shotName);
         }
         finally
         {

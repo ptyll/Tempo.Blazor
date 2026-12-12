@@ -71,7 +71,7 @@
 
 /* ---------- the surface ---------- */
 
-.tm-facet-filter__panel {
+.tm-overlay-panel.tm-facet-filter__panel {
   /* A column so the heading and the footer stay put while the group list scrolls: overlay.js caps
      the panel at the room available (`ConstrainHeight`), and a block panel would scroll the footer
      out of reach instead of the body. */

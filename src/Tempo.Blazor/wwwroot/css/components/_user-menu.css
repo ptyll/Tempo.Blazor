@@ -46,10 +46,10 @@
 
 /* ── Popup (a TmOverlayPanel in the top layer) ─────────── */
 
-/* Sizing only: the reset (position/inset/padding) belongs to _overlay-panel.css, and the layout
-   lives on .tm-user-menu__body because the mobile sheet drops this class (the panel renders as
-   the drawer's content wrapper instead). */
-.tm-user-menu__panel {
+/* Popover chrome is scoped to .tm-overlay-panel.tm-user-menu__panel so a sheet that puts
+   the host Class on .tm-overlay-panel-sheet__content does not inherit popover border/shadow.
+   Inner layout still lives on .tm-user-menu__body. */
+.tm-overlay-panel.tm-user-menu__panel {
     min-width: 16rem;
     max-width: 20rem;
     /* ConstrainHeight (TmOverlayPanel) caps the height at the room on the resolved side; the
@@ -196,7 +196,7 @@
         box-shadow: none;
     }
 
-    .tm-user-menu__panel {
+    .tm-overlay-panel.tm-user-menu__panel {
         border-color: CanvasText;
     }
 

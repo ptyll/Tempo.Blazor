@@ -345,7 +345,7 @@
   background: var(--tm-surface-secondary);
 }
 
-.tm-mvl-group-dropdown {
+.tm-overlay-panel.tm-mvl-group-dropdown {
   /* Chrome only — the panel is a top-layer popover positioned by overlay.js (position:fixed);
      anchoring declarations (position/inset/margin/z-index) here would fight that contract. */
   min-width: 12rem;

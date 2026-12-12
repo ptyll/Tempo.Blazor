@@ -24,7 +24,8 @@ public class ViewportProbeTests : LocalizationTestBase
 {
     private const string ObserverModule = "./_content/Tempo.Blazor/js/layout-observer.js";
 
-    public ViewportProbeTests() => OverlayLayout.ResetHint();
+    public ViewportProbeTests() : base(cascadeDesktopViewport: false)
+        => OverlayLayout.ResetHint();
 
     [Fact]
     public void Modal_WithNoScope_RendersTheProbeAsAComponent_AndObservesTheViewport()

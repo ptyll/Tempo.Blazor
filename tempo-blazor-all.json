@@ -9925,7 +9925,7 @@
             },
             {
               "name": "Auto",
-              "description": "Follows the viewport scope: a bottom sheet on a mobile viewport, the anchored popover otherwise. With no viewport scope the first frame renders InitialMode."
+              "description": "Follows the viewport scope: a bottom sheet on a mobile viewport, the anchored popover otherwise. With no viewport scope the panel stays unmounted until the first probe measurement or a 200 ms fallback to InitialMode, so Auto never flashes the guessed presentation."
             }
           ],
           "usageExample": "<TmDropdown Text=\"Export\" MobilePresentation=\"PanelPresentation.Auto\">…</TmDropdown>"
@@ -17492,6 +17492,12 @@
               "isRequired": false
             },
             {
+              "name": "ShowChanged",
+              "type": "EventCallback<bool>",
+              "isRequired": false,
+              "description": "Two-way notification for @bind-Show. Tempo never assigns Show. Invoked with false only on dismissal (overlay / Escape / Cancel / swipe), before OnResult(false) / OnPromptResult(null). OK and Prompt submit never raise it. Busy vetoes both. Unbound, the 2.18 DOM is byte-identical. Tempo never raises ShowChanged(true)."
+            },
+            {
               "name": "Title",
               "type": "string",
               "isRequired": false,
@@ -17624,7 +17630,7 @@
               "name": "InitialFocusSelector",
               "type": "string?",
               "isRequired": false,
-              "description": "A CSS selector resolved inside the scope for the element that receives focus on activation — e.g. the first [role='menuitem'] of a menu sheet. An explicit InitialFocusTarget or InitialFocusTargetId wins; without any of the three, focus falls back to the first focusable (since 2.9.1)."
+              "description": "A CSS selector resolved inside the scope for the element that receives focus on activation — e.g. the first [role='menuitem'] of a menu sheet. An explicit InitialFocusTarget or InitialFocusTargetId wins; without any of the three, focus falls back to the first focusable (since 2.9.1). A match missing at activate is retried for 1000 ms (MutationObserver on the trap root) while focus is still on that fallback; Busy park skips the wait and a later Busy drop does not resume it."
             },
             {
               "name": "InitialFocusTarget",
@@ -17910,6 +17916,12 @@
               "type": "bool",
               "isRequired": false,
               "default": "true"
+            },
+            {
+              "name": "ShowChanged",
+              "type": "EventCallback<bool>",
+              "isRequired": false,
+              "description": "Two-way notification for @bind-Show. Tempo never assigns Show. Invoked with false only on dismissal (× / overlay / Escape / Cancel / swipe), before OnClose. OK never raises it. Busy vetoes both. Unbound, the 2.18 DOM is byte-identical. Tempo never raises ShowChanged(true)."
             },
             {
               "name": "ShowCloseButton",
@@ -29953,7 +29965,7 @@
               "name": "Class",
               "type": "string?",
               "isRequired": false,
-              "description": "Additional CSS class(es) for the panel element — components pass their own panel class here."
+              "description": "Additional CSS class(es) for the panel. On a popover they land on the panel root; on a sheet they land on .tm-overlay-panel-sheet__content, not the drawer root."
             },
             {
               "name": "CloseOnEscape",
@@ -30000,7 +30012,7 @@
               "name": "InitialFocusSelector",
               "type": "string?",
               "isRequired": false,
-              "description": "CSS selector of the element a trapped desktop popover focuses first. Null keeps the first focusable."
+              "description": "CSS selector of the element a trapped desktop popover focuses first. Null keeps the first focusable. A match missing at activate is retried for 1000 ms (MutationObserver on the trap root) while focus is still on the fallback; an explicit target id wins and Busy park skips the wait."
             },
             {
               "name": "InitialMode",
@@ -40113,6 +40125,10 @@
         },
         {
           "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-editor-shell.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-focus-trap.initial-focus-late-target.test.mjs",
           "kind": "JavaScript"
         },
         {

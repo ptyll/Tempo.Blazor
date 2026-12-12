@@ -75,37 +75,44 @@ public sealed class OverlayMobilePresentationE2ETests : WasmTestBase
     public async Task Dropdown_AtDesktopWidths_OpensAsAnchoredPopover(int width, int height)
     {
         var page = await OpenOverlayPageAsync(width, height);
+        try
+        {
+            var trigger = page.Locator("[data-testid='overlay-mobile-dropdown'] .tm-dropdown-trigger");
+            await trigger.ScrollIntoViewIfNeededAsync();
+            await trigger.ClickAsync();
 
-        var trigger = page.Locator("[data-testid='overlay-mobile-dropdown'] .tm-dropdown-trigger");
-        await trigger.ScrollIntoViewIfNeededAsync();
-        await trigger.ClickAsync();
+            var menu = page.Locator("[data-testid='overlay-mobile-dropdown'] .tm-dropdown-menu");
+            await menu.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
 
-        var menu = page.Locator("[data-testid='overlay-mobile-dropdown'] .tm-dropdown-menu");
-        await menu.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
+            // Popover contract: a live top-layer panel anchored below the trigger, no sheet anywhere.
+            Assert.IsTrue(await menu.EvaluateAsync<bool>("el => el.matches(':popover-open')"),
+                "at desktop widths the menu must stay a top-layer popover");
+            Assert.AreEqual(0, await page.Locator(".tm-overlay-panel-sheet").CountAsync(),
+                "no sheet may render at desktop widths");
 
-        // Popover contract: a live top-layer panel anchored below the trigger, no sheet anywhere.
-        Assert.IsTrue(await menu.EvaluateAsync<bool>("el => el.matches(':popover-open')"),
-            "at desktop widths the menu must stay a top-layer popover");
-        Assert.AreEqual(0, await page.Locator(".tm-overlay-panel-sheet").CountAsync(),
-            "no sheet may render at desktop widths");
+            var triggerBox = await trigger.BoundingBoxAsync();
+            var menuBox = await menu.BoundingBoxAsync();
+            Assert.IsNotNull(triggerBox);
+            Assert.IsNotNull(menuBox);
+            Assert.IsTrue(menuBox!.Y >= triggerBox!.Y + triggerBox.Height - 1,
+                $"the popover must sit at/below the trigger (menu {menuBox.Y}, trigger bottom {triggerBox.Y + triggerBox.Height})");
 
-        var triggerBox = await trigger.BoundingBoxAsync();
-        var menuBox = await menu.BoundingBoxAsync();
-        Assert.IsNotNull(triggerBox);
-        Assert.IsNotNull(menuBox);
-        Assert.IsTrue(menuBox!.Y >= triggerBox!.Y + triggerBox.Height - 1,
-            $"the popover must sit at/below the trigger (menu {menuBox.Y}, trigger bottom {triggerBox.Y + triggerBox.Height})");
-
-        await ShootAsync(page, $"{width}-dropdown-popover");
-        await page.Keyboard.PressAsync("Escape");
-        await menu.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached });
+            await ShootAsync(page, $"{width}-dropdown-popover");
+            await page.Keyboard.PressAsync("Escape");
+            await menu.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached });
+        }
+        finally
+        {
+            await page.Context.CloseAsync();
+        }
     }
 
     [TestMethod]
     public async Task Dropdown_At390_OpensAsBottomSheet_WithTitleAndDone()
     {
         var page = await OpenOverlayPageAsync(390, 844, touch: true);
-
+        try
+        {
         var trigger = page.Locator("[data-testid='overlay-mobile-dropdown'] .tm-dropdown-trigger");
         await trigger.ScrollIntoViewIfNeededAsync();
         await trigger.ClickAsync();
@@ -126,13 +133,15 @@ public sealed class OverlayMobilePresentationE2ETests : WasmTestBase
         var firstItemBox = await sheet.Locator(".tm-dropdown-item").First.BoundingBoxAsync();
         Assert.IsTrue(firstItemBox!.Height >= 44,
             $"a menu item must be a 44px tap target on touch, got {firstItemBox.Height}");
-        // No floating popover in sheet mode.
-        Assert.AreEqual(0, await page.Locator(".tm-dropdown-menu").CountAsync());
+        // No floating popover in sheet mode. Host Class may land on sheet content
+        // (.tm-overlay-panel-sheet__content.tm-dropdown-menu); the popover compound must not.
+        Assert.AreEqual(0, await page.Locator(".tm-overlay-panel.tm-dropdown-menu").CountAsync());
+        Assert.AreEqual(0, await page.Locator(".tm-overlay-panel:popover-open").CountAsync());
         Assert.AreEqual("true", await trigger.GetAttributeAsync("aria-expanded"));
 
         // The sheet panel spans the viewport width and, once the slide-up settles, is anchored to
         // its bottom edge (during the animation the transform shifts the rect — wait first).
-        await page.WaitForTimeoutAsync(400);
+        await WaitForLayoutToSettleAsync(page, ".tm-overlay-panel-sheet");
         var panelBox = await sheet.Locator(".tm-drawer__panel").BoundingBoxAsync();
         Assert.IsNotNull(panelBox);
         Assert.IsTrue(panelBox!.X <= 1 && panelBox.Width >= 389,
@@ -153,20 +162,26 @@ public sealed class OverlayMobilePresentationE2ETests : WasmTestBase
 
         await ShootAsync(page, "390-dropdown-sheet-done-closed");
         await AssertCoarsePointerStillMatchesAsync(page);
+        }
+        finally
+        {
+            await page.Context.CloseAsync();
+        }
     }
 
     [TestMethod]
     public async Task Dropdown_At390_Escape_ClosesSheet_AndReturnsFocus()
     {
         var page = await OpenOverlayPageAsync(390, 844, touch: true);
-
+        try
+        {
         var trigger = page.Locator("[data-testid='overlay-mobile-dropdown'] .tm-dropdown-trigger");
         await trigger.ScrollIntoViewIfNeededAsync();
         await trigger.ClickAsync();
 
         var sheet = page.Locator(".tm-overlay-panel-sheet");
         await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
-        await page.WaitForTimeoutAsync(400);
+        await WaitForLayoutToSettleAsync(page, ".tm-overlay-panel-sheet");
 
         await page.Keyboard.PressAsync("Escape");
         await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached, Timeout = 5000 });
@@ -174,13 +189,19 @@ public sealed class OverlayMobilePresentationE2ETests : WasmTestBase
         var active = await ActiveElementDescriptionAsync(page);
         Assert.IsTrue(active.Contains("tm-dropdown-trigger"),
             $"Escape must hand focus back to the trigger, got '{active}'");
+        }
+        finally
+        {
+            await page.Context.CloseAsync();
+        }
     }
 
     [TestMethod]
     public async Task Popover_At390_OpensAsSheet_WithItsOwnTitle()
     {
         var page = await OpenOverlayPageAsync(390, 844, touch: true);
-
+        try
+        {
         await page.GetByTestId("overlay-mobile-popover").Locator(".tm-popover__trigger").TapAsync();
 
         var sheet = page.Locator(".tm-overlay-panel-sheet");
@@ -188,12 +209,17 @@ public sealed class OverlayMobilePresentationE2ETests : WasmTestBase
         Assert.AreEqual("Filter options", await sheet.Locator(".tm-overlay-panel-sheet__title").InnerTextAsync());
         Assert.IsTrue(await sheet.GetByText("Any content").IsVisibleAsync(),
             "the popover body content must render inside the sheet");
-        await page.WaitForTimeoutAsync(400);
+        await WaitForLayoutToSettleAsync(page, ".tm-overlay-panel-sheet");
         await ShootAsync(page, "390-popover-sheet");
         await AssertCoarsePointerStillMatchesAsync(page);
 
         await page.Keyboard.PressAsync("Escape");
         await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached, Timeout = 5000 });
+        }
+        finally
+        {
+            await page.Context.CloseAsync();
+        }
     }
 
     /// <summary>
@@ -205,7 +231,8 @@ public sealed class OverlayMobilePresentationE2ETests : WasmTestBase
     public async Task DatePicker_At390_InModalSheet_OpensNestedSheet()
     {
         var page = await OpenOverlayPageAsync(390, 844, touch: true);
-
+        try
+        {
         await page.GetByTestId("overlay-open-modal").TapAsync();
         var modal = page.Locator(".tm-modal-overlay");
         await modal.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
@@ -245,6 +272,11 @@ public sealed class OverlayMobilePresentationE2ETests : WasmTestBase
 
         await page.Keyboard.PressAsync("Escape");
         await modal.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached, Timeout = 5000 });
+        }
+        finally
+        {
+            await page.Context.CloseAsync();
+        }
     }
 
     // ── F19: the sheet gesture runs on the shared pointer-drag helper ──────────
@@ -279,33 +311,40 @@ public sealed class OverlayMobilePresentationE2ETests : WasmTestBase
     public async Task Dropdown_At390_SwipeDownOnHandle_DismissesTheSheet()
     {
         var page = await OpenOverlayPageAsync(390, 844, touch: true);
-
+        try
+        {
         var trigger = page.Locator("[data-testid='overlay-mobile-dropdown'] .tm-dropdown-trigger");
         await trigger.ScrollIntoViewIfNeededAsync();
         await trigger.ClickAsync();
         var sheet = page.Locator(".tm-overlay-panel-sheet");
         await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
-        await page.WaitForTimeoutAsync(400);
+        await WaitForLayoutToSettleAsync(page, ".tm-overlay-panel-sheet");
 
         // A 420px swipe down the grabber is a downward flick: a content sheet dismisses on it.
         await SwipeSheetHandleAsync(page, 420);
         await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached, Timeout = 5000 });
         Assert.AreEqual("false", await trigger.GetAttributeAsync("aria-expanded"),
             "a swipe-dismiss closes the sheet the same way Done does");
+        }
+        finally
+        {
+            await page.Context.CloseAsync();
+        }
     }
 
     [TestMethod]
     public async Task Dropdown_At390_EscapeMidSwipe_KeepsTheSheetOpen_ThenSecondEscapeClosesIt()
     {
         var page = await OpenOverlayPageAsync(390, 844, touch: true);
-
+        try
+        {
         var trigger = page.Locator("[data-testid='overlay-mobile-dropdown'] .tm-dropdown-trigger");
         await trigger.ScrollIntoViewIfNeededAsync();
         await trigger.ClickAsync();
         var sheet = page.Locator(".tm-overlay-panel-sheet");
         await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
         var panel = sheet.Locator(".tm-drawer__panel");
-        await page.WaitForTimeoutAsync(400);
+        await WaitForLayoutToSettleAsync(page, ".tm-overlay-panel-sheet");
 
         // Focus inside the sheet so the drawer's own Escape handling is armed for the second press.
         await sheet.Locator(".tm-dropdown-item").First.FocusAsync();
@@ -357,5 +396,195 @@ public sealed class OverlayMobilePresentationE2ETests : WasmTestBase
         // The second Escape reaches the drawer and closes the sheet.
         await page.Keyboard.PressAsync("Escape");
         await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached, Timeout = 5000 });
+        }
+        finally
+        {
+            await page.Context.CloseAsync();
+        }
+    }
+
+    // ── Fáze 8b: Dashboard + UserMenu sheets, no popover chrome on sheet content ──
+
+    private async Task<IPage> OpenDemoPageAsync(string path, int width, int height, bool touch, string theme = "light")
+    {
+        var context = await CreateContextAsync(new BrowserNewContextOptions
+        {
+            HasTouch = touch,
+            IsMobile = touch,
+            ViewportSize = new ViewportSize { Width = width, Height = height },
+            IgnoreHTTPSErrors = true,
+            Locale = "en-US",
+            ColorScheme = theme == "dark" ? ColorScheme.Dark : ColorScheme.Light,
+        });
+        await context.AddInitScriptAsync(
+            """
+            localStorage.setItem('tm-demo-culture', 'en');
+            document.cookie = 'tm-demo-culture=en;path=/;max-age=31536000;samesite=lax';
+            """);
+        var page = await context.NewPageAsync();
+        await GotoAppReadyAsync(page, $"{BaseUrl}{path}");
+        await EnsureDemoThemeAsync(page, theme);
+        return page;
+    }
+
+    private static async Task AssertSheetContentHasNoPopoverChromeAsync(IPage page, string hostClass)
+    {
+        var content = page.Locator($".tm-overlay-panel-sheet__content.{hostClass}");
+        await content.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
+        var chrome = await content.EvaluateAsync<string[]>(
+            """
+            el => {
+                const s = getComputedStyle(el);
+                return [s.boxShadow, s.borderTopWidth];
+            }
+            """);
+        Assert.IsTrue(chrome[0] is "none" or "",
+            $"{hostClass} sheet content must not inherit popover box-shadow, got '{chrome[0]}'");
+        Assert.AreEqual("0px", chrome[1],
+            $"{hostClass} sheet content must not inherit a popover border, got '{chrome[1]}'");
+        Assert.AreEqual(0, await page.Locator($".tm-overlay-panel.{hostClass}").CountAsync(),
+            "the popover compound must not mount in sheet mode");
+    }
+
+    [TestMethod]
+    [DataRow(1440, 900, false, "light")]
+    [DataRow(1440, 900, false, "dark")]
+    [DataRow(390, 844, true, "light")]
+    [DataRow(390, 844, true, "dark")]
+    public async Task Dashboard_OpensAsPopoverOrSheet_WithoutPopoverChromeOnSheet(int width, int height, bool touch, string theme)
+    {
+        var page = await OpenDemoPageAsync("/dashboard", width, height, touch, theme);
+        try
+        {
+            var trigger = page.Locator(".tm-dashboard-switcher").First;
+            await trigger.ScrollIntoViewIfNeededAsync();
+            await trigger.ClickAsync();
+
+            if (width <= 390)
+            {
+                var sheet = page.Locator(".tm-overlay-panel-sheet");
+                await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
+                await WaitForLayoutToSettleAsync(page, ".tm-overlay-panel-sheet");
+                await AssertSheetContentHasNoPopoverChromeAsync(page, "tm-dashboard-menu");
+                await ShootAsync(page, $"{width}-dashboard-sheet-{theme}");
+            }
+            else
+            {
+                var menu = page.Locator(".tm-overlay-panel.tm-dashboard-menu");
+                await menu.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
+                Assert.AreEqual(0, await page.Locator(".tm-overlay-panel-sheet").CountAsync());
+                await ShootAsync(page, $"{width}-dashboard-popover-{theme}");
+            }
+        }
+        finally
+        {
+            await page.Context.CloseAsync();
+        }
+    }
+
+    [TestMethod]
+    [DataRow(1440, 900, false, "light")]
+    [DataRow(1440, 900, false, "dark")]
+    [DataRow(390, 844, true, "light")]
+    [DataRow(390, 844, true, "dark")]
+    public async Task UserMenu_OpensAsPopoverOrSheet_WithoutPopoverChromeOnSheet(int width, int height, bool touch, string theme)
+    {
+        var page = await OpenDemoPageAsync("/app-shell", width, height, touch, theme);
+        try
+        {
+            var trigger = page.GetByTestId("standalone-user-menu-trigger");
+            await trigger.ScrollIntoViewIfNeededAsync();
+            await trigger.ClickAsync();
+
+            if (width <= 390)
+            {
+                var sheet = page.Locator(".tm-overlay-panel-sheet");
+                await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
+                await WaitForLayoutToSettleAsync(page, ".tm-overlay-panel-sheet");
+                await AssertSheetContentHasNoPopoverChromeAsync(page, "tm-user-menu__panel");
+                await ShootAsync(page, $"{width}-user-menu-sheet-{theme}");
+            }
+            else
+            {
+                var menu = page.Locator(".tm-overlay-panel.tm-user-menu__panel");
+                await menu.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
+                Assert.AreEqual(0, await page.Locator(".tm-overlay-panel-sheet").CountAsync());
+                await ShootAsync(page, $"{width}-user-menu-popover-{theme}");
+            }
+        }
+        finally
+        {
+            await page.Context.CloseAsync();
+        }
+    }
+
+    [TestMethod]
+    [DataRow("light")]
+    [DataRow("dark")]
+    public async Task Dropdown_At390_SheetContent_HasNoPopoverChrome(string theme)
+    {
+        var page = await OpenDemoPageAsync("/overlay", 390, 844, touch: true, theme);
+        try
+        {
+            var trigger = page.Locator("[data-testid='overlay-mobile-dropdown'] .tm-dropdown-trigger");
+            await trigger.ScrollIntoViewIfNeededAsync();
+            await trigger.ClickAsync();
+            var sheet = page.Locator(".tm-overlay-panel-sheet");
+            await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
+            await WaitForLayoutToSettleAsync(page, ".tm-overlay-panel-sheet");
+            await AssertSheetContentHasNoPopoverChromeAsync(page, "tm-dropdown-menu");
+            await ShootAsync(page, $"390-dropdown-sheet-chrome-{theme}");
+        }
+        finally
+        {
+            await page.Context.CloseAsync();
+        }
+    }
+
+    [TestMethod]
+    [DataRow("light")]
+    [DataRow("dark")]
+    public async Task ModelPicker_At390_SheetContent_HasNoPopoverChrome(string theme)
+    {
+        var page = await OpenDemoPageAsync("/model-picker", 390, 844, touch: true, theme);
+        try
+        {
+            var trigger = page.Locator("[data-testid='model-picker-basic'] [data-testid='model-picker-trigger']");
+            await trigger.ScrollIntoViewIfNeededAsync();
+            await trigger.ClickAsync();
+            var sheet = page.Locator(".tm-overlay-panel-sheet");
+            await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
+            await WaitForLayoutToSettleAsync(page, ".tm-overlay-panel-sheet");
+            await AssertSheetContentHasNoPopoverChromeAsync(page, "tm-model-picker__panel");
+            await ShootAsync(page, $"390-model-picker-sheet-chrome-{theme}");
+        }
+        finally
+        {
+            await page.Context.CloseAsync();
+        }
+    }
+
+    [TestMethod]
+    [DataRow("light")]
+    [DataRow("dark")]
+    public async Task DocumentFloatingPanel_At390_SheetContent_HasNoPopoverChrome(string theme)
+    {
+        var page = await OpenDemoPageAsync("/document-editor", 390, 844, touch: true, theme);
+        try
+        {
+            // Phone ribbon has no Math tab (G2: equations are tablet-and-up). Insert → Table is the
+            // floating panel that still opens as a sheet at 390.
+            await DocumentEditorRedesignE2EHelpers.ClickRibbonAsync(page, "document-ribbon-tab-insert");
+            await DocumentEditorRedesignE2EHelpers.ClickPopupItemAsync(page, "document-toolbar-table", "Table");
+            var sheet = page.Locator(".tm-overlay-panel-sheet");
+            await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
+            await WaitForLayoutToSettleAsync(page, ".tm-overlay-panel-sheet");
+            await AssertSheetContentHasNoPopoverChromeAsync(page, "tm-document-floating-panel");
+            await ShootAsync(page, $"390-document-floating-sheet-chrome-{theme}");
+        }
+        finally
+        {
+            await page.Context.CloseAsync();
+        }
     }
 }

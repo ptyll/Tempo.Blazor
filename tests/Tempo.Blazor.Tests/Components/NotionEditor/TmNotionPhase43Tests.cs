@@ -64,7 +64,9 @@ public sealed class TmNotionPhase43Tests : LocalizationTestBase
         cut.FindAll("[role='menu']").Should().BeEmpty("the menu is gone while its dialog is up");
         cut.Find(".tm-npsm-trigger").GetAttribute("aria-expanded").Should().Be("false");
 
-        var dialog = cut.Find(".tm-npsm-moveto[role='dialog']");
+        cut.Find(".tm-npsm-moveto").Should().NotBeNull(
+            "the Move to class rides the floating-menu body, not the overlay root");
+        var dialog = cut.Find(".tm-overlay-panel[role='dialog']");
         dialog.GetAttribute("aria-label").Should().NotBeNullOrWhiteSpace("the dialog is named");
 
         var combobox = dialog.QuerySelector("input[role='combobox']")!;

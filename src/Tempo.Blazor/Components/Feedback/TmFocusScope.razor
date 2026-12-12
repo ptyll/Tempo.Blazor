@@ -91,7 +91,9 @@
     /// A CSS selector resolved INSIDE the scope for the element that receives focus on
     /// activation — e.g. the first <c>[role='menuitem']</c> of a menu sheet. An explicit
     /// <see cref="InitialFocusTarget"/> or <see cref="InitialFocusTargetId"/> wins; without any
-    /// of the three, focus falls back to the first focusable.
+    /// of the three, focus falls back to the first focusable. A match missing at activate is
+    /// retried for 1000 ms (MutationObserver on the trap root) while focus is still on that
+    /// fallback; Busy park skips the wait and a later Busy drop does not resume it.
     /// </summary>
     [Parameter] public string? InitialFocusSelector { get; set; }
 

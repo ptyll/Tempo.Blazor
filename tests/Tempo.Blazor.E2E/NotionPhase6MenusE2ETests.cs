@@ -452,7 +452,7 @@ before => {
     /// </summary>
     private static async Task WaitUntilEscapeArmedAsync(IPage page)
         => await page.WaitForFunctionAsync(
-            "() => !!document.querySelector('.tm-notion-ctx-panel[data-tm-focus-trap-active], [data-tm-focus-trap-active] .tm-notion-ctx-panel')",
+            "() => !!document.querySelector('[data-tm-focus-trap-active] .tm-notion-ctx-panel, .tm-overlay-panel[data-tm-focus-trap-active]:has(.tm-notion-ctx-panel)')",
             null, new PageWaitForFunctionOptions { Timeout = 15000 });
 
     private static async Task<string?> CaptureAiAsync(IPage page, string band, string theme, bool touch, int width)

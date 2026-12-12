@@ -219,7 +219,7 @@
 /* X4: the popover-mode "More" menu must paint a real surface. The zero-specificity reset in
    _overlay-panel.css leaves a consumer-less panel transparent — container-mobile on a desktop
    viewport is a real case (a dashboard in a narrow column). */
-.tm-mobile-action-bar__menu-panel {
+.tm-overlay-panel.tm-mobile-action-bar__menu-panel {
   background-color: var(--tm-bg-surface);
   border: 1px solid var(--tm-border-color);
   border-radius: var(--tm-radius-control);

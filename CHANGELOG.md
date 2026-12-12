@@ -2,6 +2,67 @@
 
 ## Unreleased
 
+### Added – `TmModal` / `TmDialog` `ShowChanged` (2.19.0)
+
+- Additive `ShowChanged` (`EventCallback<bool>`) on both overlays for `@bind-Show`. Tempo **never** assigns `Show` and **never** raises `ShowChanged(true)`.
+- `ShowChanged(false)` fires **only on dismissal** (× / overlay / Escape / Cancel / swipe), **before** `OnClose` / `OnResult(false)` / `OnPromptResult(null)`. OK and Prompt submit never raise it. `Busy` vetoes both. Unbound, the 2.18 DOM is byte-identical. Decision `MODAL-SHOWCHANGED`.
+
+### Fixed – late `InitialFocusSelector` and Auto overlay flash (2.19.0)
+
+- `tm-focus-trap.js` retries a missing `InitialFocusSelector` for 1000 ms (`MutationObserver` on the trap root) while focus is still on the fallback. An explicit `InitialFocusTarget` / `InitialFocusTargetId` wins; Busy park skips the wait and a later Busy drop does not resume it. Cleanup is idempotent on `deactivate` / `__resetForTests`. Decision `FOCUS-TRAP-LATE-INITIAL-TARGET`.
+- Auto `TmOverlayPanel` without a viewport scope no longer mounts the `InitialMode` popover or sheet on the first paint. The probe still mounts; the panel waits for the first measurement or a 200 ms fallback to `InitialMode`. While waiting there is no `OnOpened`, no overlay.js `open()`, and `_trapActive` stays false. `IsSheetChanged` still reports `InitialMode` first. Decision `OVERLAY-AUTO-NO-POPOVER-FLASH`.
+
+### Breaking / Migration – overlay sheet `Class` and Auto first render (2.19.0)
+
+- **Before:** host `Class` on a sheet never reached the sheet (the drawer root stayed `tm-overlay-panel-sheet` only; a host rule `.tm-drawer.tm-dashboard-menu` never matched). Auto without a viewport painted `InitialMode` (usually a desktop popover) for one frame before the probe flipped it.
+- **After:** host `Class` lands on `.tm-overlay-panel-sheet__content`, not the drawer root — key sheet layout on `.tm-overlay-panel-sheet__content.tm-dashboard-menu`. Popover chrome is scoped to `.tm-overlay-panel.<class>`, so a sheet does not inherit popover border / radius / shadow / min-width. Auto without a viewport stays empty (probe only) until measured.
+
+```html
+<!-- Before — Class never reached the sheet; Auto first paint could be a desktop popover -->
+<div class="tm-drawer tm-overlay-panel-sheet">
+  <div class="tm-overlay-panel-sheet__content">…</div>
+</div>
+<div class="tm-overlay-panel tm-dropdown-menu" role="menu">…</div>
+
+<!-- After — one sheet content node per panel; Class on content, not the drawer root -->
+<div class="tm-drawer tm-overlay-panel-sheet">
+  <div class="tm-overlay-panel-sheet__content tm-dropdown-menu" role="menu">…</div>
+</div>
+<div class="tm-drawer tm-overlay-panel-sheet">
+  <div class="tm-overlay-panel-sheet__content tm-dashboard-menu">…</div>
+</div>
+<div class="tm-drawer tm-overlay-panel-sheet">
+  <div class="tm-overlay-panel-sheet__content tm-model-picker__panel">…</div>
+</div>
+<div class="tm-drawer tm-overlay-panel-sheet">
+  <div class="tm-overlay-panel-sheet__content tm-document-floating-panel">…</div>
+</div>
+```
+
+```css
+/* Before — unscoped popover chrome would also paint the phone sheet once Class landed on content */
+.tm-dropdown-menu { box-shadow: var(--tm-shadow-popover); }
+.tm-model-picker__panel { box-shadow: var(--tm-shadow-popover); }
+.tm-document-floating-panel { box-shadow: var(--tm-shadow-lg); }
+/* a host rule .tm-drawer.tm-dashboard-menu never matched */
+
+/* After — popover chrome is scoped; sheet Class lives on the content node */
+.tm-overlay-panel.tm-dropdown-menu { box-shadow: var(--tm-shadow-popover); }
+.tm-overlay-panel.tm-model-picker__panel { box-shadow: var(--tm-shadow-popover); }
+.tm-overlay-panel.tm-document-floating-panel { box-shadow: var(--tm-shadow-lg); }
+.tm-overlay-panel-sheet__content.tm-dashboard-menu { /* layout only, no popover chrome */ }
+```
+
+```razor
+<!-- Before — host owned Show=false in OnClose; @bind-Show did not compile -->
+<TmModal Show="_open" OnClose="() => _open = false" Title="Edit" />
+
+<!-- After — dismissal-only ShowChanged(false) before OnClose; Tempo never assigns Show -->
+<TmModal @bind-Show="_open" Title="Edit" />
+```
+
+Auto without a viewport can raise `aria-expanded="true"` on the trigger up to 200 ms before the `aria-controls` target mounts (probe / `InitialMode` fallback). Do not assert the panel on the same frame as the expanded trigger.
+
 ### Breaking / Migration – AI visualization RTL mirroring (2.19.0)
 
 - **Before:** every AI visualization assumed LTR. Graph columns were human → tool left-to-right; lanes ticks/blocks/now used `inset-inline-start` over LTR C# X; parallel-attempts scrolled on `overflow-x` / `scroll-snap-type: x`; conflict-radar and run-tree selected rails were `box-shadow: inset 3px 0 0`; autonomy stop labels used `translateX(-50%)`; the demo language switcher had EN/CS/SK/FR only and `<html>` had no `dir`.
@@ -448,7 +509,7 @@ New compact structure:
 
 - **API (additive).** `OnFocusRestored` (`EventCallback`) on **both** `TmDialog` and `TmModal`. Raised once per close after the focus trap has deactivated and restored focus. Not raised when the trap never activated (overlay closed before promote / `ScopeActive`). Unused, the 2.16 DOM is byte-identical. Decision `BF-2.17-UPSTREAM-API` §4.
 - **Prerequisite.** `TmFocusScope.DisposeAsync` used to invoke `OnDeactivated` **before** `_trap.DisposeAsync` (JS restore). Unmount (`@if(Show)`) therefore notified the host while focus was still on the dying surface. Dispose now restores first, then raises `OnDeactivated`. Breaking rename of `OnDeactivated` was rejected; `TmDialog`/`TmModal` forward it as `OnFocusRestored`.
-- **Escape.** Pending Escape is armed in the same JS call as the mount note (`noteReturnTarget(id, handler)` in `tm-focus-trap.js`) whenever `NoteOpenerOnMount` and `CloseOnEscape` are both true, so an Escape during the Server ≥2 RTT before `ScopeActive` / `activate()` is not lost. That is every gated owner — **TmDialog**, **TmModal**, **TmDrawer**, **TmLightbox**, **TmCommandPalette**, **TmKeyboardShortcutsHelp** — not only the dialog/modal pair. `activate(id)` and `deactivate(id)` consume the pending listener. A later pending outranks an active non-modal trap (an inline `TmDrawer Modal=false` under a promoting `TmModal` must not close on the same key). Overlay-click defaults stay dialog `false` / modal `true`. No `ShowChanged`.
+- **Escape.** Pending Escape is armed in the same JS call as the mount note (`noteReturnTarget(id, handler)` in `tm-focus-trap.js`) whenever `NoteOpenerOnMount` and `CloseOnEscape` are both true, so an Escape during the Server ≥2 RTT before `ScopeActive` / `activate()` is not lost. That is every gated owner — **TmDialog**, **TmModal**, **TmDrawer**, **TmLightbox**, **TmCommandPalette**, **TmKeyboardShortcutsHelp** — not only the dialog/modal pair. `activate(id)` and `deactivate(id)` consume the pending listener. A later pending outranks an active non-modal trap (an inline `TmDrawer Modal=false` under a promoting `TmModal` must not close on the same key). Overlay-click defaults stay dialog `false` / modal `true`. `ShowChanged` arrived later in 2.19 (`MODAL-SHOWCHANGED`) as a dismissal-only notification; 2.17 still required the host to drop `Show`.
 - **Tests, docs, demo.** bUnit `TmFocusRestoredTests` (Escape-close host, parent dispose, pending-promote `HandleFocusTrapEscapeAsync` → `OnResult(false)`); node `tm-focus-trap.test.mjs` pending-Escape cases; Playwright `ModalFocusAfterOverlayClickE2ETests` (XLarge / sheet overlay click, sticky Escape without waiting for `role=dialog`, WASM + Server) and `ModalOnFocusRestoredE2ETests` (modal + dialog, 1440 / 390, WASM + Server); demo fixtures `open-xl-overlay-modal`, `open-basic-dialog`; [docs/overlays.md](docs/overlays.md) parity table + restore contract; [docs/focus-scope-migration.md](docs/focus-scope-migration.md); `COMPONENTS.md`; JSON overlays.
 
 ### Added - `TmDialog` / `TmModal` ARIA parity and `DialogAttributes` (2.17.0, N1)

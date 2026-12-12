@@ -21,15 +21,18 @@
 /* The body is a TmOverlayPanel: position:fixed + popover="manual" come from _overlay-panel.css
    and overlay.js writes top/left in viewport coordinates — no absolute-position rules live here
    any more. The RESOLVED side (post-flip) arrives on data-tm-placement and drives the arrow. */
-.tm-popover__body {
+.tm-overlay-panel.tm-popover__body {
     min-width: 200px;
     padding: 0.75rem 1rem;
     background-color: var(--tm-color-surface, #fff);
     border: 1px solid var(--tm-border-color);
     border-radius: var(--tm-radius-lg);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-    /* animation, not transition: the panel is display:none while closed, and a transition cannot
-       start from display:none — an animation restarts whenever the element gains a box. */
+}
+/* Motion stays on the host class so reduced-motion coverage does not grow `.tm-overlay-panel`.
+   Animation, not transition: the panel is display:none while closed, and a transition cannot
+   start from display:none — an animation restarts whenever the element gains a box. */
+.tm-popover__body {
     animation: tm-popover-in 0.15s ease;
 }
 
@@ -39,10 +42,10 @@
 }
 
 /* transform-origin tracks the resolved side so the scale-in grows AWAY from the anchor. */
-.tm-popover__body[data-tm-placement="bottom"] { transform-origin: top center; }
-.tm-popover__body[data-tm-placement="top"] { transform-origin: bottom center; }
-.tm-popover__body[data-tm-placement="left"] { transform-origin: center right; }
-.tm-popover__body[data-tm-placement="right"] { transform-origin: center left; }
+.tm-overlay-panel.tm-popover__body[data-tm-placement="bottom"] { transform-origin: top center; }
+.tm-overlay-panel.tm-popover__body[data-tm-placement="top"] { transform-origin: bottom center; }
+.tm-overlay-panel.tm-popover__body[data-tm-placement="left"] { transform-origin: center right; }
+.tm-overlay-panel.tm-popover__body[data-tm-placement="right"] { transform-origin: center left; }
 
 /* ── Arrow ─────────────────────────────────────────────── */
 .tm-popover__arrow {
@@ -55,7 +58,7 @@
 }
 
 /* Arrow sits on the edge facing the anchor — i.e. opposite the resolved placement side. */
-.tm-popover__body[data-tm-placement="bottom"] .tm-popover__arrow {
+.tm-overlay-panel.tm-popover__body[data-tm-placement="bottom"] .tm-popover__arrow {
     top: -6px;
     left: 50%;
     margin-left: -5px;
@@ -63,7 +66,7 @@
     border-bottom: none;
 }
 
-.tm-popover__body[data-tm-placement="top"] .tm-popover__arrow {
+.tm-overlay-panel.tm-popover__body[data-tm-placement="top"] .tm-popover__arrow {
     bottom: -6px;
     left: 50%;
     margin-left: -5px;
@@ -71,7 +74,7 @@
     border-top: none;
 }
 
-.tm-popover__body[data-tm-placement="left"] .tm-popover__arrow {
+.tm-overlay-panel.tm-popover__body[data-tm-placement="left"] .tm-popover__arrow {
     right: -6px;
     top: 50%;
     margin-top: -5px;
@@ -79,7 +82,7 @@
     border-bottom: none;
 }
 
-.tm-popover__body[data-tm-placement="right"] .tm-popover__arrow {
+.tm-overlay-panel.tm-popover__body[data-tm-placement="right"] .tm-popover__arrow {
     left: -6px;
     top: 50%;
     margin-top: -5px;
@@ -90,8 +93,8 @@
 /* ═══════════════════════════════════════════════════════
    Dark mode
    ═══════════════════════════════════════════════════════ */
-[data-theme="dark"] .tm-popover__body,
-.tm-dark .tm-popover__body {
+[data-theme="dark"] .tm-overlay-panel.tm-popover__body,
+.tm-dark .tm-overlay-panel.tm-popover__body {
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 

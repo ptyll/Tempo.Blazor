@@ -51,7 +51,7 @@
    overlay.js writes top/left (Bottom + Start + 4px replaces top:calc(100%+space-1);left:0). The
    panel lands in the browser top layer; ConstrainHeight caps the height to the free side room
    (the CSS max-height stays as the outer bound). */
-.tm-tag-picker-dropdown {
+.tm-overlay-panel.tm-tag-picker-dropdown {
   background: var(--tm-bg-surface);
   border: 1px solid var(--tm-border-color);
   border-radius: var(--tm-radius-md);

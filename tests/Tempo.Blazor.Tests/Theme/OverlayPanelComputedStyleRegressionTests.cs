@@ -95,7 +95,7 @@ public sealed class OverlayPanelComputedStyleRegressionTests
             // border-color for the dark theme — an ancestor the chain model cannot express, so
             // the selector is reported as UNMODELLED rather than silently skipped. Recorded here
             // so any further unreadable selector on this row still fails.
-            AllowedUnmodelled = ["[data-theme=\"dark\"] .tm-notification-bell__dropdown"],
+            AllowedUnmodelled = ["[data-theme=\"dark\"] .tm-overlay-panel.tm-notification-bell__dropdown"],
         },
         new("TmDatePicker.razor", "tm-date-picker-popup",
             "var(--tm-bg-surface)", "var(--tm-border-color)", "var(--tm-space-2)", null),
@@ -146,7 +146,7 @@ public sealed class OverlayPanelComputedStyleRegressionTests
         {
             // The panel keeps a system-colour boundary under forced colors; the cascade model
             // cannot read a media query, so that one selector is recorded here.
-            AllowedUnmodelled = [".tm-user-menu__panel  [@media (forced-colors:active)]"],
+            AllowedUnmodelled = [".tm-overlay-panel.tm-user-menu__panel  [@media (forced-colors:active)]"],
         },
     ];
 
@@ -362,10 +362,15 @@ public sealed class OverlayPanelComputedStyleRegressionTests
     [Fact]
     public void MutationProof_ReintroducingUnwrappedReset_FlipsBackgroundToTransparent()
     {
-        var mutated = Bundle.Replace(
-            ":where(.tm-overlay-panel){",
-            ".tm-overlay-panel{",
-            StringComparison.Ordinal);
+        var mutated = Bundle
+            .Replace(
+                ":where(.tm-overlay-panel){",
+                ".tm-overlay-panel{",
+                StringComparison.Ordinal)
+            .Replace(
+                ".tm-overlay-panel.tm-dropdown-menu",
+                ".tm-dropdown-menu",
+                StringComparison.Ordinal);
         mutated.Should().NotBe(Bundle,
             "mutace nezasáhla žádný text — test by byl vacuous");
 
@@ -374,7 +379,8 @@ public sealed class OverlayPanelComputedStyleRegressionTests
         winner.Unmodelled.Should().BeEmpty();
         winner.Value.Should().Be("transparent",
             "mutovaný bundle reprodukuje PŮVODNÍ bug N196: pozdější reset stejné specificity " +
-            "přebije vlastnické pozadí");
+            "přebije vlastnické pozadí. Fáze 8b scopes chrome to `.tm-overlay-panel.<class>` " +
+            "(0,2,0), so the mutation also unscope the dropdown surface back to (0,1,0).");
     }
 
     // ── CF03c: the .tm-overlay-panel RULE inventory of the bundle ──────────
@@ -469,6 +475,48 @@ public sealed class OverlayPanelComputedStyleRegressionTests
         ".tm-overlay-panel-sheet .tm-view-item-row",
         ".tm-overlay-panel-sheet .tm-view-manager-footer .tm-btn + .tm-btn",
         ".tm-overlay-panel-sheet .tm-btn.tm-data-table-cards-sheet__done",
+        // Fáze 8b: consumer popover chrome is scoped to `.tm-overlay-panel.<class>` so the same
+        // host Class on `.tm-overlay-panel-sheet__content` does not paint popover border/radius/
+        // shadow/min-width onto a bottom sheet (OVERLAY-AUTO-NO-POPOVER-FLASH / sheet Class).
+        ".tm-overlay-panel.tm-dropdown-menu",
+        ".tm-overlay-panel.tm-dashboard-menu",
+        ".tm-overlay-panel.tm-user-menu__panel",
+        ".tm-overlay-panel.tm-tag-picker-dropdown",
+        ".tm-overlay-panel.tm-multiselect__popup",
+        ".tm-overlay-panel.tm-data-table-col-menu-panel",
+        ".tm-overlay-panel.tm-column-picker-panel",
+        ".tm-overlay-panel.tm-view-manager-panel",
+        ".tm-overlay-panel.tm-split-button__dropdown",
+        "[data-theme=\"dark\"] .tm-overlay-panel.tm-split-button__dropdown",
+        ".tm-dark .tm-overlay-panel.tm-split-button__dropdown",
+        ".tm-overlay-panel.tm-filterable-dropdown-menu",
+        ".tm-overlay-panel.tm-color-picker-dropdown",
+        ".tm-overlay-panel.tm-entity-picker__dropdown",
+        ".tm-overlay-panel.tm-multi-column-combo-box__dropdown",
+        ".tm-overlay-panel.tm-mobile-action-bar__menu-panel",
+        ".tm-overlay-panel.tm-context-menu",
+        "[data-theme=\"dark\"] .tm-overlay-panel.tm-context-menu",
+        ".tm-dark .tm-overlay-panel.tm-context-menu",
+        ".tm-overlay-panel.tm-notification-bell__dropdown",
+        "[data-theme=\"dark\"] .tm-overlay-panel.tm-notification-bell__dropdown",
+        ".tm-dark .tm-overlay-panel.tm-notification-bell__dropdown",
+        ".tm-overlay-panel.tm-date-picker-popup",
+        ".tm-overlay-panel.tm-date-range-popup",
+        ".tm-overlay-panel.tm-time-picker__popup",
+        ".tm-overlay-panel.tm-mvl-group-dropdown",
+        ".tm-overlay-panel.tm-filter-builder-panel",
+        ".tm-overlay-panel.tm-facet-filter__panel",
+        ".tm-overlay-panel.tm-popover__body",
+        ".tm-overlay-panel.tm-popover__body[data-tm-placement=\"bottom\"]",
+        ".tm-overlay-panel.tm-popover__body[data-tm-placement=\"top\"]",
+        ".tm-overlay-panel.tm-popover__body[data-tm-placement=\"left\"]",
+        ".tm-overlay-panel.tm-popover__body[data-tm-placement=\"right\"]",
+        ".tm-overlay-panel.tm-popover__body[data-tm-placement=\"bottom\"] .tm-popover__arrow",
+        ".tm-overlay-panel.tm-popover__body[data-tm-placement=\"top\"] .tm-popover__arrow",
+        ".tm-overlay-panel.tm-popover__body[data-tm-placement=\"left\"] .tm-popover__arrow",
+        ".tm-overlay-panel.tm-popover__body[data-tm-placement=\"right\"] .tm-popover__arrow",
+        "[data-theme=\"dark\"] .tm-overlay-panel.tm-popover__body",
+        ".tm-dark .tm-overlay-panel.tm-popover__body",
     ];
 
     /// <summary>The live inventory: the bundle carries exactly the three known rules.</summary>

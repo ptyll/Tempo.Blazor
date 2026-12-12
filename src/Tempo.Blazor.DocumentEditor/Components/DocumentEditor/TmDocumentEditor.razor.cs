@@ -541,24 +541,23 @@ public partial class TmDocumentEditor : TmComponentBase, IDisposable, IAsyncDisp
 
     private int NextBlazorRenderCount => ++_blazorRenderCount;
 
-    // The viewport scope a forced LayoutMode cascades to the surfaces inside the editor (null with Auto: they resolve the viewport
-    // themselves). One instance per mode, so the cascade does not re-render its consumers on every editor render.
+    /// <summary>
+    /// The ancestor viewport. Auto must re-emit this (never a null named cascade) so inner Auto
+    /// overlays see the real viewport instead of waiting on their own probe.
+    /// </summary>
+    [CascadingParameter(Name = TmLayoutScopes.Viewport)] private TmLayoutContext? IncomingViewport { get; set; }
+
+    // The viewport scope a forced LayoutMode cascades to the surfaces inside the editor. One instance
+    // per mode, so the cascade does not re-render its consumers on every editor render.
     private TmLayoutContext? _forcedViewport;
 
-    private TmLayoutContext? ForcedViewport
-    {
-        get
-        {
-            if (LayoutMode == TmLayoutMode.Auto)
-            {
-                return null;
-            }
+    private TmLayoutContext? ForcedViewport =>
+        _forcedViewport is not null && _forcedViewport.Mode == LayoutMode
+            ? _forcedViewport
+            : _forcedViewport = new TmLayoutContext(LayoutMode, LayoutMode);
 
-            return _forcedViewport is not null && _forcedViewport.Mode == LayoutMode
-                ? _forcedViewport
-                : _forcedViewport = new TmLayoutContext(LayoutMode, LayoutMode);
-        }
-    }
+    private TmLayoutContext? CascadedViewport =>
+        LayoutMode == TmLayoutMode.Auto ? IncomingViewport : ForcedViewport;
 
     private string? LiveRegionMessage => _liveRegionMessage;
 

@@ -9,7 +9,7 @@
 
 /* ── TmNotionMentionMenu — anchored at the caret via a virtual anchor span ─── */
 
-.tm-nmm {
+.tm-overlay-panel .tm-nmm {
     --tm-nmm-viewport-margin: var(--tm-space-2, 8px);
     --tm-nmm-max-menu-height: 360px;
     width: 280px;
@@ -36,7 +36,7 @@
 
 /* ── TmCommentMentionInput — anchored at its own textarea ──────────────────── */
 
-.tm-comment-mention-dropdown {
+.tm-overlay-panel.tm-comment-mention-dropdown {
     max-height: 220px;
     overflow-y: auto;
     background: var(--tm-bg-elevated);
@@ -48,7 +48,7 @@
 
 /* ── TmNotionAiMenu — anchored at the page top-right virtual anchor ────────── */
 
-.tm-notion-ai {
+.tm-overlay-panel.tm-notion-ai {
     width: min(28rem, calc(100vw - var(--tm-space-4)));
     max-height: calc(100vh - var(--tm-space-6));
     overflow-y: auto;
@@ -64,14 +64,14 @@
     box-shadow: var(--tm-shadow-xl);
 }
 
-.tm-notion-ai--panel {
+.tm-overlay-panel.tm-notion-ai--panel {
     width: min(32rem, calc(100vw - var(--tm-space-4)));
 }
 
-/* A phone sheet is the viewport. The drawer body pads 1.25rem each side, and the sheet branch of
-   TmOverlayPanel drops the panel Class, so the AI surface is the bare section inside
-   .tm-overlay-panel-sheet__content. The same rule lives in the package bundle, which is the sheet
-   the page loads. */
+/* A phone sheet is the viewport. The drawer body pads 1.25rem each side; host Class now
+   lands on .tm-overlay-panel-sheet__content (OVERLAY-SHEET-CLASS), so popover chrome
+   stays scoped to .tm-overlay-panel.tm-notion-ai. The same rule lives in the package
+   bundle, which is the sheet the page loads. */
 .tm-overlay-panel-sheet__content:has([data-testid="notion-ai-menu"]) {
     margin-inline: calc(-1 * var(--tm-space-5));
     width: calc(100% + 2 * var(--tm-space-5));
@@ -81,8 +81,8 @@
    TmNotionTextCommentPanel) — anchored at the bubble position through a zero-size fixed
    anchor span; the card inside keeps only sizing. ── */
 
-.tm-nbcp-popover,
-.tm-ntcp-popover {
+.tm-overlay-panel.tm-nbcp-popover,
+.tm-overlay-panel.tm-ntcp-popover {
     display: flex;
     flex-direction: column;
     max-height: min(520px, calc(100vh - var(--tm-space-4)));

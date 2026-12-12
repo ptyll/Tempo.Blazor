@@ -13,6 +13,12 @@
       "isRequired": false
     },
     {
+      "name": "ShowChanged",
+      "type": "EventCallback<bool>",
+      "isRequired": false,
+      "description": "Two-way notification for @bind-Show. Tempo never assigns Show. Invoked with false only on dismissal (× / overlay / Escape / Cancel / swipe), before OnClose. OK never raises it. Busy vetoes both. Unbound, the 2.18 DOM is byte-identical. Tempo never raises ShowChanged(true)."
+    },
+    {
       "name": "Busy",
       "type": "bool",
       "isRequired": false,
