@@ -168,7 +168,7 @@ platí dál; výjimka „TmModal has no ShowChanged“ padá), nesmaže gate bez
   Precedent: `TmSortableList.KeySelector` (`TmSortableList.razor.cs:72`).
 - Když je `ItemKey` nastavený:
   - výběr je množina **klíčů**; `IsSelected` / Add/Remove jdou přes klíč;
-  - `_selectedOrder` se **nahradí pořadím klíčů** (export selected drží pořadí zaškrtnutí, ne pořadí v `Items`);
+  - `_selectedOrder` se **nahradí pořadím klíčů**; export selected drží **stejné pravidlo řazení jako bez ItemKey** (řádky stále v aktuálním pohledu nejdřív v pořadí pohledu, zbytek v pořadí zaškrtnutí);
   - `OnSelectionChanged` emituje **nejnovější instanci** se shodným klíčem z aktuálního
     `Items` / `DataProvider` výsledku; off-page klíč, který v této stránce není,
     emituje **last-seen** instanci (ta, která byla zaškrtnuta / naposledy viděna);

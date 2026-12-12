@@ -150,6 +150,12 @@
       "description": "Enables row checkboxes for multi-select."
     },
     {
+      "name": "ItemKey",
+      "type": "Func<TItem, object>?",
+      "isRequired": false,
+      "description": "Stable row identity for selection. When set, checkmarks follow the key (EqualityComparer<object>.Default), so a provider that returns a new instance of the same row keeps the check. Default null keeps EqualityComparer<TItem>.Default (reference equality for class DTOs). Duplicate keys merge; a runtime change rebuilds the set from the current instances. Client Items prunes missing keys and raises OnSelectionChanged; a DataProvider keeps off-page keys (last-seen instance). Prefer a static or non-capturing selector (row => row.Id) so the delegate identity stays stable across renders; a capturing lambda is a new delegate each time and rebuilds the selection. Precedent: TmSortableList.KeySelector."
+    },
+    {
       "name": "ShowSearch",
       "type": "bool",
       "isRequired": false,

@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+### Added – `TmDataTable.ItemKey`, view-operation errors, TagPicker trigger ARIA (2.19.0)
+
+- Additive `ItemKey` (`Func<TItem, object>?`, default `null`) on `TmDataTable`. When set, selection is a set of keys (`EqualityComparer<object>.Default`); `OnSelectionChanged` emits the newest matching instance (last-seen for an off-page `DataProvider` key). Client `Items` prunes missing keys and raises `OnSelectionChanged`. Without `ItemKey`, `EqualityComparer<TItem>.Default` is unchanged. Prefer a static or non-capturing selector so the delegate identity stays stable across renders. Decision `DATATABLE-SELECTION-ITEM-KEY`.
+- `DataTableViewOperationException` (`Tempo.Blazor.Models`) carries `UserMessage` for Delete / Save / Set-default. `TmViewManager` shows that text verbatim; a blank `UserMessage` and any other exception keep `TmViewManager_DeleteError` / `_SaveError` / `_SetDefaultFailed`.
+- `TmTagPicker` `+` trigger: `aria-haspopup` is `dialog` with `AllowCreate` and `listbox` without; `aria-expanded` always; `aria-controls` only while open (the OverlayPanel id without `AllowCreate`, the inner listbox with it). Reopening still clears the search. Decision `TAGPICKER-CLOSE-RESETS-SEARCH`.
+
+```razor
+<!-- Additive — ItemKey keeps the check across reloads; omit it to keep 2.18 reference equality -->
+<TmDataTable TItem="Employee" Items="_employees" Selectable="true"
+             ItemKey="e => e.Id" OnSelectionChanged="OnSelectionChanged">
+    <TmDataTableColumn TItem="Employee" Title="Name" Field="e => e.Name" />
+</TmDataTable>
+```
+
+### Breaking / Migration – default saved view cannot be deleted (2.19.0)
+
+- **Before:** `TmViewManager` offered Delete on every view the user could edit, including the default. A provider fault always showed the generic localized error.
+- **After:** Delete is hidden on the default view (`CanDeleteView = CanEditView && !IsDefault`, same pattern as Set-default). There is no markup change and no opt-out. To delete the current default, set another view as default first. A `DataTableViewOperationException` surfaces `UserMessage` in the panel; a blank `UserMessage` keeps the localized generic error.
+
+```razor
+<!-- Markup is unchanged — the default view no longer renders a trash button -->
+<TmViewManager Provider="_views" ViewContext="employees" CurrentUserId="@userId" />
+```
+
+```csharp
+// Before — any exception became the generic localized error
+throw new InvalidOperationException("409: view in use");
+
+// After — UserMessage reaches the panel verbatim
+throw new DataTableViewOperationException("409: view in use");
+```
+
 ### Added – `TmModal` / `TmDialog` `ShowChanged` (2.19.0)
 
 - Additive `ShowChanged` (`EventCallback<bool>`) on both overlays for `@bind-Show`. Tempo **never** assigns `Show` and **never** raises `ShowChanged(true)`.
@@ -221,16 +253,24 @@ Built-in icon-only users that change: Gantt reports ⋯ (`TmGanttReportsPanel`),
 - **Before (AllowCreate):** the overlay panel was `role="listbox"` with `aria-multiselectable` on `.tm-tag-picker-dropdown`. The search `<input class="tm-tag-picker-search">` lived **inside** that listbox (no `role=combobox`). The create row `.tm-tag-create-option` had **no** `role="option"`. A query that matched nothing kept the remaining unselected tags so ArrowDown could still walk them.
 - **After (AllowCreate):** the overlay panel is a labelled `role="dialog"` (`aria-label` from `TmTagPicker_DropdownTitle`). The search input sits **outside** an inner `[role=listbox]` (`id=<generated>-listbox`, `aria-label` from `TmTagPicker_ListboxLabel`, `aria-multiselectable="true"`) as `role="combobox"` (`aria-expanded`, `aria-controls`, `aria-autocomplete="list"`, `aria-activedescendant` after ArrowDown or after typing a match). Options use generated ids (`<id>-opt-<n>`); the create row is last (`id=<id>-opt-create`, `role="option"`). Keyboard mirrors TmMultiSelect (ArrowDown/Up, Enter): typing a match auto-highlights the first option so Enter picks it; Enter with no highlight creates when the create row is shown. Enter on the search field never submits a host form (`tm-tag-picker-search.js` capture-phase guard; the delayed `@onkeydown:preventDefault` flag is gone). Overlay.js owns Escape (Blazor does not close on a bubbled keydown). Opening with AllowCreate focuses the search field; selecting or creating returns focus to the trigger. A query that matches nothing shows **only the create row**. Reopening already clears the search, so the full unselected list returns. No new public `Id` parameter — ids come from `TmSequentialId`.
 - **Unchanged without AllowCreate:** `.tm-tag-picker-dropdown[role=listbox]` + `aria-multiselectable` stay on the panel (overlay-matrix TagPicker axe stays green).
+- TestMaster `TestCaseTagPickerFocusE2ETests` selectors: the `+` trigger keeps `.tm-tag-picker-trigger`; `aria-haspopup` / `aria-expanded` / `aria-controls` are new on that button. Panel id is `…-listbox` (inner listbox with AllowCreate, overlay panel without).
 
 ```html
-<!-- Before — hosts that queried the panel as the listbox -->
+<!-- Before — trigger had no popup wiring -->
+<button class="tm-tag-picker-trigger" type="button" aria-label="Add tag">+</button>
 <div class="tm-tag-picker-dropdown" role="listbox" aria-multiselectable="true">
   <input class="tm-tag-picker-search" />
   <div class="tm-tag-option">Bug</div>
   <div class="tm-tag-create-option">Create “New”</div>
 </div>
 
-<!-- After — AllowCreate only -->
+<!-- After — trigger (closed) -->
+<button class="tm-tag-picker-trigger" type="button" aria-label="Add tag"
+        aria-haspopup="dialog" aria-expanded="false">+</button>
+
+<!-- After — trigger (open, AllowCreate); aria-controls points at the inner listbox -->
+<button class="tm-tag-picker-trigger" type="button" aria-label="Add tag"
+        aria-haspopup="dialog" aria-expanded="true" aria-controls="tm-tagpicker-1-listbox">+</button>
 <div class="tm-tag-picker-dropdown" role="dialog" aria-label="Available tags">
   <input class="tm-tag-picker-search" role="combobox" aria-controls="tm-tagpicker-1-listbox" />
   <div class="tm-tag-picker-listbox" role="listbox" id="tm-tagpicker-1-listbox" aria-label="Matching tags" aria-multiselectable="true">
@@ -238,6 +278,11 @@ Built-in icon-only users that change: Gantt reports ⋯ (`TmGanttReportsPanel`),
     <div class="tm-tag-create-option" role="option" id="tm-tagpicker-1-opt-create">Create “New”</div>
   </div>
 </div>
+
+<!-- After — without AllowCreate the panel itself is id=…-listbox (aria-haspopup="listbox") -->
+<button class="tm-tag-picker-trigger" type="button" aria-label="Add tag"
+        aria-haspopup="listbox" aria-expanded="true" aria-controls="tm-tagpicker-1-listbox">+</button>
+<div class="tm-tag-picker-dropdown" role="listbox" id="tm-tagpicker-1-listbox" aria-multiselectable="true">…</div>
 ```
 
 ### Breaking / Migration – TmSelect long-value title and nowrap (2.19.0)

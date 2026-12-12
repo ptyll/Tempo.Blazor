@@ -20023,6 +20023,24 @@
       ]
     },
     {
+      "itemName": "DataTableViewOperationException",
+      "kind": "Class",
+      "category": "Models",
+      "namespace": "Tempo.Blazor.Models",
+      "description": "Thrown by an IDataTableViewProvider when a Delete, Save, or Set-default operation fails with a message that may be shown to the user. TmViewManager surfaces UserMessage verbatim; any other exception type keeps the localized generic error.",
+      "packageId": "Tempo.Blazor.Abstractions",
+      "sourcePath": "src/Tempo.Blazor.Abstractions/Models/DataTableViewOperationException.cs",
+      "documentationStatus": "merged",
+      "members": [
+        {
+          "name": "UserMessage",
+          "kind": "Property",
+          "type": "string",
+          "description": "Text shown in the view-manager panel. Not localized by Tempo."
+        }
+      ]
+    },
+    {
       "itemName": "DateRange",
       "kind": "Record",
       "category": "Models",
@@ -45291,11 +45309,11 @@
   ],
   "libraryExamples": [],
   "summary": {
-    "itemCount": 1722,
-    "manualItemCount": 1722,
-    "generatedItemCount": 1706,
+    "itemCount": 1723,
+    "manualItemCount": 1723,
+    "generatedItemCount": 1707,
     "generatedOnlyItemCount": 0,
     "componentCount": 0,
-    "publicApiTypeCount": 1706
+    "publicApiTypeCount": 1707
   }
 }

@@ -22,10 +22,7 @@ file record TestTag(string Id, string Name, string Color) : ITag;
 /// </summary>
 public class TmTagPickerTriggerAriaTests : LocalizationTestBase
 {
-    private const string SkipReason =
-        "Fáze 8c (f5c242b6): TmTagPicker trigger ARIA — docs/testmaster-upstream-2.19-inventory.md";
-
-    [Fact(Skip = SkipReason)]
+    [Fact]
     public void Trigger_WhenClosed_HasExpandedAndHasPopup_ButNoControls()
     {
         var cut = Render<TmTagPicker>(p => p
@@ -40,7 +37,7 @@ public class TmTagPickerTriggerAriaTests : LocalizationTestBase
             "aria-controls names a listbox that is not in the tree while closed (TAGPICKER-TRIGGER-ARIA)");
     }
 
-    [Fact(Skip = SkipReason)]
+    [Fact]
     public void Trigger_WhenOpen_PointsAriaControlsAtTheListbox()
     {
         var cut = Render<TmTagPicker>(p => p
@@ -62,7 +59,7 @@ public class TmTagPickerTriggerAriaTests : LocalizationTestBase
             "the panel itself is the listbox when there is no inner AllowCreate listbox");
     }
 
-    [Fact(Skip = SkipReason)]
+    [Fact]
     public void Trigger_AllowCreate_HasPopupDialog_AndExpands()
     {
         var cut = Render<TmTagPicker>(p => p

@@ -193,6 +193,7 @@
         <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">@Loc["TmDataTableDemo_ViewsDescription"]</p>
         <TmViewManager Provider="_standaloneViews"
                        ViewContext="standalone-views"
+                       CurrentUserId="@CurrentUserId"
                        ShowActiveViewName="true"
                        AllowSetDefault="true"
                        OnSetDefault="OnStandaloneSetDefault" />
@@ -655,11 +656,12 @@
         <span class="px-2 py-0.5 text-xs font-medium bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 rounded-full">Selection</span>
     </div>
     
-    <div class="showcase-card p-0 overflow-hidden">
+    <div class="showcase-card p-0 overflow-hidden" data-testid="dt-selection-table">
         <TmDataTable TItem="Employee"
                      ViewContext="demo-selection"
-                     Items="_employees"
+                     Items="_selectionEmployees"
                      Selectable="true"
+                     ItemKey="e => e.Id"
                      ShowPagination="false"
                      OnSelectionChanged="OnSelectionChanged">
             <TmDataTableColumn TItem="Employee" Title="Name" Field="e => e.Name" />
@@ -667,6 +669,18 @@
             <TmDataTableColumn TItem="Employee" Title="Dept" Field="e => e.Dept" />
             <TmDataTableColumn TItem="Employee" Title="Score" Align="ColumnAlign.Right" Field="e => e.Score" />
         </TmDataTable>
+    </div>
+
+    <div class="mt-3 flex flex-wrap items-center gap-3">
+        <TmButton Variant="ButtonVariant.Secondary" OnClick="ReloadSelectionEmployees"
+                  data-testid="dt-selection-reload">
+            @Loc["TmDataTableDemo_SelectionReload"]
+        </TmButton>
+        <TmButton Variant="ButtonVariant.Ghost" OnClick="DeleteFirstSelectionEmployee"
+                  data-testid="dt-selection-delete-first">
+            @Loc["TmDataTableDemo_SelectionDeleteFirst"]
+        </TmButton>
+        <p class="text-sm text-slate-500 dark:text-slate-400">@Loc["TmDataTableDemo_SelectionReloadHint"]</p>
     </div>
     
     @if (_selectedEmployees.Count > 0)
@@ -1279,8 +1293,14 @@
 
     private DataTableView[] BuildDemoViews() =>
     [
-        new DataTableView { Id = "all", Name = Loc["TmDataTableDemo_ViewAll"], IsDefault = true, Scope = ViewScope.Personal },
-        new DataTableView { Id = "engineering", Name = Loc["TmDataTableDemo_ViewEngineering"], Scope = ViewScope.Personal }
+        new DataTableView { Id = "all", Name = Loc["TmDataTableDemo_ViewAll"], IsDefault = true, Scope = ViewScope.Personal, CreatedBy = CurrentUserId },
+        new DataTableView { Id = "engineering", Name = Loc["TmDataTableDemo_ViewEngineering"], Scope = ViewScope.Personal, CreatedBy = CurrentUserId }
+    ];
+
+    private DataTableView[] BuildStandaloneViews() =>
+    [
+        ..BuildDemoViews(),
+        new DataTableView { Id = "protected", Name = Loc["TmDataTableDemo_ViewProtected"], Scope = ViewScope.Personal, CreatedBy = CurrentUserId }
     ];
 
     private readonly List<TransactionDemo> _gridEditTransactions =
@@ -1317,7 +1337,8 @@
         _editActionsOptions = EnumOptions<EditActionsMode>();
 
         _redesignViews = new InMemoryViewProvider(BuildDemoViews());
-        _standaloneViews = new InMemoryViewProvider(BuildDemoViews());
+        // "409: view in use" is the InMemoryViewProvider fixture string for Protected, not a localized key.
+        _standaloneViews = new InMemoryViewProvider(BuildStandaloneViews(), conflictViewId: "protected");
 
         _redesignFilterDefs =
         [
@@ -1396,6 +1417,15 @@
     private IReadOnlyList<SelectOption<string>> _deptOptions = Depts.Select(d => new SelectOption<string> { Value = d, Label = d }).ToList();
 
     private readonly List<Employee> _employees = Enumerable.Range(1, 12).Select(i =>
+        new Employee(
+            $"Employee {i:D2}",
+            Roles[i % Roles.Length],
+            Depts[i % Depts.Length],
+            60 + i * 3,
+            $"emp{i}@example.com",
+            Id: i)).ToList();
+
+    private List<Employee> _selectionEmployees = Enumerable.Range(1, 12).Select(i =>
         new Employee(
             $"Employee {i:D2}",
             Roles[i % Roles.Length],
@@ -1515,6 +1545,16 @@
 
     private void OnSelectionChanged(IReadOnlyList<Employee> sel) =>
         _selectedEmployees = sel.ToList();
+
+    private void ReloadSelectionEmployees() =>
+        _selectionEmployees = _selectionEmployees.Select(e => e with { Score = e.Score + 1 }).ToList();
+
+    private void DeleteFirstSelectionEmployee()
+    {
+        if (_selectionEmployees.Count == 0)
+            return;
+        _selectionEmployees = _selectionEmployees.Skip(1).ToList();
+    }
 
     // Filter Builder methods
     private void OnEmployeeFiltersChanged(IReadOnlyList<ActiveFilter> filters)

@@ -47,6 +47,10 @@ search state, and a per-row announcement would be noise.
 `TmTagPicker` with `AllowCreate` follows the same "what Enter will do is visible" rule: typing a
 match auto-highlights the first option so Enter picks it; a no-match query leaves no highlight so
 Enter creates. Enter on the search field never submits a host form (`tm-tag-picker-search.js`).
+The `+` trigger always has `aria-haspopup` (`dialog` with `AllowCreate`, `listbox` without) and
+`aria-expanded`; `aria-controls` is present only while the panel is open and names the listbox
+(the OverlayPanel id without `AllowCreate`, the inner `.tm-tag-picker-listbox` with it). Reopening
+clears the search so the full unselected list returns.
 
 ```razor
 <TmMultiSelect TItem="SelectOption<string>" TValue="string"

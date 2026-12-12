@@ -45,6 +45,10 @@ public sealed class TagPickerComboboxServerE2ETests : ServerTestBase
     [TestMethod]
     public Task ClickOption_ClosesAndSelects_1440()
         => TagPickerCombobox.RunClickOptionAsync(this, 1440, 1000, touch: false, "server-tagpicker-click-1440");
+
+    [TestMethod]
+    public Task Axe_OpenCombobox_HasNoAriaRequiredChildren_1440()
+        => TagPickerCombobox.RunAxeAsync(this, 1440, 1000, "server-tagpicker-axe-1440");
 }
 
 /// <summary>The same AllowCreate-in-modal contract on the InteractiveAuto demo (:7108).</summary>
@@ -63,6 +67,10 @@ public sealed class TagPickerComboboxInteractiveAutoE2ETests : InteractiveAutoTe
     [TestMethod]
     public Task ClickOption_ClosesAndSelects_1440()
         => TagPickerCombobox.RunClickOptionAsync(this, 1440, 1000, touch: false, "auto-tagpicker-click-1440");
+
+    [TestMethod]
+    public Task Axe_OpenCombobox_HasNoAriaRequiredChildren_1440()
+        => TagPickerCombobox.RunAxeAsync(this, 1440, 1000, "auto-tagpicker-axe-1440");
 }
 
 internal static class TagPickerCombobox
@@ -81,7 +89,18 @@ internal static class TagPickerCombobox
             await OpenModalAsync(page);
             var picker = ModalPicker(page);
             var trigger = picker.Locator(".tm-tag-picker-trigger");
+            await Assertions.Expect(trigger).ToHaveAttributeAsync("aria-haspopup", "dialog");
+            await Assertions.Expect(trigger).ToHaveAttributeAsync("aria-expanded", "false");
+            Assert.IsNull(await trigger.GetAttributeAsync("aria-controls"),
+                "aria-controls is omitted while the panel is closed");
+
             await trigger.ClickAsync();
+            await Assertions.Expect(trigger).ToHaveAttributeAsync("aria-expanded", "true");
+            var listboxId = await trigger.GetAttributeAsync("aria-controls");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(listboxId), "open trigger must set aria-controls");
+            Assert.IsTrue(listboxId!.EndsWith("-listbox", StringComparison.Ordinal),
+                $"panel id must end with -listbox, got {listboxId}");
+            await Assertions.Expect(page.Locator($"#{listboxId}")).ToBeVisibleAsync();
 
             var search = picker.Locator(".tm-tag-picker-search");
             await search.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
@@ -107,12 +126,16 @@ internal static class TagPickerCombobox
 
             await trigger.ClickAsync();
             await search.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+            await Assertions.Expect(search).ToHaveValueAsync(string.Empty);
             await ShotPairAsync(test, page, shotName);
 
             await page.Keyboard.PressAsync("Escape");
             await picker.Locator(".tm-tag-picker-dropdown").WaitForAsync(
                 new LocatorWaitForOptions { State = WaitForSelectorState.Hidden, Timeout = 15_000 });
             await Assertions.Expect(trigger).ToBeFocusedAsync();
+            await Assertions.Expect(trigger).ToHaveAttributeAsync("aria-expanded", "false");
+            Assert.IsNull(await trigger.GetAttributeAsync("aria-controls"),
+                "aria-controls is omitted again after Escape");
             await Assertions.Expect(page.Locator(".tm-modal-overlay")).ToHaveCountAsync(1);
         }
         finally
@@ -165,6 +188,11 @@ internal static class TagPickerCombobox
                 page, "[data-testid='tagpicker-allowcreate-modal-picker']", "aria-required-children");
             Assert.AreEqual(0, requiredChildren.Length,
                 $"AllowCreate TagPicker listbox must not violate aria-required-children: {string.Join(" | ", requiredChildren)}");
+
+            var targetSize = await AxeScan.RunRulesAsync(
+                page, "[data-testid='tagpicker-allowcreate-modal-picker']", "target-size");
+            Assert.AreEqual(0, targetSize.Length,
+                $"AllowCreate TagPicker must not violate target-size: {string.Join(" | ", targetSize)}");
 
             await ShotAsync(test, page, shotName);
         }

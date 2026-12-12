@@ -463,12 +463,12 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
 
     private string ExportSelectedLabel()
         => Tempo.Blazor.Localization.TmLocalizerPluralExtensions
-            .Plural(Loc, "TmDataTable_ExportScopeSelectedCount", _selectedItems.Count);
+            .Plural(Loc, "TmDataTable_ExportScopeSelectedCount", SelectedCount);
 
     private Dictionary<string, object> ExportSelectedAttributes()
     {
         var attributes = new Dictionary<string, object> { ["data-export-scope"] = "selected" };
-        if (_selectedItems.Count == 0)
+        if (SelectedCount == 0)
         {
             attributes["aria-describedby"] = _exportScopeEmptyId;
         }
@@ -478,7 +478,7 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
 
     private void ResetExportScopeIfSelectionEmpty()
     {
-        if (_selectedItems.Count == 0)
+        if (SelectedCount == 0)
         {
             _exportScope = DataTableExportScope.All;
         }
@@ -761,17 +761,20 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
         // index there and must not be treated as unmatched. A sort reorders only the rows it can see.
         IReadOnlyList<TItem> view = _sortDescriptors.Count == 0
             ? (Items ?? []).ToList()
-            : ApplySort(_selectedOrder).ToList();
+            : ApplySort(ItemKey is not null ? SnapshotSelection() : _selectedOrder).ToList();
         return Task.FromResult(OrderSelectedByView(view));
     }
 
     /// <summary>
     /// Checked rows found in <paramref name="view"/>, in that view's order, then the rest in the order
-    /// they were checked. Matching uses <see cref="EqualityComparer{T}"/> so a provider instance that
-    /// equals a checked value still counts.
+    /// they were checked. Matching uses <see cref="ItemKey"/> when set, otherwise
+    /// <see cref="EqualityComparer{TItem}"/> so a provider instance that equals a checked value still counts.
     /// </summary>
     private IReadOnlyList<TItem> OrderSelectedByView(IReadOnlyList<TItem> view)
     {
+        if (ItemKey is not null)
+            return OrderSelectedByKey(view);
+
         var comparer = EqualityComparer<TItem>.Default;
         var matched = new List<(int Index, TItem Item)>();
         var unmatched = new List<TItem>();
@@ -795,6 +798,37 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
             {
                 unmatched.Add(item);
             }
+        }
+
+        matched.Sort((left, right) => left.Index.CompareTo(right.Index));
+        var rows = new List<TItem>(matched.Count + unmatched.Count);
+        rows.AddRange(matched.Select(entry => entry.Item));
+        rows.AddRange(unmatched);
+        return rows;
+    }
+
+    private IReadOnlyList<TItem> OrderSelectedByKey(IReadOnlyList<TItem> view)
+    {
+        var keySelector = ItemKey!;
+        var viewIndexByKey = new Dictionary<object, int>();
+        for (var i = 0; i < view.Count; i++)
+        {
+            var key = keySelector(view[i]);
+            if (key is not null)
+                viewIndexByKey.TryAdd(key, i);
+        }
+
+        var matched = new List<(int Index, TItem Item)>();
+        var unmatched = new List<TItem>();
+        foreach (var key in _selectedKeyOrder)
+        {
+            if (!_selectedByKey.TryGetValue(key, out var selected))
+                continue;
+
+            if (viewIndexByKey.TryGetValue(key, out var index))
+                matched.Add((index, view[index]));
+            else
+                unmatched.Add(selected);
         }
 
         matched.Sort((left, right) => left.Index.CompareTo(right.Index));
@@ -937,7 +971,7 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
                 _exportScope = DataTableExportScope.All;
                 return Task.CompletedTask;
             case "scope-selected":
-                _exportScope = _selectedItems.Count == 0
+                _exportScope = SelectedCount == 0
                     ? DataTableExportScope.All
                     : DataTableExportScope.Selected;
                 return Task.CompletedTask;
@@ -1035,11 +1069,17 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
     private bool _isLoading;
 
     // ── Selection ────────────────────────────────────────────────
-    // The set answers "is this checked?" (EqualityComparer<TItem>.Default, so a provider that returns
-    // a new instance of the same value still matches). The list remembers the order rows were checked,
-    // which the selected export needs for rows that are no longer in the current view.
+    // Without ItemKey the set answers "is this checked?" via EqualityComparer<TItem>.Default (class
+    // DTOs are reference-equal). With ItemKey the set is keys compared by EqualityComparer<object>.Default
+    // and _selectedByKey keeps the last-seen instance for OnSelectionChanged / export. The list
+    // remembers the order rows were checked, which the selected export needs for rows that are no
+    // longer in the current view.
     private readonly HashSet<TItem> _selectedItems = new();
     private readonly List<TItem> _selectedOrder = [];
+    private readonly HashSet<object> _selectedKeys = new();
+    private readonly List<object> _selectedKeyOrder = [];
+    private readonly Dictionary<object, TItem> _selectedByKey = new();
+    private Func<TItem, object>? _appliedItemKey;
 
     // ── Filtering / Search ───────────────────────────────────────
     private readonly Dictionary<string, DataTableFilter> _activeFilters = new();
@@ -1088,6 +1128,22 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
 
     /// <summary>Enables row checkboxes for multi-select.</summary>
     [Parameter] public bool Selectable { get; set; }
+
+    /// <summary>
+    /// Stable row identity for selection. When set, checkmarks follow the key
+    /// (<see cref="EqualityComparer{T}.Default"/> of the key, typically a boxed id), so a provider
+    /// that returns a new instance of the same row keeps the check. Default
+    /// <c>null</c> keeps <see cref="EqualityComparer{TItem}.Default"/> (reference
+    /// equality for class DTOs). Duplicate keys merge; a runtime change rebuilds
+    /// the set from the current instances. Client <see cref="Items"/> prunes
+    /// missing keys and raises <see cref="OnSelectionChanged"/>; a
+    /// <see cref="DataProvider"/> keeps off-page keys (last-seen instance).
+    /// Prefer a static or non-capturing selector (<c>row =&gt; row.Id</c>) so the
+    /// delegate identity stays stable across renders; a capturing lambda is a new
+    /// delegate each time and rebuilds the selection.
+    /// Precedent: <c>TmSortableList.KeySelector</c>.
+    /// </summary>
+    [Parameter] public Func<TItem, object>? ItemKey { get; set; }
 
     /// <summary>When true, shows the global search input. Default: true.</summary>
     [Parameter] public bool ShowSearch { get; set; } = true;
@@ -1585,12 +1641,24 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
     // ── Computed helpers ──────────────────────────────────────────
 
     private bool IsAllSelected => _displayedItems.Count > 0 && _displayedItems.All(IsSelected);
-    private bool IsPartiallySelected => _selectedItems.Count > 0 && !IsAllSelected;
+    private bool IsPartiallySelected => ItemKey is not null
+        ? _displayedItems.Any(IsSelected) && !IsAllSelected
+        : SelectedCount > 0 && !IsAllSelected;
+    private int SelectedCount => ItemKey is not null ? _selectedKeys.Count : _selectedItems.Count;
 
     /// <summary>Last value handed to <c>setIndeterminate</c>. Null until the first successful call.</summary>
     private bool? _lastSelectAllIndeterminate;
     private ElementReference _selectAllRef;
-    private bool IsSelected(TItem item) => _selectedItems.Contains(item);
+    private bool IsSelected(TItem item)
+    {
+        if (ItemKey is { } keySelector)
+        {
+            var key = keySelector(item);
+            return key is not null && _selectedKeys.Contains(key);
+        }
+
+        return _selectedItems.Contains(item);
+    }
     private int ColSpan => Math.Max(1, (HasDetail ? 1 : 0) + (Selectable ? 1 : 0) + _visibleColumns.Count + (HasEditActions ? 1 : 0));
 
     /// <summary>
@@ -1762,6 +1830,8 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
 
         await LoadLayoutAsync();
 
+        _appliedItemKey = ItemKey;
+
         if (DataProvider is not null)
             await LoadFromProviderAsync();
         else
@@ -1832,27 +1902,36 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
             _lastPageParam = null;
         }
 
+        var itemKeyChanged = RebuildItemKeySelectionIfChanged();
+
         // One reload covers all of them, so a host that changes page size, search text and page in the same
         // render does not issue several provider queries.
+        var lastSeenChanged = false;
         if (pageSizeChanged || searchTextChanged || pageNavigation)
         {
             if (DataProvider is not null)
                 await LoadFromProviderAsync();
             else
-                RefreshClientItems();
-            return;
+                lastSeenChanged = RefreshClientItems();
         }
-
-        // Re-apply when Items collection reference changes in client-side mode
-        if (DataProvider is null)
+        else if (DataProvider is null)
         {
+            // Re-apply when Items collection reference changes in client-side mode
             if (!ReferenceEquals(_lastCountedItems, Items))
             {
                 _lastCountedItems = Items;
                 _resultCountVersion++;
             }
-            RefreshClientItems();
+            lastSeenChanged = RefreshClientItems();
         }
+
+        // Prune only here — search / sort / paging RefreshClientItems must not silently drop keys.
+        var pruned = PruneKeyedSelection();
+        if (pruned)
+            ResetExportScopeIfSelectionEmpty();
+
+        if (itemKeyChanged || pruned || lastSeenChanged)
+            await RaiseSelectionChangedAsync();
     }
 
     // ── Column registration ───────────────────────────────────────
@@ -2421,7 +2500,7 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
 
     // ── Client-side data (Items mode) ─────────────────────────────
 
-    private void RefreshClientItems()
+    private bool RefreshClientItems()
     {
         var items = (Items ?? []).AsEnumerable();
 
@@ -2475,11 +2554,16 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
             SetDisplayedItems(list.Skip((_currentPage - 1) * _pageSize).Take(_pageSize).ToList());
         }
 
+        // Last-seen instances only. Missing client keys are pruned in OnParametersSetAsync
+        // (PruneKeyedSelection) so a search or sort cannot silently drop the selection.
+        var lastSeenChanged = SyncKeyedSelection(Items, pruneMissing: false);
+
         // Refresh grouping if active
         if (_groupByColumns.Count > 0)
             RefreshGroupedData();
 
         ClampGridCursor();
+        return lastSeenChanged;
     }
 
     private static IEnumerable<TItem> ApplyClientFilter(
@@ -2611,6 +2695,8 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
             }
 
             SetDisplayedItems(result.Items.ToList());
+            if (SyncKeyedSelection(result.Items, pruneMissing: false))
+                await RaiseSelectionChangedAsync();
             _totalCount = result.TotalCount;
             _currentPage = result.Page;
             _pageSize = result.PageSize;
@@ -2779,8 +2865,8 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
 
         if (DataProvider is not null)
             await LoadFromProviderAsync();
-        else
-            RefreshClientItems();
+        else if (RefreshClientItems())
+            await RaiseSelectionChangedAsync();
         await SearchTextChanged.InvokeAsync(_searchText);
     }
 
@@ -3092,7 +3178,7 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
         if (isChecked) SelectItem(item);
         else DeselectItem(item);
         ResetExportScopeIfSelectionEmpty();
-        await OnSelectionChanged.InvokeAsync(_selectedItems.ToList());
+        await RaiseSelectionChangedAsync();
     }
 
     private async Task ToggleSelectAllAsync(ChangeEventArgs e)
@@ -3102,25 +3188,41 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
         {
             foreach (var item in _displayedItems) SelectItem(item);
         }
+        else if (ItemKey is not null)
+        {
+            foreach (var item in _displayedItems) DeselectItem(item);
+        }
         else
         {
             ClearSelection();
         }
 
         ResetExportScopeIfSelectionEmpty();
-        await OnSelectionChanged.InvokeAsync(_selectedItems.ToList());
+        await RaiseSelectionChangedAsync();
     }
 
     private async Task DeselectAllAsync()
     {
         ClearSelection();
         ResetExportScopeIfSelectionEmpty();
-        await OnSelectionChanged.InvokeAsync(_selectedItems.ToList());
+        await RaiseSelectionChangedAsync();
     }
 
     /// <summary>Checks <paramref name="item"/>, appending it to the selection order only the first time.</summary>
     private void SelectItem(TItem item)
     {
+        if (ItemKey is { } keySelector)
+        {
+            var key = keySelector(item);
+            if (key is null)
+                return;
+
+            if (_selectedKeys.Add(key))
+                _selectedKeyOrder.Add(key);
+            _selectedByKey[key] = item;
+            return;
+        }
+
         if (_selectedItems.Add(item))
         {
             _selectedOrder.Add(item);
@@ -3130,6 +3232,19 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
     /// <summary>Unchecks <paramref name="item"/> and drops it from the selection order.</summary>
     private void DeselectItem(TItem item)
     {
+        if (ItemKey is { } keySelector)
+        {
+            var key = keySelector(item);
+            if (key is null || !_selectedKeys.Remove(key))
+                return;
+
+            _selectedByKey.Remove(key);
+            var keyIndex = _selectedKeyOrder.FindIndex(selected => EqualityComparer<object>.Default.Equals(selected, key));
+            if (keyIndex >= 0)
+                _selectedKeyOrder.RemoveAt(keyIndex);
+            return;
+        }
+
         if (!_selectedItems.Remove(item))
         {
             return;
@@ -3146,6 +3261,110 @@ public partial class TmDataTable<TItem> : IDisposable, IAsyncDisposable
     {
         _selectedItems.Clear();
         _selectedOrder.Clear();
+        _selectedKeys.Clear();
+        _selectedKeyOrder.Clear();
+        _selectedByKey.Clear();
+    }
+
+    private IReadOnlyList<TItem> SnapshotSelection()
+    {
+        if (_appliedItemKey is null)
+            return _selectedOrder.ToList();
+
+        var rows = new List<TItem>(_selectedKeyOrder.Count);
+        foreach (var key in _selectedKeyOrder)
+        {
+            if (_selectedByKey.TryGetValue(key, out var item))
+                rows.Add(item);
+        }
+
+        return rows;
+    }
+
+    private Task RaiseSelectionChangedAsync()
+        => OnSelectionChanged.InvokeAsync(SnapshotSelection());
+
+    /// <summary>
+    /// Rebuilds the selection when <see cref="ItemKey"/> itself changes. Same instances, new keys;
+    /// duplicate keys merge; a null key drops the row. Returns true when the selected instances changed.
+    /// </summary>
+    private bool RebuildItemKeySelectionIfChanged()
+    {
+        if (ReferenceEquals(ItemKey, _appliedItemKey))
+            return false;
+
+        var previous = SnapshotSelection();
+        ClearSelection();
+        _appliedItemKey = ItemKey;
+        foreach (var item in previous)
+            SelectItem(item);
+
+        var next = SnapshotSelection();
+        if (previous.Count != next.Count)
+            return true;
+
+        for (var i = 0; i < previous.Count; i++)
+        {
+            if (!EqualityComparer<TItem>.Default.Equals(previous[i], next[i]))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Drops client-side keys that are no longer in <see cref="Items"/>. Runs only from
+    /// <see cref="OnParametersSetAsync"/> so a search or sort cannot silently shrink the selection.
+    /// </summary>
+    private bool PruneKeyedSelection()
+        => DataProvider is null && SyncKeyedSelection(Items, pruneMissing: true);
+
+    /// <summary>
+    /// Updates last-seen instances for keys present in <paramref name="universe"/>.
+    /// Client <see cref="Items"/> also prunes keys that are no longer in the list when
+    /// <paramref name="pruneMissing"/> is true.
+    /// </summary>
+    private bool SyncKeyedSelection(IEnumerable<TItem>? universe, bool pruneMissing)
+    {
+        if (ItemKey is not { } keySelector)
+            return false;
+
+        var changed = false;
+        var seen = new HashSet<object>();
+        if (universe is not null)
+        {
+            foreach (var item in universe)
+            {
+                var key = keySelector(item);
+                if (key is null)
+                    continue;
+                if (_selectedKeys.Contains(key))
+                {
+                    if (!_selectedByKey.TryGetValue(key, out var previous) || !ReferenceEquals(previous, item))
+                        changed = true;
+                    _selectedByKey[key] = item;
+                    seen.Add(key);
+                }
+            }
+        }
+
+        if (!pruneMissing)
+            return changed;
+
+        var removed = false;
+        for (var i = _selectedKeyOrder.Count - 1; i >= 0; i--)
+        {
+            var key = _selectedKeyOrder[i];
+            if (seen.Contains(key))
+                continue;
+
+            _selectedKeyOrder.RemoveAt(i);
+            _selectedKeys.Remove(key);
+            _selectedByKey.Remove(key);
+            removed = true;
+        }
+
+        return removed || changed;
     }
 
     // ── Column visibility ─────────────────────────────────────────

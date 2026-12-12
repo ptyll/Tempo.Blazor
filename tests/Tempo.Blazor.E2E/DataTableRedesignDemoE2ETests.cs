@@ -151,6 +151,59 @@ public class DataTableRedesignDemoE2ETests : WasmTestBase
         await Assertions.Expect(panel).ToBeVisibleAsync(new() { Timeout = 10000 });
         await Assertions.Expect(panel).ToContainTextAsync("Engineering");
         await SaveScreenshotAsync(page, "redesign-view-panel-open", fullPage: false);
+        await ShotPairAsync(page, "redesign-view-panel-open-1440");
+        await page.SetViewportSizeAsync(390, 844);
+        await ShotPairAsync(page, "redesign-view-panel-open-390");
+    }
+
+    [TestMethod]
+    [TestCategory("WASM")]
+    public async Task SelectionReload_KeepsCheckedRows_AndDeleteFirstDropsTheKey()
+    {
+        var page = await OpenDataTableAsync(1440, 1100);
+        var table = page.Locator("[data-testid='dt-selection-table']");
+        await table.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
+        await table.ScrollIntoViewIfNeededAsync();
+
+        var firstCheckbox = table.Locator("tbody tr td input[type='checkbox']").First;
+        await firstCheckbox.CheckAsync();
+        await Assertions.Expect(firstCheckbox).ToBeCheckedAsync();
+        var firstName = (await table.Locator("tbody tr").First.Locator("td").Nth(1).InnerTextAsync()).Trim();
+
+        await page.GetByTestId("dt-selection-reload").ClickAsync();
+        await Assertions.Expect(table.Locator("tbody tr td input[type='checkbox']").First).ToBeCheckedAsync();
+        await Assertions.Expect(table.Locator(".tm-data-table-selection-bar")).ToContainTextAsync("1");
+        await ShotPairAsync(page, "selection-reload-keeps-checks-1440");
+        await page.SetViewportSizeAsync(390, 844);
+        await ShotPairAsync(page, "selection-reload-keeps-checks-390");
+
+        await page.SetViewportSizeAsync(1440, 1100);
+        await page.GetByTestId("dt-selection-delete-first").ClickAsync();
+        await Assertions.Expect(table.Locator(".tm-data-table-selection-bar")).ToHaveCountAsync(0);
+        await Assertions.Expect(table.Locator("tbody tr").First).Not.ToContainTextAsync(firstName);
+    }
+
+    [TestMethod]
+    [TestCategory("WASM")]
+    public async Task ViewManager_DefaultViewHasNoTrash_ProtectedDeleteShows409()
+    {
+        var page = await OpenDataTableAsync(1440, 1100);
+        var section = page.Locator("[data-testid='dt-views-demo']");
+        await section.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
+        await section.ScrollIntoViewIfNeededAsync();
+
+        await section.Locator(".tm-view-manager-toggle").ClickAsync();
+        var panel = page.Locator(".tm-view-manager-panel").First;
+        await Assertions.Expect(panel).ToBeVisibleAsync(new() { Timeout = 10000 });
+
+        var defaultRow = panel.Locator(".tm-view-item").Filter(new() { HasText = "All employees" }).First;
+        await Assertions.Expect(defaultRow.Locator(".tm-view-delete-btn")).ToHaveCountAsync(0);
+
+        await panel.GetByLabel("Delete view Protected").ClickAsync();
+        await Assertions.Expect(panel.Locator(".tm-view-error")).ToContainTextAsync("409: view in use");
+        await ShotPairAsync(page, "view-manager-protected-409-1440");
+        await page.SetViewportSizeAsync(390, 844);
+        await ShotPairAsync(page, "view-manager-protected-409-390");
     }
 
     [TestMethod]
@@ -266,6 +319,15 @@ public class DataTableRedesignDemoE2ETests : WasmTestBase
 
         var after = (await first.BoundingBoxAsync())!.X;
         Assert.AreEqual(before, after, 1.0, "the first Scroll column keeps its left edge while scrolling");
+    }
+
+    private static async Task ShotPairAsync(IPage page, string shotName)
+    {
+        await EnsureDemoThemeAsync(page, "light");
+        await SaveScreenshotAsync(page, shotName, fullPage: false);
+        await EnsureDemoThemeAsync(page, "dark");
+        await SaveScreenshotAsync(page, $"{shotName}-dark", fullPage: false);
+        await EnsureDemoThemeAsync(page, "light");
     }
 
     private static async Task SaveScreenshotAsync(IPage page, string fileName, bool fullPage = true)

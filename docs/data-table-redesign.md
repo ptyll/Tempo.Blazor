@@ -182,7 +182,9 @@ When defining an `EditTemplate` on `TmDataTableColumn`, wrap the edited control 
 
 `ShowActiveViewName="true"` replaces the generic "Views" toggle label with the active view's name. A long name is truncated (`max-inline-size: 16rem`, ellipsis) and the full name stays in the toggle's `title`.
 
-`AllowSetDefault="true"` adds a "Set {name} as default" action on every view that is not already the default. Choosing it calls `IDataTableViewProvider.SetDefaultViewAsync`, reloads the list, then raises `OnSetDefault` with the persisted view. A failed write is shown in the panel and the current default is left as it was. The default view is marked with `aria-current` and a visually hidden "Default view" (`TmViewManager_DefaultView`); the star itself is `aria-hidden`.
+`AllowSetDefault="true"` adds a "Set {name} as default" action on every view that is not already the default. Choosing it calls `IDataTableViewProvider.SetDefaultViewAsync`, reloads the list, then raises `OnSetDefault` with the persisted view. A failed write is shown in the panel and the current default is left as it was. The default view is marked with `aria-current` and a visually hidden "Default view" (`TmViewManager_DefaultView`); the star itself is `aria-hidden`. Delete is hidden on the default view (`CanEditView && !IsDefault`, same pattern as Set-default). A provider that throws `DataTableViewOperationException` surfaces `UserMessage` verbatim; any other exception keeps the localized generic error (`TmViewManager_DeleteError` / `_SaveError` / `_SetDefaultFailed`).
+
+Row selection is reference equality for class DTOs unless `ItemKey` is set. With `ItemKey`, checkmarks follow the key (`EqualityComparer<object>.Default`): a reload of new instances keeps the check, client `Items` prunes missing keys and raises `OnSelectionChanged`, and a `DataProvider` keeps off-page keys (last-seen instance). Omit `ItemKey` to keep 2.18 behaviour.
 
 ## Edit actions
 

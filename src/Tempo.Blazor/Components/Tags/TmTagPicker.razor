@@ -26,6 +26,9 @@
     {
         <button class="tm-tag-picker-trigger" type="button" @ref="_triggerRef"
                 aria-label="@Loc["TmTagPicker_AddTag"]"
+                aria-haspopup="@(AllowCreate ? "dialog" : "listbox")"
+                aria-expanded="@(_isOpen ? "true" : "false")"
+                aria-controls="@(_isOpen ? ListboxId : null)"
                 @onclick="ToggleOpen">+</button>
     }
 
@@ -46,6 +49,7 @@
                     Offset="4"
                     ConstrainHeight="true"
                     Role="@(AllowCreate ? "dialog" : "listbox")"
+                    Id="@(AllowCreate ? _overlayId : ListboxId)"
                     Title="@Loc["TmTagPicker_DropdownTitle"]"
                     AdditionalAttributes="@(AllowCreate ? null : TagListAttributes)"
                     Class="tm-tag-picker-dropdown">
@@ -131,6 +135,7 @@
     private LazyJsModule? _enterGuard;
     private string? _scrolledTo;
     private readonly string _generatedId = $"tm-tagpicker-{Tempo.Blazor.Components.TmSequentialId.Next()}";
+    private readonly string _overlayId = $"tm-tagpicker-overlay-{Tempo.Blazor.Components.TmSequentialId.Next()}";
 
     private const string EnterGuardModulePath = "./_content/Tempo.Blazor/js/tm-tag-picker-search.js";
 

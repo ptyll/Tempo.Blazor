@@ -10,11 +10,15 @@ namespace Tempo.Blazor.Demo.Services;
 public sealed class InMemoryViewProvider : IDataTableViewProvider
 {
     private readonly List<DataTableView> _views;
+    private readonly string? _conflictViewId;
+    private readonly string _conflictMessage;
 
     /// <summary>Creates a provider seeded with the given views.</summary>
-    public InMemoryViewProvider(IEnumerable<DataTableView> views)
+    public InMemoryViewProvider(IEnumerable<DataTableView> views, string? conflictViewId = null, string? conflictMessage = null)
     {
         _views = views.ToList();
+        _conflictViewId = conflictViewId;
+        _conflictMessage = conflictMessage ?? "409: view in use";
     }
 
     /// <inheritdoc />
@@ -38,6 +42,9 @@ public sealed class InMemoryViewProvider : IDataTableViewProvider
     /// <inheritdoc />
     public Task DeleteViewAsync(string viewContext, string viewId, CancellationToken ct = default)
     {
+        if (_conflictViewId is not null && viewId == _conflictViewId)
+            throw new DataTableViewOperationException(_conflictMessage);
+
         _views.RemoveAll(view => view.Id == viewId);
         return Task.CompletedTask;
     }

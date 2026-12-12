@@ -15397,6 +15397,12 @@
               "description": "When true, shows a loading spinner instead of rows. Useful for manual loading control."
             },
             {
+              "name": "ItemKey",
+              "type": "Func<TItem, object>?",
+              "isRequired": false,
+              "description": "Stable row identity for selection. When set, checkmarks follow the key (EqualityComparer<object>.Default), so a provider that returns a new instance of the same row keeps the check. Default null keeps EqualityComparer<TItem>.Default (reference equality for class DTOs). Duplicate keys merge; a runtime change rebuilds the set from the current instances. Client Items prunes missing keys and raises OnSelectionChanged; a DataProvider keeps off-page keys (last-seen instance). Prefer a static or non-capturing selector (row => row.Id) so the delegate identity stays stable across renders; a capturing lambda is a new delegate each time and rebuilds the selection. Precedent: TmSortableList.KeySelector."
+            },
+            {
               "name": "Items",
               "type": "IEnumerable<TItem>?",
               "isRequired": false,
@@ -16438,7 +16444,7 @@
           "kind": "Component",
           "category": "Data Table",
           "namespace": "Tempo.Blazor.Components.DataTable",
-          "description": "Saved view management panel for TmDataTable and TmMultiViewList, supporting personal and tenant-scoped views with create, edit, delete, and apply operations. Includes a modal for configuring view name, scope, visible columns, grouping, and filters via IDataTableViewProvider. This component is normally rendered by TmDataTable/TmMultiViewList when a ViewProvider is set and ShowViewManager/ToolbarMode allows it; direct standalone usage is supported but uncommon.",
+          "description": "Saved view management panel for TmDataTable and TmMultiViewList, supporting personal and tenant-scoped views with create, edit, delete, and apply operations. The default view cannot be deleted (Delete is hidden, same pattern as Set-default). A provider that throws DataTableViewOperationException surfaces UserMessage verbatim in the panel; any other exception keeps the localized generic error. Includes a modal for configuring view name, scope, visible columns, grouping, and filters via IDataTableViewProvider. This component is normally rendered by TmDataTable/TmMultiViewList when a ViewProvider is set and ShowViewManager/ToolbarMode allows it; direct standalone usage is supported but uncommon.",
           "packageId": "Tempo.Blazor",
           "sourcePath": "src/Tempo.Blazor/Components/DataTable/TmViewManager.razor",
           "documentationStatus": "merged",
@@ -37508,7 +37514,7 @@
               "name": "AllowCreate",
               "type": "bool",
               "isRequired": false,
-              "description": "When true, shows an option to create a new tag inline. The overlay becomes a labelled dialog with the search combobox OUTSIDE an inner listbox (axe aria-required-children); the create row is the last role=option. A query that matches nothing shows only the create row; reopening clears the search so the full unselected list returns. Typing a match auto-highlights the first option so Enter picks it; Enter with no highlight creates when the create row is shown. Enter on the search field never submits a host form. Without AllowCreate the panel stays role=listbox (DOM unchanged)."
+              "description": "When true, shows an option to create a new tag inline. The overlay becomes a labelled dialog with the search combobox OUTSIDE an inner listbox (axe aria-required-children); the create row is the last role=option. A query that matches nothing shows only the create row; reopening clears the search so the full unselected list returns. Typing a match auto-highlights the first option so Enter picks it; Enter with no highlight creates when the create row is shown. Enter on the search field never submits a host form. Without AllowCreate the panel stays role=listbox (DOM unchanged). The + trigger always has aria-haspopup (dialog with AllowCreate, listbox without) and aria-expanded; aria-controls is present only while the panel is open and names the listbox (the OverlayPanel id without AllowCreate, the inner .tm-tag-picker-listbox with AllowCreate)."
             },
             {
               "name": "AllTags",
@@ -111342,6 +111348,24 @@
           ]
         },
         {
+          "itemName": "DataTableViewOperationException",
+          "kind": "Class",
+          "category": "Models",
+          "namespace": "Tempo.Blazor.Models",
+          "description": "Thrown by an IDataTableViewProvider when a Delete, Save, or Set-default operation fails with a message that may be shown to the user. TmViewManager surfaces UserMessage verbatim; any other exception type keeps the localized generic error.",
+          "packageId": "Tempo.Blazor.Abstractions",
+          "sourcePath": "src/Tempo.Blazor.Abstractions/Models/DataTableViewOperationException.cs",
+          "documentationStatus": "merged",
+          "members": [
+            {
+              "name": "UserMessage",
+              "kind": "Property",
+              "type": "string",
+              "description": "Text shown in the view-manager panel. Not localized by Tempo."
+            }
+          ]
+        },
+        {
           "itemName": "DateRange",
           "kind": "Record",
           "category": "Models",
@@ -136610,12 +136634,12 @@
       ],
       "libraryExamples": [],
       "summary": {
-        "itemCount": 1722,
-        "manualItemCount": 1722,
-        "generatedItemCount": 1706,
+        "itemCount": 1723,
+        "manualItemCount": 1723,
+        "generatedItemCount": 1707,
         "generatedOnlyItemCount": 0,
         "componentCount": 0,
-        "publicApiTypeCount": 1706
+        "publicApiTypeCount": 1707
       }
     },
     {
@@ -153709,10 +153733,10 @@
   ],
   "summary": {
     "packageCount": 29,
-    "itemCount": 3813,
-    "manualItemCount": 3813,
+    "itemCount": 3814,
+    "manualItemCount": 3814,
     "generatedOnlyItemCount": 0,
     "componentCount": 586,
-    "publicApiTypeCount": 3175
+    "publicApiTypeCount": 3176
   }
 }

@@ -1,0 +1,10 @@
+{
+  "kind": "Class",
+  "category": "Models",
+  "namespace": "Tempo.Blazor.Models",
+  "description": "Thrown by an IDataTableViewProvider when a Delete, Save, or Set-default operation fails with a message that may be shown to the user. TmViewManager surfaces UserMessage verbatim; any other exception type keeps the localized generic error.",
+  "packageId": "Tempo.Blazor.Abstractions",
+  "sourcePath": "src/Tempo.Blazor.Abstractions/Models/DataTableViewOperationException.cs",
+  "documentationStatus": "generated",
+  "itemName": "DataTableViewOperationException"
+}

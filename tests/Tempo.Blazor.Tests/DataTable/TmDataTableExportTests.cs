@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
+using NSubstitute;
 using Tempo.Blazor.Components.DataTable;
 using Tempo.Blazor.Configuration;
 using Tempo.Blazor.Export;
@@ -648,6 +649,109 @@ public class TmDataTableExportTests : LocalizationTestBase
         provider.Queries.Should().NotContain(query => query.PageSize == int.MaxValue,
             "a selected export must not re-query the provider");
         data.Rows.Select(row => row[0]).Should().Equal("P2", "P4");
+    }
+
+    public record KeyedPerson(int Id, string Name);
+
+    [Fact]
+    public async Task ExportScope_ItemKey_CheckBThenA_ExportsInViewOrder()
+    {
+        var people = new List<KeyedPerson>
+        {
+            new(1, "A"),
+            new(2, "B"),
+        };
+        var cut = Render<TmDataTable<KeyedPerson>>(p =>
+        {
+            p.Add(c => c.Items, people);
+            p.Add(c => c.ShowSearch, false);
+            p.Add(c => c.ShowColumnPicker, false);
+            p.Add(c => c.ShowPagination, false);
+            p.Add(c => c.ShowExport, true);
+            p.Add(c => c.Selectable, true);
+            p.Add(c => c.AllowExportSelected, true);
+            p.Add(c => c.ItemKey, (KeyedPerson row) => row.Id);
+            p.AddChildContent(b =>
+            {
+                var seq = 0;
+                b.OpenComponent<TmDataTableColumn<KeyedPerson>>(seq++);
+                b.AddAttribute(seq++, "Title", "Name");
+                b.AddAttribute(seq++, "PropertyName", "Name");
+                b.AddAttribute(seq++, "Field", (Func<KeyedPerson, object?>)(x => x.Name));
+                b.CloseComponent();
+            });
+        });
+
+        cut.FindAll("tbody tr td input[type='checkbox']")[1].Change(true); // B
+        cut.FindAll("tbody tr td input[type='checkbox']")[0].Change(true); // A
+
+        var data = await cut.InvokeAsync(() => cut.Instance.BuildExportDataAsync(DataTableExportScope.Selected));
+        data.Rows.Select(row => row[0]).Should().Equal(
+            new[] { "A", "B" },
+            "ItemKey export uses the same view-then-unmatched rule as without ItemKey, not check order");
+    }
+
+    [Fact]
+    public async Task ExportScope_ItemKey_OffScreenRowFollowsViewThenCheckOrder()
+    {
+        var pages = new Dictionary<int, List<KeyedPerson>>
+        {
+            [1] = [new(1, "A"), new(2, "B")],
+            [2] = [new(3, "C")],
+        };
+        var provider = Substitute.For<IDataTableDataProvider<KeyedPerson>>();
+        provider.GetDataAsync(Arg.Any<DataTableQuery>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var page = ci.Arg<DataTableQuery>().Page;
+                var items = pages[page];
+                return Task.FromResult(new PagedResult<KeyedPerson>
+                {
+                    Items = items,
+                    TotalCount = 3,
+                    Page = page,
+                    PageSize = 2,
+                });
+            });
+
+        var cut = Render<TmDataTable<KeyedPerson>>(p =>
+        {
+            p.Add(c => c.DataProvider, provider);
+            p.Add(c => c.ShowSearch, false);
+            p.Add(c => c.ShowColumnPicker, false);
+            p.Add(c => c.ShowExport, true);
+            p.Add(c => c.Selectable, true);
+            p.Add(c => c.AllowExportSelected, true);
+            p.Add(c => c.DefaultPageSize, 2);
+            p.Add(c => c.ItemKey, (KeyedPerson row) => row.Id);
+            p.AddChildContent(b =>
+            {
+                var seq = 0;
+                b.OpenComponent<TmDataTableColumn<KeyedPerson>>(seq++);
+                b.AddAttribute(seq++, "Title", "Name");
+                b.AddAttribute(seq++, "PropertyName", "Name");
+                b.AddAttribute(seq++, "Field", (Func<KeyedPerson, object?>)(x => x.Name));
+                b.CloseComponent();
+            });
+        });
+        await cut.InvokeAsync(() => { });
+
+        await cut.InvokeAsync(() => cut.Instance.GoToPageAsync(2));
+        cut.Find("tbody tr td input[type='checkbox']").Change(true); // C first
+        await cut.InvokeAsync(() => cut.Instance.GoToPageAsync(1));
+        cut.FindAll("tbody tr td input[type='checkbox']")[1].Change(true); // B
+        cut.FindAll("tbody tr td input[type='checkbox']")[0].Change(true); // A
+
+        var onScreen = await cut.InvokeAsync(() => cut.Instance.BuildExportDataAsync(DataTableExportScope.Selected));
+        onScreen.Rows.Select(row => row[0]).Should().Equal(
+            new[] { "A", "B", "C" },
+            "page 1 rows keep view order; the off-page row follows the order it was checked");
+
+        await cut.InvokeAsync(() => cut.Instance.GoToPageAsync(2));
+        var offScreen = await cut.InvokeAsync(() => cut.Instance.BuildExportDataAsync(DataTableExportScope.Selected));
+        offScreen.Rows.Select(row => row[0]).Should().Equal(
+            new[] { "C", "B", "A" },
+            "the displayed page comes first; unmatched keys keep check order");
     }
 
     /// <summary>Every query returns new record instances, the way a real provider materializes rows.</summary>

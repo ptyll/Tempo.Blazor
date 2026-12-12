@@ -185,12 +185,12 @@ public partial class TmViewManager : ComponentBase
             }
             persisted = _views.FirstOrDefault(v => v.Id == view.Id) ?? view;
         }
-        catch
+        catch (Exception ex)
         {
             // Only a failed write is a set-default failure here (a failed reload is handled above).
             // A consumer callback that throws after the default was saved must not be reported as a
             // failed save, nor swallowed.
-            _errorMessage = Loc["TmViewManager_SetDefaultFailed"];
+            _errorMessage = OperationError(ex, Loc["TmViewManager_SetDefaultFailed"]);
             return;
         }
 
@@ -270,11 +270,7 @@ public partial class TmViewManager : ComponentBase
 
     private async Task DeleteViewAsync(DataTableView view)
     {
-        var canDelete = view.Scope == ViewScope.Personal
-            ? view.CreatedBy == CurrentUserId
-            : CanCreateTenantViews;
-
-        if (!canDelete) return;
+        if (!CanDeleteView(view)) return;
 
         try
         {
@@ -285,9 +281,9 @@ public partial class TmViewManager : ComponentBase
             }
             await LoadViewsAsync();
         }
-        catch
+        catch (Exception ex)
         {
-            _errorMessage = Loc["TmViewManager_DeleteError"];
+            _errorMessage = OperationError(ex, Loc["TmViewManager_DeleteError"]);
         }
     }
 
@@ -360,9 +356,9 @@ public partial class TmViewManager : ComponentBase
             _errorMessage = null;
             await SaveViewCoreAsync();
         }
-        catch
+        catch (Exception ex)
         {
-            _errorMessage = Loc["TmViewManager_SaveError"];
+            _errorMessage = OperationError(ex, Loc["TmViewManager_SaveError"]);
         }
     }
 
@@ -441,7 +437,13 @@ public partial class TmViewManager : ComponentBase
         _ => false
     };
 
-    private bool CanDeleteView(DataTableView view) => CanEditView(view);
+    private bool CanDeleteView(DataTableView view) => CanEditView(view) && !view.IsDefault;
+
+    private static string OperationError(Exception ex, string fallback)
+        => ex is DataTableViewOperationException typed
+           && !string.IsNullOrWhiteSpace(typed.UserMessage)
+            ? typed.UserMessage
+            : fallback;
 
     private static FilterOperator ParseOperator(string? op) => Helpers.FilterOperatorParser.Parse(op);
 
