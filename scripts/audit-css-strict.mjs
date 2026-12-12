@@ -32,6 +32,16 @@ const PRIMARY_FILL = /var\(\s*--tm-(?:color-|brand-)?primary(?:-hover|-active|-[
 // part suffix (-hover, -bg, …) is a component token wearing a palette-shaped name, not data.
 const DATA_PALETTE_DEFINITION = /^\s*--tm-[a-z0-9-]+-(palette|option|role|annotation|category)-[a-z0-9-]+(?<!-(?:hover|active|selected|focus|disabled|bg|fg|text|border))\s*:/i;
 
+/**
+ * Tokens a host may set and the package never declares. Always consumed with a
+ * fallback so the default paint is self-contained; declaring the custom property
+ * on the package would shadow a host override. Documented in CHANGELOG / the
+ * component contract (e.g. --tm-notion-handle-reserve).
+ */
+export const HOST_OVERRIDE_TOKENS = new Set([
+  '--tm-notion-handle-reserve',
+]);
+
 /** The declarations of a rule body, property lower-cased and trimmed. */
 function declarations(body) {
   return body.split(';').flatMap(part => {
@@ -214,7 +224,9 @@ export function auditRepository(repoRoot) {
   }
 
   return auditCssStrict(files).filter(
-    violation => violation.kind !== 'undefined-token' || !runtimeDefinitions.has(violation.token));
+    violation =>
+      violation.kind !== 'undefined-token'
+      || (!runtimeDefinitions.has(violation.token) && !HOST_OVERRIDE_TOKENS.has(violation.token)));
 }
 
 /**

@@ -51,6 +51,15 @@ public sealed class NotionCssTokenTests
         "Components/NotionEditor/Services/NotionColorTokens.cs",
     ];
 
+    /// <summary>
+    /// Host-set knobs the package never declares (always consumed with a fallback) so a host
+    /// override still applies. Declaring them on the package would shadow the override.
+    /// </summary>
+    private static readonly HashSet<string> HostOverrideTokens =
+    [
+        "--tm-notion-handle-reserve",
+    ];
+
     [Fact]
     public void AllTmVariables_AreDefined_EvenWithFallback()
     {
@@ -61,7 +70,7 @@ public sealed class NotionCssTokenTests
         var offences = PackageFiles()
             .SelectMany(file => TokenUsage.Matches(Strip(file.Css))
                 .Select(match => match.Groups[1].Value)
-                .Where(token => !defined.Contains(token))
+                .Where(token => !defined.Contains(token) && !HostOverrideTokens.Contains(token))
                 .Select(token => $"{file.Name}: undefined token {token}"))
             .Distinct()
             .OrderBy(item => item, StringComparer.Ordinal)

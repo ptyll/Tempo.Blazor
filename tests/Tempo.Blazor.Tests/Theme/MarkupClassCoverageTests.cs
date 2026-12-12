@@ -384,6 +384,9 @@ public sealed class MarkupClassCoverageTests
         "tm-notion-inline-toolbar__btn--color",
         "tm-notion-inspector",
         "tm-notion-inline-toolbar__turn-icon",
+        // Plan 48c82ec9 Fáze 7: the remaining narrow-page grip. Paint lives on the shared
+        // .tm-notion-handle__btn rule; this class is a selector / layout hook.
+        "tm-notion-handle__menu",
         "tm-notion-media-upload-zone--audio",
         "tm-notion-media-upload-zone--diagram",
         "tm-notion-media-upload-zone--file",
@@ -524,7 +527,11 @@ public sealed class MarkupClassCoverageTests
             // "tm-time-range-to-label-{…}") joined the scanned population — 72 → 78.
             // Plan bcf58df8 phase 11 (OVERLAY-INPUTS-ARIA-NAMING): TmMultiColumnComboBox's dropdown
             // class stems ("tm-mccb-dropdown-{…}") joined the scanned population — 78 → 79.
-            ExpectedUnmeasurableStems: 79),
+            // Plan 48c82ec9: TmSuggestionCard's per-instance id / interpolated confidence
+            // ("tm-suggestion-card-", "tm-suggestion-card--confidence-") and TmTimeSelector's
+            // generated id ("tm-time-sel-") — two of those three were already in the 79; the
+            // remaining two join here — 79 → 81.
+            ExpectedUnmeasurableStems: 81),
         new Scope("Signing", "Tempo.Blazor.Signing", UnstyledSigningMarkupClasses,
             MinRazorFiles: 28, MinMarkupClasses: 400, InheritsCoreCss: true,
             // Signing redesign phase 2 (B25): the runner's single step panel id

@@ -72,7 +72,7 @@
   "TmDocumentEditor_RecentlyUsed": "Récemment utilisés",
   "TmDocumentEditor_PaletteNoMatching": "Aucun élément correspondant",
   "TmDocumentEditor_PaletteResultCount_One": "{0} résultat",
-  "TmDocumentEditor_PaletteResultCount_Many": "{0} résultats",
+  "TmDocumentEditor_PaletteResultCount_Many": "{0:N0} résultats",
   "TmDocumentEditor_PaletteResultCount_Other": "{0} résultats",
   "TmDocumentEditor_ReviewBadge_One": "{0} élément à examiner",
   "TmDocumentEditor_ReviewBadge_Many": "{0:N0} d'éléments à examiner",

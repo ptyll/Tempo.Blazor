@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { auditCssStrict, runtimeTokenDefinitions } from './audit-css-strict.mjs';
+import { auditCssStrict, HOST_OVERRIDE_TOKENS, runtimeTokenDefinitions } from './audit-css-strict.mjs';
 
 // RED contract for the strict audit (00-cross-cutting §7.3). The lenient audit ignores a
 // var(--tm-*) that carries a fallback and ignores colour literals entirely, which is exactly
@@ -144,6 +144,11 @@ test('a dark-theme block inside a component stylesheet is reported', () => {
   assert.ok(
     violations.some(violation => violation.kind === 'component-dark'),
     `a component dark block must be a violation, got: ${JSON.stringify(violations)}`);
+});
+
+test('a documented host-override token is listed so the repository audit can exempt it', () => {
+  assert.ok(HOST_OVERRIDE_TOKENS.has('--tm-notion-handle-reserve'),
+    'the Notion page padding reads --tm-notion-handle-reserve with a fallback and never declares it, so a host override still applies');
 });
 
 test('a documented attach({ property }) tracker option defines its token', () => {
