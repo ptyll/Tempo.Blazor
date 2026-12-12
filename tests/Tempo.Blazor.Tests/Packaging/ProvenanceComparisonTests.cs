@@ -249,7 +249,8 @@ public class ProvenanceComparisonTests
         // scheduler-user-scroll.test.mjs (plan bcf58df8 phase 12: the RescrollOnEventsLoaded user-scroll guard) — one more excluded file.
         // tm-focus-trap.tab-document-capture.test.mjs (plan 48c82ec9 Fáze 1 red repro) — one more excluded file.
         // tm-tag-picker-search.test.mjs (plan 48c82ec9 Fáze 5: AllowCreate search Enter must not submit a host form) — one more excluded file.
-        denominator.PackExcludedFiles.Should().Be(49);
+        // tm-focus-trap.initial-focus-late-target.test.mjs (plan 48c82ec9 Fáze 8a red repro) — one more excluded file.
+        denominator.PackExcludedFiles.Should().Be(50);
     }
 
     /// <summary>
