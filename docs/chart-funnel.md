@@ -51,9 +51,10 @@ The label no longer carries a `fill` attribute. Its placement class names the in
 
 An inside label sits **on the stage's fill**, not on a surface, so the component resolves which of the
 two inside inks measures better against the resolved fill (WCAG relative luminance, the 0.179 crossover)
-and adds `--on-light` when the dark ink wins. The built-in palette (`#3b82f6 … #6366f1`) measures
-2.0–4.4:1 against white, so most stages take the dark ink — that is the accessibility fix, not a taste
-choice. A fill the component cannot resolve (a `var(--tm-…)` token or a colour keyword) keeps the light
+and adds `--on-light` when the dark ink wins. The built-in light palette (series 1/2/5/6 at 500-step,
+3/4/7/8 at 600-step, decision `CHART-SERIES-CONTRAST`; see [Series palette contrast](chart-axis.md#series-palette-contrast-wcag-1411)) is dark enough that `--tm-chart-funnel-label-inside-on-light`
+(`#000000`) holds ≥ 4.5:1 on every slot — that is the accessibility fix, not a taste choice. A fill the
+component cannot resolve (a `var(--tm-…)` token or a colour keyword) keeps the light
 ink, the pre-2.11.0 assumption of a dark brand fill.
 
 `--tm-chart-funnel-label-outside` is an alias of `--tm-text-secondary` and is therefore **re-declared on
@@ -167,7 +168,7 @@ No API is removed and no parameter changed meaning. What a host can notice:
 | | Before (≤ 2.10) | After (2.11) |
 |---|---|---|
 | Label position | Only the built-in rule (inside a wide band, beside a narrow one) | Same default; `Inside` / `Outside` are opt-in |
-| Inside ink | `#ffffff`, 2.0–4.4:1 on the palette | Token ink, ≥ 4.5:1 on the resolved fill |
+| Inside ink | `#ffffff`, 2.0–4.4:1 on the 500-step palette | Token ink (`#000000` on light fills), ≥ 4.5:1 on the resolved fill; light series 3/4/7/8 are the 600-step so they keep that floor |
 | Beside-the-funnel ink | `#6b7280`, hardcoded | `--tm-text-secondary` |
 | Zero-value stage | Zero-width, invisible | `FunnelMinSegmentWidth`-wide band with its `0 (0 %)` label |
 | Label attributes | Inline `fill` + `font-size` | Placement class + tokens |

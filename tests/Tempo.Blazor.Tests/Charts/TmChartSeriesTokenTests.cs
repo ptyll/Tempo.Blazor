@@ -13,7 +13,8 @@ namespace Tempo.Blazor.Tests.Charts;
 /// Plan 92e96b25, phase 2 (TG-002): the chart series palette is token-driven. The built-in palette of
 /// every chart component resolves through the <c>--tm-chart-series-1..8</c> design tokens (plus the
 /// semantic <c>--tm-chart-positive/-negative/-neutral</c>) instead of hardcoded hexes, so a theme
-/// retints the series and dark mode lifts them to tones that hold contrast on the dark surface.
+/// retints the series. Light series 3/4/7/8 are the 600-step so every slot holds 3:1 on white
+/// (<c>CHART-SERIES-CONTRAST</c>); dark mode lifts them to 400-tones that hold contrast on the dark surface.
 /// </summary>
 /// <remarks>
 /// The markup contract: a chart that renders the LIBRARY's own colours writes <c>var(--tm-…)</c>
@@ -237,29 +238,28 @@ public class TmChartSeriesTokenTests : LocalizationTestBase
     }
 
     [Fact]
-    public void LightSeriesValues_KeepTheLegacySeriesFills()
+    public void LightSeriesValues_HoldTheSixHundredStepFills()
     {
-        // The pre-TG-002 palette, resolved through the token graph: light mode must not move a series
-        // FILL (the light token values equal the legacy hexes). Label ink and series 9+ still change
-        // — see the Breaking table.
+        // CHART-SERIES-CONTRAST (2.19.0): light series 3/4/7/8 lift to the 600-step so every slot
+        // clears 3:1 on white; 1/2/5/6 stay the 500-step hexes. Dark 400-tones are unchanged.
         var tokens = ThemeCss.TokenGraph(dark: false);
         for (var i = 1; i <= 8; i++)
         {
-            var legacy = i switch
+            var expected = i switch
             {
                 1 => "#3b82f6",
                 2 => "#ef4444",
-                3 => "#10b981",
-                4 => "#f59e0b",
+                3 => "#059669",
+                4 => "#d97706",
                 5 => "#8b5cf6",
                 6 => "#ec4899",
-                7 => "#06b6d4",
-                8 => "#84cc16",
+                7 => "#0891b2",
+                8 => "#65a30d",
                 _ => throw new InvalidOperationException(),
             };
 
-            ThemeCss.ResolveColour($"var(--tm-chart-series-{i})", tokens).Should().Be(legacy,
-                "series {0} in the light theme must stay the legacy colour", i);
+            ThemeCss.ResolveColour($"var(--tm-chart-series-{i})", tokens).Should().Be(expected,
+                "series {0} in the light theme must stay the 2.19 contrast palette", i);
         }
     }
 

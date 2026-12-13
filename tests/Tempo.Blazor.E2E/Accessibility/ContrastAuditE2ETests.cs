@@ -543,4 +543,126 @@ public sealed class ContrastAuditE2ETests : WasmTestBase
             await page.Context.CloseAsync();
         }
     }
+
+    // ── Chart series palette (Fáze 8d, CHART-SERIES-CONTRAST) ─────────────────
+
+    [TestMethod]
+    public async Task ChartSeries_HoldGraphicalContrast_In_BothThemes_And_Viewports()
+    {
+        foreach (var (width, height, viewport) in new[] { (1440, 1100, "desktop"), (390, 844, "phone") })
+        {
+            var page = await OpenAsync("/charts", width, height);
+            await page.Locator("[data-testid='chart-donut-default'] svg").First
+                .WaitForAsync(new LocatorWaitForOptions { Timeout = 30_000 });
+
+            foreach (var dark in new[] { false, true })
+            {
+                if (dark)
+                {
+                    await ToggleDarkAsync(page);
+                }
+
+                var theme = dark ? "dark" : "light";
+                // WCAG 1.4.11 is against --tm-bg-surface, not the demo page wash (.demo-shell is
+                // slate-50 #f8fafc in light). Probe a rect filled with the token.
+                var surface = await page.EvaluateAsync<string>(
+                    """
+                    () => {
+                      const host = document.querySelector('[data-theme]') || document.documentElement;
+                      const probe = document.createElement('div');
+                      probe.style.backgroundColor = 'var(--tm-bg-surface)';
+                      host.appendChild(probe);
+                      const color = getComputedStyle(probe).backgroundColor;
+                      probe.remove();
+                      return color;
+                    }
+                    """);
+
+                var donutFills = await page.Locator("[data-testid='chart-donut-default'] path.tm-chart__slice")
+                    .EvaluateAllAsync<string[]>("els => els.map(e => getComputedStyle(e).fill)");
+                Assert.IsTrue(donutFills.Length >= 5, $"donut must paint the default palette ({viewport}, {theme})");
+                for (var i = 0; i < donutFills.Length; i++)
+                {
+                    AssertGraphicalContrast(donutFills[i], surface,
+                        $"donut series {i + 1} ({viewport}, {theme})");
+                }
+
+                var sparkStroke = await page.Locator("[data-testid='charts-demo-sparkline-extras'] polyline.tm-sparkline__line").First
+                    .EvaluateAsync<string>("e => getComputedStyle(e).stroke");
+                AssertGraphicalContrast(sparkStroke, surface, $"sparkline stroke ({viewport}, {theme})");
+
+                var gaugeStroke = await page.Locator("section.demo-section:has(h2:text-is('Gauges')) .tm-gauge__fill").First
+                    .EvaluateAsync<string>("e => getComputedStyle(e).stroke");
+                AssertGraphicalContrast(gaugeStroke, surface, $"gauge fill ({viewport}, {theme})");
+
+                // The demo funnel paints host BackgroundColors, so series 1–8 are probed as
+                // temporary SVG paints (same trick as TmChartThemeE2ETests) — graphical 3:1 on
+                // the surface, paired ink 4.5:1 on the fill. Not ContrastProbe.RatioAsync (text 4.5:1).
+                var seriesProbe = await page.EvaluateAsync<string[][]>(
+                    """
+                    () => {
+                      const svg = document.querySelector("[data-testid='chart-donut-default'] svg")
+                        ?? document.querySelector('svg');
+                      const rows = [];
+                      for (let i = 1; i <= 8; i++) {
+                        const fillEl = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                        fillEl.style.fill = `var(--tm-chart-series-${i})`;
+                        svg.appendChild(fillEl);
+                        const fill = getComputedStyle(fillEl).fill;
+                        fillEl.remove();
+                        const inkEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                        inkEl.setAttribute('class', `tm-chart__funnel-label tm-chart__funnel-label--series-${i}`);
+                        svg.appendChild(inkEl);
+                        const ink = getComputedStyle(inkEl).fill;
+                        inkEl.remove();
+                        rows.push([fill, ink]);
+                      }
+                      return rows;
+                    }
+                    """);
+                Assert.AreEqual(8, seriesProbe.Length, $"all eight series must resolve ({viewport}, {theme})");
+                for (var i = 0; i < seriesProbe.Length; i++)
+                {
+                    AssertGraphicalContrast(seriesProbe[i][0], surface,
+                        $"series {i + 1} fill ({viewport}, {theme})");
+                    Assert.IsTrue(RgbContrast(seriesProbe[i][1], seriesProbe[i][0]) >= 4.5,
+                        $"series {i + 1} ink ({seriesProbe[i][1]}) on fill ({seriesProbe[i][0]}) must hold 4.5:1 ({viewport}, {theme}); was {RgbContrast(seriesProbe[i][1], seriesProbe[i][0]):0.00}:1");
+                }
+
+                await ShotAsync(page, page.Locator("[data-testid='chart-donut-default']"),
+                    $"chart-donut-{theme}-{viewport}");
+                await ShotAsync(page, page.Locator("[data-testid='charts-demo-sparkline-extras']"),
+                    $"chart-sparkline-{theme}-{viewport}");
+                await ShotAsync(page, page.Locator("section.demo-section:has(h2:text-is('Gauges'))"),
+                    $"chart-gauge-{theme}-{viewport}");
+                await ShotAsync(page, page.Locator("[data-testid='charts-demo-funnel']"),
+                    $"chart-funnel-{theme}-{viewport}");
+            }
+
+            await page.Context.CloseAsync();
+        }
+    }
+
+    /// <summary>WCAG 1.4.11 graphical 3:1 between two <c>rgb()</c> computed colours (not text 4.5:1).</summary>
+    private static void AssertGraphicalContrast(string paint, string surface, string label)
+        => Assert.IsTrue(RgbContrast(paint, surface) >= 3,
+            $"{label}: {paint} on {surface} = {RgbContrast(paint, surface):0.00}:1, under the 3:1 graphical floor");
+
+    private static double RgbContrast(string a, string b)
+    {
+        double Luminance(string rgb)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(rgb, @"rgba?\((\d+),\s*(\d+),\s*(\d+)");
+            Assert.IsTrue(match.Success, $"cannot parse '{rgb}'");
+            var channels = match.Groups.Cast<System.Text.RegularExpressions.Group>().Skip(1)
+                .Select(g => int.Parse(g.Value, System.Globalization.CultureInfo.InvariantCulture) / 255.0)
+                .Select(c => c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4))
+                .ToArray();
+            return (0.2126 * channels[0]) + (0.7152 * channels[1]) + (0.0722 * channels[2]);
+        }
+
+        var la = Luminance(a);
+        var lb = Luminance(b);
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+    }
 }

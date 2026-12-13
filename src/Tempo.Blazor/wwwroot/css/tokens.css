@@ -555,22 +555,24 @@
      The categorical colours every chart component cycles through (TmChart, TmSparkline, TmSankeyChart,
      TmGauge, TmStockChart). Series 1 follows the theme primary, so a rebrand (theme-indigo.css, or a
      host overriding the primary scale) retints the first series automatically; the other seven are
-     hue-fixed accents. LIGHT values equal the pre-token palette hexes, so light mode is pixel-identical.
-     DARK lifts them to the 400-tones (tokens-dark.css) so a series clears 3:1+ on the dark surface —
+     hue-fixed accents. LIGHT: series 1/2/5/6 stay the 500-step hexes; series 3/4/7/8 are the 600-step
+     (emerald/amber/cyan/lime) so every slot clears WCAG 1.4.11 (3:1) on --tm-bg-surface #ffffff while
+     paired ink #000000 stays ≥ 4.5:1 (CHART-SERIES-CONTRAST). Hue order is unchanged (blue, red, green,
+     amber, violet, pink, cyan, lime). DARK lifts them to the 400-tones (tokens-dark.css) —
      same convention as --tm-category-*. Each series has a PAIRED ink (--tm-chart-series-n-ink): the ink
      a label drawn ON that fill must take in the current theme (funnel/treemap pick it per stage). */
   --tm-chart-series-1: var(--tm-color-primary-500);
-  --tm-chart-series-2: #ef4444; /* red-500   */
-  --tm-chart-series-3: #10b981; /* emerald-500 */
-  --tm-chart-series-4: #f59e0b; /* amber-500 */
-  --tm-chart-series-5: #8b5cf6; /* violet-500 */
-  --tm-chart-series-6: #ec4899; /* pink-500  */
-  --tm-chart-series-7: #06b6d4; /* cyan-500  */
-  --tm-chart-series-8: #84cc16; /* lime-500  */
-  /* Ink ON a series fill (light theme): every light series fill is dark enough for the dark ink — the
-     lightest (#84cc16, luminance 0.48) takes black at 10.6:1 and the darkest luminance that still picks
-     the dark ink is #8b5cf6 at 4.95:1, so ONE ink serves all eight. A host re-pointing a series to a
-     light colour overrides the paired ink token with --tm-chart-funnel-label-inside (white). */
+  --tm-chart-series-2: #ef4444; /* red-500     */
+  --tm-chart-series-3: #059669; /* emerald-600 */
+  --tm-chart-series-4: #d97706; /* amber-600   */
+  --tm-chart-series-5: #8b5cf6; /* violet-500  */
+  --tm-chart-series-6: #ec4899; /* pink-500    */
+  --tm-chart-series-7: #0891b2; /* cyan-600    */
+  --tm-chart-series-8: #65a30d; /* lime-600    */
+  /* Ink ON a series fill (light theme): --tm-chart-funnel-label-inside-on-light is #000000. The 600-step
+     slots (3/4/7/8) take black at 5.57 / 6.59 / 5.70 / 6.80; the remaining 500-step slots still pick the
+     same ink (violet-500 #8b5cf6 is the tightest at 4.96:1). 700-step was rejected (3.83–4.21 on black).
+     A host re-pointing a series to a light colour overrides the paired ink with --tm-chart-funnel-label-inside (white). */
   --tm-chart-series-1-ink: var(--tm-chart-funnel-label-inside-on-light);
   --tm-chart-series-2-ink: var(--tm-chart-funnel-label-inside-on-light);
   --tm-chart-series-3-ink: var(--tm-chart-funnel-label-inside-on-light);

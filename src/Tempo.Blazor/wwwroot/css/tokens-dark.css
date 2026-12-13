@@ -605,12 +605,12 @@
      dark ink that reads on it), the same values tokens.css declares. */
   --tm-chart-series-1:              var(--tm-color-primary-500);
   --tm-chart-series-2:              #ef4444;
-  --tm-chart-series-3:              #10b981;
-  --tm-chart-series-4:              #f59e0b;
+  --tm-chart-series-3:              #059669;
+  --tm-chart-series-4:              #d97706;
   --tm-chart-series-5:              #8b5cf6;
   --tm-chart-series-6:              #ec4899;
-  --tm-chart-series-7:              #06b6d4;
-  --tm-chart-series-8:              #84cc16;
+  --tm-chart-series-7:              #0891b2;
+  --tm-chart-series-8:              #65a30d;
   --tm-chart-series-1-ink:          var(--tm-chart-funnel-label-inside-on-light);
   --tm-chart-series-2-ink:          var(--tm-chart-funnel-label-inside-on-light);
   --tm-chart-series-3-ink:          var(--tm-chart-funnel-label-inside-on-light);

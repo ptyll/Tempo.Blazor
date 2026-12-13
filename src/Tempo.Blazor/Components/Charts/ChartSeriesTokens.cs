@@ -5,7 +5,8 @@ namespace Tempo.Blazor.Components.Charts;
 /// <see cref="TmSparkline"/>, <see cref="TmSankeyChart"/>, <see cref="TmGauge"/>,
 /// <see cref="TmStockChart"/>). Since TG-002 the palette lives in the <c>--tm-chart-series-*</c>
 /// design tokens (light, dark and the indigo theme) instead of hardcoded hexes, so a theme retints
-/// the series and dark mode lifts them to tones that hold contrast on the dark surface.
+/// the series. Light series 3/4/7/8 are the 600-step so every slot holds 3:1 on white
+/// (<c>CHART-SERIES-CONTRAST</c>); dark mode lifts them to 400-tones that hold contrast on the dark surface.
 /// </summary>
 /// <remarks>
 /// Each series has a PAIRED ink token (<c>--tm-chart-series-n-ink</c>) — the ink a label drawn ON

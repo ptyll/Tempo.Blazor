@@ -60,7 +60,7 @@ public sealed class TmChartColorsE2ETests : WasmTestBase
     }
 
     [TestMethod]
-    public async Task TmChart_Donut_DefaultPalette_UsesSeriesTokens_AndComputesTheLegacyColours()
+    public async Task TmChart_Donut_DefaultPalette_UsesSeriesTokens_AndComputesTheContrastPalette()
     {
         var page = await OpenChartsPageAsync();
         var chart = page.Locator("[data-testid='chart-donut-default']");
@@ -72,15 +72,13 @@ public sealed class TmChartColorsE2ETests : WasmTestBase
             ["var(--tm-chart-series-1)", "var(--tm-chart-series-2)", "var(--tm-chart-series-3)",
              "var(--tm-chart-series-4)", "var(--tm-chart-series-5)"]);
 
-        // …while the COMPUTED fills stay byte-identical to the pre-token palette in the light theme,
-        // so an existing host's charts look exactly the same (getComputedStyle returns rgb(), so the
-        // comparison normalises to #rrggbb).
+        // …while the COMPUTED fills resolve the 2.19 contrast palette (series 3/4 are the 600-step).
         var computedFills = await chart.Locator("path.tm-chart__slice").EvaluateAllAsync<string[]>(
             "elements => elements.map(e => getComputedStyle(e).fill)");
         CollectionAssert.AreEqual(
-            new[] { "#3b82f6", "#ef4444", "#10b981", "#f59e0b", "#8b5cf6" },
+            new[] { "#3b82f6", "#ef4444", "#059669", "#d97706", "#8b5cf6" },
             computedFills.Select(ParseHex).ToArray(),
-            $"Expected computed fills: #3b82f6, #ef4444, #10b981, #f59e0b, #8b5cf6; actual: {string.Join(", ", computedFills)}");
+            $"Expected computed fills: #3b82f6, #ef4444, #059669, #d97706, #8b5cf6; actual: {string.Join(", ", computedFills)}");
 
         await CaptureChartAsync(chart, "tm-chart-colors-donut-default");
     }

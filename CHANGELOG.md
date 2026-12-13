@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+### Breaking / Migration – light chart series 3/4/7/8 lift to 600-step (2.19.0)
+
+- **Before:** light `--tm-chart-series-3/4/7/8` were the 500-step hexes `#10b981` / `#f59e0b` / `#06b6d4` / `#84cc16` (2.54 / 2.15 / 2.43 / 1.98:1 on `--tm-bg-surface` `#ffffff`). Series 1/2/5/6 already held 3:1. Dark 400-tones were unchanged. Document-editor comment participant colours aliased the same eight tokens.
+- **After:** those four light slots are the 600-step `#059669` / `#d97706` / `#0891b2` / `#65a30d` so every series holds WCAG 1.4.11 3:1 on white (3.77 / 3.19 / 3.68 / 3.09) while paired ink `--tm-chart-funnel-label-inside-on-light` `#000000` stays ≥ 4.5:1 (5.57 / 6.59 / 5.70 / 6.80). Series 1/2/5/6 and the dark 400-tones do not move. Hue order is unchanged. Not a CVD-safe claim (Machado 2009: deuteranopia 1/5 ≈ 3.8). Decision `CHART-SERIES-CONTRAST`.
+
+```css
+/* Before — 500-step fills failed 3:1 on white */
+:root {
+  --tm-chart-series-3: #10b981;
+  --tm-chart-series-4: #f59e0b;
+  --tm-chart-series-7: #06b6d4;
+  --tm-chart-series-8: #84cc16;
+}
+
+/* After — 600-step */
+:root {
+  --tm-chart-series-3: #059669;
+  --tm-chart-series-4: #d97706;
+  --tm-chart-series-7: #0891b2;
+  --tm-chart-series-8: #65a30d;
+}
+```
+
+To restore the pre-2.19 fills, override both `:root` and the light island. ThemeService puts `data-theme="light"` on the wrapper, and the light-island block in `tokens-dark.css` wins over `:root`, so a `:root`-only override never reaches a light island. The indigo theme needs nothing extra (it only retints series 1).
+
+```css
+:root, [data-theme="light"] {
+  --tm-chart-series-3: #10b981;
+  --tm-chart-series-4: #f59e0b;
+  --tm-chart-series-7: #06b6d4;
+  --tm-chart-series-8: #84cc16;
+}
+```
+
+A host that scraped a computed fill for `#10b981` / `#f59e0b` / `#06b6d4` / `#84cc16` must accept the 600-step hexes (or override the four tokens). Comment-rail participant colours follow automatically (`--tm-comment-participant-*` aliases `--tm-chart-series-*`); no CSS change in `_document-editor-comments.css`.
+
 ### Added – `TmDataTable.ItemKey`, view-operation errors, TagPicker trigger ARIA (2.19.0)
 
 - Additive `ItemKey` (`Func<TItem, object>?`, default `null`) on `TmDataTable`. When set, selection is a set of keys (`EqualityComparer<object>.Default`); `OnSelectionChanged` emits the newest matching instance (last-seen for an off-page `DataProvider` key). Client `Items` prunes missing keys and raises `OnSelectionChanged`. Without `ItemKey`, `EqualityComparer<TItem>.Default` is unchanged. Prefer a static or non-capturing selector so the delegate identity stays stable across renders. Decision `DATATABLE-SELECTION-ITEM-KEY`.

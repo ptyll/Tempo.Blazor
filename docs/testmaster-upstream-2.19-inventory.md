@@ -38,8 +38,8 @@
 
 | Stav | Položky |
 |---|---|
-| otevřená | `ShowChanged` na TmModal/TmDialog (**jen dismissal**, ne OK/Prompt submit); pozdní `InitialFocusSelector` (2 rAF jen když fokus nikdy nedopadl; 8b: 1000 ms + MutationObserver); TmOverlayPanel Auto bez scope první frame Desktop popover + host `Class` na sheetu se zahazuje (cíl: `.tm-overlay-panel-sheet__content`; 8b scope/reset popover chrome + visual/E2E Dashboard/Dropdown/UserMenu); TmDataTable výběr podle reference (`ItemKey`; smazaný `Items` řádek se ořeže **a** `OnSelectionChanged`); TmViewManager smaže výchozí pohled + generic error (8c: `DataTableViewOperationException` v `Tempo.Blazor.Models`); TmTagPicker trigger bez `aria-expanded`/`aria-haspopup`/`aria-controls` (controls jen když otevřeno; bez AllowCreate `Id=@ListboxId` na panelu); light `--tm-chart-series-3/4/7/8` < 3:1 na `#ffffff` |
-| už opravená | Overlay `Busy` (Fáze 2); Tab trap document capture (Fáze 3); TmTagPicker AllowCreate combobox mimo listbox (Fáze 5); TmTagPicker `_searchText` se maže v `SetOpen(false)` i při otevření v `ToggleOpen` — **pin overlay `IsOpenChanged(false)` je v 8a zelený**; dark series 1–8 ≥ 3:1 na `--tm-bg-surface` `#1e293b` |
+| otevřená | `ShowChanged` na TmModal/TmDialog (**jen dismissal**, ne OK/Prompt submit); pozdní `InitialFocusSelector` (2 rAF jen když fokus nikdy nedopadl; 8b: 1000 ms + MutationObserver); TmOverlayPanel Auto bez scope první frame Desktop popover + host `Class` na sheetu se zahazuje (cíl: `.tm-overlay-panel-sheet__content`; 8b scope/reset popover chrome + visual/E2E Dashboard/Dropdown/UserMenu); TmDataTable výběr podle reference (`ItemKey`; smazaný `Items` řádek se ořeže **a** `OnSelectionChanged`); TmViewManager smaže výchozí pohled + generic error (8c: `DataTableViewOperationException` v `Tempo.Blazor.Models`); TmTagPicker trigger bez `aria-expanded`/`aria-haspopup`/`aria-controls` (controls jen když otevřeno; bez AllowCreate `Id=@ListboxId` na panelu) |
+| už opravená | Overlay `Busy` (Fáze 2); Tab trap document capture (Fáze 3); TmTagPicker AllowCreate combobox mimo listbox (Fáze 5); TmTagPicker `_searchText` se maže v `SetOpen(false)` i při otevření v `ToggleOpen` — **pin overlay `IsOpenChanged(false)` je v 8a zelený**; dark series 1–8 ≥ 3:1 na `--tm-bg-surface` `#1e293b`; light `--tm-chart-series-3/4/7/8` 600-step ≥ 3:1 na `#ffffff` (**fixed in 8d**) |
 | jen dokumentace | `TmViewManager.GetScopeLabel` vrací hardcoded `"Tenant"`/`"Personal"` a **nikdy se nevolá** (žádný render); `aria-haspopup="dialog"` u AllowCreate vs APG `"listbox"` — **flag pro Pavla**, 8c nemění tiše |
 
 Červené repro (Skip do cílové fáze; **neimplementují** produktové API). Ověřeno
@@ -53,7 +53,7 @@ odemknutím lokálně — těla dnes padají:
 | `TmDataTableSelectionKeyTests` | 8c `f5c242b6` | `HashSet<TItem>` + `EqualityComparer<TItem>.Default` = reference u class DTO; reload nových instancí odškrtne; smazaný `Items` řádek zůstane v setu (ořez musí emitovat `OnSelectionChanged`) |
 | `TmViewManagerDefaultViewDeleteTests` | 8c `f5c242b6` | výchozí pohled má `.tm-view-delete-btn`; provider výjimka se přeloží na generic `TmViewManager_DeleteError` (očekávaný text `"409: view in use"`; typ v `Tempo.Blazor.Models`) |
 | `TmTagPickerTriggerAriaTests` | 8c `f5c242b6` | trigger `+` nese jen `aria-label`; `aria-controls` jen když otevřeno; bez AllowCreate otevřený trigger jmenuje panel s `Id=@ListboxId` |
-| `TmChartSeriesSurfaceContrastTests` | 8d `a57342bf` | light series 3/4/7/8 = 2,54 / 2,15 / 2,43 / 1,98 na `--tm-bg-surface` `#ffffff` |
+| `TmChartSeriesSurfaceContrastTests` | 8d `a57342bf` | **fixed in 8d** — light series 3/4/7/8 = 600-step ≥ 3:1 na `--tm-bg-surface` `#ffffff` |
 
 Zelený pin (už opravená, **bez Skip**): `TmTagPickerCloseResetsSearchTests` —
 `SetOpen(false)` i `ToggleOpen` při otevření mažou `_searchText`; overlay
@@ -91,7 +91,7 @@ Light ink na výplni: `--tm-chart-funnel-label-inside-on-light` `#000000`
 
 | Položka | Kód | Tempo soubor:řádek | TestMaster obchvat | Stav | Cílová fáze |
 |---|---|---|---|---|---|
-| Light `--tm-chart-series-3/4/7/8` pod 3:1 (WCAG 1.4.11) na bílém surface. | `CHART-SERIES-CONTRAST` | `tokens.css:562–569` `#10b981` **2,54**; `#f59e0b` **2,15**; `#06b6d4` **2,43**; `#84cc16` **1,98**. Series 1/2/5/6 drží 3,68 / 3,76 / 4,23 / 3,53. Existující `LightSeriesValues_KeepTheLegacySeriesFills` **pinuje** tyto hex jako kontrakt. Light-island reset `tokens-dark.css:606–613`. DocumentEditor comments `_document-editor-comments.css:139–146`. | TestMaster výchozí paletu dnes nepoužívá (explicitní hex); po bumpu pin `ThemeTokenResolutionTests`. docs §16 #6, §22.4 | otevřená (jen light 3/4/7/8) | 8d |
+| Light `--tm-chart-series-3/4/7/8` pod 3:1 (WCAG 1.4.11) na bílém surface. | `CHART-SERIES-CONTRAST` | `tokens.css:566–571` 600-step `#059669` / `#d97706` / `#0891b2` / `#65a30d` (3,77 / 3,19 / 3,68 / 3,09). Series 1/2/5/6 drží 3,68 / 3,76 / 4,23 / 3,53. `LightSeriesValues_HoldTheSixHundredStepFills` pinuje nové hex. Light-island reset `tokens-dark.css:606–613`. DocumentEditor comments `_document-editor-comments.css:139–146`. | TestMaster výchozí paletu dnes nepoužívá (explicitní hex); po bumpu pin `ThemeTokenResolutionTests`. docs §16 #6, §22.4 | **už opravená** (fixed in 8d) | 8d |
 | Dark series 1–8 na `--tm-bg-surface` `#1e293b` | (stejný kód) | `tokens-dark.css:228–235` 400-tóny: 5,75 / 5,29 / 7,61 / 8,76 / 5,38 / 5,52 / 8,09 / 9,70. Guard `DarkSeriesValues_HoldGraphicalContrast_OnTheDarkSurface` měří proti `--tm-bg-page` `#0f172a` (ještě přísnější). | — | **už opravená** (dark) | — |
 
 ## Návrh API (aditivní + zamítnutá breaking varianta)

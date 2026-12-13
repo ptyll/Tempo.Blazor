@@ -58,6 +58,31 @@ The step is `ceil((widestLabel × 6.5 + 4) / slotWidth)` — derived from the wi
 no longer overlap in the 600-unit plot (the old rule thinned only beyond 24 categories) and a wider responsive plot
 keeps more of them. It applies to Bar, StackedBar, Line, Area, StackedArea, Waterfall, Heatmap columns, horizontal bar rows (`ChartAxisScale.RowStep`) and the time axis (`ChartAxisScale.LabelBudget` replaced the fixed 8).
 
+## Series palette contrast (WCAG 1.4.11)
+
+The default `--tm-chart-series-1..8` fills are identifying graphics. Every slot must hold **3:1** on
+`--tm-bg-surface` (decision `CHART-SERIES-CONTRAST`). Light series 1/2/5/6 stay the 500-step hexes
+(`#3b82f6`, `#ef4444`, `#8b5cf6`, `#ec4899`); series 3/4/7/8 are the 600-step (`#059669`, `#d97706`,
+`#0891b2`, `#65a30d`) so they clear 3.77 / 3.19 / 3.68 / 3.09 on white. Dark stays the 400-tones
+(already ≥ 5.29:1 on `#1e293b`). Hue order is unchanged (blue, red, green, amber, violet, pink, cyan,
+lime). This is **not** a CVD-safe claim: measured Machado 2009 ΔE still has deuteranopia 1/5 ≈ 3.8.
+
+A funnel / treemap label drawn ON a series fill uses the paired `--tm-chart-series-n-ink` (light:
+`--tm-chart-funnel-label-inside-on-light` `#000000`, ≥ 4.5:1 on every 600-step fill). 700-step was
+rejected because black ink fell to 3.83–4.21. Document-editor comment participant colours alias the
+same eight tokens, so they follow the light retune.
+
+To restore the pre-2.19 500-step fills, override both `:root` and the light island. ThemeService puts `data-theme="light"` on the wrapper, and the light-island block in `tokens-dark.css` wins over `:root`, so a `:root`-only override never reaches a light island. The indigo theme needs nothing extra (it only retints series 1).
+
+```css
+:root, [data-theme="light"] {
+  --tm-chart-series-3: #10b981;
+  --tm-chart-series-4: #f59e0b;
+  --tm-chart-series-7: #06b6d4;
+  --tm-chart-series-8: #84cc16;
+}
+```
+
 ## Wireframe stencil
 
 Unchanged: the three parameters are render/format-only and add no visible stencil property (AGENTS.md rule 13 checked). A `Responsive` / `ValueFormat` / `Culture` knob in `BuiltInComponentSchemas` would be a control the canvas sketch ignores.

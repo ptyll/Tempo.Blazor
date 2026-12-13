@@ -134,10 +134,10 @@ public sealed class TmChartThemeE2ETests : WasmTestBase
     {
         var page = await OpenAsync();
 
-        // Light: pixel-identical to the legacy palette (backward compatibility through the tokens).
+        // Light: 2.19 contrast palette (series 3/4 are the 600-step; 1/2/5 stay 500-step).
         var lightFills = await ComputedFillsAsync(page, $"{Donut} path.tm-chart__slice");
         CollectionAssert.AreEqual(
-            new[] { "#3b82f6", "#ef4444", "#10b981", "#f59e0b", "#8b5cf6" },
+            new[] { "#3b82f6", "#ef4444", "#059669", "#d97706", "#8b5cf6" },
             lightFills.Select(ParseHex).ToArray(),
             $"light computed fills: {string.Join(", ", lightFills)}");
         await ShotSectionsAsync(page, "light");
@@ -158,8 +158,9 @@ public sealed class TmChartThemeE2ETests : WasmTestBase
 
         // Edge case: the funnel's paired series ink stays readable in dark mode too. The demo funnels
         // set their own stage colours (host colours), so no --series-n label exists on the page — probe
-        // the real shipped rule with a temporary element carrying the series-1 label class, and the
-        // resolved series-1 fill through a probe rect.
+        // the real shipped rule with a temporary element carrying the series-1 label class (the class
+        // map is `_chart.css:542–549`, `.tm-chart__funnel-label--series-n` → `var(--tm-chart-series-n-ink)`),
+        // and the resolved series-1 fill through a probe rect.
         var probe = await page.EvaluateAsync<string>(
             @"() => {
                 const svg = document.querySelector(""[data-testid='charts-demo-funnel'] svg"");
