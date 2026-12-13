@@ -260,11 +260,12 @@
 
 /* The alignment item: a ribbon-sized trigger showing the current alignment icon. */
 .tm-document-editor__ribbon-alignment .tm-dropdown-trigger {
-    /* Icon-only TmDropdown now carries .tm-btn (md height). Keep the ribbon box. */
+    /* Icon-only TmDropdown (ShowChevron=false) carries .tm-btn.tm-btn-icon. Keep the ribbon box. */
     height: 2.25rem;
     min-height: 2.25rem;
-    padding: 0 var(--tm-space-2);
-    gap: var(--tm-space-1);
+    width: 2.25rem;
+    padding: 0;
+    gap: 0;
     border: 0;
     background: transparent;
     color: var(--tm-color-text);

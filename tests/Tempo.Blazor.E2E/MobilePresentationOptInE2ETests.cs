@@ -154,7 +154,9 @@ public sealed class MobilePresentationOptInE2ETests : WasmTestBase
         var sheet = page.Locator(".tm-overlay-panel-sheet");
         await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
         Assert.AreEqual("More actions", await sheet.Locator(".tm-overlay-panel-sheet__title").InnerTextAsync());
-        Assert.AreEqual(0, await page.Locator(".tm-split-button__dropdown").CountAsync(),
+        // OVERLAY-SHEET-CLASS: host Class lands on sheet content
+        // (`.tm-overlay-panel-sheet__content.tm-split-button__dropdown`); the popover compound must not.
+        Assert.AreEqual(0, await page.Locator(".tm-overlay-panel.tm-split-button__dropdown").CountAsync(),
             "no floating popover may render beside the sheet");
 
         await WaitForSheetAnimationAsync(page);

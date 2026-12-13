@@ -48,6 +48,10 @@ public sealed class NotionDatabasePhase9E2ETests : WasmTestBase
         await page.SetViewportSizeAsync(390, 844);
         await page.WaitForTimeoutAsync(400);
         await SwitchAsync(page, db, "Board");
+        // The 85% lane is gated on `.tm-dbb--mobile`, which arrives with the cascaded layout
+        // after the shell remount — not on the first paint of the remounted board.
+        await Assertions.Expect(db.Locator(".tm-dbb--mobile")).ToBeVisibleAsync(
+            new LocatorAssertionsToBeVisibleOptions { Timeout = 15_000 });
         var widths = await db.Locator(".tm-dbb").EvaluateAsync<double[]>(
             """
             root => {

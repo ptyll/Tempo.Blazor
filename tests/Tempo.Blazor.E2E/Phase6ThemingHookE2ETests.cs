@@ -331,11 +331,16 @@ public sealed class Phase6ThemingHookE2ETests : WasmTestBase
             await ToggleDarkAsync(page);
         }
         await trigger.ClickAsync();
-        var menu = page.Locator(".tm-dropdown-menu");
+        // OVERLAY-SHEET-CLASS: at 390 the sheet content also carries `.tm-dropdown-menu`, so
+        // `.tm-dropdown-menu`.Or(`.tm-overlay-panel-sheet`) matches two nodes (strict-mode).
+        // The popover compound and the sheet drawer are mutually exclusive.
         var sheet = page.Locator(".tm-overlay-panel-sheet");
-        await Assertions.Expect(menu.Or(sheet)).ToBeVisibleAsync(
+        var popover = page.Locator(".tm-overlay-panel.tm-dropdown-menu");
+        await Assertions.Expect(sheet.Or(popover)).ToBeVisibleAsync(
             new LocatorAssertionsToBeVisibleOptions { Timeout = 15_000 });
-        var dropdownHost = await menu.IsVisibleAsync() ? ".tm-dropdown-menu" : ".tm-overlay-panel-sheet";
+        var dropdownHost = await sheet.IsVisibleAsync()
+            ? ".tm-overlay-panel-sheet"
+            : ".tm-overlay-panel.tm-dropdown-menu";
         var dropdown = await AxeScan.RunRulesAsync(page, dropdownHost, "target-size", "color-contrast");
         Assert.AreEqual(0, dropdown.Length,
             $"dropdown menu ({dropdownHost}, {context}): {string.Join(" | ", dropdown)}");

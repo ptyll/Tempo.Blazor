@@ -58,7 +58,10 @@ public sealed class NotionPhase37E2ETests : NotionE2ETestBase
 
         var trigger = page.Locator(".tm-notion-inline-toolbar button[title='Turn into']").First;
         await trigger.ClickAsync();
-        var switcher = page.Locator(".tm-notion-type-switcher").First;
+        // 8b: TmNotionFloatingMenu puts Class on `.tm-notion-floating-menu__body`, while Role /
+        // AriaLabel live on the overlay (popover root or sheet content). The listbox contract
+        // is the overlay, not the body wrapper.
+        var switcher = page.Locator(".tm-overlay-panel[role='listbox'], .tm-overlay-panel-sheet__content[role='listbox']").First;
         await switcher.WaitForAsync(Visible());
 
         Assert.AreEqual(0, await page.Locator(".tm-notion-inline-toolbar__turninto-panel").CountAsync(),

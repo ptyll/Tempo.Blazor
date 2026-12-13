@@ -61,6 +61,21 @@ public sealed class TmNotionTableAlignmentTests : LocalizationTestBase
     }
 
     [Fact]
+    public void EditableRow_PutsGridcellOnTheTd_AndPresentationOnTheHandleCell()
+    {
+        var cut = RenderRow(["a", "b"], [], readOnly: false);
+
+        var handle = cut.Find("td.tm-notion-table__handle-cell");
+        handle.GetAttribute("role").Should().Be("presentation");
+
+        var cells = cut.FindAll("td.tm-notion-table__cell-td");
+        cells.Should().HaveCount(2);
+        cells.Should().OnlyContain(cell => cell.GetAttribute("role") == "gridcell");
+        cut.FindAll(".tm-notion-table__cell[role='gridcell']").Should().BeEmpty(
+            "the inner cell is content, not the gridcell");
+    }
+
+    [Fact]
     public void RowBlock_WithoutAlignmentsRendersNoModifier()
     {
         var cut = RenderRow(["a", "b"], []);
@@ -82,7 +97,8 @@ public sealed class TmNotionTableAlignmentTests : LocalizationTestBase
 
     private IRenderedComponent<TmNotionTableRowBlock> RenderRow(
         string[] cells,
-        TableColumnAlignment[] alignments)
+        TableColumnAlignment[] alignments,
+        bool readOnly = true)
     {
         var row = new PageBlock
         {
@@ -102,6 +118,6 @@ public sealed class TmNotionTableAlignmentTests : LocalizationTestBase
             .Add(p => p.RowIndex, 0)
             .Add(p => p.ColumnCount, cells.Length)
             .Add(p => p.ColumnAlignments, alignments)
-            .Add(p => p.ReadOnly, true));
+            .Add(p => p.ReadOnly, readOnly));
     }
 }

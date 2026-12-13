@@ -467,6 +467,7 @@
                                MenuItems="@AlignmentMenuItems()">
                     <TmDropdown Icon="@AlignmentIcon(EffectiveAlignmentForDisplay)"
                                 Text=""
+                                ShowChevron="false"
                                 AriaLabel="@($"{Loc["TmDocumentEditor_GroupAlignment"]}: {AlignmentLabel(EffectiveAlignmentForDisplay)}")"
                                 Disabled="@(!IsCommandEnabled("paragraphAlignment"))"
                                 Class="tm-document-editor__ribbon-alignment"

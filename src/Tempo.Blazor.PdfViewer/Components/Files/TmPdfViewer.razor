@@ -511,7 +511,11 @@
                     }
                     else
                     {
-                        <div class="tm-pdf-viewer__canvas-wrap" @ref="_canvasWrapRef">
+                        <div class="tm-pdf-viewer__canvas-wrap"
+                             @ref="_canvasWrapRef"
+                             tabindex="0"
+                             role="region"
+                             aria-label="@Loc["TmPdfViewer_CanvasLabel"]">
                             <canvas @ref="_canvasRef" class="tm-pdf-viewer__canvas"></canvas>
 
                             @if (ShowTextLayer || EnableAnnotations || EnableTextSelectionEvents)

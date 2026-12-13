@@ -25,6 +25,7 @@ public sealed class TmNotionCodeBlockMarkdownPreviewTests : LocalizationTestBase
             ["TmNotionCodeBlock_CaptionPlaceholder"] = "Add caption…",
             ["TmNotionCodeBlock_Copied"] = "Copied!",
             ["TmNotionCodeBlock_CopyCode"] = "Copy",
+            ["TmNotionCodeBlock_CodeLabel"] = "Code",
             ["TmNotionCodeBlock_SelectLanguage"] = "Language",
             ["TmNotionCodeBlock_ShowPreview"] = "Preview",
             ["TmNotionCodeBlock_ShowEditor"] = "Edit",
@@ -63,6 +64,15 @@ public sealed class TmNotionCodeBlockMarkdownPreviewTests : LocalizationTestBase
 
         cut.FindAll("textarea.tm-notion-code-block__content").Should().ContainSingle();
         cut.FindAll("[data-testid='notion-code-preview']").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void CodeTextarea_IsNamedByTheLocalizedCodeLabel()
+    {
+        var cut = RenderCodeBlock("var x = 1;", "C#", readOnly: false);
+
+        cut.Find("textarea.tm-notion-code-block__content")
+            .GetAttribute("aria-label").Should().Be("Code");
     }
 
     [Fact]

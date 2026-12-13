@@ -425,7 +425,9 @@ public sealed class OverlayRound1FixE2ETests : WasmTestBase
         var sheet = page.Locator(".tm-overlay-panel-sheet");
         await sheet.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 });
         await page.WaitForTimeoutAsync(600);
-        Assert.AreEqual(0, await page.Locator(".tm-dropdown-menu").CountAsync(),
+        // OVERLAY-SHEET-CLASS: host Class lands on sheet content, so `.tm-dropdown-menu` is still
+        // present. The leftover-popover contract is the popover compound, not the class alone.
+        Assert.AreEqual(0, await page.Locator(".tm-overlay-panel.tm-dropdown-menu").CountAsync(),
             "the probe-resolved presentation must end as a sheet, with no leftover popover");
 
         await ShootAsync(page, "t16-390-noscope-dropdown-sheet");

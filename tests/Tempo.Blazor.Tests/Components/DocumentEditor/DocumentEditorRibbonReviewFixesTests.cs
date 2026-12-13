@@ -126,6 +126,8 @@ public class DocumentEditorRibbonReviewFixesTests : LocalizationTestBase
         var trigger = cut.Find("[data-testid='document-align'] button");
         trigger.GetAttribute("aria-label").Should().Contain("Center");
         trigger.QuerySelector("svg").Should().NotBeNull();
+        trigger.ClassList.Should().Contain("tm-btn-icon",
+            "ShowChevron=false keeps the 320 px Home row to B I U + alignment");
     }
 
     [Fact]

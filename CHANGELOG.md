@@ -75,6 +75,95 @@ throw new DataTableViewOperationException("409: view in use");
 - Additive `ShowChanged` (`EventCallback<bool>`) on both overlays for `@bind-Show`. Tempo **never** assigns `Show` and **never** raises `ShowChanged(true)`.
 - `ShowChanged(false)` fires **only on dismissal** (× / overlay / Escape / Cancel / swipe), **before** `OnClose` / `OnResult(false)` / `OnPromptResult(null)`. OK and Prompt submit never raise it. `Busy` vetoes both. Unbound, the 2.18 DOM is byte-identical. Decision `MODAL-SHOWCHANGED`.
 
+### Breaking / Migration – idle Notion / PDF / ribbon / Kanban DOM (2.19.0)
+
+These are default-DOM and default-CSS changes. Hosts that keyed off the previous markup or the 264 px phone lane must follow the after trees.
+
+**Divider** — wrapper is a named group; the inner `<hr>` is visible to AT (no `aria-hidden`).
+
+```html
+<!-- Before -->
+<div class="tm-notion-divider-block" role="separator" aria-label="Divider" tabindex="0">
+  <hr class="tm-notion-divider" aria-hidden="true" />
+</div>
+
+<!-- After -->
+<div class="tm-notion-divider-block" role="group" aria-label="Divider" tabindex="0">
+  <hr class="tm-notion-divider" />
+</div>
+```
+
+**Table gridcell** — `role="gridcell"` moved from the inner cell to the `<td>`; the handle cell is presentation.
+
+```html
+<!-- Before -->
+<td class="tm-notion-table__handle-cell">…</td>
+<td class="tm-notion-table__cell-td">
+  <div class="tm-notion-table__cell" contenteditable="true" role="gridcell">…</div>
+</td>
+
+<!-- After -->
+<td class="tm-notion-table__handle-cell" role="presentation">…</td>
+<td class="tm-notion-table__cell-td" role="gridcell">
+  <div class="tm-notion-table__cell" contenteditable="true">…</div>
+</td>
+```
+
+**PDF single-page canvas wrap** — keyboard-reachable named region (new tab stop).
+
+```html
+<!-- Before -->
+<div class="tm-pdf-viewer__canvas-wrap">
+  <canvas class="tm-pdf-viewer__canvas"></canvas>
+</div>
+
+<!-- After -->
+<div class="tm-pdf-viewer__canvas-wrap" role="region" tabindex="0" aria-label="PDF page">
+  <canvas class="tm-pdf-viewer__canvas"></canvas>
+</div>
+```
+
+**Align trigger chevron** — icon-only `TmDropdown` (`ShowChevron=false` / `.tm-btn-icon`); the ribbon trigger is a 2.25 rem square so the 320 px Home row still fits B I U + alignment after the TG-031 ghost trigger.
+
+```html
+<!-- Before — TmDropdown trigger kept the chevron and horizontal padding -->
+<button class="tm-dropdown-trigger tm-btn …" aria-label="Alignment: …">…icon… ▾</button>
+
+<!-- After -->
+<button class="tm-dropdown-trigger tm-btn tm-btn-icon …" aria-label="Alignment: …">…icon…</button>
+```
+
+```css
+/* After — square the ribbon alignment trigger */
+.tm-document-editor__ribbon-alignment .tm-dropdown-trigger {
+  height: 2.25rem;
+  min-height: 2.25rem;
+  width: 2.25rem;
+  padding: 0;
+  gap: 0;
+}
+```
+
+**Kanban `.tm-dbb--mobile` sizing** — phone lane is 85 % of the scroller (was ~95 % / 264 px because `min-width: auto` kept the content-sized desktop lane).
+
+```css
+/* Before — 85% flex-basis lost to min-width:auto (~264 px content) */
+.tm-dbb--mobile .tm-dbb__col {
+  flex: 0 0 85%;
+  scroll-snap-align: start;
+}
+
+/* After — after the 264 px base; min-width:0 lets the phone shrink to the 85% peek */
+.tm-dbb.tm-dbb--mobile .tm-dbb__col {
+  flex: 0 0 85%;
+  min-width: 0;
+  max-width: 85%;
+  scroll-snap-align: start;
+}
+```
+
+The Notion code textarea is named by `TmNotionCodeBlock_CodeLabel`. Demo `/pickers` seeds Bug / Feature (700-step fills `#b91c1c` / `#1d4ed8`) so the phase-9 axe screenshot of `.tm-tag-picker` is a real surface, and keeps an empty instance for the idle trigger. Database view tabs keep the APG tab/tabpanel pair; extra chrome in that row is pre-existing (backlog) and excluded from the idle-page axe sweep only for nodes matching `.tm-db__view-tabs`.
+
 ### Fixed – late `InitialFocusSelector` and Auto overlay flash (2.19.0)
 
 - `tm-focus-trap.js` retries a missing `InitialFocusSelector` for 1000 ms (`MutationObserver` on the trap root) while focus is still on the fallback. An explicit `InitialFocusTarget` / `InitialFocusTargetId` wins; Busy park skips the wait and a later Busy drop does not resume it. Cleanup is idempotent on `deactivate` / `__resetForTests`. Decision `FOCUS-TRAP-LATE-INITIAL-TARGET`.

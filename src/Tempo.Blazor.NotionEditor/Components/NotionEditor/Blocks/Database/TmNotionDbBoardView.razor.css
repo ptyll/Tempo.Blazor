@@ -36,11 +36,6 @@
     scroll-snap-type: x mandatory;
 }
 
-.tm-dbb--mobile .tm-dbb__col {
-    flex: 0 0 85%;
-    scroll-snap-align: start;
-}
-
 .tm-dbb__move ::deep .tm-dropdown-trigger {
     width: 28px;
     height: 28px;
@@ -72,6 +67,16 @@
     max-height: 100%;
     border: 2px solid transparent;
     transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+/* After the 264px base. flex-basis 85% alone still lost to min-width:auto —
+   the column's content (cards/header) is ~264px, so a 278px scroller kept a
+   95% lane. min-width:0 lets the phone shrink to the 85% peek. */
+.tm-dbb.tm-dbb--mobile .tm-dbb__col {
+    flex: 0 0 85%;
+    min-width: 0;
+    max-width: 85%;
+    scroll-snap-align: start;
 }
 
 .tm-dbb__col--target {

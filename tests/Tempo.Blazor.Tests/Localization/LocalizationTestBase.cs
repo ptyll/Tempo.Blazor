@@ -452,6 +452,8 @@ public abstract class LocalizationTestBase : BunitContext
     {
         ["TmNotionAiMenu_CharCount"] = "{0} / {1}",
         ["TmNotionAiMenu_Copy"] = "Copy result",
+        ["TmNotionCodeBlock_CodeLabel"] = "Code",
+        ["TmNotionDividerBlock_Label"] = "Divider",
         ["TmNotionTempoEditorModal_DiscardConfirm"] = "Discard changes",
         ["TmNotionTempoEditorModal_DiscardMessage"] = "You have unsaved changes. Discard them and close the editor?",
         ["TmNotionTempoEditorModal_DiscardTitle"] = "Discard changes?",
@@ -4114,6 +4116,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmSigningStep_RedirectNote"] = "The provider page opens in a new tab.",
 
         // TmPdfViewer
+        ["TmPdfViewer_CanvasLabel"] = "PDF page",
         ["TmPdfViewer_Page"] = "Page",
         ["TmPdfViewer_Of"] = "of",
         ["TmPdfViewer_PreviousPage"] = "Previous page",
@@ -7038,6 +7041,8 @@ public abstract class LocalizationTestBase : BunitContext
     {
         ["TmNotionAiMenu_CharCount"] = "{0} / {1}",
         ["TmNotionAiMenu_Copy"] = "Kopírovat výsledek",
+        ["TmNotionCodeBlock_CodeLabel"] = "Kód",
+        ["TmNotionDividerBlock_Label"] = "Oddělovač",
         ["TmNotionTempoEditorModal_DiscardConfirm"] = "Zahodit změny",
         ["TmNotionTempoEditorModal_DiscardMessage"] = "Máte neuložené změny. Zahodit je a zavřít editor?",
         ["TmNotionTempoEditorModal_DiscardTitle"] = "Zahodit změny?",
@@ -10707,6 +10712,7 @@ public abstract class LocalizationTestBase : BunitContext
         ["TmSigningStep_RedirectNote"] = "Stránka poskytovatele se otevře v nové kartě.",
 
         // TmPdfViewer
+        ["TmPdfViewer_CanvasLabel"] = "Stránka PDF",
         ["TmPdfViewer_Page"] = "Stránka",
         ["TmPdfViewer_Of"] = "z",
         ["TmPdfViewer_PreviousPage"] = "Předchozí stránka",

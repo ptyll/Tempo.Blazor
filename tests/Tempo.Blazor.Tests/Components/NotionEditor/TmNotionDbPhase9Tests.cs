@@ -62,6 +62,8 @@ public class TmNotionDbPhase9Tests : LocalizationTestBase
             .AddCascadingValue(new TmLayoutContext(TmLayoutMode.Mobile, TmLayoutMode.Mobile)));
 
         cut.Find(".tm-dbb").GetAttribute("data-layout").Should().Be("mobile");
+        cut.Find(".tm-dbb").ClassList.Should().Contain("tm-dbb--mobile",
+            "the 85% phone-lane CSS is keyed off .tm-dbb--mobile, not data-layout");
         cut.Find(".tm-dbb__scroll").ClassList.Should().Contain("tm-dbb__scroll--snap");
         cut.Find("[data-testid=notion-db-board-add]").Should().NotBeNull();
     }

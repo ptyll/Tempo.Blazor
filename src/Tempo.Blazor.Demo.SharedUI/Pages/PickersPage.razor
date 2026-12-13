@@ -408,6 +408,12 @@
                     Selected: <span class="font-medium">@string.Join(", ", _selectedTags.Select(t => t.Name))</span>
                 </p>
             }
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-4 mb-2">@Loc["TmPickersDemo_TagPickerEmptyHint"]</p>
+            <TmTagPicker AllTags="@_allTags"
+                         SelectedTags="@_emptyTags"
+                         OnTagsChanged="@(t => _emptyTags = t.ToList())"
+                         AllowCreate="true"
+                         data-testid="tagpicker-empty" />
         </div>
 
         <div class="showcase-card" data-testid="tagpicker-allowcreate-modal-card">
@@ -675,13 +681,14 @@
 
     private List<DemoTag> _allTags = new()
     {
-        new("t1", "Bug", "#ef4444"),
-        new("t2", "Feature", "#3b82f6"),
-        new("t3", "Docs", "#10b981"),
-        new("t4", "Design", "#8b5cf6"),
-        new("t5", "DevOps", "#f59e0b"),
+        new("t1", "Bug", "#b91c1c"),
+        new("t2", "Feature", "#1d4ed8"),
+        new("t3", "Docs", "#047857"),
+        new("t4", "Design", "#6d28d9"),
+        new("t5", "DevOps", "#b45309"),
     };
-    private List<ITag> _selectedTags = [];
+    private List<ITag> _selectedTags = [new DemoTag("t1", "Bug", "#b91c1c"), new DemoTag("t2", "Feature", "#1d4ed8")];
+    private List<ITag> _emptyTags = [];
 
     private readonly IReadOnlyList<DateRangePreset> _customPresets =
     [

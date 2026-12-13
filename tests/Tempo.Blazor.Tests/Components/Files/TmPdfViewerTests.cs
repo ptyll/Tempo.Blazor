@@ -244,6 +244,18 @@ public partial class TmPdfViewerTests : LocalizationTestBase
         cut.Find(".tm-pdf-viewer__canvas-wrap").Should().NotBeNull();
     }
 
+    [Fact]
+    public void SinglePageCanvasWrap_IsAKeyboardReachableNamedRegion()
+    {
+        var cut = Render<TmPdfViewer>(parameters =>
+            parameters.Add(p => p.Url, "https://example.com/test.pdf"));
+
+        var wrap = cut.Find(".tm-pdf-viewer__canvas-wrap");
+        wrap.GetAttribute("role").Should().Be("region");
+        wrap.GetAttribute("tabindex").Should().Be("0");
+        wrap.GetAttribute("aria-label").Should().Be("PDF page");
+    }
+
     // ── PDF-23: fallback embed se zobrazí když UseFallback=true ────────────
 
     [Fact]
