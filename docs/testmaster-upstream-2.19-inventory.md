@@ -11,8 +11,8 @@
 > Tento dokument je výstup Fáze 8a: **přeměření** každé položky proti **aktuálnímu
 > `main`** (HEAD `ac83f8edf577071bb8d92cea8108a78814aa2b17`, post Fáze 1–8 tohoto
 > plánu; tag `v2.18.0` byl `6a18e630`). **Produktová API se v této fázi
-> neimplementují.** Decision `TM-2.19-UPSTREAM-API` se zapíše až po schválení
-> Pavlem (gate `after-review-approval`). Implementace 8b–8d začne až po souhlasu.
+> neimplementují.** Decision `TM-2.19-UPSTREAM-API` **schváleno 2026-12-13**
+> Pavlem (gate `after-review-approval`; zapsáno jako implemented).
 > Položky se vydají v **2.19.0** spolu s Fází 9/10, i když je `depends-on` těchto
 > fází nejmenuje.
 
@@ -40,7 +40,7 @@
 |---|---|
 | otevřená | `ShowChanged` na TmModal/TmDialog (**jen dismissal**, ne OK/Prompt submit); pozdní `InitialFocusSelector` (2 rAF jen když fokus nikdy nedopadl; 8b: 1000 ms + MutationObserver); TmOverlayPanel Auto bez scope první frame Desktop popover + host `Class` na sheetu se zahazuje (cíl: `.tm-overlay-panel-sheet__content`; 8b scope/reset popover chrome + visual/E2E Dashboard/Dropdown/UserMenu); TmDataTable výběr podle reference (`ItemKey`; smazaný `Items` řádek se ořeže **a** `OnSelectionChanged`); TmViewManager smaže výchozí pohled + generic error (8c: `DataTableViewOperationException` v `Tempo.Blazor.Models`); TmTagPicker trigger bez `aria-expanded`/`aria-haspopup`/`aria-controls` (controls jen když otevřeno; bez AllowCreate `Id=@ListboxId` na panelu) |
 | už opravená | Overlay `Busy` (Fáze 2); Tab trap document capture (Fáze 3); TmTagPicker AllowCreate combobox mimo listbox (Fáze 5); TmTagPicker `_searchText` se maže v `SetOpen(false)` i při otevření v `ToggleOpen` — **pin overlay `IsOpenChanged(false)` je v 8a zelený**; dark series 1–8 ≥ 3:1 na `--tm-bg-surface` `#1e293b`; light `--tm-chart-series-3/4/7/8` 600-step ≥ 3:1 na `#ffffff` (**fixed in 8d**) |
-| jen dokumentace | `TmViewManager.GetScopeLabel` vrací hardcoded `"Tenant"`/`"Personal"` a **nikdy se nevolá** (žádný render); `aria-haspopup="dialog"` u AllowCreate vs APG `"listbox"` — **flag pro Pavla**, 8c nemění tiše |
+| jen dokumentace | `TmViewManager.GetScopeLabel` vrací hardcoded `"Tenant"`/`"Personal"` a **nikdy se nevolá** (žádný render); `aria-haspopup="dialog"` u AllowCreate vs APG `"listbox"` — **schváleno 2026-12-13** (`dialog` s AllowCreate) |
 
 Červené repro (Skip do cílové fáze; **neimplementují** produktové API). Ověřeno
 odemknutím lokálně — těla dnes padají:
@@ -96,8 +96,8 @@ Light ink na výplni: `--tm-chart-funnel-label-inside-on-light` `#000000`
 
 ## Návrh API (aditivní + zamítnutá breaking varianta)
 
-Gate: **žádná implementace před Pavlovým souhlasem.** Decision `TM-2.19-UPSTREAM-API`
-až po schválení. Stávající kontrakty (`Show` + `OnClose`/`OnResult`, Default comparer,
+Gate: **schváleno 2026-12-13** (`TM-2.19-UPSTREAM-API` zapsáno jako implemented).
+Stávající kontrakty (`Show` + `OnClose`/`OnResult`, Default comparer,
 `MobilePresentation` default `Popover`, overlay `Busy` z Fáze 2) zůstanou.
 
 ### 1. `TmModal.ShowChanged` / `TmDialog.ShowChanged` — `EventCallback<bool>`
@@ -421,11 +421,10 @@ sheetu (dnešní vada) / po chybné 8a představě na drawer rootu. Po: class na
   S AllowCreate inner listbox id **drží** a OverlayPanel **nesmí** totéž id
   vzít (dva uzly se stejným id). Skip
   `Trigger_WhenOpen_PointsAriaControlsAtTheListbox` to pinuje.
-- **Flag pro Pavla (8c nemění tiše):** APG combobox pattern očekává
-  `aria-haspopup="listbox"`. AllowCreate panel je `Role="dialog"` (Fáze 5, axe
-  `aria-required-children` — search input nesmí být dítě listboxu), proto návrh
-  dává `aria-haspopup="dialog"`. Rozhodnutí nechat / sjednotit na `"listbox"`
-  patří Pavlovi v `TM-2.19-UPSTREAM-API`, ne implementaci 8c bez otázky.
+- **`aria-haspopup="dialog"` s AllowCreate — schváleno 2026-12-13:** APG combobox
+  pattern očekává `aria-haspopup="listbox"`. AllowCreate panel je `Role="dialog"`
+  (Fáze 5, axe `aria-required-children` — search input nesmí být dítě listboxu),
+  proto trigger nese `aria-haspopup="dialog"`. Sjednocení na `"listbox"` zamítnuto.
 - `_searchText` reset **už je hotový**. 8a pin:
   `FindComponent<TmOverlayPanel>().Instance.IsOpenChanged.InvokeAsync(false)`
   a znovuotevření → prázdné hledání (ne jen trigger toggle). Select / create

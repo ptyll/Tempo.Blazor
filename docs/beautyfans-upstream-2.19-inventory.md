@@ -6,7 +6,7 @@
 > (HEAD `6a18e630a1fb19c3bc326bec546a96892ab8be75`) a proti zdrojům BeautyFans
 > (`/home/pavel/AI_DATA/BeautyFans`, jen ke čtení).
 > **Produktová API se v této fázi neimplementují.** Decision `BF-2.19-UPSTREAM-API`
-> se zapíše až po schválení Pavlem (gate `after-review-approval`).
+> **schváleno 2026-12-13** Pavlem (gate `after-review-approval`; zapsáno jako implemented).
 > Analog 2.17: kde se pozdější text fáze liší, platí decision.
 
 ## Metoda a limity
@@ -25,7 +25,7 @@
   Slovo „pravděpodobně opravená“ se v tomto dokumentu **nepoužívá**.
 - Semver: cíl **2.19.0** z **2.18.0**. Většina změn je aditivní. Změna výchozího
   chování, DOM nebo CSS musí jít do CHANGELOG „Breaking / Migration“ s ukázkou
-  před/po. `upsert_decision` až po Pavlově souhlasu.
+  před/po. Decision `BF-2.19-UPSTREAM-API` **schváleno 2026-12-13**.
 
 ## Souhrn
 
@@ -34,7 +34,7 @@
 | otevřená | Busy na TmDialog/TmModal/TmDrawer + `aria-busy`; first-render ARIA (`TmFocusScope.Role` null když `!Active`); Tab trap na elementu (ne document capture); `RestoreFocusTargetId` jedno id (žádné IDREFS); TmDrawer bez `RestoreFocus`; TmTagPicker `AllowCreate` input uvnitř listboxu, create row bez `role=option`; ImmediateByDefault (typ `TmInputOptions` neexistuje); TmSelect 390 overflow; RichEditorFull `hiliteColor` bez CSS; Notion handle 22×22; `--tm-opacity-disabled` zbytek v core CSS; AI viz bez `[dir=rtl]` |
 | už opravená | Danger solid dark (`[data-theme="dark"] .tm-btn-danger` inverse ink: rest **6.45:1**, hover **9.41:1**); TmTimeline timestamp (`--tm-text-tertiary`); TmDropdown trigger ink (`--tm-text-primary`); TmAgentLanes ellipsis + `title`; TmPromptLibrary `__use` `aria-disabled` |
 | jen dokumentace | nested popover `ownedPopovers` (Tempo promote **nereparentuje**, trap `contains()`); Agenda Debug diagnostika |
-| vráceno do backlogu | TG-027 `TmDomDesigner` — doporučení **(B)** vrátit `ac0f3496` do backlogu (čeká na Pavla) |
+| vráceno do backlogu | TG-027 `TmDomDesigner` — **(B)** `ac0f3496` zůstává v backlogu jako New, mimo 2.19 (**schváleno 2026-12-13**) |
 
 Červené repro (Skip do cílové fáze; **neimplementují** produktové API):
 
@@ -98,7 +98,7 @@
 | DE equation/symbol palettes | `79932d63` | toolbar `document-toolbar-equation` / `document-toolbar-symbol` (`TmDocumentEditorToolbar.razor:733`, `:756`); E2E `DocumentEditorRedesignPhase5CaptureE2ETests` | — | palety **už opravená**; TG-032 zbytek **otevřená** (nejasný) | 7 |
 | TmNotionPage handle 390 | `2e70247b` | `TmNotionBlockHandle.razor.css:40–69` `__btn` / `__drag` **22×22px** | — | otevřená | 7 |
 | TmAgentLanes label | `e81a0891` | `_ai-agent-lanes.css:389–394` ellipsis; `TmAgentLanes.razor:266` `title="@BlockTitle"` | — | **už opravená** | 7 |
-| TG-027 DOM designer | `ac0f3496` | **žádný** `TmDomDesigner` / `DomDesigner` / `TmDom`. Nejbližší: `TmWireframeDesignerCanvas` / `TmWireframeEditor`. Demo mocky používají `/wireframe-editor`. | — | **jen dokumentace** — doporučení B: vrátit `ac0f3496` do backlogu (čeká na Pavla). Fáze 1 neimplementuje demo+kit. | backlog |
+| TG-027 DOM designer | `ac0f3496` | **žádný** `TmDomDesigner` / `DomDesigner` / `TmDom`. Nejbližší: `TmWireframeDesignerCanvas` / `TmWireframeEditor`. Demo mocky používají `/wireframe-editor`. | — | **jen dokumentace** — doporučení B: `ac0f3496` zůstává v backlogu jako New, mimo 2.19 (**schváleno 2026-12-13**). Fáze 1 neimplementuje demo+kit. | backlog |
 
 ### Fáze 8 — RTL AI viz (`87f9c27e`)
 
@@ -118,9 +118,9 @@
 | `ReturnFocusId` split | `:105–113, :172–173` | IDREFS → Tempo `[0]`, zbytek helper | jedno id | Fáze 3 IDREFS |
 | `ownedPopovers` | `dom.js:515` uvnitř tab wrap | Tab skrz reparented popover | Tempo nereparentuje — **bez RED žádné API** | — (fixture-only) |
 
-## Návrh API pro Pavla (ne `upsert_decision`)
+## Návrh API pro Pavla (`BF-2.19-UPSTREAM-API`)
 
-Owner lean; čeká schválení. Po souhlasu zapsat `BF-2.19-UPSTREAM-API`.
+**Schváleno 2026-12-13** Pavlem jako implemented (§1–§6, TG-027 B, `TmAgentLanes.LabelLines`).
 Každá položka má **aditivní** i **breaking** variantu; zamítnutá je pojmenovaná.
 
 Kód rozhodnutí sjednotit na `INPUT-OPTIONS-IMMEDIATE` (ADR-0008), ne nový název.
@@ -217,7 +217,7 @@ TmLightbox, TmCommandPalette, TmKeyboardShortcutsHelp **opt-in** `ExposeSemantic
 
 V Tempo.Blazor **není** `TmDomDesigner`. Nejbližší plátno je `TmWireframeDesignerCanvas` + `TmWireframeEditor`. Demo mocky v BF používají `/wireframe-editor`.
 
-**Doporučení (B):** vrátit `ac0f3496` do backlogu a z 2.19 vyjmout. Fáze 1 neimplementuje demo+kit. Čeká na Pavlovu volbu (A = 2.19 demo+kit nad Wireframe jako stand-in).
+**Doporučení (B) — schváleno 2026-12-13:** vrátit `ac0f3496` do backlogu (status New) a z 2.19 vyjmout. Fáze 1 neimplementuje demo+kit. Varianta A (2.19 demo+kit nad Wireframe jako stand-in) zamítnuta.
 
 ## Červené testy (Skip)
 
