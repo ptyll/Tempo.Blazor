@@ -1,16 +1,7 @@
-using Bunit;
-using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using Tempo.Blazor.EmailTemplates;
-using Tempo.Blazor.EmailTemplates.Abstractions;
-using Tempo.Blazor.EmailTemplates.Localization;
 using Tempo.Blazor.EmailTemplates.Abstractions.Model;
 using Tempo.Blazor.EmailTemplates.Abstractions.Model.Blocks;
 using Tempo.Blazor.EmailTemplates.Abstractions.Templating;
 using Tempo.Blazor.EmailTemplates.Components;
-using Tempo.Blazor.Localization;
 
 namespace Tempo.Blazor.EmailTemplates.Tests.Components;
 
@@ -21,7 +12,7 @@ namespace Tempo.Blazor.EmailTemplates.Tests.Components;
 /// no-JS fallback inserts into the field the user last edited — never blindly at the end of the block
 /// content.
 /// </summary>
-public class TmEmailVariablePickerPhase7ATests : BunitContext
+public class TmEmailVariablePickerPhase7ATests : EmailEditorTestBase
 {
     private static readonly TemplateVariableInfo[] HostVariables =
     [
@@ -30,16 +21,6 @@ public class TmEmailVariablePickerPhase7ATests : BunitContext
         new("order.items", VariableKind.Collection) { Description = "Items of the order", Group = "Order" },
         new("legacy_token", VariableKind.Scalar),
     ];
-
-    public TmEmailVariablePickerPhase7ATests()
-    {
-        JSInterop.Mode = JSRuntimeMode.Loose;
-        Services.AddSingleton<ITmLocalizer>(new EchoTmLocalizer());
-        Services.AddSingleton<ITmEmailLocalizer>(new EchoEmailLocalizer());
-        Services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
-        Services.AddHttpClient();
-        Services.AddTempoEmailTemplateEditor();
-    }
 
     private static EmailTemplateDocument DocWith(EmailBlockBase block)
     {
@@ -224,17 +205,5 @@ public class TmEmailVariablePickerPhase7ATests : BunitContext
         // Read-only renders no trigger at all; the picker rows are disabled when reached directly.
         cut.FindAll("[data-tm-variable-trigger]").Should().BeEmpty();
         button.Text.Should().Be("Buy");
-    }
-
-    private sealed class EchoTmLocalizer : ITmLocalizer
-    {
-        public string this[string key] => key;
-        public string this[string key, params object[] arguments] => key;
-    }
-
-    private sealed class EchoEmailLocalizer : Tempo.Blazor.EmailTemplates.Localization.ITmEmailLocalizer
-    {
-        public string this[string key] => key;
-        public string this[string key, params object[] arguments] => key;
     }
 }

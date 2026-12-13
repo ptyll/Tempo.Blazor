@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Tempo.Blazor.Abstractions.Layout;
 using Tempo.Blazor.Components.Actions;
 using Tempo.Blazor.Components.Layout;
@@ -28,7 +29,8 @@ public class TmEmailTemplateEditorShellTests : EmailEditorTestBase
         bool toolboxCollapsed = false,
         Action<bool>? toolboxCollapsedChanged = null,
         EmailSaveResult? saveResult = null)
-        => Render<TmEmailTemplateEditor>(p =>
+    {
+        void Configure(ComponentParameterCollectionBuilder<TmEmailTemplateEditor> p)
         {
             p.Add(c => c.Document, document ?? DocWithTextBlock(out _));
             p.Add(c => c.OnSave, (EmailSaveRequest _) => Task.FromResult(saveResult ?? EmailSaveResult.Saved()));
@@ -46,7 +48,12 @@ public class TmEmailTemplateEditorShellTests : EmailEditorTestBase
                     Microsoft.AspNetCore.Components.EventCallback.Factory.Create<bool>(
                         this, collapsed => toolboxCollapsedChanged(collapsed)));
             }
-        });
+        }
+
+        return layoutMode == TmLayoutMode.Auto
+            ? Render<TmEmailTemplateEditor>(Configure)
+            : RenderWithViewport<TmEmailTemplateEditor>(layoutMode, Configure);
+    }
 
     // ── 1. The shell replaces the local splitter ────────────────────────────────────────────
 
@@ -337,7 +344,7 @@ public class TmEmailTemplateEditorShellTests : EmailEditorTestBase
     public void Selecting_a_block_switches_the_mobile_sheet_to_properties()
     {
         var document = DocWithTextBlock(out var blockId);
-        var cut = Render<TmEmailTemplateEditor>(p => p
+        var cut = RenderWithViewport<TmEmailTemplateEditor>(TmLayoutMode.Mobile, p => p
             .Add(c => c.Document, document)
             .Add(c => c.LayoutMode, TmLayoutMode.Mobile));
 
@@ -353,7 +360,7 @@ public class TmEmailTemplateEditorShellTests : EmailEditorTestBase
     {
         EditorShellPanel reported = EditorShellPanel.None;
         var document = DocWithTextBlock(out var blockId);
-        var cut = Render<TmEmailTemplateEditor>(p => p
+        var cut = RenderWithViewport<TmEmailTemplateEditor>(TmLayoutMode.Mobile, p => p
             .Add(c => c.Document, document)
             .Add(c => c.LayoutMode, TmLayoutMode.Mobile)
             .Add(c => c.ActiveMobilePanelChanged,

@@ -1,8 +1,10 @@
 using Tempo.Blazor.EmailTemplates.Abstractions;
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Tempo.Blazor.Abstractions.Layout;
 using Tempo.Blazor.EmailTemplates.Abstractions.Editing;
 using Tempo.Blazor.EmailTemplates.Abstractions.Model;
 using Tempo.Blazor.EmailTemplates.Abstractions.Model.Blocks;
@@ -15,6 +17,8 @@ namespace Tempo.Blazor.EmailTemplates.Tests.Components;
 /// Shared fixture for the Fáze 7 save-contract tests (result, dirty state, single-flight, ReadOnly,
 /// toolbar/status). The package registers its own <c>ITmEmailLocalizer</c> over the embedded JSON
 /// tables; only the core <see cref="ITmLocalizer"/> is echoed (core component chrome is irrelevant here).
+/// A test-only Desktop viewport cascade keeps Auto overlays from waiting on an unanswered probe
+/// (OVERLAY-AUTO-NO-POPOVER-FLASH).
 /// </summary>
 public abstract class EmailEditorTestBase : BunitContext
 {
@@ -29,6 +33,29 @@ public abstract class EmailEditorTestBase : BunitContext
         // Echo the package's own localizer so the status assertions are key-based and culture-independent;
         // EditorSaveStatusLocalizationTests renders the REAL tables per culture.
         Services.AddSingleton<Tempo.Blazor.EmailTemplates.Localization.ITmEmailLocalizer>(new EchoEmailLocalizer());
+        RenderTree.TryAdd<CascadingValue<TmLayoutContext>>(p => p
+            .Add(c => c.Name, TmLayoutScopes.Viewport)
+            .Add(c => c.Value, new TmLayoutContext(TmLayoutMode.Auto, TmLayoutMode.Desktop)));
+    }
+
+    /// <summary>
+    /// Shadows the test-only Desktop cascade with an explicit named Viewport so Auto overlays
+    /// resolve as a sheet (or popover) without waiting on a probe.
+    /// </summary>
+    protected IRenderedComponent<TComponent> RenderWithViewport<TComponent>(
+        TmLayoutMode resolved,
+        Action<ComponentParameterCollectionBuilder<TComponent>>? parameterBuilder = null)
+        where TComponent : IComponent
+    {
+        var wrap = Render<CascadingValue<TmLayoutContext>>(p => p
+            .Add(c => c.Name, TmLayoutScopes.Viewport)
+            .Add(c => c.Value, new TmLayoutContext(TmLayoutMode.Auto, resolved))
+            .Add(c => c.IsFixed, true)
+            .Add<TComponent>(c => c.ChildContent, inner =>
+            {
+                parameterBuilder?.Invoke(inner);
+            }));
+        return wrap.FindComponent<TComponent>();
     }
 
     /// <summary>A document with a single text block, so the editor has something to select and mutate.</summary>

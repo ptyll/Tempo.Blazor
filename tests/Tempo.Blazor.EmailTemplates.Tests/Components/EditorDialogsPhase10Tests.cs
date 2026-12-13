@@ -1,14 +1,9 @@
-using Bunit;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.AspNetCore.Components;
 using Tempo.Blazor.Abstractions.Layout;
-using Tempo.Blazor.EmailTemplates.Abstractions;
 using Tempo.Blazor.EmailTemplates.Abstractions.Model;
 using Tempo.Blazor.EmailTemplates.Abstractions.Model.Blocks;
 using Tempo.Blazor.EmailTemplates.Components;
 using Tempo.Blazor.EmailTemplates.Tests.Localization;
-using Tempo.Blazor.Localization;
 
 namespace Tempo.Blazor.EmailTemplates.Tests.Components;
 
@@ -18,20 +13,9 @@ namespace Tempo.Blazor.EmailTemplates.Tests.Components;
 /// the shortcuts help carries its subtitle and ↑/↓ as TWO alternatives (F8), an import is ONE undo step and
 /// a read-only editor can still export but never import.
 /// </summary>
-public class EditorDialogsPhase10Tests : BunitContext, IDisposable
+public class EditorDialogsPhase10Tests : EmailEditorTestBase, IDisposable
 {
     private readonly CultureScope _culture = CultureScope.Use("en");
-
-    public EditorDialogsPhase10Tests()
-    {
-        JSInterop.Mode = JSRuntimeMode.Loose;
-        Services.AddSingleton<ITmLocalizer>(new EchoTmLocalizer());
-        Services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
-        Services.AddHttpClient();
-        Services.AddTempoEmailTemplateEditor();
-        Services.AddTempoEmailTemplateEngine();
-        Services.AddSingleton<Tempo.Blazor.EmailTemplates.Localization.ITmEmailLocalizer>(new EchoEmailLocalizer());
-    }
 
     void IDisposable.Dispose()
     {
@@ -67,14 +51,20 @@ public class EditorDialogsPhase10Tests : BunitContext, IDisposable
 
     private IRenderedComponent<TmEmailTemplateEditor> RenderEditor(
         EmailTemplateDocument document, TmLayoutMode layout = TmLayoutMode.Desktop, bool readOnly = false)
-        => Render<TmEmailTemplateEditor>(p =>
+    {
+        void Configure(ComponentParameterCollectionBuilder<TmEmailTemplateEditor> p)
         {
             p.Add(c => c.Document, document);
             p.Add(c => c.LayoutMode, layout);
             p.Add(c => c.ReadOnly, readOnly);
             p.Add(c => c.OnSave, (Tempo.Blazor.EmailTemplates.Abstractions.Editing.EmailSaveRequest _) =>
                 Task.FromResult(Tempo.Blazor.EmailTemplates.Abstractions.Editing.EmailSaveResult.Saved()));
-        });
+        }
+
+        return layout == TmLayoutMode.Auto
+            ? Render<TmEmailTemplateEditor>(Configure)
+            : RenderWithViewport<TmEmailTemplateEditor>(layout, Configure);
+    }
 
     // ── mobile presentation of every dialog (F2) ────────────────────────────────────────────────
 
@@ -235,20 +225,5 @@ public class EditorDialogsPhase10Tests : BunitContext, IDisposable
         cut.Find("[data-tm-validation-dialog] .tm-modal-subtitle").TextContent
             .Should().Be("EmailEditor_Validation_Subtitle");
         cut.Find("[data-tm-validation-close]").ClassList.Should().Contain("tm-btn-ghost");
-    }
-
-    private sealed class EchoTmLocalizer : ITmLocalizer
-    {
-        public string this[string key] => key;
-
-        public string this[string key, params object[] arguments] => key;
-    }
-
-    private sealed class EchoEmailLocalizer : Tempo.Blazor.EmailTemplates.Localization.ITmEmailLocalizer
-    {
-        public string this[string key] => key;
-
-        public string this[string key, params object[] arguments]
-            => arguments.Length == 0 ? key : key + "|" + string.Join("|", arguments);
     }
 }

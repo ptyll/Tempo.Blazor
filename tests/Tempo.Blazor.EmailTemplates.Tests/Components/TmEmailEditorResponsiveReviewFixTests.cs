@@ -26,7 +26,7 @@ public class TmEmailEditorResponsiveReviewFixTests : EmailEditorTestBase
         Action<bool>? toolboxCollapsedChanged = null,
         RenderFragment? toolbarStart = null,
         RenderFragment? toolbarEnd = null)
-        => Render<TmEmailTemplateEditor>(p =>
+        => RenderWithViewport<TmEmailTemplateEditor>(layoutMode, p =>
         {
             p.Add(c => c.Document, document ?? DocWithTextBlock(out _));
             p.Add(c => c.OnSave, (EmailSaveRequest _) => Task.FromResult(EmailSaveResult.Saved()));

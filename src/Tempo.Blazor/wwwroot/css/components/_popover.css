@@ -28,11 +28,10 @@
     border: 1px solid var(--tm-border-color);
     border-radius: var(--tm-radius-lg);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-}
-/* Motion stays on the host class so reduced-motion coverage does not grow `.tm-overlay-panel`.
-   Animation, not transition: the panel is display:none while closed, and a transition cannot
-   start from display:none — an animation restarts whenever the element gains a box. */
-.tm-popover__body {
+    /* Scoped to the floating panel: after OVERLAY-SHEET-CLASS the host Class also lands on
+       `.tm-overlay-panel-sheet__content`, and a sheet must not scale-in like a popover.
+       Animation, not transition: the panel is display:none while closed, and a transition
+       cannot start from display:none — an animation restarts whenever the element gains a box. */
     animation: tm-popover-in 0.15s ease;
 }
 
@@ -102,7 +101,7 @@
    Reduced motion
    ═══════════════════════════════════════════════════════ */
 @media (prefers-reduced-motion: reduce) {
-    .tm-popover__body {
+    .tm-overlay-panel.tm-popover__body {
         animation: none;
     }
 }

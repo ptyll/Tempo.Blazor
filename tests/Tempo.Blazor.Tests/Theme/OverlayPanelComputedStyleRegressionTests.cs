@@ -444,6 +444,9 @@ public sealed class OverlayPanelComputedStyleRegressionTests
         ".tm-overlay-panel:not(.tm-overlay-panel--open)",
         ":where(.tm-overlay-panel.tm-overlay-panel--open)",
         ".tm-overlay-panel-sheet__title",
+        // Fáze 9: popover/menu entrance animation is scoped to `.tm-overlay-panel.<class>`, so
+        // `.tm-overlay-panel` is an animated subject and belongs in the reduced-motion enum.
+        ".tm-overlay-panel",
         ".tm-overlay-panel-sheet__done",
         ".tm-overlay-panel-sheet__done:hover",
         ".tm-overlay-panel-sheet__done:focus-visible",

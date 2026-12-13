@@ -27,11 +27,11 @@ public sealed class EmailEditorResponsiveF8E2ETests : EmailTemplateE2ETestBase
     /// <summary>
     /// The 44px touch-target floor is <c>--tm-touch-target: 2.75rem</c>, so a live
     /// <c>getBoundingClientRect()</c> reports the computed layout size as float32: under Chromium
-    /// font/zoom fractioning the same 44px element can measure 43.99997. The contract being
-    /// asserted (min-block-size is applied under a coarse pointer) is unaffected, so the floor
-    /// comparisons tolerate that measurement noise instead of failing a correct layout. (The
-    /// sheet-row probe in NotionPhase6MenusE2ETests.AssertSheetAsync applies the same idea with a
-    /// coarser tolerance — it counts rows below <c>min - 0.5</c>.)
+    /// font/zoom fractioning the same 44px element can measure ~43.985 (observed 43.98456 on
+    /// 08da495). The contract being asserted (min-block-size is applied under a coarse pointer)
+    /// is unaffected, so the floor comparisons tolerate that measurement noise instead of failing
+    /// a correct layout. (The sheet-row probe in NotionPhase6MenusE2ETests.AssertSheetAsync
+    /// applies the same idea with a coarser tolerance — it counts rows below <c>min - 0.5</c>.)
     /// </summary>
     private const float TouchTargetMeasureEpsilon = 0.01f;
     private const float TouchTargetPx = 44f;
@@ -224,6 +224,7 @@ public sealed class EmailEditorResponsiveF8E2ETests : EmailTemplateE2ETestBase
         (await propertiesRail.CountAsync()).Should().Be(1, "the railed inspector renders its own rail");
         var expand = propertiesRail.Locator("[data-tm-expand-properties]");
         (await expand.GetAttributeAsync("aria-label")).Should().Be("Properties");
+        await WaitForAnimationsToFinishAsync(page, "[data-tm-properties-rail]");
         var box = await expand.BoundingBoxAsync();
         box.Should().NotBeNull();
         box!.Height.Should().BeGreaterThanOrEqualTo(TouchTargetPx - TouchTargetMeasureEpsilon,
@@ -582,6 +583,7 @@ public sealed class EmailEditorResponsiveF8E2ETests : EmailTemplateE2ETestBase
         (await panel.Locator("[data-tm-preview-btn]").CountAsync()).Should().Be(0);
 
         // Review item 12: every row is a finger-sized, full-width menu item.
+        await WaitForAnimationsToFinishAsync(page, ".tm-overlay-panel-sheet, .tm-overlay-panel, [data-tm-mobile-overflow-panel]");
         var row = panel.Locator("[data-tm-import-btn]").First;
         var rowBox = await row.BoundingBoxAsync();
         var panelBox = await panel.BoundingBoxAsync();
@@ -608,6 +610,7 @@ public sealed class EmailEditorResponsiveF8E2ETests : EmailTemplateE2ETestBase
         var tabs = await page.Locator(".tm-editor-shell__tabs--region .tm-editor-shell__tab").AllInnerTextsAsync();
         tabs.Should().HaveCount(3, "Blocks | Canvas | Properties");
         // U3 (jádro): a tab is primary navigation on a phone and is finger-sized under a coarse pointer.
+        await WaitForAnimationsToFinishAsync(page, ".tm-editor-shell__tabs--region");
         var tabBox = await page.Locator(".tm-editor-shell__tabs--region .tm-editor-shell__tab").First.BoundingBoxAsync();
         tabBox.Should().NotBeNull();
         tabBox!.Height.Should().BeGreaterThanOrEqualTo(TouchTargetPx - TouchTargetMeasureEpsilon, "a sheet/Tabs tab is a --tm-touch-target control");
@@ -634,12 +637,14 @@ public sealed class EmailEditorResponsiveF8E2ETests : EmailTemplateE2ETestBase
         (await page.Locator("[data-tm-mobile-overflow]").IsVisibleAsync()).Should().BeTrue();
 
         // U3 (jádro): every sheet tab is a finger-sized target, not a 32px word.
+        await WaitForAnimationsToFinishAsync(page, ".tm-editor-shell__sheet");
         var tab = await page.Locator(".tm-editor-shell__sheet .tm-editor-shell__tab").First.BoundingBoxAsync();
         tab.Should().NotBeNull();
         tab!.Height.Should().BeGreaterThanOrEqualTo(TouchTargetPx - TouchTargetMeasureEpsilon,
             "--tm-touch-target under a coarse pointer (2.10.0: .tm-editor-shell__tab min-block-size)");
 
         // Item 12: Save is finger-sized too.
+        await WaitForAnimationsToFinishAsync(page, "[data-region='header']");
         var save = await page.Locator("[data-region='header'] [data-tm-save]").First.BoundingBoxAsync();
         save.Should().NotBeNull();
         save!.Height.Should().BeGreaterThanOrEqualTo(TouchTargetPx - TouchTargetMeasureEpsilon);

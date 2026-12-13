@@ -63,8 +63,8 @@
     border: 1px solid var(--tm-border-color);
     border-radius: var(--tm-radius-md);
     box-shadow: var(--tm-shadow-md, 0 4px 12px rgba(0, 0, 0, 0.1));
-}
-.tm-entity-picker__dropdown {
+    /* Scoped to the floating panel: after OVERLAY-SHEET-CLASS the host Class also lands on
+       `.tm-overlay-panel-sheet__content`, and a sheet must not fade-in like a dropdown. */
     animation: tm-fade-in 0.1s ease;
 }
 
@@ -182,7 +182,7 @@
         transition: none;
     }
 
-    .tm-entity-picker__dropdown {
+    .tm-overlay-panel.tm-entity-picker__dropdown {
         animation: none;
     }
 }

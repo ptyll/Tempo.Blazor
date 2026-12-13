@@ -208,6 +208,8 @@ The Notion code textarea is named by `TmNotionCodeBlock_CodeLabel`. Demo `/picke
 .tm-overlay-panel.tm-model-picker__panel { box-shadow: var(--tm-shadow-popover); }
 .tm-overlay-panel.tm-document-floating-panel { box-shadow: var(--tm-shadow-lg); }
 .tm-overlay-panel-sheet__content.tm-dashboard-menu { /* layout only, no popover chrome */ }
+/* Entrance animation is scoped the same way: `.tm-overlay-panel.tm-popover__body` (and
+   dropdown / context-menu / split-button / entity-picker) so sheet content does not scale- or fade-in. */
 ```
 
 ```razor

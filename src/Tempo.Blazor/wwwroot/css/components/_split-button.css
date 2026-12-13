@@ -59,8 +59,8 @@
     border: 1px solid var(--tm-border-color);
     border-radius: var(--tm-radius-lg);
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1), 0 1px 4px rgba(0, 0, 0, 0.06);
-}
-.tm-split-button__dropdown {
+    /* Scoped to the floating panel: after OVERLAY-SHEET-CLASS the host Class also lands on
+       `.tm-overlay-panel-sheet__content`, and a sheet must not fade-in like a menu. */
     animation: tm-fade-in 0.12s ease;
 }
 

@@ -1,28 +1,12 @@
-using Tempo.Blazor.EmailTemplates.Abstractions;
-using Bunit;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using Tempo.Blazor.EmailTemplates;
 using Tempo.Blazor.EmailTemplates.Abstractions.Model;
 using Tempo.Blazor.EmailTemplates.Abstractions.Model.Blocks;
 using Tempo.Blazor.EmailTemplates.Abstractions.Templating;
 using Tempo.Blazor.EmailTemplates.Components;
-using Tempo.Blazor.Localization;
 
 namespace Tempo.Blazor.EmailTemplates.Tests.Components;
 
-public class E7E8FollowupTests : BunitContext
+public class E7E8FollowupTests : EmailEditorTestBase
 {
-    public E7E8FollowupTests()
-    {
-        JSInterop.Mode = JSRuntimeMode.Loose;
-        Services.AddSingleton<ITmLocalizer>(new EchoTmLocalizer());
-        Services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
-        Services.AddHttpClient();
-        Services.AddTempoEmailTemplateEditor();
-        Services.AddTempoEmailTemplateEngine();
-    }
 
     private static EmailTemplateDocument DocWith(EmailBlockBase block)
     {
@@ -211,11 +195,5 @@ public class E7E8FollowupTests : BunitContext
         cut.Find("[data-tm-head=\"html-attributes\"] [data-tm-html-add]").Click();
 
         doc.Styles.HtmlAttributes.Should().ContainSingle();
-    }
-
-    private sealed class EchoTmLocalizer : ITmLocalizer
-    {
-        public string this[string key] => key;
-        public string this[string key, params object[] arguments] => key;
     }
 }
