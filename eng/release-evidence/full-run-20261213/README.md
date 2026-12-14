@@ -6,6 +6,6 @@ Pre-fix verification run over `d1978cf6a` (working tree not committed).
 The honest write-up, shard table, and counting basis live in
 [`artifacts/2.19/README.md`](../../../artifacts/2.19/README.md).
 
-`eng/release-evidence/e2e-full-run.json` remains the 2.18.0 record
-(`a894f56ea` / `full-run-20261210`). The 2.19.0 evidence is produced by the
-moderator's full-lane re-run on the fix commit.
+`eng/release-evidence/e2e-full-run.json` is now the 2.19.0 record
+(`b117d2b57` / `full-run-20261214`). This folder stays the 2026-12-13
+pre-fix write-up and is not the release-gate evidence.

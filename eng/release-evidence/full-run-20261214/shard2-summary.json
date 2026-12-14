@@ -1,0 +1,53 @@
+{
+  "StartedAt": "2026-12-13T19:19:15.5682237+01:00",
+  "Filter": "TestCategory!=Performance",
+  "ShardCount": 8,
+  "Totals": {
+    "Total": 575,
+    "Passed": 538,
+    "Failed": 1,
+    "Skipped": 36,
+    "ShardsAborted": 0,
+    "ShardsWithoutResults": 0,
+    "ShardsEmpty": 0,
+    "HostRestarts": 0,
+    "BrowserRelaunches": 0,
+    "Minutes": 48.2
+  },
+  "Shards": [
+    {
+      "Shard": 2,
+      "Classes": 128,
+      "ExitCode": 1,
+      "KilledBy": "",
+      "Seconds": 2893,
+      "ReapedHosts": 0,
+      "Empty": false,
+      "Aborted": false,
+      "Outcome": "Failed",
+      "NotExecuted": 0,
+      "NoTrx": false,
+      "Total": 575,
+      "Passed": 538,
+      "Failed": 1,
+      "Skipped": 36,
+      "Failures": {
+        "Test": "MigratedTriggerFocus_PaintsTheTwoLayerRing",
+        "ClassName": "Tempo.Blazor.E2E.CalendarRangeFocusRingE2ETests",
+        "MethodName": "MigratedTriggerFocus_PaintsTheTwoLayerRing",
+        "Fqn": "Tempo.Blazor.E2E.CalendarRangeFocusRingE2ETests.MigratedTriggerFocus_PaintsTheTwoLayerRing",
+        "Message": "StringAssert.Contains failed. String 'rgba(255, 255, 255, 0.984) 0px 0px 0px 1.96695px, rgba(37, 99, 235, 0.984) 0px 0px 0px 3.9339px' does not contain string '0px 0px 0px 4px'. the two-layer ring's outer layer is 4px; the old glow was a single 3px layer."
+      }
+    }
+  ],
+  "AbortedShards": [],
+  "Failures": [
+    {
+      "Test": "MigratedTriggerFocus_PaintsTheTwoLayerRing",
+      "ClassName": "Tempo.Blazor.E2E.CalendarRangeFocusRingE2ETests",
+      "MethodName": "MigratedTriggerFocus_PaintsTheTwoLayerRing",
+      "Fqn": "Tempo.Blazor.E2E.CalendarRangeFocusRingE2ETests.MigratedTriggerFocus_PaintsTheTwoLayerRing",
+      "Message": "StringAssert.Contains failed. String 'rgba(255, 255, 255, 0.984) 0px 0px 0px 1.96695px, rgba(37, 99, 235, 0.984) 0px 0px 0px 3.9339px' does not contain string '0px 0px 0px 4px'. the two-layer ring's outer layer is 4px; the old glow was a single 3px layer."
+    }
+  ]
+}

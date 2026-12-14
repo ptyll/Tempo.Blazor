@@ -1,0 +1,83 @@
+{
+  "StartedAt": "2026-12-13T19:19:15.5682237+01:00",
+  "Filter": "TestCategory!=Performance",
+  "ShardCount": 8,
+  "Totals": {
+    "Total": 654,
+    "Passed": 579,
+    "Failed": 3,
+    "Skipped": 72,
+    "ShardsAborted": 0,
+    "ShardsWithoutResults": 0,
+    "ShardsEmpty": 0,
+    "HostRestarts": 0,
+    "BrowserRelaunches": 0,
+    "Minutes": 52.8
+  },
+  "Shards": [
+    {
+      "Shard": 8,
+      "Classes": 129,
+      "ExitCode": 1,
+      "KilledBy": "",
+      "Seconds": 3167,
+      "ReapedHosts": 0,
+      "Empty": false,
+      "Aborted": false,
+      "Outcome": "Failed",
+      "NotExecuted": 0,
+      "NoTrx": false,
+      "Total": 654,
+      "Passed": 579,
+      "Failed": 3,
+      "Skipped": 72,
+      "Failures": [
+        {
+          "Test": "AllSurfacesMirrorInRtl_AtPhoneLightAndDark",
+          "ClassName": "Tempo.Blazor.E2E.AiAgentVisualizationsRtlE2ETests",
+          "MethodName": "AllSurfacesMirrorInRtl_AtPhoneLightAndDark",
+          "Fqn": "Tempo.Blazor.E2E.AiAgentVisualizationsRtlE2ETests.AllSurfacesMirrorInRtl_AtPhoneLightAndDark",
+          "Message": "Assert.AreEqual failed. Expected:<0>. Actual:<1>. every tick label box stays inside the axis track"
+        },
+        {
+          "Test": "LtrGeometryStaysUnchanged",
+          "ClassName": "Tempo.Blazor.E2E.AiAgentVisualizationsRtlE2ETests",
+          "MethodName": "LtrGeometryStaysUnchanged",
+          "Fqn": "Tempo.Blazor.E2E.AiAgentVisualizationsRtlE2ETests.LtrGeometryStaysUnchanged",
+          "Message": "Assert.AreEqual failed. Expected:<0>. Actual:<1>. every tick label box stays inside the axis track"
+        },
+        {
+          "Test": "AllSurfacesMirrorInRtl_AtDesktopLightAndDark",
+          "ClassName": "Tempo.Blazor.E2E.AiAgentVisualizationsRtlE2ETests",
+          "MethodName": "AllSurfacesMirrorInRtl_AtDesktopLightAndDark",
+          "Fqn": "Tempo.Blazor.E2E.AiAgentVisualizationsRtlE2ETests.AllSurfacesMirrorInRtl_AtDesktopLightAndDark",
+          "Message": "Assert.AreEqual failed. Expected:<0>. Actual:<1>. every tick label box stays inside the axis track"
+        }
+      ]
+    }
+  ],
+  "AbortedShards": [],
+  "Failures": [
+    {
+      "Test": "AllSurfacesMirrorInRtl_AtPhoneLightAndDark",
+      "ClassName": "Tempo.Blazor.E2E.AiAgentVisualizationsRtlE2ETests",
+      "MethodName": "AllSurfacesMirrorInRtl_AtPhoneLightAndDark",
+      "Fqn": "Tempo.Blazor.E2E.AiAgentVisualizationsRtlE2ETests.AllSurfacesMirrorInRtl_AtPhoneLightAndDark",
+      "Message": "Assert.AreEqual failed. Expected:<0>. Actual:<1>. every tick label box stays inside the axis track"
+    },
+    {
+      "Test": "LtrGeometryStaysUnchanged",
+      "ClassName": "Tempo.Blazor.E2E.AiAgentVisualizationsRtlE2ETests",
+      "MethodName": "LtrGeometryStaysUnchanged",
+      "Fqn": "Tempo.Blazor.E2E.AiAgentVisualizationsRtlE2ETests.LtrGeometryStaysUnchanged",
+      "Message": "Assert.AreEqual failed. Expected:<0>. Actual:<1>. every tick label box stays inside the axis track"
+    },
+    {
+      "Test": "AllSurfacesMirrorInRtl_AtDesktopLightAndDark",
+      "ClassName": "Tempo.Blazor.E2E.AiAgentVisualizationsRtlE2ETests",
+      "MethodName": "AllSurfacesMirrorInRtl_AtDesktopLightAndDark",
+      "Fqn": "Tempo.Blazor.E2E.AiAgentVisualizationsRtlE2ETests.AllSurfacesMirrorInRtl_AtDesktopLightAndDark",
+      "Message": "Assert.AreEqual failed. Expected:<0>. Actual:<1>. every tick label box stays inside the axis track"
+    }
+  ]
+}
