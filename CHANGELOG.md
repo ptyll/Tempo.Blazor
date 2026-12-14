@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.19.0 - 2026-12-14
+
+> Overlay a11y (Busy on TmDialog/TmModal/TmDrawer, first-render dialog ARIA, document-capture Tab trap, TmDrawer RestoreFocus / IDREFS), inputs (TmTagPicker AllowCreate combobox outside listbox, TmSelect ellipsis, ImmediateByDefault), contrast and the disabled idiom, editor/AI visualization DOM, and RTL mirroring. Additive except the documented Breaking / Migration notes.
 
 ### Breaking / Migration – light chart series 3/4/7/8 lift to 600-step (2.19.0)
 

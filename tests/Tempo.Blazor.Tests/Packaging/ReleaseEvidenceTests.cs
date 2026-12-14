@@ -919,4 +919,36 @@ public sealed class ReleaseEvidenceTests
                 $"{relative}: the clause must be gated on the waiver file existing");
         }
     }
+
+    /// <summary>
+    /// Release 2.19.0 (owner waiver ptyll, 2026-12-14) ships WITH a per-tag waiver: the evidence
+    /// step of both publish workflows is skipped iff <c>refs/tags/v2.19.0</c> AND
+    /// <c>eng/release-evidence/waiver-v2.19.0.md</c> exists. Removing the file re-arms the gate.
+    /// The measured full run is on <c>b117d2b5</c>; only the evidence commit and the version-bump
+    /// / waiver pin landed after it. DEC-TEMPO-RELEASE-EVIDENCE-SCOPE refuses a <c>src/</c>
+    /// <c>&lt;Version&gt;</c> edit, which is why the waiver exists.
+    /// </summary>
+    [Fact]
+    public void Release2190_HasOwnerWaiver_AndTheEvidenceStepSkipsOnlyItsTag()
+    {
+        string root = ReleaseScriptInputReadTests.FindRepoRoot();
+        File.Exists(Path.Combine(root, "eng", "release-evidence", "waiver-v2.19.0.md")).Should().BeTrue(
+            "2.19.0 is waived: the owner recorded eng/release-evidence/waiver-v2.19.0.md");
+
+        foreach (string relative in ReleaseGateFilterTests.WorkflowRelativePaths)
+        {
+            string code = ReleaseGateFilterTests.ReadWorkflowCode(relative);
+            string[] lines = code.Split('\n');
+            int verifier = Array.FindIndex(lines, l => l.Contains(
+                "bash eng/verify-release-evidence.sh", StringComparison.Ordinal));
+            verifier.Should().BeGreaterThan(0, $"{relative} must run the evidence verifier");
+
+            string condition = lines[verifier - 1];
+            condition.TrimStart().Should().StartWith("if:", $"{relative}: the verifier step carries the waiver condition");
+            condition.Should().Contain("refs/tags/v2.19.0",
+                $"{relative}: the waiver clause for v2.19.0 must skip the step for refs/tags/v2.19.0");
+            condition.Should().Contain("waiver-v2.19.0.md",
+                $"{relative}: the clause must be gated on the waiver file existing");
+        }
+    }
 }
