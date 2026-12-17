@@ -416,7 +416,16 @@ export function activate(element, id, escapeHandler, closeOnEscape, restoreTarge
         const first = list[0];
         const last = list[list.length - 1];
         const active = document.activeElement;
-        // Focus can sit on a -1 item the cycle list excludes (a roving item focused by the arrows
+        // Tab/Shift+Tab from the trap root (.tm-focus-scope[tabindex=-1], including after
+        // parkBusyFocus) — this branch must precede the roving -1 walk. The document-capture
+        // handler skips the event because element.contains(element) is true; without this
+        // branch native Shift+Tab leaves to <body> (BF-2.19.1-UPSTREAM-API).
+        if (active === element) {
+            claimTab(e);
+            (e.shiftKey ? last : first).focus();
+            return;
+        }
+        // Focus can sit on a -1 item the cycle list excludes (a roving item focused by the arrows)
         // before the menu re-roved its tab stop). The browser's native Tab would skip the -1 items
         // and, the page being inert, drop focus to <body> — so walk the next/previous TAB STOP in
         // DOM order instead (F6 follow-up f4c27b20 #1).

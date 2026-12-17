@@ -152,8 +152,11 @@ and `CloseButtonAdditionalAttributes` stay host-owned — Tempo only disables
 the built-in close and default-footer Cancel/OK. Focus parks on the trap
 root after the Busy render when the focused control is (or becomes)
 disabled, or when focus has already fallen to `<body>` and this trap is
-the innermost connected one; `true→false` does **not** restore. Unlock on
-error (`_saving = false`) so Escape/close work again. A live region inside
+the innermost connected one; `true→false` does **not** restore — after
+un-busy, focus stays on the trap root and Tab/Shift+Tab from there
+moves to the first / last tab stop and stays inside the trap (2.19.1).
+Unlock on error (`_saving = false`) so
+Escape/close work again. A live region inside
 the busy root may be deferred by the busy tree — announce after un-busy,
 or name the overlay with `AriaDescribedBy`.
 

@@ -1,15 +1,12 @@
-// Plan 3d804d82 Fáze 1 red repros (Skip until Fáze 2). Defect 1: tabHandler
-// ignores Tab/Shift+Tab when document.activeElement === the trap root
-// (.tm-focus-scope[tabindex=-1]). parkBusyFocus parks there; OVERLAY-BUSY-CONTRACT
-// leaves focus on the root after un-busy (option c — no releaseBusyFocus).
-// Unlock these Skip tests in Fáze 2; do not implement the wrap in Fáze 1.
+// Plan 3d804d82 Fáze 2: tabHandler wraps Tab/Shift+Tab when
+// document.activeElement === the trap root (.tm-focus-scope[tabindex=-1]).
+// parkBusyFocus parks there; OVERLAY-BUSY-CONTRACT leaves focus on the root
+// after un-busy (option c — no releaseBusyFocus). The wrap covers the escape.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as trap from '../tm-focus-trap.js';
 
 test.beforeEach(() => trap.__resetForTests());
-
-const skipFaze2 = 'plan 3d804d82 Fáze 2: Tab/Shift+Tab from the trap root';
 
 function element(parent = null) {
     const listeners = new Map();
@@ -142,9 +139,9 @@ test('a nested outer trap does not handle Tab sitting on the outer root', () => 
     assert.equal(innerFirst.focusCalls, 0);
 });
 
-// ── Red until Fáze 2: Tab/Shift+Tab from the trap root ───────────────────────
+// ── Tab/Shift+Tab from the trap root (BF-2.19.1-UPSTREAM-API) ────────────────
 
-test('Tab from the trap root wraps to the first tab stop', { skip: skipFaze2 }, () => {
+test('Tab from the trap root wraps to the first tab stop', () => {
     const { dialog, first, last } = trappedDialog();
     document.activeElement = dialog;
 
@@ -157,7 +154,7 @@ test('Tab from the trap root wraps to the first tab stop', { skip: skipFaze2 }, 
     assert.equal(last.focusCalls, 0);
 });
 
-test('Shift+Tab from the trap root wraps to the last tab stop', { skip: skipFaze2 }, () => {
+test('Shift+Tab from the trap root wraps to the last tab stop', () => {
     const { dialog, first, last } = trappedDialog();
     document.activeElement = dialog;
 
@@ -170,7 +167,7 @@ test('Shift+Tab from the trap root wraps to the last tab stop', { skip: skipFaze
     assert.equal(first.focusCalls, 0);
 });
 
-test('document-capture then element keydown on the trap root wraps once', { skip: skipFaze2 }, () => {
+test('document-capture then element keydown on the trap root wraps once', () => {
     const { dialog, first, last } = trappedDialog();
     document.activeElement = dialog;
 
@@ -183,9 +180,9 @@ test('document-capture then element keydown on the trap root wraps once', { skip
     assert.equal(last.focusCalls, 0, 'document-capture must not wrap again after the element handler moves focus');
 });
 
-// ── Red until Fáze 2: un-busy leaves the park; wrap from the root ────────────
+// ── Un-busy leaves the park; wrap from the root (option c) ───────────────────
 
-test('parkBusyFocus then un-busy: Shift+Tab from the root claims last, Tab claims first', { skip: skipFaze2 }, () => {
+test('parkBusyFocus then un-busy: Shift+Tab from the root claims last, Tab claims first', () => {
     const { dialog, first, last } = trappedDialog();
     dialog.setAttribute('aria-busy', 'true');
     first.setAttribute('disabled', '');
