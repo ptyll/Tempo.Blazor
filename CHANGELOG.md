@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.19.1 - Unreleased
+## 2.19.1 - 2026-12-17
 
 > Overlay a11y patch on 2.19.0: Tab/Shift+Tab from the trap root, and an overflowing overlay body takes the name the host already put on the dialog. **No new public or JS-module API.** Decision `BF-2.19.1-UPSTREAM-API`. BeautyFans: [docs/beautyfans-2.19.1-adoption.md](docs/beautyfans-2.19.1-adoption.md).
 
