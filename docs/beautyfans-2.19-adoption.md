@@ -223,3 +223,4 @@ Aditivní (byte-identical při defaultu): `Busy=false`, `ShowChanged` (dismissal
 - Overlay kontrakt: [overlays.md](overlays.md), [focus-scope-migration.md](focus-scope-migration.md)
 - CHANGELOG 2.19.0: [CHANGELOG.md](../CHANGELOG.md)
 - Analog 2.17: [beautyfans-2.17-adoption.md](beautyfans-2.17-adoption.md)
+- Patch 2.19.1 (trap-root Tab + HeaderContent scroll region): [beautyfans-2.19.1-adoption.md](beautyfans-2.19.1-adoption.md)

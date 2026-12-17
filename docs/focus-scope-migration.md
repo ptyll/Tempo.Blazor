@@ -7,7 +7,9 @@ the internal `Tempo.Blazor.Helpers.FocusTrap`, which stays internal because a he
 ## What the scope does
 
 Wrap content in it and it traps Tab and Shift+Tab inside (document-capture since 2.19.0,
-so Tab still wraps when focus has fallen to `<body>`), moves initial focus in on activation,
+so Tab still wraps when focus has fallen to `<body>`; trap-root wrap since 2.19.1,
+so Tab/Shift+Tab from `.tm-focus-scope[tabindex=-1]` itself — including after Busy
+parked it — move to the first/last stop instead of leaving to `<body>`), moves initial focus in on activation,
 restores focus on deactivation, and marks the background `inert` while it is modal. Only the
 innermost active scope handles Tab, and only the topmost one handles Escape. A gated
 owner that notes the opener on mount (`NoteOpenerOnMount`) and closes on Escape also
@@ -123,6 +125,11 @@ dialog outlined the content region. The module (`syncScrollRegion` in `tm-focus-
 `tabindex="0"` plus `role="region"`/`aria-labelledby` and a `data-tm-scroll-region` marker only
 while the content actually overflows (`scrollHeight > clientHeight`, kept current by a
 `ResizeObserver`), and removes them when it does not — a short dialog grows no extra tab stop.
+The region takes the name the host already put on the dialog (2.19.1, `DRAWER-SCROLL-REGION-NAME`):
+`TmDrawer` with `HeaderContent` forwards unmatched host `aria-labelledby` (then host `aria-label`,
+then `AriaLabel`); `TmModal` / `TmDialog` use `AriaLabelledBy` when set, else the generated title
+id when `Title` is set. Do not use `AriaLabel` on a HeaderContent drawer — it stamps the
+focus-scope root and would override a live labelledby. See [overlays.md](overlays.md).
 
 The marker is the contract both focus recoveries consult: the initial-focus fallback and the toast
 focus recovery skip a marked region while a real control can take the focus. When the first

@@ -2,7 +2,10 @@
 
 A bottom sheet is a `TmDrawer` with `Position="DrawerPosition.Bottom"`. `TmModal` and `TmDialog`
 present as a sheet on a narrow viewport, but a host that wants a sheet composes the drawer. The modal
-and dialog sheets size to their content and dismiss; they do not snap.
+and dialog sheets size to their content and dismiss; they do not snap. An overflowing
+`.tm-drawer__body` is named the same way as any other drawer (2.19.1): with `HeaderContent`,
+forward unmatched host `aria-labelledby` (do not use `AriaLabel` — it stamps the dialog root);
+without it, a `Title` still names the region. See [overlays.md](overlays.md).
 
 `MobilePresentation.Auto` gives a sheet on the narrow viewport and the centred dialog otherwise.
 `MobilePresentation.AutoFullscreen` is the same choice for a TALL surface (a tabbed form, a table, a

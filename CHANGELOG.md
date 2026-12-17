@@ -2,13 +2,53 @@
 
 ## 2.19.1 - Unreleased
 
-### Fixed
+> Overlay a11y patch on 2.19.0: Tab/Shift+Tab from the trap root, and an overflowing overlay body takes the name the host already put on the dialog. **No new public or JS-module API.** Decision `BF-2.19.1-UPSTREAM-API`. BeautyFans: [docs/beautyfans-2.19.1-adoption.md](docs/beautyfans-2.19.1-adoption.md).
 
-- **No new public API.** An overflowing overlay body (`syncScrollRegion`) takes the name the host already put on the dialog (`BF-2.19.1-UPSTREAM-API` option 3a).
-- **`TmDrawer` + `HeaderContent`:** the overflowing `.tm-drawer__body` is named by unmatched host `aria-labelledby` (trimmed, verbatim — multiple ids stay a list) or, if that is absent, unmatched `aria-label`, then `AriaLabel`, as `syncScrollRegion` argument 3. Precedence: host `aria-labelledby` > host `aria-label` > `AriaLabel`. Without `HeaderContent`, a `Title` still names the region by `_titleId`; `AriaLabel` is forwarded only when that labelledby is null. Same rule for `Modal=true`.
-- **`TmModal` / `TmDialog`:** the overflowing body uses host `AriaLabelledBy` when set, else the generated title id when `Title` is set, else nameless. Do not use `EffectiveAriaLabelledBy` (that would dangle `_titleId` on an untitled overlay, and would ignore “host id wins over Title”). Parameter changes re-sync.
-- Demo: `/modal-dialog` named overflowing HeaderContent drawer (and bottom sheet). Docs: [docs/overlays.md](docs/overlays.md).
-- TmDialog/TmModal/TmDrawer focus trap: Tab/Shift+Tab while focus is on the trap root (e.g. after Busy parked it) moves to the first/last control instead of leaving to <body>.
+### Fixed – Tab/Shift+Tab from the trap root (2.19.1)
+
+- `tm-focus-trap.js` `tabHandler` now wraps when `document.activeElement ===` the trap root (`.tm-focus-scope[tabindex=-1]`), including after `parkBusyFocus` (`FOCUS-TRAP-ROOT-TAB-WRAP`). Tab → first stop, Shift+Tab → last; an empty list stays on the root. Nested outer traps stay a no-op via `isInnermost`. Document-capture (`FOCUS-TRAP-TAB-DOCUMENT-CAPTURE`) stays out-of-scope-only — teaching it to wrap from the root would double-wrap with the element handler.
+- **Busy `true→false` still does not restore** (`OVERLAY-BUSY-CONTRACT` option 2c). No `releaseBusyFocus`. After un-busy, focus stays on the trap root; Tab/Shift+Tab from there stay inside. Hosts that moved focus themselves on un-busy (BeautyFans `TrapRootFocusGuard`) can drop that shim — the Chromium Shift+Tab leak is gone without a restore.
+- Demo: `/modal-dialog` Busy dialog / modal / drawer. Guards: node `tm-focus-trap.trap-root-tab.test.mjs`, bUnit `AriaBusyFalseToTrue_ParksFocusAfterRender_AndUnBusyDoesNotRestore`, E2E `DialogBusyE2ETests` (`UnBusy_KeepsFocusOnTrapRoot_AndWrapsTab`). Docs: [docs/overlays.md](docs/overlays.md), [docs/focus-scope-migration.md](docs/focus-scope-migration.md).
+
+### Fixed – overflowing overlay body takes the host dialog name (2.19.1)
+
+- **No new public API.** An overflowing overlay body (`syncScrollRegion`) takes the name the host already put on the dialog (`BF-2.19.1-UPSTREAM-API` option 3a, `DRAWER-SCROLL-REGION-NAME`).
+- **`TmDrawer` + `HeaderContent`:** the overflowing `.tm-drawer__body` is named by unmatched host `aria-labelledby` (trimmed, verbatim — multiple ids stay a list) or, if that is absent, unmatched `aria-label`, then `AriaLabel`, as `syncScrollRegion` argument 3. Precedence: host `aria-labelledby` > host `aria-label` > `AriaLabel`. Without `HeaderContent`, a `Title` still names the region by `_titleId`; `AriaLabel` is forwarded only when that labelledby is null. Same rule for `Modal=true`. Do **not** use `AriaLabel` as the HeaderContent naming path — it stamps the focus-scope root and would override a live labelledby.
+- **`TmModal` / `TmDialog`:** the overflowing body uses host `AriaLabelledBy` when set, else the generated title id when `Title` is set, else nameless (`RegionLabelledBy`). Do not use `EffectiveAriaLabelledBy` (that would dangle `_titleId` on an untitled overlay, and would ignore “host id wins over Title”). Parameter changes re-sync.
+- Demo: `/modal-dialog` named overflowing HeaderContent drawer (and bottom sheet). Guards: bUnit `OverlayScrollRegionWiringTests`, E2E `NamedOverflowDrawerE2ETests`. Docs: [docs/overlays.md](docs/overlays.md).
+
+### Breaking / Migration – HeaderContent overflowing body is a named region (2.19.1)
+
+- **Before:** `TmDrawer` with `HeaderContent` left an overflowing `.tm-drawer__body` as a tab stop (`tabindex="0"` + `data-tm-scroll-region`) **without** `role` / accessible name. `TmModal` / `TmDialog` named the region only from `Title`, so a host `AriaLabelledBy` without `Title` left the scroller nameless (or would have dangled `_titleId` if `EffectiveAriaLabelledBy` had been used).
+- **After:** the same overflow still becomes a tab stop only while it overflows; it now carries `role="region"` named by the host dialog name. No new parameter. Host markup needs no change; the rendered body gains `role="region"` + `aria-labelledby` from that id.
+
+```razor
+<!-- Before — HeaderContent drawer: overflowing body was an unnamed tab stop.
+     AriaLabel would name the scroller but also stamp the dialog root and
+     override a live labelledby — do not use it. -->
+<TmDrawer IsOpen="true" aria-labelledby="pd-title">
+    <HeaderContent><h2 id="pd-title">Payment detail</h2></HeaderContent>
+    @longBody
+</TmDrawer>
+
+<!-- After — same markup. Overflowing .tm-drawer__body is role=region
+     aria-labelledby="pd-title". Keep the host labelledby; do not add AriaLabel. -->
+<TmDrawer IsOpen="true" aria-labelledby="pd-title">
+    <HeaderContent><h2 id="pd-title">Payment detail</h2></HeaderContent>
+    @longBody
+</TmDrawer>
+```
+
+```razor
+<!-- TmModal / TmDialog: host AriaLabelledBy now names the overflowing body
+     even when Title is empty. When both are set, the host id wins. -->
+<TmModal Show="true" AriaLabelledBy="custom-title">
+    <h2 id="custom-title">Filters</h2>
+    @longBody
+</TmModal>
+```
+
+A host or test that queried the overflowing HeaderContent body as having no `role` must accept `region`. Selectors keyed off `data-tm-scroll-region` / `tabindex="0"` are unchanged.
 
 ## 2.19.0 - 2026-12-14
 

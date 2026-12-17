@@ -109,6 +109,15 @@ counts as outside the trap. Inner widget Tab handlers at first/last stop are
 pre-empted by document capture only for out-of-scope focus; in-scope they still
 see the event unless the element wrap claims it.
 
+Since 2.19.1 (`FOCUS-TRAP-ROOT-TAB-WRAP`) the **element** handler also wraps when
+focus sits on the trap root itself (`.tm-focus-scope[tabindex=-1]`, including after
+`parkBusyFocus`): Tab → first stop, Shift+Tab → last, empty list stays on the root.
+Document-capture still returns when `element.contains(active)` (contains includes
+self) — teaching capture to wrap from the root would double-wrap with the element
+handler. Assert trap-root wrap by dispatching keydown on the trap element (or a
+real Playwright `Keyboard.PressAsync`); a synthetic keydown on `document` never
+reaches this branch.
+
 Fáze 4 measured that Tempo does **not** reparent a nested `TmOverlayPanel`:
 `showPopover()` paints it in the top layer while it stays a descendant of the
 modal trap, so `element.contains(active)` already treats the popup as inside.
@@ -154,9 +163,11 @@ and `CloseButtonAdditionalAttributes` stay host-owned — Tempo only disables
 the built-in close and default-footer Cancel/OK. Focus parks on the trap
 root after the Busy render when the focused control is (or becomes)
 disabled, or when focus has already fallen to `<body>` and this trap is
-the innermost connected one; `true→false` does **not** restore — after
+the innermost connected one; `true→false` does **not** restore
+(`OVERLAY-BUSY-CONTRACT` option 2c, 2.19.1 — no `releaseBusyFocus`) — after
 un-busy, focus stays on the trap root and Tab/Shift+Tab from there
-moves to the first / last tab stop and stays inside the trap (2.19.1).
+moves to the first / last tab stop and stays inside the trap
+(`FOCUS-TRAP-ROOT-TAB-WRAP`).
 Unlock on error (`_saving = false`) so
 Escape/close work again. A live region inside
 the busy root may be deferred by the busy tree — announce after un-busy,

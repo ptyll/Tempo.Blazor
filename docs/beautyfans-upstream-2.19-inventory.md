@@ -244,11 +244,11 @@ Skip text **jmenuje cílovou fázi**, aby F2/F3/F5 uměl un-skip.
 
 ## Decision `BF-2.19.1-UPSTREAM-API` (plan 3d804d82)
 
-BeautyFans plan 18 still hits two 2.19.0 defects on HEAD. This section is the **chosen** 2.19.1 patch shape. **No new public or JS-module API in 2.19.1.** Fáze 1 ships inventory + skipped red tests only; Fáze 2 implements (1)+(2c); Fáze 3 implements (3a).
+BeautyFans plan 18 still hits two 2.19.0 defects on HEAD. This section is the **chosen** 2.19.1 patch shape. **No new public or JS-module API in 2.19.1.** Fáze 1 shipped inventory + skipped red tests; Fáze 2 implemented (1)+(2c) (`67460603`); Fáze 3 implemented (3a) (`0f3cc52f`); Fáze 4 documents CHANGELOG / BF adoption / decisions. Consumer note: [beautyfans-2.19.1-adoption.md](beautyfans-2.19.1-adoption.md).
 
 ### (1) Trap-root Tab wrap — always wrap, no new API
 
-`tabHandler` today ignores Tab/Shift+Tab when `document.activeElement ===` the trap root (`.tm-focus-scope[tabindex=-1]`). `parkBusyFocus` parks there; `element.contains(self)` is true so document-capture (`FOCUS-TRAP-TAB-DOCUMENT-CAPTURE`) returns early. Chromium Shift+Tab from that root leaves to `<body>`.
+`tabHandler` on 2.19.0 ignored Tab/Shift+Tab when `document.activeElement ===` the trap root (`.tm-focus-scope[tabindex=-1]`). `parkBusyFocus` parks there; `element.contains(self)` is true so document-capture (`FOCUS-TRAP-TAB-DOCUMENT-CAPTURE`) returns early. Chromium Shift+Tab from that root left to `<body>`. **Implemented** in Fáze 2 (`67460603`): the wrap below is live.
 
 **Chosen wrap** in `tabHandler`, after the `isInnermost` guard, before the `-1` roving branch:
 
@@ -274,7 +274,7 @@ Unlock `tm-focus-trap.trap-root-tab.test.mjs` Skip tests in Fáze 2.
 
 **Rejected (2b):** opt-in `RestoreFocusOnUnbusy` (or similar) on `TmFocusScope`. That is a **new public API**, forbidden in 2.19.1.
 
-Fáze 2 does **not** add `releaseBusyFocus`. Green pin: `AriaBusyFalseToTrue_ParksFocusAfterRender_AndUnBusyDoesNotRestore` asserts true→false calls **no restore interop**. Skip node test: after `parkBusyFocus`, drop `aria-busy` with focus still on the root, Shift+Tab → claimed + last stop, Tab → first stop.
+Fáze 2 did **not** add `releaseBusyFocus`. Green pin: `AriaBusyFalseToTrue_ParksFocusAfterRender_AndUnBusyDoesNotRestore` asserts true→false calls **no restore interop**. Node + E2E: after `parkBusyFocus`, drop `aria-busy` with focus still on the root, Shift+Tab → claimed + last stop, Tab → first stop (`DialogBusyE2ETests.UnBusy_KeepsFocusOnTrapRoot_AndWrapsTab`).
 
 ### (3a) Overlay scroll-region name — corrected rule, no new parameter
 
@@ -294,4 +294,4 @@ When both `Title` and `AriaLabelledBy` are set, the region uses the **host id**.
 
 **Rejected:** `EffectiveAriaLabelledBy` as the region name (dangling `_titleId` when Title is empty; also would ignore the “host id wins over Title” rule). **Rejected:** `AriaLabel` *overriding* a host `aria-labelledby` / `aria-label` on the region — it is only the last fallback. **Rejected (3b):** new `ScrollRegionLabelledBy` / `ScrollRegionAriaLabel` parameters — new public API. **Rejected (3c):** JS fallback in `syncScrollRegion` (`closest .tm-focus-scope aria-labelledby`) — Drawer C# can already see the host attribute; a JS walk is a new module behaviour without a C# contract.
 
-Unlock `OverlayScrollRegionWiringTests` Skip tests in Fáze 3.
+**Implemented** in Fáze 3 (`0f3cc52f`). Unlocked `OverlayScrollRegionWiringTests`; E2E `NamedOverflowDrawerE2ETests`.
