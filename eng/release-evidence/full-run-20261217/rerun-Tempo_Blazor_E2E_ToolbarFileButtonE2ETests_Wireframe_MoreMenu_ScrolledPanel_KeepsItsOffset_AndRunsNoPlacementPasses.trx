@@ -1,0 +1,38 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="747e6ab0-bb9f-41ec-982a-91aba7f5aafd" name="@pavel-MEG-Z790-Trident-X2-14-MS-B922 2026-12-17 23:29:51" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-17T23:29:51.2092381+01:00" queuing="2026-12-17T23:29:51.2092382+01:00" start="2026-12-17T23:29:16.9507827+01:00" finish="2026-12-17T23:29:51.2125266+01:00" />
+  <TestSettings name="default" id="bb68a2e9-030d-4ac0-a1a9-a24295fc5f0b">
+    <Deployment runDeploymentRoot="_pavel-MEG-Z790-Trident-X2-14-MS-B922_2026-12-17_23_29_51" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="743aadb8-5035-4fd2-ae94-bab8953b8447" testId="e0bc620c-f463-d2c5-924a-2b9a9a6265e2" testName="Wireframe_MoreMenu_ScrolledPanel_KeepsItsOffset_AndRunsNoPlacementPasses" computerName="pavel-MEG-Z790-Trident-X2-14-MS-B922" duration="00:00:04.4219200" startTime="2026-12-17T23:29:17.6964173+01:00" endTime="2026-12-17T23:29:51.1419419+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="743aadb8-5035-4fd2-ae94-bab8953b8447">
+      <Output>
+        <StdOut>TestContext Messages:
+[baseline-sweep] tests/Tempo.Blazor.E2E/__baseline__/*.png: indexed=0 on-disk=0 (expected 0/0); writes allowed = False
+Demo API ready at https://localhost:5100.
+Demo WASM ready at https://localhost:7106, http://localhost:5010.
+Demo Server ready at https://localhost:7107.
+Demo InteractiveAuto ready at https://localhost:7108.</StdOut>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Wireframe_MoreMenu_ScrolledPanel_KeepsItsOffset_AndRunsNoPlacementPasses" storage="/home/pavel/ai_data/tempo.blazor/tests/tempo.blazor.e2e/bin/debug/net10.0/tempo.blazor.e2e.dll" id="e0bc620c-f463-d2c5-924a-2b9a9a6265e2">
+      <TestCategory>
+        <TestCategoryItem TestCategory="WASM" />
+      </TestCategory>
+      <Execution id="743aadb8-5035-4fd2-ae94-bab8953b8447" />
+      <TestMethod codeBase="/home/pavel/AI_DATA/Tempo.Blazor/tests/Tempo.Blazor.E2E/bin/Debug/net10.0/Tempo.Blazor.E2E.dll" adapterTypeName="executor://mstestadapter/v2" className="Tempo.Blazor.E2E.ToolbarFileButtonE2ETests" name="Wireframe_MoreMenu_ScrolledPanel_KeepsItsOffset_AndRunsNoPlacementPasses" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="e0bc620c-f463-d2c5-924a-2b9a9a6265e2" executionId="743aadb8-5035-4fd2-ae94-bab8953b8447" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="1" executed="1" passed="1" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+  </ResultSummary>
+</TestRun>

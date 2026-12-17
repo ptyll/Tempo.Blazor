@@ -1,0 +1,224 @@
+{
+  "StartedAt": "2026-12-17T16:11:31.7856363+01:00",
+  "Filter": "TestCategory!=Performance",
+  "ShardCount": 8,
+  "Totals": {
+    "Total": 4785.0,
+    "Passed": 4469.0,
+    "Failed": 5.0,
+    "Skipped": 311.0,
+    "ShardsWithoutResults": 0,
+    "ShardsAborted": 0,
+    "ShardsEmpty": 0,
+    "HostRestarts": 0,
+    "BrowserRelaunches": 1,
+    "Minutes": 438.3
+  },
+  "Shards": [
+    {
+      "Shard": 1,
+      "Classes": 129,
+      "ExitCode": 1,
+      "KilledBy": "",
+      "Seconds": 5405,
+      "ReapedHosts": 0,
+      "Empty": false,
+      "Aborted": false,
+      "Outcome": "Failed",
+      "NotExecuted": 0,
+      "NoTrx": false,
+      "Total": 729,
+      "Passed": 685,
+      "Failed": 1,
+      "Skipped": 43,
+      "Failures": {
+        "Test": "ShadowFocus_FollowsThePrimaryScaleStep_InBothThemes",
+        "ClassName": "Tempo.Blazor.E2E.FocusTokenDerivationE2ETests",
+        "MethodName": "ShadowFocus_FollowsThePrimaryScaleStep_InBothThemes",
+        "Fqn": "Tempo.Blazor.E2E.FocusTokenDerivationE2ETests.ShadowFocus_FollowsThePrimaryScaleStep_InBothThemes",
+        "Message": "StringAssert.Contains failed. String 'rgba(255, 255, 255, 0.984) 0px 0px 0px 1.96709px, rgba(37, 99, 235, 0.984) 0px 0px 0px 3.93419px' does not contain string 'rgb(37, 99, 235) 0px 0px 0px 4px'. the default light ring's outer layer is primary-600."
+      }
+    },
+    {
+      "Shard": 2,
+      "Classes": 128,
+      "ExitCode": 1,
+      "KilledBy": "",
+      "Seconds": 2977,
+      "ReapedHosts": 0,
+      "Empty": false,
+      "Aborted": false,
+      "Outcome": "Failed",
+      "NotExecuted": 0,
+      "NoTrx": false,
+      "Total": 578,
+      "Passed": 557,
+      "Failed": 1,
+      "Skipped": 20,
+      "Failures": {
+        "Test": "PdfAnnotator_Continuous_HighlightOnPage2",
+        "ClassName": "Tempo.Blazor.E2E.PdfAnnotatorResponsiveE2ETests",
+        "MethodName": "PdfAnnotator_Continuous_HighlightOnPage2",
+        "Fqn": "Tempo.Blazor.E2E.PdfAnnotatorResponsiveE2ETests.PdfAnnotator_Continuous_HighlightOnPage2",
+        "Message": "Assert.AreNotEqual failed. Expected any value except:<none>. Actual:<none>. the page-2 layer must have a visible text span"
+      }
+    },
+    {
+      "Shard": 3,
+      "Classes": 130,
+      "ExitCode": 0,
+      "KilledBy": "",
+      "Seconds": 2679,
+      "ReapedHosts": 0,
+      "Empty": false,
+      "Aborted": false,
+      "Outcome": "Completed",
+      "NotExecuted": 0,
+      "NoTrx": false,
+      "Total": 546,
+      "Passed": 522,
+      "Failed": 0,
+      "Skipped": 24,
+      "Failures": null
+    },
+    {
+      "Shard": 4,
+      "Classes": 130,
+      "ExitCode": 0,
+      "KilledBy": "",
+      "Seconds": 2692,
+      "ReapedHosts": 0,
+      "Empty": false,
+      "Aborted": false,
+      "Outcome": "Completed",
+      "NotExecuted": 0,
+      "NoTrx": false,
+      "Total": 571,
+      "Passed": 548,
+      "Failed": 0,
+      "Skipped": 23,
+      "Failures": null
+    },
+    {
+      "Shard": 5,
+      "Classes": 130,
+      "ExitCode": 0,
+      "KilledBy": "",
+      "Seconds": 2911,
+      "ReapedHosts": 0,
+      "Empty": false,
+      "Aborted": false,
+      "Outcome": "Completed",
+      "NotExecuted": 0,
+      "NoTrx": false,
+      "Total": 593,
+      "Passed": 543,
+      "Failed": 0,
+      "Skipped": 50,
+      "Failures": null
+    },
+    {
+      "Shard": 6,
+      "Classes": 130,
+      "ExitCode": 0,
+      "KilledBy": "",
+      "Seconds": 3355,
+      "ReapedHosts": 0,
+      "Empty": false,
+      "Aborted": false,
+      "Outcome": "Completed",
+      "NotExecuted": 0,
+      "NoTrx": false,
+      "Total": 565,
+      "Passed": 550,
+      "Failed": 0,
+      "Skipped": 15,
+      "Failures": null
+    },
+    {
+      "Shard": 7,
+      "Classes": 130,
+      "ExitCode": 1,
+      "KilledBy": "",
+      "Seconds": 3069,
+      "ReapedHosts": 0,
+      "Empty": false,
+      "Aborted": false,
+      "Outcome": "Failed",
+      "NotExecuted": 0,
+      "NoTrx": false,
+      "Total": 606,
+      "Passed": 541,
+      "Failed": 1,
+      "Skipped": 64,
+      "Failures": {
+        "Test": "TmContextMenu_AsChild_PopoverAnchorsToTheHostTrigger",
+        "ClassName": "Tempo.Blazor.E2E.TmButtonDataTableScopeE2ETests",
+        "MethodName": "TmContextMenu_AsChild_PopoverAnchorsToTheHostTrigger",
+        "Fqn": "Tempo.Blazor.E2E.TmButtonDataTableScopeE2ETests.TmContextMenu_AsChild_PopoverAnchorsToTheHostTrigger",
+        "Message": "Assert.IsTrue failed. the AsChild menu must open below the host trigger; measured top-gap -163px"
+      }
+    },
+    {
+      "Shard": 8,
+      "Classes": 130,
+      "ExitCode": 1,
+      "KilledBy": "",
+      "Seconds": 3045,
+      "ReapedHosts": 0,
+      "Empty": false,
+      "Aborted": false,
+      "Outcome": "Failed",
+      "NotExecuted": 0,
+      "NoTrx": false,
+      "Total": 597,
+      "Passed": 523,
+      "Failed": 2,
+      "Skipped": 72,
+      "Failures": [
+        {
+          "Test": "MigratedTriggerFocus_PaintsTheTwoLayerRing",
+          "ClassName": "Tempo.Blazor.E2E.CalendarRangeFocusRingE2ETests",
+          "MethodName": "MigratedTriggerFocus_PaintsTheTwoLayerRing",
+          "Fqn": "Tempo.Blazor.E2E.CalendarRangeFocusRingE2ETests.MigratedTriggerFocus_PaintsTheTwoLayerRing",
+          "Message": "StringAssert.Contains failed. String 'rgba(255, 255, 255, 0.984) 0px 0px 0px 1.96683px, rgba(37, 99, 235, 0.984) 0px 0px 0px 3.93365px' does not contain string '0px 0px 0px 4px'. the two-layer ring's outer layer is 4px; the old glow was a single 3px layer."
+        },
+        {
+          "Test": "Wireframe_MoreMenu_ScrolledPanel_KeepsItsOffset_AndRunsNoPlacementPasses",
+          "ClassName": "Tempo.Blazor.E2E.ToolbarFileButtonE2ETests",
+          "MethodName": "Wireframe_MoreMenu_ScrolledPanel_KeepsItsOffset_AndRunsNoPlacementPasses",
+          "Fqn": "Tempo.Blazor.E2E.ToolbarFileButtonE2ETests.Wireframe_MoreMenu_ScrolledPanel_KeepsItsOffset_AndRunsNoPlacementPasses",
+          "Message": "Assert.AreEqual failed. Expected:<0>. Actual:<1>. the panel is not scrolled by anything while it sits still"
+        }
+      ]
+    }
+  ],
+  "AbortedShards": [],
+  "Failures": [
+    {
+      "Test": "ShadowFocus_FollowsThePrimaryScaleStep_InBothThemes",
+      "Message": "StringAssert.Contains failed. String 'rgba(255, 255, 255, 0.984) 0px 0px 0px 1.96709px, rgba(37, 99, 235, 0.984) 0px 0px 0px 3.93419px' does not contain string 'rgb(37, 99, 235) 0px 0px 0px 4px'. the default light ring's outer layer is primary-600.",
+      "Verdict": "contention-flake (passed serially)"
+    },
+    {
+      "Test": "PdfAnnotator_Continuous_HighlightOnPage2",
+      "Message": "Assert.AreNotEqual failed. Expected any value except:<none>. Actual:<none>. the page-2 layer must have a visible text span",
+      "Verdict": "contention-flake (passed serially)"
+    },
+    {
+      "Test": "TmContextMenu_AsChild_PopoverAnchorsToTheHostTrigger",
+      "Message": "Assert.IsTrue failed. the AsChild menu must open below the host trigger; measured top-gap -163px",
+      "Verdict": "contention-flake (passed serially)"
+    },
+    {
+      "Test": "MigratedTriggerFocus_PaintsTheTwoLayerRing",
+      "Message": "StringAssert.Contains failed. String 'rgba(255, 255, 255, 0.984) 0px 0px 0px 1.96683px, rgba(37, 99, 235, 0.984) 0px 0px 0px 3.93365px' does not contain string '0px 0px 0px 4px'. the two-layer ring's outer layer is 4px; the old glow was a single 3px layer.",
+      "Verdict": "contention-flake (passed serially)"
+    },
+    {
+      "Test": "Wireframe_MoreMenu_ScrolledPanel_KeepsItsOffset_AndRunsNoPlacementPasses",
+      "Message": "Assert.AreEqual failed. Expected:<0>. Actual:<1>. the panel is not scrolled by anything while it sits still",
+      "Verdict": "contention-flake (passed serially)"
+    }
+  ]
+}
