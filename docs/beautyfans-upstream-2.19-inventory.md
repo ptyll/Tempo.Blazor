@@ -241,3 +241,57 @@ Skip text **jmenuje cílovou fázi**, aby F2/F3/F5 uměl un-skip.
 - F6 `a2d2c7f0` contrast (Danger **už opravená** — ověřit regresi; hiliteColor, opacity zbytek, PromptLibrary **už opravená**)
 - F7 `febb4081` editory/AI (Notion handle, TG-027 dle Pavla = backlog B, palety)
 - F8 `919afd6a` RTL AI viz
+
+## Decision `BF-2.19.1-UPSTREAM-API` (plan 3d804d82)
+
+BeautyFans plan 18 still hits two 2.19.0 defects on HEAD. This section is the **chosen** 2.19.1 patch shape. **No new public or JS-module API in 2.19.1.** Fáze 1 ships inventory + skipped red tests only; Fáze 2 implements (1)+(2c); Fáze 3 implements (3a).
+
+### (1) Trap-root Tab wrap — always wrap, no new API
+
+`tabHandler` today ignores Tab/Shift+Tab when `document.activeElement ===` the trap root (`.tm-focus-scope[tabindex=-1]`). `parkBusyFocus` parks there; `element.contains(self)` is true so document-capture (`FOCUS-TRAP-TAB-DOCUMENT-CAPTURE`) returns early. Chromium Shift+Tab from that root leaves to `<body>`.
+
+**Chosen wrap** in `tabHandler`, after the `isInnermost` guard, before the `-1` roving branch:
+
+```js
+if (active === element) {
+    claimTab(e);
+    (e.shiftKey ? last : first).focus();
+    return;
+}
+```
+
+Empty-list already parks on the root (`list.length === 0` → `claimTab` + `element.focus()`) and stays. Nested outer traps stay a no-op via `isInnermost`. Document-capture stays out-of-scope-only — teaching it to wrap from the root would double-wrap with the element handler.
+
+**Rejected:** a new public/JS export; teaching `documentTabHandler` to wrap from the root; wrapping only while `aria-busy` (the root is a tab-cycle edge whenever focus sits on it, Busy or not).
+
+Unlock `tm-focus-trap.trap-root-tab.test.mjs` Skip tests in Fáze 2.
+
+### (2c) Busy true→false — keep `OVERLAY-BUSY-CONTRACT`, no `releaseBusyFocus`
+
+`OVERLAY-BUSY-CONTRACT` already documents: false→true parks on the trap root; **true→false does not restore**. Option (c) keeps that contract. Trap-root wrap (1) already stops the Chromium leak; restoring on un-busy would be UX and would break hosts that rely on “true→false does not restore”.
+
+**Rejected (2a):** always restore via a new JS `releaseBusyFocus` + C# true→false call. That is a new JS-module API, changes a documented 2.19.0 contract, and needs Breaking/Migration. Semver: 2.19.1 is a patch; silent restore is not additive.
+
+**Rejected (2b):** opt-in `RestoreFocusOnUnbusy` (or similar) on `TmFocusScope`. That is a **new public API**, forbidden in 2.19.1.
+
+Fáze 2 does **not** add `releaseBusyFocus`. Green pin: `AriaBusyFalseToTrue_ParksFocusAfterRender_AndUnBusyDoesNotRestore` asserts true→false calls **no restore interop**. Skip node test: after `parkBusyFocus`, drop `aria-busy` with focus still on the root, Shift+Tab → claimed + last stop, Tab → first stop.
+
+### (3a) Overlay scroll-region name — corrected rule, no new parameter
+
+Forward the name the host already put on the dialog. No `ScrollRegionLabelledBy` / `ScrollRegionAriaLabel`.
+
+**TmDrawer** (with `HeaderContent`): `LabelledBy` = host `AdditionalAttributes["aria-labelledby"]` as `string`, trimmed, null if blank — passed **verbatim** (may be multiple ids `"a b"`). If the host gives `aria-label` (no labelledby) via `AdditionalAttributes`, pass it as `syncScrollRegion` argument 3. Same rule for `Modal=true`. Built-in `Title` without `HeaderContent` stays today's `_titleId`.
+
+**TmModal / TmDialog — do NOT use `EffectiveAriaLabelledBy`.** That getter falls back to `_titleId` even when `Title` is empty, so an untitled overlay would name the overflowing body with a **dangling idref**. Correct rule:
+
+```csharp
+RegionLabelledBy = !IsNullOrWhiteSpace(AriaLabelledBy) ? AriaLabelledBy
+                 : !IsNullOrEmpty(Title) ? _titleId
+                 : null;
+```
+
+When both `Title` and `AriaLabelledBy` are set, the region uses the **host id**.
+
+**Rejected:** `EffectiveAriaLabelledBy` as the region name (dangling `_titleId` when Title is empty; also would ignore the “host id wins over Title” rule). **Rejected:** using `TmDrawer.AriaLabel` as the HeaderContent path — `AriaLabel` stamps the focus-scope root and would **override a live labelledby**. Host unmatched `aria-label` (no labelledby) is the HeaderContent naming path. **Rejected (3b):** new `ScrollRegionLabelledBy` / `ScrollRegionAriaLabel` parameters — new public API. **Rejected (3c):** JS fallback in `syncScrollRegion` (`closest .tm-focus-scope aria-labelledby`) — Drawer C# can already see the host attribute; a JS walk is a new module behaviour without a C# contract.
+
+Unlock `OverlayScrollRegionWiringTests` Skip tests in Fáze 3.

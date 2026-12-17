@@ -1,5 +1,6 @@
 using Bunit;
 using FluentAssertions;
+using Microsoft.AspNetCore.Components;
 using Tempo.Blazor.Abstractions.Layout;
 using Tempo.Blazor.Components.Feedback;
 using Tempo.Blazor.Components.Layout;
@@ -130,5 +131,208 @@ public class OverlayScrollRegionWiringTests : LocalizationTestBase
         update.Arguments[1].Should().Be(cut.Find(".tm-modal-title").Id,
             "the region is re-pointed at the title element that just rendered");
         update.Arguments[2].Should().BeNull();
+    }
+
+    private const string SkipFaze3 = "plan 3d804d82 Fáze 3: overlay scroll-region naming (HeaderContent labelledby / AriaLabelledBy, never dangling _titleId)";
+
+    /// <summary>
+    /// Plan 3d804d82 Fáze 1 red repro (Skip until Fáze 3). A HeaderContent drawer
+    /// named by host <c>aria-labelledby</c> still attaches a nameless overflowing
+    /// body (<c>LabelledBy</c> is only the built-in title). Unlock in Fáze 3:
+    /// <c>LabelledBy</c> = trimmed host <c>AdditionalAttributes["aria-labelledby"]</c>
+    /// (null if blank), passed verbatim.
+    /// </summary>
+    [Fact(Skip = SkipFaze3)]
+    public void Drawer_HeaderContent_HostAriaLabelledBy_NamesTheScrollRegion_WithoutStampingAriaLabel()
+    {
+        var module = FocusTrap();
+
+        var cut = Render<TmDrawer>(p => p
+            .Add(x => x.IsOpen, true)
+            .Add(x => x.Modal, false)
+            .Add(x => x.Position, DrawerPosition.Right)
+            .Add(x => x.HeaderContent, (RenderFragment)(b =>
+                b.AddMarkupContent(0, "<h2 id=\"host-drawer-title\">Invoice</h2>")))
+            .AddUnmatched("aria-labelledby", "host-drawer-title")
+            .AddChildContent("Body"));
+
+        cut.WaitForAssertion(() => module.VerifyInvoke("syncScrollRegion"));
+        var call = module.Invocations["syncScrollRegion"].Single();
+        call.Arguments[2].Should().Be("host-drawer-title",
+            "the overflowing .tm-drawer__body must be named by the same id that names the dialog root");
+        call.Arguments[3].Should().BeNull("a labelledby id wins; AriaLabel must not also stamp the region");
+        cut.Find(".tm-focus-scope").GetAttribute("aria-labelledby").Should().Be("host-drawer-title");
+        cut.Find(".tm-focus-scope").HasAttribute("aria-label").Should().BeFalse(
+            "AriaLabel is not the HeaderContent naming path — it would override the live labelledby on the root");
+    }
+
+    /// <summary>
+    /// Plan 3d804d82 Fáze 1 red repro (Skip until Fáze 3). Multiple host ids are
+    /// HTML IDREFS — pass the attribute value verbatim, do not take only the first token.
+    /// </summary>
+    [Fact(Skip = SkipFaze3)]
+    public void Drawer_HeaderContent_HostAriaLabelledBy_TwoIds_PassedVerbatim()
+    {
+        var module = FocusTrap();
+
+        var cut = Render<TmDrawer>(p => p
+            .Add(x => x.IsOpen, true)
+            .Add(x => x.Modal, false)
+            .Add(x => x.HeaderContent, (RenderFragment)(b =>
+                b.AddMarkupContent(0, "<h2 id=\"a\">Invoice</h2><span id=\"b\">#42</span>")))
+            .AddUnmatched("aria-labelledby", "a b")
+            .AddChildContent("Body"));
+
+        cut.WaitForAssertion(() => module.VerifyInvoke("syncScrollRegion"));
+        var call = module.Invocations["syncScrollRegion"].Single();
+        call.Arguments[2].Should().Be("a b",
+            "host aria-labelledby may be multiple ids; LabelledBy is the trimmed string as-is");
+        call.Arguments[3].Should().BeNull();
+        cut.Find(".tm-focus-scope").GetAttribute("aria-labelledby").Should().Be("a b");
+    }
+
+    /// <summary>
+    /// Plan 3d804d82 Fáze 1 red repro (Skip until Fáze 3). HeaderContent + host
+    /// <c>aria-label</c> (no labelledby) names the overflowing body as syncScrollRegion
+    /// argument 3. Do not use the <see cref="TmDrawer.AriaLabel"/> parameter for this
+    /// path — unmatched host attrs are what HeaderContent hosts splat.
+    /// </summary>
+    [Fact(Skip = SkipFaze3)]
+    public void Drawer_HeaderContent_HostAriaLabel_NamesTheScrollRegion()
+    {
+        var module = FocusTrap();
+
+        Render<TmDrawer>(p => p
+            .Add(x => x.IsOpen, true)
+            .Add(x => x.Modal, false)
+            .Add(x => x.HeaderContent, (RenderFragment)(b =>
+                b.AddMarkupContent(0, "<span>Custom Header</span>")))
+            .AddUnmatched("aria-label", "Invoice drawer")
+            .AddChildContent("Body"));
+
+        var call = module.Invocations["syncScrollRegion"].Single();
+        call.Arguments[2].Should().BeNull("no labelledby — the region is named by the host aria-label");
+        call.Arguments[3].Should().Be("Invoice drawer",
+            "host AdditionalAttributes[\"aria-label\"] is syncScrollRegion arg 3");
+    }
+
+    /// <summary>
+    /// Plan 3d804d82 Fáze 1 red repro (Skip until Fáze 3). A modal HeaderContent
+    /// drawer still forwards host labelledby to the overflowing body (promote does
+    /// not change the naming rule).
+    /// </summary>
+    [Fact(Skip = SkipFaze3)]
+    public void Drawer_Modal_HeaderContent_HostAriaLabelledBy_NamesTheScrollRegion()
+    {
+        var top = JSInterop.SetupModule("./_content/Tempo.Blazor/js/tm-top-layer.js");
+        top.SetupVoid("promote", _ => true).SetVoidResult();
+        var module = FocusTrap();
+
+        var cut = Render<TmDrawer>(p => p
+            .Add(x => x.IsOpen, true)
+            .Add(x => x.Modal, true)
+            .Add(x => x.HeaderContent, (RenderFragment)(b =>
+                b.AddMarkupContent(0, "<h2 id=\"host-drawer-title\">Invoice</h2>")))
+            .AddUnmatched("aria-labelledby", "host-drawer-title")
+            .AddChildContent("Body"));
+
+        cut.WaitForAssertion(() => module.VerifyInvoke("syncScrollRegion"));
+        var call = module.Invocations["syncScrollRegion"].Single();
+        call.Arguments[2].Should().Be("host-drawer-title");
+        call.Arguments[3].Should().BeNull();
+    }
+
+    /// <summary>
+    /// Plan 3d804d82 Fáze 1 red repro (Skip until Fáze 3). Untitled TmModal with
+    /// <c>AriaLabelledBy</c> names the dialog root but still attaches a nameless
+    /// body (<c>_regionLabel</c> is Title-only). RegionLabelledBy must be the host
+    /// id, never dangling <c>_titleId</c> from EffectiveAriaLabelledBy.
+    /// </summary>
+    [Fact(Skip = SkipFaze3)]
+    public void Modal_Untitled_AriaLabelledBy_NamesTheScrollRegion()
+    {
+        var module = FocusTrap();
+        var cut = Render<TmModal>(p => p
+            .Add(x => x.Show, true)
+            .Add(x => x.AriaLabelledBy, "host-modal-title")
+            .AddChildContent("Body"));
+
+        cut.WaitForAssertion(() => module.VerifyInvoke("syncScrollRegion"));
+        var call = module.Invocations["syncScrollRegion"].Single();
+        call.Arguments[2].Should().Be("host-modal-title",
+            "AriaLabelledBy without Title must name the overflowing .tm-modal-body, not dangling _titleId");
+        call.Arguments[3].Should().BeNull();
+        cut.Find(".tm-focus-scope").GetAttribute("aria-labelledby").Should().Be("host-modal-title");
+        cut.Find(".tm-focus-scope").HasAttribute("aria-label").Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Plan 3d804d82 Fáze 1 red repro (Skip until Fáze 3). When both Title and
+    /// AriaLabelledBy are set, the overflowing body uses the host id
+    /// (RegionLabelledBy), not the built-in <c>_titleId</c>.
+    /// </summary>
+    [Fact(Skip = SkipFaze3)]
+    public void Modal_TitleAndAriaLabelledBy_RegionUsesHostId()
+    {
+        var module = FocusTrap();
+        var cut = Render<TmModal>(p => p
+            .Add(x => x.Show, true)
+            .Add(x => x.Title, "Details")
+            .Add(x => x.AriaLabelledBy, "host-modal-title")
+            .AddChildContent("Body"));
+
+        cut.WaitForAssertion(() => module.VerifyInvoke("syncScrollRegion"));
+        var call = module.Invocations["syncScrollRegion"].Single();
+        call.Arguments[2].Should().Be("host-modal-title",
+            "AriaLabelledBy wins over Title for the scroll region; do not pass EffectiveAriaLabelledBy/_titleId");
+        call.Arguments[3].Should().BeNull();
+        cut.Find(".tm-modal-title").Id.Should().NotBe("host-modal-title");
+    }
+
+    /// <summary>
+    /// Plan 3d804d82 Fáze 1 red repro (Skip until Fáze 3). Untitled TmDialog with
+    /// <c>AriaLabelledBy</c> names the dialog root but <c>ContentLabelledBy</c> is
+    /// Title-only. RegionLabelledBy must be the host id, never dangling <c>_titleId</c>.
+    /// </summary>
+    [Fact(Skip = SkipFaze3)]
+    public void Dialog_Untitled_AriaLabelledBy_NamesTheScrollRegion()
+    {
+        var module = FocusTrap();
+        var cut = Render<TmDialog>(p => p
+            .Add(x => x.Show, true)
+            .Add(x => x.AriaLabelledBy, "host-dialog-title")
+            .Add(x => x.Message, "Body")
+            .Add(x => x.LayoutMode, TmLayoutMode.Desktop));
+
+        cut.WaitForAssertion(() => module.VerifyInvoke("syncScrollRegion"));
+        var call = module.Invocations["syncScrollRegion"].Single();
+        call.Arguments[2].Should().Be("host-dialog-title",
+            "AriaLabelledBy without Title must name the overflowing .tm-dialog-content, not dangling _titleId");
+        call.Arguments[3].Should().BeNull();
+        cut.Find(".tm-focus-scope").GetAttribute("aria-labelledby").Should().Be("host-dialog-title");
+        cut.Find(".tm-focus-scope").HasAttribute("aria-label").Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Plan 3d804d82 Fáze 1 red repro (Skip until Fáze 3). When both Title and
+    /// AriaLabelledBy are set, the overflowing content uses the host id.
+    /// </summary>
+    [Fact(Skip = SkipFaze3)]
+    public void Dialog_TitleAndAriaLabelledBy_RegionUsesHostId()
+    {
+        var module = FocusTrap();
+        var cut = Render<TmDialog>(p => p
+            .Add(x => x.Show, true)
+            .Add(x => x.Title, "Confirm")
+            .Add(x => x.AriaLabelledBy, "host-dialog-title")
+            .Add(x => x.Message, "Body")
+            .Add(x => x.LayoutMode, TmLayoutMode.Desktop));
+
+        cut.WaitForAssertion(() => module.VerifyInvoke("syncScrollRegion"));
+        var call = module.Invocations["syncScrollRegion"].Single();
+        call.Arguments[2].Should().Be("host-dialog-title",
+            "AriaLabelledBy wins over Title for the scroll region; do not pass EffectiveAriaLabelledBy/_titleId");
+        call.Arguments[3].Should().BeNull();
+        cut.Find(".tm-dialog-title").Id.Should().NotBe("host-dialog-title");
     }
 }

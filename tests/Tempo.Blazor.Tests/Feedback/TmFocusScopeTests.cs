@@ -304,7 +304,13 @@ public class TmFocusScopeDisposeTests : LocalizationTestBase
         cut.InvokeAsync(() => cut.Instance.SetParametersAsync(ParameterView.FromDictionary(
             new Dictionary<string, object?> { [nameof(TmFocusScope.AriaBusy)] = false })))
             .GetAwaiter().GetResult();
-        cut.WaitForAssertion(() => trap.Invocations.Count(i => i.Identifier == "parkBusyFocus").Should().Be(1,
-            "true→false does not restore and must not park again"));
+        cut.WaitForAssertion(() =>
+        {
+            trap.Invocations.Count(i => i.Identifier == "parkBusyFocus").Should().Be(1,
+                "true→false does not restore and must not park again");
+            trap.Invocations.Select(i => i.Identifier).Should().NotContain("releaseBusyFocus")
+                .And.NotContain(id => id.Contains("restore", StringComparison.OrdinalIgnoreCase),
+                    "OVERLAY-BUSY-CONTRACT option (c): true→false calls no restore interop");
+        });
     }
 }

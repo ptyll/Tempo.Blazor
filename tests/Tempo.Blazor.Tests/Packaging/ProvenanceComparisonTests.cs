@@ -250,7 +250,8 @@ public class ProvenanceComparisonTests
         // tm-focus-trap.tab-document-capture.test.mjs (plan 48c82ec9 Fáze 1 red repro) — one more excluded file.
         // tm-tag-picker-search.test.mjs (plan 48c82ec9 Fáze 5: AllowCreate search Enter must not submit a host form) — one more excluded file.
         // tm-focus-trap.initial-focus-late-target.test.mjs (plan 48c82ec9 Fáze 8a red repro) — one more excluded file.
-        denominator.PackExcludedFiles.Should().Be(50);
+        // tm-focus-trap.trap-root-tab.test.mjs (plan 3d804d82 Fáze 1 red repro: Tab from the trap root) — one more excluded file.
+        denominator.PackExcludedFiles.Should().Be(51);
     }
 
     /// <summary>
