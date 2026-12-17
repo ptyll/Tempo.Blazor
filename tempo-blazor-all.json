@@ -17300,7 +17300,7 @@
               "name": "AriaLabelledBy",
               "type": "string?",
               "isRequired": false,
-              "description": "The id of the element that names the dialog, wired to the TmFocusScope aria-labelledby. Null or whitespace keeps the generated title id."
+              "description": "The id of the element that names the dialog, wired to the TmFocusScope aria-labelledby. Null or whitespace keeps the generated title id. The overflowing scroll region uses this host id when set, else the generated title id when Title is set, else nameless — never the scope fallback, which would dangle _titleId on an untitled dialog (2.19.1)."
             },
             {
               "name": "Busy",
@@ -17729,7 +17729,7 @@
               "name": "AriaLabelledBy",
               "type": "string?",
               "isRequired": false,
-              "description": "The id of the element that names the modal, wired to the TmFocusScope aria-labelledby. Null or whitespace keeps the generated title id. The scroll-region label still uses the generated title id."
+              "description": "The id of the element that names the modal, wired to the TmFocusScope aria-labelledby. Null or whitespace keeps the generated title id. The overflowing scroll region uses this host id when set, else the generated title id when Title is set, else nameless — never the scope fallback, which would dangle _titleId on an untitled modal (2.19.1)."
             },
             {
               "name": "Busy",
@@ -27104,7 +27104,7 @@
               "name": "AriaLabel",
               "type": "string?",
               "isRequired": false,
-              "description": "An accessible name for the drawer when neither Title nor HeaderContent names it (a header rendered through HeaderContent carries no automatic label). Emitted as aria-label on the focus-scope root (since 2.9.1)."
+              "description": "An accessible name for the drawer when neither Title nor HeaderContent names it (a header rendered through HeaderContent carries no automatic label). Emitted as aria-label on the focus-scope root (since 2.9.1). With HeaderContent the overflowing body is named by unmatched host aria-labelledby, else unmatched aria-label, else this parameter (2.19.1)."
             },
             {
               "name": "Busy",
@@ -27149,7 +27149,7 @@
               "name": "HeaderContent",
               "type": "RenderFragment?",
               "isRequired": false,
-              "description": "Custom header content (replaces Title)."
+              "description": "Custom header content (replaces Title). While set, the built-in title id is not rendered; the overflowing body is named by unmatched host aria-labelledby (trimmed, verbatim) or, if that is absent, unmatched aria-label, then AriaLabel (2.19.1)."
             },
             {
               "name": "InitialFocusSelector",
@@ -40143,6 +40143,10 @@
         },
         {
           "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-focus-trap.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-focus-trap.trap-root-tab.test.mjs",
           "kind": "JavaScript"
         },
         {

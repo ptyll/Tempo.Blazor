@@ -338,8 +338,9 @@
 
     /// <summary>
     /// The id of the element that names the modal, wired to the scope's <c>aria-labelledby</c>.
-    /// Null or whitespace keeps the generated title id. The scroll-region label still uses the
-    /// generated title id.
+    /// Null or whitespace keeps the generated title id. The overflowing scroll region uses this
+    /// host id when set, else the generated title id when <see cref="Title"/> is set, else nameless
+    /// — never the scope fallback, which would dangle <c>_titleId</c> on an untitled modal.
     /// </summary>
     [Parameter] public string? AriaLabelledBy { get; set; }
 
@@ -399,6 +400,17 @@
 
     private string EffectiveAriaLabelledBy =>
         string.IsNullOrWhiteSpace(AriaLabelledBy) ? _titleId : AriaLabelledBy;
+
+    /// <summary>
+    /// Overflowing-body name: host <see cref="AriaLabelledBy"/> when set, else the generated
+    /// title id when <see cref="Title"/> is set, else nameless. Do not use
+    /// <see cref="EffectiveAriaLabelledBy"/> — that falls back to <c>_titleId</c> even when
+    /// Title is empty and would dangle.
+    /// </summary>
+    private string? RegionLabelledBy =>
+        !string.IsNullOrWhiteSpace(AriaLabelledBy) ? AriaLabelledBy
+        : !string.IsNullOrEmpty(Title) ? _titleId
+        : null;
 
     private string EffectiveScopeClass => DialogRootAttributes.AppendClass(ScopeClass, _dialogExtraClass);
 
@@ -553,12 +565,13 @@
         }
 
         // A long body becomes a keyboard-reachable region only while it actually overflows (the
-        // TmDialog scroller contract); a short modal grows no extra tab stop. A title that renders
-        // or changes after the attach re-points the region's name (cluster-B 8.3).
+        // TmDialog scroller contract); a short modal grows no extra tab stop. A title or host
+        // AriaLabelledBy that renders or changes after the attach re-points the region's name
+        // (cluster-B 8.3 / BF-2.19.1-UPSTREAM-API 3a).
         if (Show && !_scrollRegionAttached)
         {
             _scrollRegionAttached = true;
-            _regionLabel = string.IsNullOrEmpty(Title) ? null : _titleId;
+            _regionLabel = RegionLabelledBy;
             _scrollRegion ??= new ScrollRegionInterop(JS);
             await _scrollRegion.AttachAsync(_body, _regionLabel);
         }
@@ -570,7 +583,7 @@
         }
         else if (_scrollRegionAttached)
         {
-            var labelledBy = string.IsNullOrEmpty(Title) ? null : _titleId;
+            var labelledBy = RegionLabelledBy;
             if (labelledBy != _regionLabel)
             {
                 _regionLabel = labelledBy;

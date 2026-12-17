@@ -23,7 +23,7 @@ own both:
 | `Class` | overlay (`.tm-modal-overlay`) | Additional CSS classes on the overlay. A class on the dialog root goes through `DialogAttributes["class"]`. |
 | `AdditionalAttributes` (unmatched) | overlay (`.tm-modal-overlay`) | Unchanged from 2.16. `data-testid`, host `id`, unmatched `aria-*` stay here. They are **not** routed onto `role=dialog`. |
 | `DialogAttributes` | `TmFocusScope` root | Additive (2.17.0). Reserved keys are dropped case-insensitively and a warning is logged so the scope keeps owning dialog semantics: `role`, `aria-modal`, `tabindex`, `aria-labelledby`, `aria-describedby`, `aria-busy`, `data-restore-target`, `data-restore-focus`, `data-initial-focus`, `data-initial-focus-selector`, `data-tm-focus-trap-active`. A host `class` is **appended**; `id` and `data-testid` **override**. |
-| `AriaLabelledBy` | scope `aria-labelledby` | Null/whitespace keeps the generated title id. On `TmModal` the scroll-region label still uses the generated `_titleId`. |
+| `AriaLabelledBy` | scope `aria-labelledby` | Null/whitespace keeps the generated title id. The overflowing scroll region uses the host id when set, else the generated title id when `Title` is set, else nameless — never the scope fallback (`EffectiveAriaLabelledBy`), which would dangle `_titleId` on an untitled overlay (2.19.1, `BF-2.19.1-UPSTREAM-API` 3a). |
 | `AriaDescribedBy` | scope `aria-describedby` | On `TmDialog` forwarded **verbatim** (no auto-describe of `Message`). On `TmModal` joined with the subtitle id when both exist (host id first). Null/whitespace contributes nothing. |
 
 Unused, these parameters leave the 2.16 DOM byte-identical. `tabindex=-1` and
@@ -50,6 +50,8 @@ describedby paint on the first render (including SSR) while the trap is still ga
 | `CloseOnOverlayClick` default | `false` | `true` | `true` |
 
 `TmDrawer.RestoreFocus` default `true` is additive (2.19.0, `BF-2.19-UPSTREAM-API` §4). `false` stamps `data-restore-focus="false"` on modal **and** inline non-modal drawers.
+
+Overflowing overlay bodies (`syncScrollRegion`) take their accessible name from the same host name the dialog already has — no `ScrollRegionLabelledBy` / `ScrollRegionAriaLabel` (2.19.1, `BF-2.19.1-UPSTREAM-API` 3a). `TmDrawer` with `HeaderContent` (built-in title id not rendered) forwards unmatched host `aria-labelledby` (trimmed, verbatim, multiple ids stay a list) or, if that is absent, unmatched `aria-label`, then `AriaLabel`, as `syncScrollRegion` argument 3. Precedence: host `aria-labelledby` > host `aria-label` > `AriaLabel`. Without `HeaderContent`, a `Title` still names the region by `_titleId`, and `AriaLabel` is forwarded only when that labelledby is null. Same rule for `Modal=true`. `TmModal` / `TmDialog` use `RegionLabelledBy` (`AriaLabelledBy` when set, else `_titleId` when `Title` is set, else nameless) in attach, the update comparison, and `UpdateLabelAsync`. Parameter changes re-sync. Never put `aria-label` on the region from the built-in title path.
 
 `OnFocusRestored` fires **once per close**, after the trap has deactivated (and restored
 focus when `RestoreFocus` is true). It still fires when `RestoreFocus` is `false`

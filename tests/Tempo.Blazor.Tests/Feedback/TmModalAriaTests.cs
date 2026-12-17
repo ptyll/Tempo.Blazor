@@ -41,7 +41,7 @@ public class TmModalAriaTests : LocalizationTestBase
         var scope = cut.Find(".tm-focus-scope");
         scope.GetAttribute("aria-labelledby").Should().Be("host-title");
         cut.Find(".tm-modal-title").GetAttribute("id").Should().NotBe("host-title",
-            "the scroll-region label keeps _titleId; only the scope pointer is replaced");
+            "the built-in title keeps its generated id; AriaLabelledBy only replaces the scope (and region) pointer");
     }
 
     [Fact]

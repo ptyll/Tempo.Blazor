@@ -280,7 +280,7 @@ Fáze 2 does **not** add `releaseBusyFocus`. Green pin: `AriaBusyFalseToTrue_Par
 
 Forward the name the host already put on the dialog. No `ScrollRegionLabelledBy` / `ScrollRegionAriaLabel`.
 
-**TmDrawer** (with `HeaderContent`): `LabelledBy` = host `AdditionalAttributes["aria-labelledby"]` as `string`, trimmed, null if blank — passed **verbatim** (may be multiple ids `"a b"`). If the host gives `aria-label` (no labelledby) via `AdditionalAttributes`, pass it as `syncScrollRegion` argument 3. Same rule for `Modal=true`. Built-in `Title` without `HeaderContent` stays today's `_titleId`.
+**TmDrawer** (with `HeaderContent`): `LabelledBy` = host `AdditionalAttributes["aria-labelledby"]` as `string`, trimmed, null if blank — passed **verbatim** (may be multiple ids `"a b"`). If the host gives `aria-label` (no labelledby) via `AdditionalAttributes`, pass it as `syncScrollRegion` argument 3, else host `aria-label`, else `AriaLabel` (last fallback). Precedence: host `aria-labelledby` > host `aria-label` > `AriaLabel`. Same rule for `Modal=true`. Built-in `Title` without `HeaderContent` stays today's `_titleId`.
 
 **TmModal / TmDialog — do NOT use `EffectiveAriaLabelledBy`.** That getter falls back to `_titleId` even when `Title` is empty, so an untitled overlay would name the overflowing body with a **dangling idref**. Correct rule:
 
@@ -292,6 +292,6 @@ RegionLabelledBy = !IsNullOrWhiteSpace(AriaLabelledBy) ? AriaLabelledBy
 
 When both `Title` and `AriaLabelledBy` are set, the region uses the **host id**.
 
-**Rejected:** `EffectiveAriaLabelledBy` as the region name (dangling `_titleId` when Title is empty; also would ignore the “host id wins over Title” rule). **Rejected:** using `TmDrawer.AriaLabel` as the HeaderContent path — `AriaLabel` stamps the focus-scope root and would **override a live labelledby**. Host unmatched `aria-label` (no labelledby) is the HeaderContent naming path. **Rejected (3b):** new `ScrollRegionLabelledBy` / `ScrollRegionAriaLabel` parameters — new public API. **Rejected (3c):** JS fallback in `syncScrollRegion` (`closest .tm-focus-scope aria-labelledby`) — Drawer C# can already see the host attribute; a JS walk is a new module behaviour without a C# contract.
+**Rejected:** `EffectiveAriaLabelledBy` as the region name (dangling `_titleId` when Title is empty; also would ignore the “host id wins over Title” rule). **Rejected:** `AriaLabel` *overriding* a host `aria-labelledby` / `aria-label` on the region — it is only the last fallback. **Rejected (3b):** new `ScrollRegionLabelledBy` / `ScrollRegionAriaLabel` parameters — new public API. **Rejected (3c):** JS fallback in `syncScrollRegion` (`closest .tm-focus-scope aria-labelledby`) — Drawer C# can already see the host attribute; a JS walk is a new module behaviour without a C# contract.
 
 Unlock `OverlayScrollRegionWiringTests` Skip tests in Fáze 3.

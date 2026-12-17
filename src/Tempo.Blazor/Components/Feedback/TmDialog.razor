@@ -265,7 +265,9 @@
 
     /// <summary>
     /// The id of the element that names the dialog, wired to the scope's <c>aria-labelledby</c>.
-    /// Null or whitespace keeps the generated title id.
+    /// Null or whitespace keeps the generated title id. The overflowing scroll region uses this
+    /// host id when set, else the generated title id when <see cref="Title"/> is set, else nameless
+    /// — never the scope fallback, which would dangle <c>_titleId</c> on an untitled dialog.
     /// </summary>
     [Parameter] public string? AriaLabelledBy { get; set; }
 
@@ -437,8 +439,16 @@
     private string EffectiveDialogRole =>
         string.IsNullOrWhiteSpace(DialogRole) ? (IsDangerous ? "alertdialog" : "dialog") : DialogRole;
 
-    /// <summary>A titled scroller is a named region once it overflows; without a title it stays nameless.</summary>
-    private string? ContentLabelledBy => string.IsNullOrEmpty(Title) ? null : _titleId;
+    /// <summary>
+    /// Overflowing-content name: host <see cref="AriaLabelledBy"/> when set, else the generated
+    /// title id when <see cref="Title"/> is set, else nameless. Replaces the former
+    /// Title-only ContentLabelledBy. Do not use <see cref="EffectiveAriaLabelledBy"/> — that
+    /// falls back to <c>_titleId</c> even when Title is empty and would dangle.
+    /// </summary>
+    private string? RegionLabelledBy =>
+        !string.IsNullOrWhiteSpace(AriaLabelledBy) ? AriaLabelledBy
+        : !string.IsNullOrEmpty(Title) ? _titleId
+        : null;
 
     private string PresentationClass => ResolvedPresentation switch
     {
@@ -546,11 +556,12 @@
 
         // The scroller is a keyboard-reachable region only while it overflows. The module owns the
         // attributes; Blazor's markup carries none, so a short dialog grows no extra tab stop. A
-        // title that renders or changes after the attach re-points the region's name (cluster-B 8.3).
+        // title or host AriaLabelledBy that renders or changes after the attach re-points the
+        // region's name (cluster-B 8.3 / BF-2.19.1-UPSTREAM-API 3a).
         if (Show && !_regionAttached)
         {
             _regionAttached = true;
-            _regionLabel = ContentLabelledBy;
+            _regionLabel = RegionLabelledBy;
             _scrollRegion ??= new ScrollRegionInterop(JS);
             await _scrollRegion.AttachAsync(_content, _regionLabel);
         }
@@ -562,7 +573,7 @@
         }
         else if (_regionAttached)
         {
-            var labelledBy = ContentLabelledBy;
+            var labelledBy = RegionLabelledBy;
             if (labelledBy != _regionLabel)
             {
                 _regionLabel = labelledBy;

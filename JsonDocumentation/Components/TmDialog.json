@@ -199,7 +199,7 @@
       "name": "AriaLabelledBy",
       "type": "string?",
       "isRequired": false,
-      "description": "The id of the element that names the dialog, wired to the TmFocusScope aria-labelledby. Null or whitespace keeps the generated title id."
+      "description": "The id of the element that names the dialog, wired to the TmFocusScope aria-labelledby. Null or whitespace keeps the generated title id. The overflowing scroll region uses this host id when set, else the generated title id when Title is set, else nameless — never the scope fallback, which would dangle _titleId on an untitled dialog (2.19.1)."
     },
     {
       "name": "DialogAttributes",

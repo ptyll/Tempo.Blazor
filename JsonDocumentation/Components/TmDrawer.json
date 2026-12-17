@@ -57,7 +57,7 @@
       "name": "AriaLabel",
       "type": "string?",
       "isRequired": false,
-      "description": "An accessible name for the drawer when neither Title nor HeaderContent names it (a header rendered through HeaderContent carries no automatic label). Emitted as aria-label on the focus-scope root (since 2.9.1)."
+      "description": "An accessible name for the drawer when neither Title nor HeaderContent names it (a header rendered through HeaderContent carries no automatic label). Emitted as aria-label on the focus-scope root (since 2.9.1). With HeaderContent the overflowing body is named by unmatched host aria-labelledby, else unmatched aria-label, else this parameter (2.19.1)."
     },
     {
       "name": "ShowOverlay",
@@ -97,7 +97,7 @@
       "name": "HeaderContent",
       "type": "RenderFragment?",
       "isRequired": false,
-      "description": "Custom header content (replaces Title)."
+      "description": "Custom header content (replaces Title). While set, the built-in title id is not rendered; the overflowing body is named by unmatched host aria-labelledby (trimmed, verbatim) or, if that is absent, unmatched aria-label, then AriaLabel (2.19.1)."
     },
     {
       "name": "ChildContent",

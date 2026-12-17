@@ -136,7 +136,9 @@
     /// <summary>
     /// An accessible name for the drawer when neither <see cref="Title"/> nor
     /// <see cref="HeaderContent"/> names it (a header rendered through HeaderContent carries no
-    /// automatic label). Emitted as <c>aria-label</c> on the focus-scope root.
+    /// automatic label). Emitted as <c>aria-label</c> on the focus-scope root. With HeaderContent
+    /// the overflowing body is named by unmatched host <c>aria-labelledby</c>, else unmatched
+    /// <c>aria-label</c>, else this parameter (2.19.1).
     /// </summary>
     [Parameter] public string? AriaLabel { get; set; }
 
@@ -202,7 +204,11 @@
     /// </summary>
     [Parameter] public EventCallback<TmLayoutMode> ResolvedLayoutChanged { get; set; }
 
-    /// <summary>Custom header content (replaces Title).</summary>
+    /// <summary>
+    /// Custom header content (replaces Title). While set, the built-in title id is not rendered;
+    /// the overflowing body is named by unmatched host <c>aria-labelledby</c> (trimmed, verbatim)
+    /// or, if that is absent, unmatched <c>aria-label</c>, then <see cref="AriaLabel"/> (2.19.1).
+    /// </summary>
     [Parameter] public RenderFragment? HeaderContent { get; set; }
 
     /// <summary>Main body content.</summary>
@@ -321,7 +327,50 @@
 
     private string SnapList => string.Join(",", _snaps.Select(s => s.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)));
 
+    /// <summary>
+    /// Dialog-root labelledby: only the built-in title id, and only while that title is rendered.
+    /// A <see cref="HeaderContent"/> host names the root by unmatched <c>aria-labelledby</c> splat;
+    /// the overflowing body reads that attribute separately (<see cref="ScrollRegionName"/>).
+    /// </summary>
     private string? LabelledBy => !string.IsNullOrEmpty(Title) && HeaderContent is null ? _titleId : null;
+
+    /// <summary>
+    /// Name forwarded to <c>syncScrollRegion</c>. With <see cref="HeaderContent"/> the built-in
+    /// title id is not rendered: unmatched host <c>aria-labelledby</c> (trimmed, verbatim —
+    /// multiple ids stay a list) wins; else unmatched host <c>aria-label</c>; else
+    /// <see cref="AriaLabel"/>. Without HeaderContent, a <see cref="Title"/> still names the
+    /// region by <c>_titleId</c>, and <see cref="AriaLabel"/> is forwarded only when that
+    /// labelledby is null. Same rule for <see cref="Modal"/> drawers.
+    /// </summary>
+    private (string? LabelledBy, string? Label) ScrollRegionName
+    {
+        get
+        {
+            if (HeaderContent is not null)
+            {
+                var hostLabelledBy = ReadHostStringAttribute(AdditionalAttributes, "aria-labelledby");
+                if (hostLabelledBy is not null) return (hostLabelledBy, null);
+                var hostAriaLabel = ReadHostStringAttribute(AdditionalAttributes, "aria-label");
+                return (null, hostAriaLabel ?? (string.IsNullOrWhiteSpace(AriaLabel) ? null : AriaLabel));
+            }
+
+            var labelledBy = LabelledBy;
+            return (labelledBy, labelledBy is null ? AriaLabel : null);
+        }
+    }
+
+    private static string? ReadHostStringAttribute(Dictionary<string, object>? attrs, string name)
+    {
+        if (attrs is null) return null;
+        foreach (var pair in attrs)
+        {
+            if (!string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)) continue;
+            if (pair.Value is not string text || string.IsNullOrWhiteSpace(text)) return null;
+            return text.Trim();
+        }
+
+        return null;
+    }
 
     private TmLayoutContext Context => _layout.Resolve(LayoutMode, Modal ? Viewport : Container, InitialMode);
 
@@ -447,12 +496,13 @@
 
         // A long body becomes a keyboard-reachable region only while it overflows (the TmDialog
         // scroller contract); a short drawer grows no extra tab stop. Named by the title when one
-        // names the drawer; a title or aria-label that renders or changes after the attach
-        // re-points the region's name (cluster-B 8.3).
+        // names the drawer, or by host unmatched labelledby / aria-label / AriaLabel when
+        // HeaderContent replaces the title; a name that renders or changes after the attach
+        // re-points the region (cluster-B 8.3 / BF-2.19.1-UPSTREAM-API 3a).
         if (IsOpen && !_scrollRegionAttached)
         {
             _scrollRegionAttached = true;
-            _regionLabel = (LabelledBy, LabelledBy is null ? AriaLabel : null);
+            _regionLabel = ScrollRegionName;
             _scrollRegion ??= new ScrollRegionInterop(JS);
             await _scrollRegion.AttachAsync(_body, _regionLabel.LabelledBy, _regionLabel.Label);
         }
@@ -464,11 +514,11 @@
         }
         else if (_scrollRegionAttached)
         {
-            var (labelledBy, label) = (LabelledBy, LabelledBy is null ? AriaLabel : null);
-            if (labelledBy != _regionLabel.LabelledBy || label != _regionLabel.Label)
+            var name = ScrollRegionName;
+            if (name.LabelledBy != _regionLabel.LabelledBy || name.Label != _regionLabel.Label)
             {
-                _regionLabel = (labelledBy, label);
-                await _scrollRegion!.UpdateLabelAsync(labelledBy, label);
+                _regionLabel = name;
+                await _scrollRegion!.UpdateLabelAsync(name.LabelledBy, name.Label);
             }
         }
     }

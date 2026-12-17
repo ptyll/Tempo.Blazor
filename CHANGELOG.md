@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.19.1 - Unreleased
+
+### Fixed
+
+- **No new public API.** An overflowing overlay body (`syncScrollRegion`) takes the name the host already put on the dialog (`BF-2.19.1-UPSTREAM-API` option 3a).
+- **`TmDrawer` + `HeaderContent`:** the overflowing `.tm-drawer__body` is named by unmatched host `aria-labelledby` (trimmed, verbatim — multiple ids stay a list) or, if that is absent, unmatched `aria-label`, then `AriaLabel`, as `syncScrollRegion` argument 3. Precedence: host `aria-labelledby` > host `aria-label` > `AriaLabel`. Without `HeaderContent`, a `Title` still names the region by `_titleId`; `AriaLabel` is forwarded only when that labelledby is null. Same rule for `Modal=true`.
+- **`TmModal` / `TmDialog`:** the overflowing body uses host `AriaLabelledBy` when set, else the generated title id when `Title` is set, else nameless. Do not use `EffectiveAriaLabelledBy` (that would dangle `_titleId` on an untitled overlay, and would ignore “host id wins over Title”). Parameter changes re-sync.
+- Demo: `/modal-dialog` named overflowing HeaderContent drawer (and bottom sheet). Docs: [docs/overlays.md](docs/overlays.md).
+- TmDialog/TmModal/TmDrawer focus trap: Tab/Shift+Tab while focus is on the trap root (e.g. after Busy parked it) moves to the first/last control instead of leaving to <body>.
+
 ## 2.19.0 - 2026-12-14
 
 > Overlay a11y (Busy on TmDialog/TmModal/TmDrawer, first-render dialog ARIA, document-capture Tab trap, TmDrawer RestoreFocus / IDREFS), inputs (TmTagPicker AllowCreate combobox outside listbox, TmSelect ellipsis, ImmediateByDefault), contrast and the disabled idiom, editor/AI visualization DOM, and RTL mirroring. Additive except the documented Breaking / Migration notes.

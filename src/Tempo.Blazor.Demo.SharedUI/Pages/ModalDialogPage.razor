@@ -373,6 +373,24 @@
     }
 </section>
 
+<!-- 2.19.1 Fáze 3: HeaderContent drawer — overflowing body named by host aria-labelledby. -->
+<section class="demo-section" data-testid="named-overflow-drawer-section">
+    <h2 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">@Loc["TmDemo_NamedOverflowDrawerSection"]</h2>
+    <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_NamedOverflowDrawerLead"]</p>
+    <div class="flex flex-wrap gap-3">
+        <TmButton OnClick="() => _showNamedOverflowDrawer = true"
+                  Variant="ButtonVariant.Primary"
+                  data-testid="open-named-overflow-drawer">
+            @Loc["TmDemo_OpenNamedOverflowDrawer"]
+        </TmButton>
+        <TmButton OnClick="() => _showNamedOverflowSheet = true"
+                  Variant="ButtonVariant.Secondary"
+                  data-testid="open-named-overflow-sheet">
+            @Loc["TmDemo_OpenNamedOverflowSheet"]
+        </TmButton>
+    </div>
+</section>
+
 <!-- ═══════════════════════════════════════════════════════════════
    MODALS & DIALOGS
    ═══════════════════════════════════════════════════════════════ -->
@@ -713,6 +731,56 @@
     <p class="mb-3">@Loc["TmDemo_NoRestoreDrawerBody"]</p>
 </TmDrawer>
 
+<TmDrawer IsOpen="_showNamedOverflowDrawer"
+          IsOpenChanged="open => _showNamedOverflowDrawer = open"
+          Position="DrawerPosition.Right"
+          Modal="true"
+          ShowCloseButton="false"
+          aria-labelledby="named-overflow-drawer-title"
+          data-testid="named-overflow-drawer">
+    <HeaderContent>
+        <h2 id="named-overflow-drawer-title" class="tm-drawer__title">@Loc["TmDemo_NamedOverflowDrawerTitle"]</h2>
+        <TmButton Variant="ButtonVariant.Ghost"
+                  Size="ButtonSize.Sm"
+                  Icon="@IconNames.X"
+                  AriaLabel="@Loc["TmDemo_NamedOverflowDrawerClose"]"
+                  OnClick="() => _showNamedOverflowDrawer = false"
+                  data-testid="named-overflow-drawer-close" />
+    </HeaderContent>
+    <ChildContent>
+        <p class="mb-3">@Loc["TmDemo_NamedOverflowDrawerBody"]</p>
+        @for (var i = 1; i <= 40; i++)
+        {
+            <p>@string.Format(Loc["TmDemo_NamedOverflowDrawerFiller"], i, i.ToString("D3"), 2, (i * 12.50m).ToString("0.00"))</p>
+        }
+    </ChildContent>
+</TmDrawer>
+
+<TmDrawer IsOpen="_showNamedOverflowSheet"
+          IsOpenChanged="open => _showNamedOverflowSheet = open"
+          Position="DrawerPosition.Bottom"
+          Modal="true"
+          ShowCloseButton="false"
+          aria-labelledby="named-overflow-sheet-title"
+          data-testid="named-overflow-sheet">
+    <HeaderContent>
+        <h2 id="named-overflow-sheet-title" class="tm-drawer__title">@Loc["TmDemo_NamedOverflowSheetTitle"]</h2>
+        <TmButton Variant="ButtonVariant.Ghost"
+                  Size="ButtonSize.Sm"
+                  Icon="@IconNames.X"
+                  AriaLabel="@Loc["TmDemo_NamedOverflowDrawerClose"]"
+                  OnClick="() => _showNamedOverflowSheet = false"
+                  data-testid="named-overflow-sheet-close" />
+    </HeaderContent>
+    <ChildContent>
+        <p class="mb-3">@Loc["TmDemo_NamedOverflowDrawerBody"]</p>
+        @for (var i = 1; i <= 40; i++)
+        {
+            <p>@string.Format(Loc["TmDemo_NamedOverflowDrawerFiller"], i, i.ToString("D3"), 2, (i * 12.50m).ToString("0.00"))</p>
+        }
+    </ChildContent>
+</TmDrawer>
+
 <TmDialog Show="_showMultiIdDialog"
           Type="DialogType.Confirm"
           Variant="DialogVariant.Info"
@@ -852,6 +920,8 @@
     private bool _showRestoreDrawer;
     private bool _drawerFocusRestored;
     private bool _showNoRestoreDrawer;
+    private bool _showNamedOverflowDrawer;
+    private bool _showNamedOverflowSheet;
     private bool _showMultiIdDialog;
     private bool _showBusyDialog;
     private bool _showBusyModal;
