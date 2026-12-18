@@ -326,6 +326,18 @@ jobs:
       - name: Build
         run: dotnet build --no-restore --configuration Release -p:Version=${{ steps.version.outputs.VERSION }}
 
+      # GitHub-hosted runners (measured 2026-12-18, v2.19.1 publish job 50207099200) drop an
+      # untracked `.agents/` directory into the checkout. eng/pack-nuget-packages.sh refuses any
+      # dirty tree, so the pack never starts. The directory is not in this repository and is not
+      # packed; deleting it restores a clean tree without touching package bytes.
+      - name: Remove runner-injected .agents directory
+        run: |
+          if [[ -e .agents ]]; then
+            echo "Removing runner-injected .agents (not part of this repository)."
+            rm -rf .agents
+          fi
+          git status --porcelain
+
       - name: Build packages
         env:
           VERSION: ${{ steps.version.outputs.VERSION }}
