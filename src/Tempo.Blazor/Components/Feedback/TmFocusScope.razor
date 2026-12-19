@@ -169,6 +169,8 @@
     private bool _parkBusyPending;
     private bool _shouldActivate;
     private bool _openNoted;
+    private bool _rootNoted;
+    private Task? _noteTask;
     private int _activeDescendants;
 
     /// <summary>True when an active scope is nested inside this one.</summary>
@@ -204,7 +206,8 @@
             // true on this first pass — a Modal=false TmDrawer, a plain scope) noted but never
             // activated, so its trap never engaged at all.
             _openNoted = true;
-            _ = NoteOpenerAsync();
+            _trap ??= new FocusTrap(JS);
+            _noteTask = NoteOpenerAsync();
         }
 
         if (Active && !_wasActive)
@@ -219,13 +222,15 @@
             if (!_openNoted)
             {
                 _openNoted = true;
-                _ = NoteOpenerAsync();
+                _trap ??= new FocusTrap(JS);
+                _noteTask = NoteOpenerAsync();
             }
         }
         else if (!Active && _wasActive)
         {
             _wasActive = false;
             _openNoted = false;
+            _rootNoted = false;
             Parent?.UnregisterDescendant();
             await DeactivateAsync();
         }
@@ -276,26 +281,55 @@
             // another RTT in that window. Only when CloseOnEscape — a static surface must not
             // steal the key. _dotNetRef is created here so JS can invoke HandleFocusTrapEscapeAsync
             // before ActivateAsync runs; activate() consumes the pending listener.
+            var root = NoteElementOrNull();
+            // Mount note already named the root: skip the AfterRender follow-up
+            // that would otherwise re-note (and can read a later, poisoned focus).
+            if (root is not null)
+                _rootNoted = true;
             if (CloseOnEscape)
             {
                 _dotNetRef ??= DotNetObjectReference.Create(this);
-                await _trap.NoteReturnTargetAsync(_dotNetRef);
+                await _trap.NoteReturnTargetAsync(_dotNetRef, root);
             }
             else
             {
-                await _trap.NoteReturnTargetAsync();
+                await _trap.NoteReturnTargetAsync(element: root);
             }
         }
         catch (Exception)
         {
             // The note must never break a render: any failure degrades to the module's own
-            // capture (and its pointerdown/focus-history rescue).
+            // capture (and its pointerdown/focus-history rescue). A failed note intentionally
+            // does not re-arm the AfterRender follow-up (_openNoted stays true; when the root
+            // was already named, _rootNoted stays true too).
         }
     }
 
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // BindScope, then fill notedRoots BEFORE awaiting the mount note. WASM Escape
+        // can dispose during that import; without a mapped root, deactivate(id, true)
+        // has nothing to restore. A follow-up that wins the race still names the
+        // trigger (autofocus has not run yet — it lives in the page AfterRender).
+        // Skip the follow-up when activate() is about to consume the note.
+        if (_trap is not null && !_disposed)
+            _trap.BindScope(_element, RestoreFocusTarget);
+
+        if (_trap is not null && !_disposed
+            && _openNoted && !_rootNoted && !_shouldActivate
+            && NoteElementOrNull() is { } root)
+        {
+            _rootNoted = true;
+            await _trap.NoteReturnTargetAsync(element: root);
+        }
+
+        if (_noteTask is not null)
+        {
+            await _noteTask;
+            _noteTask = null;
+        }
+
         if (_shouldActivate && Active)
         {
             _shouldActivate = false;
@@ -309,6 +343,9 @@
         }
     }
 
+    private ElementReference? NoteElementOrNull()
+        => string.IsNullOrEmpty(_element.Id) ? null : _element;
+
     private async Task ActivateAsync()
     {
         _dotNetRef ??= DotNetObjectReference.Create(this);
@@ -320,6 +357,7 @@
     {
         if (_trap is not null)
         {
+            _trap.BindScope(_element, RestoreFocusTarget);
             await _trap.DeactivateAsync();
         }
         await OnDeactivated.InvokeAsync();
@@ -371,6 +409,7 @@
         // (BeautyFans N2 / BF-2.17-UPSTREAM-API). Not raised when the trap never activated.
         if (_trap is not null)
         {
+            _trap.BindScope(_element, RestoreFocusTarget);
             await _trap.DisposeAsync();
         }
 

@@ -399,6 +399,7 @@
   "TmDemo_OpenPreactivationRestoreModal": "Open during promote",
   "TmDemo_PreactivationRestoreModalTitle": "New project (pre-activation)",
   "TmDemo_PreactivationRestoreBody": "This field already holds focus while the trap is still gated. Close with Escape or × and focus returns to the opener.",
+  "TmDemo_ClosePreactivationRestoreProgrammatic": "Close without waiting",
   "TmDemo_FocusRestoreModalTitle": "New project",
   "TmDemo_OpenRestoreModal": "Open form modal",
   "TmDemo_RestorePostAction": "Post-close action",

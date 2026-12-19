@@ -347,6 +347,8 @@ Restore intent je **EXPLICITNÍ**: `deactivate(id, element = null, restoreTarget
 
 **(6) Lost-focus.** Jeden predikát `isFocusLost(active, root)`: `null`, `body`, `documentElement`, disconnected, nebo inside root. Použitý v `focusIfLost`, `restoreFocus` i nové pre-activation cestě. Case (9): **nikdy** nenuť `body.focus()`.
 
+**Vote jen s notou.** Pre-activation restore volá vote (noted → live `activeElement` → focus-history → last pointerdown, mimo root) **jen když nota existuje** (`openers.has` / `noted !== undefined`). To je WASM „poisoned note“ rescue: mount note může přistát až po autofocus (nota jmenuje umírající pole) a Escape už smazal `lastPointerDown` — history pořád jmenuje trigger. Bez noty `deactivate(id, root)` **nerestoruje** (history/pointer nesmí tahat fokus u racing cleanup, který nikdy nenotoval).
+
 ### Co se NEMĚNÍ
 
 - Žádný nový `[Parameter]` na `TmFocusScope` / overlayích.

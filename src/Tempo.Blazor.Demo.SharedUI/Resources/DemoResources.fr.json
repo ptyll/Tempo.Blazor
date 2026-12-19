@@ -399,6 +399,7 @@
   "TmDemo_OpenPreactivationRestoreModal": "Ouvrir pendant la promotion",
   "TmDemo_PreactivationRestoreModalTitle": "Nouveau projet (pré-activation)",
   "TmDemo_PreactivationRestoreBody": "Ce champ a déjà le focus alors que le piège est encore gated. Fermez avec Échap ou × et le focus revient à l’ouvreur.",
+  "TmDemo_ClosePreactivationRestoreProgrammatic": "Fermer sans attendre",
   "TmDemo_FocusRestoreModalTitle": "Nouveau projet",
   "TmDemo_OpenRestoreModal": "Ouvrir la fenêtre modale de formulaire",
   "TmDemo_RestorePostAction": "Action après fermeture",

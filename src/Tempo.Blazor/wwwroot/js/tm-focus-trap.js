@@ -44,6 +44,16 @@ const traps = new Map();
 // trap was ever registered (a close that beat the promote gate).
 const openers = new Map();
 
+// id -> trap root noted at the same time as the opener (noteReturnTarget 3rd arg). Lifetime
+// matches openers: cleared wherever openers.delete(id) runs. deactivate(id, true) uses this
+// when C# no longer has a live ElementReference (late-import last-will).
+const notedRoots = new Map();
+
+function forgetNote(id) {
+    openers.delete(id);
+    notedRoots.delete(id);
+}
+
 // id -> { handler, escapeHandler, seq }. Armed from the owner's mount note (NoteOpenerOnMount)
 // so Escape is not lost during the Server RTT before activate() registers the trap. Consumed
 // by activate() and deactivate() — a pending listener must never double-fire with the trap.
@@ -65,10 +75,14 @@ let escapeClaimSeq = 0;
  * @param {string} id the caller's trap id (the same key activate/deactivate use)
  * @param {{ invokeMethodAsync: Function }=} escapeHandler when supplied (CloseOnEscape),
  *        arms pending Escape in this same call so a second Server RTT is not spent
+ * @param {HTMLElement=} element the trap root, remembered for a close that beats activate()
  */
-export function noteReturnTarget(id, escapeHandler) {
+export function noteReturnTarget(id, escapeHandler, element) {
     if (!id) return;
     if (!openers.has(id)) openers.set(id, document.activeElement ?? null);
+    // First note of an open wins, matching the opener. A later note must not overwrite
+    // a root already captured, and a missing 3rd arg is a no-op (legacy callers).
+    if (element && element !== true && !notedRoots.has(id)) notedRoots.set(id, element);
     // Same JS call as the opener note: on Blazor Server a second interop is another RTT
     // in the pre-activation window. A missing/undefined handler is a no-op (CloseOnEscape
     // false, or a node test that only notes the opener).
@@ -350,7 +364,20 @@ function isOpenerCandidate(candidate, element) {
         && candidate !== element
         && candidate !== document.body
         && candidate.isConnected !== false
-        && !(typeof element.contains === 'function' && element.contains(candidate));
+        && !(element && typeof element.contains === 'function' && element.contains(candidate));
+}
+
+/** Noted opener (already snapshotted), else live capture, else focus-history /
+ *  last pointerdown outside `element`. The caller looks up the note; this helper
+ *  never reads `openers` by id (a deactivate that already forgot the note would
+ *  otherwise vote history/pointer with no mount note — forbidden on the
+ *  pre-activation path). */
+function resolveOpener(noted, element) {
+    const historyOpener = focusHistory.find(candidate => isOpenerCandidate(candidate, element)) ?? null;
+    const pointerOpener = lastPointerDown !== null
+        && Date.now() - lastPointerDownAt <= POINTER_DOWN_TTL_MS ? lastPointerDown : null;
+    return [noted, document.activeElement, historyOpener, pointerOpener]
+        .find(candidate => isOpenerCandidate(candidate, element)) ?? null;
 }
 
 export function activate(element, id, escapeHandler, closeOnEscape, restoreTarget, modal = true, initialTarget = null) {
@@ -381,13 +408,8 @@ export function activate(element, id, escapeHandler, closeOnEscape, restoreTarge
     //   4. the last pointerdown — the element the user actually engaged, still fresh (a stale press
     //      is dropped) — rescues the poisoned capture for pointer-opened surfaces.
     // The note is consumed BEFORE the stale-trap deactivate below, which clears the map entry.
-    const noted = openers.has(id) ? openers.get(id) : null;
-    openers.delete(id);
-    const historyOpener = focusHistory.find(candidate => isOpenerCandidate(candidate, element)) ?? null;
-    const pointerOpener = lastPointerDown !== null
-        && Date.now() - lastPointerDownAt <= POINTER_DOWN_TTL_MS ? lastPointerDown : null;
-    const openerCandidates = [noted, document.activeElement, historyOpener, pointerOpener];
-    const returnTarget = openerCandidates.find(candidate => isOpenerCandidate(candidate, element)) ?? null;
+    const returnTarget = resolveOpener(openers.has(id) ? openers.get(id) : null, element);
+    forgetNote(id);
 
     // Deactivate any stale trap reusing this id before re-registering.
     if (traps.has(id)) {
@@ -855,6 +877,7 @@ export function __resetForTests() {
     for (const trap of traps.values()) stopLateInitialWait(trap);
     traps.clear();
     openers.clear();
+    notedRoots.clear();
     pendingEscapes.clear();
     escapeClaimSeq = 0;
     inertedByTrap.clear();
@@ -869,49 +892,93 @@ export function __resetForTests() {
     focusHistoryListenerInstalled = false;
 }
 
-export function deactivate(id) {
+/**
+ * Restore intent is EXPLICIT: the 2nd argument must be present. Bare deactivate(id) is
+ * racing cleanup (FocusTrap.NoteReturnTargetAsync) — it never restores and always
+ * clears the note maps. `element === true` means "use the mapped root" so a late-import
+ * last-will whose ElementReference is gone can still restore.
+ * @param {string} id
+ * @param {HTMLElement|true=} element the trap root, or true for the mapped root
+ * @param {HTMLElement=} restoreTarget explicit RestoreFocusTarget, only when set
+ */
+export function deactivate(id, element, restoreTarget) {
     // A note whose activate never ran (a close that beat the promote gate) must not leak into a
     // later trap reusing this id — and the drop must happen even when NO trap is registered,
     // because the note reached the module before its trap ever activated. Pending Escape is the
     // same contract: a close before ScopeActive must drop the pre-activation listener.
-    openers.delete(id);
+    const mappedRoot = notedRoots.has(id) ? notedRoots.get(id) : null;
+    // Snapshot the note BEFORE forgetNote. The vote (noted → live focus → history →
+    // last pointerdown, outside the root) runs ONLY on the pre-activation path and
+    // ONLY when a note existed: a WASM mount note that landed after autofocus names
+    // the dying field, and Escape has already cleared lastPointerDown — history
+    // still names the trigger. Without a note there is no restore (history/pointer
+    // must not yank focus on a racing cleanup that never noted).
+    const noted = openers.get(id);
+    forgetNote(id);
     dropPendingEscape(id);
 
     const trap = traps.get(id);
-    if (!trap) return;
-    stopLateInitialWait(trap);
-    traps.delete(id);
-    if (trap.element) trap.element.removeAttribute('data-tm-focus-trap-active');
+    if (trap) {
+        stopLateInitialWait(trap);
+        traps.delete(id);
+        if (trap.element) trap.element.removeAttribute('data-tm-focus-trap-active');
 
-    if (trap.tabHandler && trap.element) {
-        trap.element.removeEventListener('keydown', trap.tabHandler);
-    }
-    if (trap.documentTabHandler) {
-        document.removeEventListener('keydown', trap.documentTabHandler, true);
-    }
-    if (trap.element && trap.focusInHandler) {
-        trap.element.removeEventListener('focusin', trap.focusInHandler);
-    }
-    if (trap.escHandler) {
-        document.removeEventListener('keydown', trap.escHandler);
-    }
-    if (trap.modal) {
-        releaseBackground(id);
-        lockScroll(false);
-        // The trap that remains is now topmost. Re-apply its inert set so a nested dialog that
-        // marked the drawer's own content does not leave that content unreachable.
-        const remaining = Array.from(traps.entries()).filter(([, other]) => other.modal);
-        if (remaining.length > 0) {
-            const [topId, top] = remaining[remaining.length - 1];
-            releaseBackground(topId);
-            markBackgroundInert(top.element, topId);
+        if (trap.tabHandler && trap.element) {
+            trap.element.removeEventListener('keydown', trap.tabHandler);
         }
+        if (trap.documentTabHandler) {
+            document.removeEventListener('keydown', trap.documentTabHandler, true);
+        }
+        if (trap.element && trap.focusInHandler) {
+            trap.element.removeEventListener('focusin', trap.focusInHandler);
+        }
+        if (trap.escHandler) {
+            document.removeEventListener('keydown', trap.escHandler);
+        }
+        if (trap.modal) {
+            releaseBackground(id);
+            lockScroll(false);
+            // The trap that remains is now topmost. Re-apply its inert set so a nested dialog that
+            // marked the drawer's own content does not leave that content unreachable.
+            const remaining = Array.from(traps.entries()).filter(([, other]) => other.modal);
+            if (remaining.length > 0) {
+                const [topId, top] = remaining[remaining.length - 1];
+                releaseBackground(topId);
+                markBackgroundInert(top.element, topId);
+            }
+        }
+
+        const lateRestore = restoreFocus(trap);
+        // A late RestoreFocusTargetId resolve returns a promise: the caller (and through the
+        // interop the owner's OnDeactivated) waits for the settle window instead of racing it.
+        return lateRestore;
     }
 
-    const lateRestore = restoreFocus(trap);
-    // A late RestoreFocusTargetId resolve returns a promise: the caller (and through the
-    // interop the owner's OnDeactivated) waits for the settle window instead of racing it.
-    return lateRestore;
+    // Pre-activation path: restore intent is present only when the 2nd argument was
+    // supplied. Bare deactivate(id) clears the maps above and returns without restore.
+    // A C# ElementReference that Blazor already tore down arrives as null/non-node —
+    // treat it like `true` and use the mapped root (WASM unmount, 1c).
+    if (arguments.length < 2) return;
+    const live = element && element !== true && typeof element.contains === 'function';
+    const root = live ? element : mappedRoot;
+    if (!root) return;
+    // No mount note → no restore. A missing map entry is `undefined`; a note that
+    // captured `null` still unlocks the vote (WASM poisoned-note rescue).
+    if (noted === undefined) return;
+    const opener = resolveOpener(noted, root);
+    // Never added to traps. restoreFocus / scheduleLateRestore run on this pseudo-trap;
+    // deactivate returns the settle promise only on this path (3a). Case (9): do not
+    // force body.focus() when the opener is unrestorable.
+    const pseudo = {
+        element: root,
+        returnTarget: opener,
+        restoreTarget: restoreTarget || null,
+        // Gated overlays stamp aria-modal while promoting. A non-modal surface
+        // closed with RestoreFocus=false must not pull focus into a remaining modal.
+        modal: !(root.getAttribute && root.getAttribute('aria-modal') === 'false'),
+        skipBodyFallback: true,
+    };
+    return restoreFocus(pseudo);
 }
 
 // A ref count, not a stack of snapshots. Two modal traps add the class once and the last one to
@@ -963,12 +1030,7 @@ export function focusIfLost(target, container = null) {
     const region = typeof container === 'string'
         ? (document.getElementById ? document.getElementById(container) : null)
         : container;
-    const active = document.activeElement;
-    const lost = !active
-        || active === document.body
-        || active.isConnected === false
-        || (!!region && typeof region.contains === 'function' && region.contains(active));
-    if (!lost) return false;
+    if (!isFocusLost(document.activeElement, region)) return false;
     return focusOf(element);
 }
 /**
@@ -1003,8 +1065,7 @@ export function restoreTrapFocusIfLost() {
     // removed toast, so the recovery is a no-op (a timer expiry must not move focus).
     if (!exemptFocus || exemptFocus.isConnected) return false;
     exemptFocus = null;
-    const active = document.activeElement;
-    if (active && active !== document.body && active.isConnected !== false) return false;
+    if (!isFocusLost(document.activeElement, null)) return false;
     const modal = Array.from(traps.values()).filter(t => t.modal);
     if (modal.length === 0) return false;
     return focusIntoTrap(modal[modal.length - 1]);
@@ -1076,18 +1137,34 @@ function resolveRestoreByIds(ids, element) {
     return null;
 }
 
+/** Lost-focus predicate shared by restoreFocus, focusIfLost and the pre-activation path.
+ *  Null, body, documentElement, disconnected, or inside `root` counts as lost. */
+function isFocusLost(active, root) {
+    if (!active) return true;
+    if (typeof document !== 'undefined') {
+        if (active === document.body) return true;
+        if (active === document.documentElement) return true;
+    }
+    if (active.isConnected === false) return true;
+    if (root && typeof root.contains === 'function' && root.contains(active)) return true;
+    return false;
+}
+
+/** Layered RestoreFocus=false hand-off: remaining top modal trap, else nothing. */
+function handOffToRemainingModal(trap) {
+    if (!trap?.modal) return;
+    const remaining = Array.from(traps.values()).filter(t => t.modal);
+    if (remaining.length > 0) focusIntoTrap(remaining[remaining.length - 1]);
+}
+
 function restoreFocus(trap) {
     // Focus that already sits on a CONNECTED element outside this surface holds: the app (or the
     // user) decided where it belongs — a modal close used to yank it back to the opener even after
     // the app's OK handler had settled it on its post-close action button. A close only restores
     // while its own surface still holds the focus (the common case — the trap moved it in and the
-    // render that removes the surface has not run yet) or nothing does (focus fell to <body>).
-    const active = document.activeElement;
-    if (active && active !== document.body && active.isConnected !== false
-        && trap.element && typeof trap.element.contains === 'function'
-        && !trap.element.contains(active)) {
-        return;
-    }
+    // render that removes the surface has not run yet) or nothing does (focus fell to <body> /
+    // <html>).
+    if (!isFocusLost(document.activeElement, trap.element)) return;
     // Resolved at deactivation: an explicit false restores nothing; an explicit element wins; then
     // the id recorded on the root; then the opener captured at activation; then body. Every
     // candidate passes restorable() — a disconnected or inside-the-surface target is skipped.
@@ -1101,10 +1178,7 @@ function restoreFocus(trap) {
         // are exactly the layers underneath. Only a MODAL closing trap hands off: a non-modal
         // surface (an inline drawer/sheet) closed with RestoreFocus=false must not pull focus
         // into a modal it was never trapped by.
-        if (trap.modal) {
-            const remaining = Array.from(traps.values()).filter(t => t.modal);
-            if (remaining.length > 0) focusIntoTrap(remaining[remaining.length - 1]);
-        }
+        handOffToRemainingModal(trap);
         return;
     }
 
@@ -1125,6 +1199,9 @@ function restoreFocus(trap) {
     }
 
     if (restorable(trap.returnTarget, trap.element) && focusOf(trap.returnTarget)) return;
+    // Pre-activation (skipBodyFallback): never force body.focus() when the opener is
+    // unrestorable (BF-2.19.2-UPSTREAM-API 6 case 9). Activated close keeps the body fallback.
+    if (trap.skipBodyFallback) return;
     focusOf(document.body);
 }
 
@@ -1162,15 +1239,11 @@ function scheduleLateRestore(trap, ids) {
 
     // Focus that sits on a connected element outside the closing surface is a decision the app
     // (or the user) made during the window — the same rule the synchronous restore guard applies.
-    const focusHeldElsewhere = () => {
-        const current = document.activeElement;
-        return !!current && current !== document.body && current.isConnected !== false
-            && !(trap.element && typeof trap.element.contains === 'function'
-                && trap.element.contains(current));
-    };
+    const focusHeldElsewhere = () => !isFocusLost(document.activeElement, trap.element);
 
     // The window closed without the target: today's fallback (the opener captured at activation,
-    // else <body>) — unless the focus found a live home in the meantime.
+    // else <body>) — unless the focus found a live home in the meantime. Pre-activation never
+    // forces body.focus() (skipBodyFallback).
     const finish = () => {
         if (settled) return;
         if (!focusHeldElsewhere()) {
@@ -1178,7 +1251,7 @@ function scheduleLateRestore(trap, ids) {
                 cancel();
                 return;
             }
-            focusOf(document.body);
+            if (!trap.skipBodyFallback) focusOf(document.body);
         }
         cancel();
     };

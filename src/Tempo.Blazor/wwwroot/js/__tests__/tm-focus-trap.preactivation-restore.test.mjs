@@ -8,10 +8,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    activate, deactivate, noteReturnTarget, __resetForTests,
+    activate, deactivate, ensureLoaded, noteReturnTarget, __resetForTests,
 } from '../tm-focus-trap.js';
 
 test.beforeEach(() => __resetForTests());
+
+function focusable(el) {
+    const original = el.closest.bind(el);
+    el.closest = (selector) => (
+        typeof selector === 'string' && selector.includes('button:not([disabled])')
+            ? el
+            : original(selector));
+    return el;
+}
 
 function element(parent = null) {
     const listeners = new Map();
@@ -112,7 +121,7 @@ function escapeEvent() {
 function notedSurface() {
     const body = element();
     body.focus = () => { body.focusCalls = (body.focusCalls ?? 0) + 1; };
-    const opener = element(body);
+    const opener = focusable(element(body));
     opener.focus = () => { opener.focusCalls++; document.activeElement = opener; };
     const root = element(body);
     const field = element(root);
@@ -122,8 +131,7 @@ function notedSurface() {
     return { body, opener, root, field };
 }
 
-const skipUntilPhase2 = (name, fn) =>
-    test.skip(`${name} (plan 4a211c3f Fáze 1 red; unlock in Fáze 2)`, fn);
+const skipUntilPhase2 = test;
 
 // (1) note → focus inside → deactivate(id, element) before activate restores the opener.
 skipUntilPhase2('pre-activation: focus on an input inside the root restores the noted opener', () => {
@@ -382,6 +390,41 @@ skipUntilPhase2('pre-activation: focus on document.documentElement counts as los
     assert.equal(opener.focusCalls, 1,
         'isFocusLost treats document.documentElement like body — pre-activation restore must run');
     assert.equal(document.activeElement, opener);
+});
+
+// WASM: the mount note can land after autofocus (poisoned opener) and Escape
+// clears lastPointerDown. Focus-history still names the trigger.
+skipUntilPhase2('pre-activation: a poisoned note is rescued by focus-history outside the root', () => {
+    const { opener, root, field } = notedSurface();
+    ensureLoaded();
+    document.activeElement = opener;
+    document.dispatch('focusin', { target: opener });
+    document.activeElement = field;
+    noteReturnTarget('scope', null, root);
+    document.dispatch('keydown', { key: 'Escape' });
+
+    deactivate('scope', true);
+
+    assert.equal(opener.focusCalls, 1,
+        'a note that named the autofocused field must still restore the outside history opener');
+    assert.equal(document.activeElement, opener);
+});
+
+// Without a mount note, history/pointer must not yank focus — the vote is
+// the WASM poisoned-note rescue, gated on openers.has.
+skipUntilPhase2('pre-activation: without a note, deactivate(id, root) with focus lost does not restore', () => {
+    const { opener, root, field, body } = notedSurface();
+    ensureLoaded();
+    document.activeElement = opener;
+    document.dispatch('focusin', { target: opener });
+    document.activeElement = field;
+    document.activeElement = body;
+
+    deactivate('scope', root);
+
+    assert.equal(opener.focusCalls, 0,
+        'history/pointer must not restore when no mount note existed');
+    assert.equal(document.activeElement, body);
 });
 
 skipUntilPhase2('activated: focus on document.documentElement counts as lost and is restored', () => {

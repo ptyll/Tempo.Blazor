@@ -299,11 +299,11 @@
                  data-testid="layered-restore-row"
                  tabindex="-1">
                 <span class="text-sm text-slate-700 dark:text-slate-300">@Loc["TmDemo_LayeredRow"]</span>
-                <TmContextMenu TriggerAriaLabel="@Loc["TmDemo_LayeredRowMenuLabel"]">
+                <TmContextMenu AsChild>
                     <Trigger>
-                        <TmButton Variant="ButtonVariant.Secondary" Size="ButtonSize.Sm" data-testid="layered-row-menu">
+                        <ContextMenuAsChildTrigger TestId="layered-row-menu">
                             @Loc["TmDemo_LayeredRowMenuLabel"]
-                        </TmButton>
+                        </ContextMenuAsChildTrigger>
                     </Trigger>
                     <ChildContent>
                         <TmContextMenuItem Label="@Loc["TmDemo_LayeredRowEdit"]" Icon="edit" OnClick="OpenLayeredRowDialog" data-testid="layered-row-edit" />
@@ -628,6 +628,13 @@
                class="tm-input"
                placeholder="@Loc["TmDemo_FocusRestoreFieldName"]" />
     </TmFormField>
+    <div class="mt-3">
+        <TmButton Variant="ButtonVariant.Secondary"
+                  data-testid="close-preactivation-restore-programmatic"
+                  OnClick="() => _showPreactivationRestoreModal = false">
+            @Loc["TmDemo_ClosePreactivationRestoreProgrammatic"]
+        </TmButton>
+    </div>
 </TmModal>
 <TmDialog Show="_showNestedConfirm"
           Type="DialogType.Confirm"

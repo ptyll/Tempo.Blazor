@@ -24,6 +24,8 @@ internal sealed class FocusTrap : IAsyncDisposable
 
     private readonly string _id = Guid.NewGuid().ToString("N");
     private readonly LazyJsModule _lazy;
+    private ElementReference _element;
+    private ElementReference? _restoreTarget;
     private bool _active;
     private bool _noted;
     private bool _pendingEscape;
@@ -32,8 +34,24 @@ internal sealed class FocusTrap : IAsyncDisposable
     public FocusTrap(IJSRuntime js)
     {
         // An import that outlived the owner is deactivated, then released — a trap that attached
-        // before a racing dispose flipped the flag must never leak.
-        _lazy = new LazyJsModule(js, ModulePath, async module => await module.InvokeVoidAsync("deactivate", _id));
+        // before a racing dispose flipped the flag must never leak. Pass the mapped root (`true`
+        // when `_element` is gone) so a pre-activation close can still restore (1c).
+        _lazy = new LazyJsModule(js, ModulePath, LateImportDeactivateAsync);
+    }
+
+    private async Task LateImportDeactivateAsync(IJSObjectReference module)
+    {
+        try
+        {
+            var (root, restore) = DeactivateRestorePair();
+            if (restore is { } target)
+                await module.InvokeVoidAsync("deactivate", _id, root, target);
+            else
+                await module.InvokeVoidAsync("deactivate", _id, root);
+        }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
+        catch (OperationCanceledException) { }
     }
 
     /// <summary>
@@ -49,6 +67,8 @@ internal sealed class FocusTrap : IAsyncDisposable
         bool modal = true,
         ElementReference? initialTarget = null) where T : class
     {
+        _element = element;
+        _restoreTarget = restoreTarget;
         var activated = await _lazy.TryInvokeVoidAsync(
             "activate", element, _id, escapeHandler, closeOnEscape, restoreTarget, modal, initialTarget);
         if (activated)
@@ -81,22 +101,38 @@ internal sealed class FocusTrap : IAsyncDisposable
     /// interop message on Blazor Server). A note sent but never activated is forgotten on close
     /// and dispose, so a cancelled open never leaks into the next one. When
     /// <paramref name="escapeHandler"/> is supplied, the same JS call arms pending Escape
-    /// (<c>noteReturnTarget(id, handler)</c>) so a second Server RTT is not spent in the
-    /// pre-activation window.
+    /// (<c>noteReturnTarget(id, handler, element)</c>) so a second Server RTT is not spent in the
+    /// pre-activation window. <paramref name="element"/> is the trap root (1c); a missing id is
+    /// omitted and <c>deactivate(id, true)</c> later uses the mapped root.
     /// </summary>
-    public async Task NoteReturnTargetAsync(object? escapeHandler = null)
+    public async Task NoteReturnTargetAsync(object? escapeHandler = null, ElementReference? element = null)
     {
         if (_disposed) return;
         _noted = true;
         if (escapeHandler is not null) _pendingEscape = true;
-        // One JS call: the opener note and the pending Escape listener. A second interop
-        // would be another Server RTT in the pre-activation window.
-        await _lazy.TryInvokeVoidAsync("noteReturnTarget", _id, escapeHandler);
+        // Mount notes run before @ref is assigned. An empty ElementReference must not
+        // overwrite a root BindScope already stored from the first paint (WASM race).
+        if (element is { } el && HasElementId(el)) _element = el;
+        // One JS call: the opener note, the pending Escape listener, and the mapped root.
+        // A second interop would be another Server RTT in the pre-activation window.
+        await _lazy.TryInvokeVoidAsync("noteReturnTarget", _id, escapeHandler, NoteElementArg(element));
         // A close that raced the mount note must drop a listener that landed after deactivate.
+        // Bare deactivate(id) — no 2nd arg — never restores (test 8 / skip (a)).
         if (escapeHandler is not null && (_disposed || !_pendingEscape))
         {
             await _lazy.TryInvokeVoidAsync("deactivate", _id);
         }
+    }
+
+    /// <summary>
+    /// Records the live scope root and optional <c>RestoreFocusTarget</c> so dispose / deactivate
+    /// can forward them after the first render assigned the <c>@ref</c>.
+    /// </summary>
+    public void BindScope(ElementReference element, ElementReference? restoreTarget = null)
+    {
+        if (HasElementId(element)) _element = element;
+        if (HasElementId(restoreTarget)) _restoreTarget = restoreTarget;
+        else if (restoreTarget is null) _restoreTarget = null;
     }
 
     /// <summary>
@@ -137,8 +173,28 @@ internal sealed class FocusTrap : IAsyncDisposable
         _noted = false;
         _pendingEscape = false;
         if (!_lazy.IsImported) return;
-        await _lazy.TryInvokeVoidAsync("deactivate", _id);
+        var (root, restore) = DeactivateRestorePair();
+        if (restore is { } target)
+            await _lazy.TryInvokeVoidAsync("deactivate", _id, root, target);
+        else
+            await _lazy.TryInvokeVoidAsync("deactivate", _id, root);
     }
+
+    /// <summary>
+    /// Restore-intent pair: root (or <c>true</c> when the ElementReference is gone) and
+    /// <c>RestoreFocusTarget</c> only when set. Bare <c>deactivate(id)</c> is the racing cleanup.
+    /// </summary>
+    private (object Root, ElementReference? Restore) DeactivateRestorePair()
+    {
+        var root = HasElementId(_element) ? (object)_element : true;
+        return (root, HasElementId(_restoreTarget) ? _restoreTarget : null);
+    }
+
+    private static object? NoteElementArg(ElementReference? element)
+        => element is { } el && HasElementId(el) ? el : null;
+
+    private static bool HasElementId(ElementReference? element)
+        => element is { } el && !string.IsNullOrEmpty(el.Id);
 
     private static async Task FallbackFocusAsync(ElementReference element)
     {

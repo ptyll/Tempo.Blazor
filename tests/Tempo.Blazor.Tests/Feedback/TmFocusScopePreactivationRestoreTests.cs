@@ -40,7 +40,7 @@ public class TmFocusScopePreactivationRestoreTests : LocalizationTestBase
             "the second argument is TmFocusScope._element (the trap root still in the close batch)");
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void TmFocusScope_NoteOpenerOnMount_DisposeBeforeActivate_SendsDeactivateWithElement()
     {
         var deactivate = default(JSRuntimeInvocationHandler)!;
@@ -59,7 +59,7 @@ public class TmFocusScopePreactivationRestoreTests : LocalizationTestBase
         AssertDeactivateReceivedRoot(deactivate);
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void TmFocusScope_ActivatedClose_StillSendsDeactivateWithElement()
     {
         SetupTrap(out var deactivate);
@@ -96,7 +96,7 @@ public class TmFocusScopePreactivationRestoreTests : LocalizationTestBase
             "BF-2.19.2-UPSTREAM-API 5a: OnDeactivated is not raised when the trap never activated");
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void TmModal_CloseBeforePromote_SendsDeactivateWithElement()
     {
         var top = JSInterop.SetupModule(TopLayerModule);
@@ -123,7 +123,7 @@ public class TmFocusScopePreactivationRestoreTests : LocalizationTestBase
             "BF-2.19.2-UPSTREAM-API 5a: OnFocusRestored is not raised when the trap never activated");
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void TmDialog_CloseBeforePromote_SendsDeactivateWithElement()
     {
         var top = JSInterop.SetupModule(TopLayerModule);
@@ -147,7 +147,7 @@ public class TmFocusScopePreactivationRestoreTests : LocalizationTestBase
         AssertDeactivateReceivedRoot(deactivate);
     }
 
-    [Fact(Skip = SkipUntilPhase2)]
+    [Fact]
     public void TmDrawer_ModalCloseBeforePromote_SendsDeactivateWithElement()
     {
         var top = JSInterop.SetupModule(TopLayerModule);

@@ -399,6 +399,7 @@
   "TmDemo_OpenPreactivationRestoreModal": "Otevřít během promote",
   "TmDemo_PreactivationRestoreModalTitle": "Nový projekt (před aktivací)",
   "TmDemo_PreactivationRestoreBody": "Toto pole už drží fokus, zatímco past je stále gated. Zavřete Escape nebo × a fokus se vrátí na opener.",
+  "TmDemo_ClosePreactivationRestoreProgrammatic": "Zavřít bez čekání",
   "TmDemo_FocusRestoreModalTitle": "Nový projekt",
   "TmDemo_OpenRestoreModal": "Otevřít formulářové modální okno",
   "TmDemo_RestorePostAction": "Akce po zavření",

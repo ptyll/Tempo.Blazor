@@ -39,8 +39,10 @@ public class TmModalFocusRestoreTests : LocalizationTestBase
         cut.WaitForAssertion(() => trap.Invocations
             .Should().Contain(i => i.Identifier == "activate"));
 
-        note.Invocations["noteReturnTarget"].Should().HaveCount(1,
-            "the gated scope notes the opener once per open — at its MOUNT parameter-set phase, before the overlay renders");
+        note.Invocations["noteReturnTarget"].Should().HaveCountGreaterThanOrEqualTo(1,
+            "the gated scope notes the opener at its MOUNT parameter-set phase, before the overlay renders");
+        note.Invocations["noteReturnTarget"].Should().HaveCountLessThanOrEqualTo(2,
+            "a follow-up note after first paint only fills the mapped root — it must not keep noting");
         var identifiers = trap.Invocations.Select(i => i.Identifier).ToList();
         identifiers.IndexOf("noteReturnTarget").Should().BeLessThan(identifiers.IndexOf("activate"),
             "the note must precede the activation — it names the pre-render opener the late capture can no longer see");
@@ -99,8 +101,10 @@ public class TmModalFocusRestoreTests : LocalizationTestBase
         cut.WaitForAssertion(() => trap.Invocations
             .Should().Contain(i => i.Identifier == "activate"));
 
-        note.Invocations["noteReturnTarget"].Should().HaveCount(1,
+        note.Invocations["noteReturnTarget"].Should().HaveCountGreaterThanOrEqualTo(1,
             "a dialog's scope notes its opener before the overlay renders");
+        note.Invocations["noteReturnTarget"].Should().HaveCountLessThanOrEqualTo(2,
+            "a follow-up note after first paint only fills the mapped root");
         var identifiers = trap.Invocations.Select(i => i.Identifier).ToList();
         identifiers.IndexOf("noteReturnTarget").Should().BeLessThan(identifiers.IndexOf("activate"));
     }
@@ -123,11 +127,14 @@ public class TmModalFocusRestoreTests : LocalizationTestBase
         cut.WaitForAssertion(() => trap.Invocations
             .Should().Contain(i => i.Identifier == "activate"));
 
+        var notesAtActivate = trap.Invocations.Count(i => i.Identifier == "noteReturnTarget");
+        notesAtActivate.Should().BeGreaterThanOrEqualTo(1);
+
         cut.InvokeAsync(async () => await cut.Instance.SetParametersAsync(
             ParameterView.FromDictionary(new Dictionary<string, object> { [nameof(TmModal.Show)] = false })));
         cut.WaitForAssertion(() => deactivate.Invocations["deactivate"].Should().HaveCount(1));
 
-        trap.Invocations.Count(i => i.Identifier == "noteReturnTarget").Should().Be(1,
+        trap.Invocations.Count(i => i.Identifier == "noteReturnTarget").Should().Be(notesAtActivate,
             "only the open notes an opener — the close must not overwrite it");
     }
 }
