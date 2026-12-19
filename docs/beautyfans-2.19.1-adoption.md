@@ -153,6 +153,7 @@ kořen dialogu má `aria-labelledby`, **ne** `aria-label`. Tempo E2E
 - Overlay kontrakt: [overlays.md](overlays.md), [focus-scope-migration.md](focus-scope-migration.md)
 - CHANGELOG 2.19.1: [CHANGELOG.md](../CHANGELOG.md)
 - Analog 2.19.0: [beautyfans-2.19-adoption.md](beautyfans-2.19-adoption.md)
+- Patch 2.19.2 (pre-activation restore): [beautyfans-2.19.2-adoption.md](beautyfans-2.19.2-adoption.md)
 - Decisions: `FOCUS-TRAP-ROOT-TAB-WRAP`, `OVERLAY-BUSY-CONTRACT` (2c beze změny restore),
   `DRAWER-SCROLL-REGION-NAME`, `BF-2.19.1-UPSTREAM-API`
 - Tempo commity: `362094aa` (F1), `67460603` (F2 trap-root wrap), `0f3cc52f` (F3 region name)

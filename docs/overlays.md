@@ -59,13 +59,16 @@ focus when `RestoreFocus` is true). It still fires when `RestoreFocus` is `false
 focus from this callback. It is **not**
 raised when the trap never activated — for example the overlay closed before promote
 flipped `ScopeActive`. A scope closed before activation still restores focus silently
-(2.19.2, `BF-2.19.2-UPSTREAM-API` 5a); only `OnDeactivated` / `OnFocusRestored`
-are not raised. Focus on `<html>` (`document.documentElement`) now counts as
-lost on every close (2.19.2). Escape is the trap's document listener, not `overlay.js`. A gated
+(2.19.2, `FOCUS-TRAP-PREACTIVATION-RESTORE`, `BF-2.19.2-UPSTREAM-API` 5a):
+`deactivate(id, element, restoreTarget)` restores `RestoreFocusTarget` /
+`RestoreFocusTargetId` / the noted opener even though `traps.get(id)` is missing;
+only `OnDeactivated` / `OnFocusRestored` are not raised. Bare `deactivate(id)`
+(racing cleanup) still restores nothing. Focus on `<html>` (`document.documentElement`)
+now counts as lost on every close (2.19.2, shared `isFocusLost`). Escape is the trap's document listener, not `overlay.js`. A gated
 owner (`NoteOpenerOnMount` + `CloseOnEscape`) arms a **pending** document listener in
-the same JS call as the mount note (`noteReturnTarget(id, handler)`) so Escape is not
+the same JS call as the mount note (`noteReturnTarget(id, handler, element)`) so Escape is not
 lost during the Server ≥2 RTT before `ScopeActive` / `activate()`; `activate(id)` and
-`deactivate(id)` consume it. That is every gated owner (TmDialog, TmModal, TmDrawer,
+`deactivate(id, element)` consume it. That is every gated owner (TmDialog, TmModal, TmDrawer,
 TmLightbox, TmCommandPalette, TmKeyboardShortcutsHelp). A later pending outranks an
 active non-modal trap. `TmDialog`
 and `TmModal` raise `ShowChanged(false)` only on dismissal (× / overlay / Escape / Cancel /
@@ -76,9 +79,12 @@ because the container is `pointer-events: none` and the panel is `pointer-events
 a fullscreen presentation has no dimmed backdrop (overlay `padding: 0`, panel fills the
 viewport).
 
-### Focus restore across layers (2.17.0, §13)
+### Focus restore across layers (2.17.0, §13; pre-activation 2.19.2)
 
-Two layered-close behaviours live in `tm-focus-trap.js` `restoreFocus`/`deactivate`:
+Two layered-close behaviours live in `tm-focus-trap.js` `restoreFocus`/`deactivate`.
+They apply on the **activated** path and on a **pre-activation** close
+(`FOCUS-TRAP-PREACTIVATION-RESTORE`, 2.19.2) — `deactivate(id, element)` builds a
+never-registered pseudo-trap and reuses the same helpers:
 
 - **Nested `RestoreFocus=false`.** A *modal* layer closed with `RestoreFocus=false` over a
   modal (or a modal drawer) no longer strands focus on `<body>` (or on a dying element):
@@ -88,6 +94,7 @@ Two layered-close behaviours live in `tm-focus-trap.js` `restoreFocus`/`deactiva
   keeps the old "nothing" behaviour even over a modal. A focus the app placed on a live
   element outside the closing layer is never stolen (the same rule the plain restore
   guard applies), and a close with no modal underneath keeps the old "nothing" behaviour.
+  The hand-off is one helper used by both the activated and the pre-activation path (4a).
 - **Late `RestoreFocusTargetId`.** The value is HTML **IDREFS** (ASCII whitespace
   split `/[ \t\n\f\r]+/` then `filter(Boolean)` — no trim; 2.19.0 additive semantic
   of the existing `string?`). Per id the module tries `getElementById` then
@@ -100,9 +107,11 @@ Two layered-close behaviours live in `tm-focus-trap.js` `restoreFocus`/`deactiva
   ~2 animation frames, never longer than ~100 ms — no unbounded polling; **not**
   BeautyFans `refocusUntilSettled` ~2 s). A target that appears wins over the opener;
   otherwise the opener → body fallback applies. The late resolve never steals a focus
-  that moved to a live element during the window, and `deactivate()` returns the settle
-  promise, so `OnFocusRestored` / `OnDeactivated` fire only after the (late) restore
-  completed. A former single-id that contained a space is now a list.
+  that moved to a live element during the window. On the **activated** path
+  `deactivate()` returns the settle promise, so `OnFocusRestored` / `OnDeactivated`
+  fire only after the (late) restore completed. On the **pre-activation** path
+  `deactivate` also returns `scheduleLateRestore` (3a), but those callbacks stay
+  silent (5a). A former single-id that contained a space is now a list.
 
 Tab wrap is a **document-capture** listener (`FOCUS-TRAP-TAB-DOCUMENT-CAPTURE`, 2.19.0)
 so Tab with focus on `<body>` (or any node outside every active trap) still cycles into

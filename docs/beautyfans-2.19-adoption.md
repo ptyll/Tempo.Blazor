@@ -224,3 +224,4 @@ Aditivní (byte-identical při defaultu): `Busy=false`, `ShowChanged` (dismissal
 - CHANGELOG 2.19.0: [CHANGELOG.md](../CHANGELOG.md)
 - Analog 2.17: [beautyfans-2.17-adoption.md](beautyfans-2.17-adoption.md)
 - Patch 2.19.1 (trap-root Tab + HeaderContent scroll region): [beautyfans-2.19.1-adoption.md](beautyfans-2.19.1-adoption.md)
+- Patch 2.19.2 (pre-activation restore): [beautyfans-2.19.2-adoption.md](beautyfans-2.19.2-adoption.md)

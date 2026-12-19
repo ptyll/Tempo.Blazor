@@ -154,7 +154,7 @@
       "name": "RestoreFocusTargetId",
       "type": "string?",
       "isRequired": false,
-      "description": "HTML IDREFS of the restore target(s). Split on ASCII whitespace; per id the module tries getElementById then [data-tm-id], skips missing / disconnected / inside-the-drawer / disabled, and the first live id wins. A missing target is re-resolved once inside a bounded settle window (~2 frames / 100 ms). A space in a former single-id value is now a list (2.19.0). Same skip rules as RestoreFocusTarget."
+      "description": "HTML IDREFS of the restore target(s). Split on ASCII whitespace; per id the module tries getElementById then [data-tm-id], skips missing / disconnected / inside-the-drawer / disabled, and the first live id wins. A missing target is re-resolved once inside a bounded settle window (~2 frames / 100 ms). Honoured on a close before activate() (2.19.2). A space in a former single-id value is now a list (2.19.0). Same skip rules as RestoreFocusTarget."
     },
     {
       "name": "RestoreFocus",
@@ -179,7 +179,7 @@
       "name": "OnFocusRestored",
       "type": "EventCallback",
       "isRequired": false,
-      "description": "Raised once after the drawer closes, after the focus trap has deactivated (and restored focus when RestoreFocus is true). Still raised when RestoreFocus is false, so a host that owns restore can place focus from this callback (parity with TmModal / TmDialog). Not raised when the trap never activated (for example the overlay closed before promote completed). Additive (2.19.0)."
+      "description": "Raised once after the drawer closes, after the focus trap has deactivated (and restored focus when RestoreFocus is true). Still raised when RestoreFocus is false, so a host that owns restore can place focus from this callback (parity with TmModal / TmDialog). Not raised when the trap never activated (for example the overlay closed before promote completed); that close still restores focus silently (2.19.2). Additive (2.19.0)."
     },
     {
       "name": "InitialFocusSelector",

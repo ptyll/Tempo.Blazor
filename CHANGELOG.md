@@ -1,5 +1,49 @@
 # Changelog
 
+## 2.19.2 - Unreleased
+
+> Overlay a11y patch on 2.19.1: a gated overlay closed before the focus trap activates restores focus (Escape / × / overlay / swipe / programmatic). **No new public C# API.** Decision `BF-2.19.2-UPSTREAM-API`. BeautyFans: [docs/beautyfans-2.19.2-adoption.md](docs/beautyfans-2.19.2-adoption.md).
+
+### Fixed – overlay close before trap activate restores focus (2.19.2)
+
+- `tm-focus-trap.js` `deactivate(id, element, restoreTarget)` now restores when the trap under `id` never activated (`FOCUS-TRAP-PREACTIVATION-RESTORE`, `BF-2.19.2-UPSTREAM-API` 1c / 2 / 3a / 4a / 5a / 6). The root is the optional 3rd argument of `noteReturnTarget` (lifetime == openers). Bare `deactivate(id)` stays a no-restore racing cleanup and clears the map. `FocusTrap.DeactivateAsync` / `DisposeAsync` pass the scope root (or `true` when the `ElementReference` is gone).
+- Every close path in the promote window: pending Escape, ×, overlay click, swipe, programmatic `Show=false` / `IsOpen=false`, parent dispose. Precedence: `RestoreFocusTarget` → `RestoreFocusTargetId` IDREFS → opener, each through `restorable()`. Layered `RestoreFocus=false` still hands focus to the remaining top modal trap (shared helper, 4a). `scheduleLateRestore` runs on the pre-activation path only.
+- **`OnDeactivated` / `OnFocusRestored` stay silent** when the trap never activated (5a). Restore is silent; firing the callbacks (5b) is rejected (revisit in a minor).
+- **`<html>` (`document.documentElement`) counts as lost** on every close — shared `isFocusLost` (`null` / `<body>` / `<html>` / disconnected / inside the closing root). Never force `body.focus()` when the opener is unrestorable.
+- Demo: `/modal-dialog` `open-preactivation-restore-modal`. Guards: node `tm-focus-trap.preactivation-restore.test.mjs`; bUnit `TmFocusScopePreactivationRestoreTests` (`TmFocusScope_NoteOpenerOnMount_DisposeBeforeActivate_SendsDeactivateWithElement`, `TmModal_CloseBeforePromote_SendsDeactivateWithElement`, `TmDialog_CloseBeforePromote_SendsDeactivateWithElement`, `TmDrawer_ModalCloseBeforePromote_SendsDeactivateWithElement`, `TmFocusScope_NeverActivated_DoesNotRaiseOnDeactivated`) and `TmFocusRestoredTests.TmModal_NeverActivated_DoesNotRaiseOnFocusRestored`; E2E `ModalPreactivationRestoreWasmE2ETests` / `ModalPreactivationRestoreServerE2ETests` / `ModalPreactivationRestoreAutoE2ETests` (`EscapeDuringPromote_RestoresFocusToOpener_1440`, `CloseButtonDuringPromote_RestoresFocusToOpener_1440`, `OverlayDuringPromote_RestoresFocusToOpener_1440`, `ProgrammaticDuringPromote_RestoresFocusToOpener_1440`, `RestoreFocusTargetIdDuringPromote_1440`, `LayeredRestoreFocusFalseDuringPromote_1440`). Docs: [docs/overlays.md](docs/overlays.md), [docs/focus-scope-migration.md](docs/focus-scope-migration.md), [docs/beautyfans-2.19.2-adoption.md](docs/beautyfans-2.19.2-adoption.md).
+
+### Breaking / Migration – pre-activation close restores focus (2.19.2)
+
+- **Before:** a gated overlay (`NoteOpenerOnMount` + `PromotedScopeGate`) closed before `activate()` dropped the noted opener and left focus on `<body>` (or `<html>`). Hosts restored themselves (BeautyFans `dom.js` `focusIfFocusLost`).
+- **After:** the same close restores `RestoreFocusTarget` / `RestoreFocusTargetId` / opener. `RestoreFocus=false` still vetoes opener restore (layered hand-off unchanged). `OnFocusRestored` is still not raised when the trap never activated. A host that restored itself on every close must not double-focus: drop the shim when `RestoreFocus` stays true; keep a host restore only while `RestoreFocus=false` (callbacks stay silent on the pre-activation path).
+
+```razor
+<!-- Before — Tempo 2.19.1 left focus on <body> if the overlay closed
+     during the promote RTT. Hosts snapshotted ReturnFocusId and
+     refocused from OnAfterRenderAsync. -->
+<TmModal Show="@Show" RestoreFocusTargetId="@ReturnFocusId" OnClose="Close">
+    …
+</TmModal>
+
+<!-- After — same markup. Escape / × / overlay / Show=false before
+     activate() restore ReturnFocusId / the opener. Delete the host
+     focusIfFocusLost shim when RestoreFocus stays true. -->
+<TmModal Show="@Show" RestoreFocusTargetId="@ReturnFocusId" OnClose="Close">
+    …
+</TmModal>
+```
+
+```razor
+<!-- RestoreFocus=false still owns restore. OnFocusRestored does not
+     fire when the trap never activated (5a), so a host restore on the
+     closed render must stay for the pre-activation path. -->
+<TmModal Show="@Show" RestoreFocus="false" RestoreFocusTargetId="@ReturnFocusId">
+    …
+</TmModal>
+```
+
+No new parameter. Selectors and the 2.19.1 trap-root wrap / named overflow region are unchanged. `<html>` as `document.activeElement` now restores like `<body>`.
+
 ## 2.19.1 - 2026-12-17
 
 > Overlay a11y patch on 2.19.0: Tab/Shift+Tab from the trap root, and an overflowing overlay body takes the name the host already put on the dialog. **No new public or JS-module API.** Decision `BF-2.19.1-UPSTREAM-API`. BeautyFans: [docs/beautyfans-2.19.1-adoption.md](docs/beautyfans-2.19.1-adoption.md).

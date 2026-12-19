@@ -10,11 +10,13 @@ Wrap content in it and it traps Tab and Shift+Tab inside (document-capture since
 so Tab still wraps when focus has fallen to `<body>`; trap-root wrap since 2.19.1,
 so Tab/Shift+Tab from `.tm-focus-scope[tabindex=-1]` itself — including after Busy
 parked it — move to the first/last stop instead of leaving to `<body>`), moves initial focus in on activation,
-restores focus on deactivation, and marks the background `inert` while it is modal. Only the
+restores focus on deactivation (including a gated close **before** `activate()`, 2.19.2),
+and marks the background `inert` while it is modal. Only the
 innermost active scope handles Tab, and only the topmost one handles Escape. A gated
 owner that notes the opener on mount (`NoteOpenerOnMount`) and closes on Escape also
-arms a pending document listener in that same JS call (`noteReturnTarget(id, handler)`),
-so Escape is not lost during the Server RTT before `Active` / `activate()`. A later
+arms a pending document listener in that same JS call (`noteReturnTarget(id, handler, element)`),
+so Escape is not lost during the Server RTT before `Active` / `activate()`, and a close
+in that window still restores (`FOCUS-TRAP-PREACTIVATION-RESTORE`). A later
 pending outranks an active non-modal trap (an inline drawer under a promoting modal).
 
 ```razor
@@ -37,7 +39,8 @@ candidates, first survivor outside the surface wins: the owner's note (`noteRetu
 from the scope's FIRST parameter-set phase — the mount render, before any content child can
 autofocus — when the owner wires the scope's `NoteOpenerOnMount`, which every gated owner
 (TmModal, TmDialog, TmDrawer, TmLightbox, TmCommandPalette, TmKeyboardShortcutsHelp,
-TmGanttImportDialog) does), the activation-time `document.activeElement`, the most recent focus
+TmGanttImportDialog) does; the optional 3rd argument registers the scope root so a
+close before `activate()` can still restore), the activation-time `document.activeElement`, the most recent focus
 history entry outside the surface (which rescues a KEYBOARD-opened surface — nothing was ever
 pressed), and the last document-level pointerdown — the element the user actually engaged, still
 counted only within ~2 s and cleared by any non-modifier keydown, which rescues the
@@ -48,11 +51,12 @@ module with the scope's `ensureLoaded` path on their first render while still cl
 FIRST open of a browser session opens with the same opener evidence every later one has. The
 remaining `<body>` fallback is the honest one: no candidate outside the surface existed (for
 example the opener was removed from the DOM while the surface was open). Deactivation restores
-only while the surface still holds the focus (or the focus fell to `<body>`): a focus the app
+only while the surface still holds the focus (or the focus fell to `<body>` / `<html>`): a focus the app
 placed on a live element outside is never stolen — and because the open modal holds the page
 `inert`, an app focus issued BEFORE the close render is dropped by the browser itself; settle the
 post-close focus AFTER the overlay is gone (the page's `OnAfterRenderAsync`, not a
-`requestAnimationFrame`).
+`requestAnimationFrame`). A gated owner closed before `Active` still restores (2.19.2);
+`OnDeactivated` / `OnFocusRestored` stay silent on that path.
 
 A backdrop belongs inside the scope root, and it carries `data-tm-backdrop`. The module inerts every
 sibling it walks, so a backdrop left outside the root is inert and swallows the click that should
@@ -75,10 +79,11 @@ trap (JS `deactivate`) first and only then raises the callback — a host that u
 `OnDeactivated` and still found focus on the dying surface was racing the old order.
 `TmDialog` / `TmModal` expose the same moment as additive `OnFocusRestored` (2.17.0);
 `TmDrawer` gained the same callback in 2.19.0 (default `RestoreFocus=true`). The
-callback is skipped when the trap never activated (close before `Active`).
+callback is skipped when the trap never activated (close before `Active`) — restore
+on that path is silent (`FOCUS-TRAP-PREACTIVATION-RESTORE` 5a).
 
-**Layered closes (2.17.0, §13).** Two more restore behaviours live in the module's
-`restoreFocus`/`deactivate`:
+**Layered closes (2.17.0, §13; pre-activation 2.19.2).** Two more restore behaviours live in the module's
+`restoreFocus`/`deactivate` and apply before `activate()` as well:
 
 - A *modal* close with `RestoreFocus=false` (the scope renders `data-restore-focus="false"`) over
   another modal hands focus to the **remaining top modal trap** — its last-focused element, else

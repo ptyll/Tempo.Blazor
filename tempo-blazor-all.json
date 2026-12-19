@@ -17449,7 +17449,7 @@
               "name": "OnFocusRestored",
               "type": "EventCallback",
               "isRequired": false,
-              "description": "Raised once after the dialog closes, after the focus trap has deactivated and restored focus. Not raised when the trap never activated (for example the overlay closed before promote completed)."
+              "description": "Raised once after the dialog closes, after the focus trap has deactivated and restored focus. Not raised when the trap never activated (for example the overlay closed before promote completed); that close still restores focus silently (2.19.2)."
             },
             {
               "name": "OnPromptResult",
@@ -17490,7 +17490,7 @@
               "name": "RestoreFocusTargetId",
               "type": "string?",
               "isRequired": false,
-              "description": "HTML IDREFS of the restore target(s) rendered outside the dialog. Split on ASCII whitespace; per id the module tries getElementById then [data-tm-id], skips missing / disconnected / inside-the-dialog / disabled, and the first live id wins. A missing target is re-resolved once inside a bounded settle window (~2 frames / 100 ms) and wins over the opener; otherwise the opener fallback applies. A space in a former single-id value is now a list (2.19.0)."
+              "description": "HTML IDREFS of the restore target(s) rendered outside the dialog. Split on ASCII whitespace; per id the module tries getElementById then [data-tm-id], skips missing / disconnected / inside-the-dialog / disabled, and the first live id wins. A missing target is re-resolved once inside a bounded settle window (~2 frames / 100 ms) and wins over the opener; otherwise the opener fallback applies. Honoured on a close before activate() (2.19.2). A space in a former single-id value is now a list (2.19.0)."
             },
             {
               "name": "Show",
@@ -17563,7 +17563,7 @@
           "kind": "Component",
           "category": "Feedback",
           "namespace": "Tempo.Blazor.Components.Feedback",
-          "description": "Public focus-trap primitive. Wraps arbitrary content, cycles Tab and Shift+Tab inside it, moves initial focus in on activation, restores focus on deactivation, and marks the background inert while modal. Only the innermost active scope handles Tab and only the topmost handles Escape. A canvas editor passes RestoreFocusTarget so focus returns to the canvas instead of the trigger.",
+          "description": "Public focus-trap primitive. Wraps arbitrary content, cycles Tab and Shift+Tab inside it, moves initial focus in on activation, restores focus on deactivation (including a gated close before activate, 2.19.2), and marks the background inert while modal. Only the innermost active scope handles Tab and only the topmost handles Escape. A canvas editor passes RestoreFocusTarget so focus returns to the canvas instead of the trigger.",
           "packageId": "Tempo.Blazor",
           "sourcePath": "src/Tempo.Blazor/Components/Feedback/TmFocusScope.razor",
           "documentationStatus": "merged",
@@ -17661,14 +17661,14 @@
               "name": "NoteOpenerOnMount",
               "type": "bool",
               "isRequired": false,
-              "description": "Advanced: set when the scope's Active flips true only after its content has mounted (e.g. behind a promote/gate), so the opener is noted before content autofocus. The note is sent once per open — the module keeps the first note of an open.",
+              "description": "Advanced: set when the scope's Active flips true only after its content has mounted (e.g. behind a promote/gate), so the opener is noted before content autofocus. The note is sent once per open — the module keeps the first note of an open. A close before Active still restores that opener (2.19.2).",
               "default": "false"
             },
             {
               "name": "OnDeactivated",
               "type": "EventCallback",
               "isRequired": false,
-              "description": "Raised after the trap deactivates and focus has been restored. On unmount this waits until tm-focus-trap has finished restoring (JS deactivate). Not raised when the trap never activated."
+              "description": "Raised after the trap deactivates and focus has been restored. On unmount this waits until tm-focus-trap has finished restoring (JS deactivate). Not raised when the trap never activated (a gated close still restores focus silently)."
             },
             {
               "name": "OnEscape",
@@ -17681,7 +17681,7 @@
               "type": "bool",
               "isRequired": false,
               "default": "true",
-              "description": "Whether deactivation restores focus. False leaves focus where the close action put it."
+              "description": "Whether deactivation restores focus. False leaves focus where the close action put it (a modal close over another modal still hands focus to the remaining trap). Applies before activate() as well (2.19.2)."
             },
             {
               "name": "RestoreFocusTarget",
@@ -17693,7 +17693,7 @@
               "name": "RestoreFocusTargetId",
               "type": "string?",
               "isRequired": false,
-              "description": "HTML IDREFS of the restore target(s), recorded on the root so a test and the module can both find it. Split on ASCII whitespace; per id the module tries getElementById then [data-tm-id], skips missing / disconnected / inside-the-scope / disabled, and the first live id wins. A missing target is re-resolved once inside a bounded settle window (~2 frames / 100 ms). A space in a former single-id value is now a list (2.19.0). Same skip rules as RestoreFocusTarget."
+              "description": "HTML IDREFS of the restore target(s), recorded on the root so a test and the module can both find it. Split on ASCII whitespace; per id the module tries getElementById then [data-tm-id], skips missing / disconnected / inside-the-scope / disabled, and the first live id wins. A missing target is re-resolved once inside a bounded settle window (~2 frames / 100 ms). Honoured on a close before activate() (2.19.2). A space in a former single-id value is now a list (2.19.0). Same skip rules as RestoreFocusTarget."
             }
           ],
           "cssClasses": [
@@ -17869,7 +17869,7 @@
               "name": "OnFocusRestored",
               "type": "EventCallback",
               "isRequired": false,
-              "description": "Raised once after the modal closes, after the focus trap has deactivated and restored focus. Not raised when the trap never activated (for example the overlay closed before promote completed)."
+              "description": "Raised once after the modal closes, after the focus trap has deactivated and restored focus. Not raised when the trap never activated (for example the overlay closed before promote completed); that close still restores focus silently (2.19.2)."
             },
             {
               "name": "OnOk",
@@ -17910,7 +17910,7 @@
               "name": "RestoreFocusTargetId",
               "type": "string?",
               "isRequired": false,
-              "description": "HTML IDREFS of the restore target(s), for targets rendered outside the modal. Split on ASCII whitespace; per id the module tries getElementById then [data-tm-id], skips missing / disconnected / inside-the-modal / disabled, and the first live id wins. A missing target is re-resolved once inside a bounded settle window (~2 frames / 100 ms). A space in a former single-id value is now a list (2.19.0). Same skip rules as RestoreFocusTarget."
+              "description": "HTML IDREFS of the restore target(s), for targets rendered outside the modal. Split on ASCII whitespace; per id the module tries getElementById then [data-tm-id], skips missing / disconnected / inside-the-modal / disabled, and the first live id wins. A missing target is re-resolved once inside a bounded settle window (~2 frames / 100 ms). Honoured on a close before activate() (2.19.2). A space in a former single-id value is now a list (2.19.0). Same skip rules as RestoreFocusTarget."
             },
             {
               "name": "Show",
@@ -27213,7 +27213,7 @@
               "name": "OnFocusRestored",
               "type": "EventCallback",
               "isRequired": false,
-              "description": "Raised once after the drawer closes, after the focus trap has deactivated (and restored focus when RestoreFocus is true). Still raised when RestoreFocus is false, so a host that owns restore can place focus from this callback (parity with TmModal / TmDialog). Not raised when the trap never activated (for example the overlay closed before promote completed). Additive (2.19.0)."
+              "description": "Raised once after the drawer closes, after the focus trap has deactivated (and restored focus when RestoreFocus is true). Still raised when RestoreFocus is false, so a host that owns restore can place focus from this callback (parity with TmModal / TmDialog). Not raised when the trap never activated (for example the overlay closed before promote completed); that close still restores focus silently (2.19.2). Additive (2.19.0)."
             },
             {
               "name": "Position",
@@ -27245,7 +27245,7 @@
               "name": "RestoreFocusTargetId",
               "type": "string?",
               "isRequired": false,
-              "description": "HTML IDREFS of the restore target(s). Split on ASCII whitespace; per id the module tries getElementById then [data-tm-id], skips missing / disconnected / inside-the-drawer / disabled, and the first live id wins. A missing target is re-resolved once inside a bounded settle window (~2 frames / 100 ms). A space in a former single-id value is now a list (2.19.0). Same skip rules as RestoreFocusTarget."
+              "description": "HTML IDREFS of the restore target(s). Split on ASCII whitespace; per id the module tries getElementById then [data-tm-id], skips missing / disconnected / inside-the-drawer / disabled, and the first live id wins. A missing target is re-resolved once inside a bounded settle window (~2 frames / 100 ms). Honoured on a close before activate() (2.19.2). A space in a former single-id value is now a list (2.19.0). Same skip rules as RestoreFocusTarget."
             },
             {
               "name": "ShowCloseButton",
@@ -40135,6 +40135,10 @@
         },
         {
           "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-focus-trap.initial-focus-late-target.test.mjs",
+          "kind": "JavaScript"
+        },
+        {
+          "path": "src/Tempo.Blazor/wwwroot/js/__tests__/tm-focus-trap.preactivation-restore.test.mjs",
           "kind": "JavaScript"
         },
         {

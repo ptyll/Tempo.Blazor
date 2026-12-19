@@ -300,8 +300,8 @@ When both `Title` and `AriaLabelledBy` are set, the region uses the **host id**.
 
 ## Decision `BF-2.19.2-UPSTREAM-API` (plan `4a211c3f`, Fáze 1)
 
-> Měřeno proti **tagu `v2.19.1` / HEAD `7d647e7f2`**. Produktové API se v této fázi **neimplementuje**.
-> Decision `BF-2.19.2-UPSTREAM-API` **schváleno** (reviewers: tvary 1c / 2 / 3a / 4a / 5a / 6). Cíl **2.19.2** z **2.19.1** (patch). **Žádné nové veřejné C# API.** 5b je zamítnutá alternativa (contract change; revisit v minoru).
+> Měřeno proti **tagu `v2.19.1` / HEAD `7d647e7f2`**. Produktové API se v Fázi 1 **neimplementovalo**.
+> Decision `BF-2.19.2-UPSTREAM-API` **schváleno** (reviewers: tvary 1c / 2 / 3a / 4a / 5a / 6). Cíl **2.19.2** z **2.19.1** (patch). **Žádné nové veřejné C# API.** 5b je zamítnutá alternativa (contract change; revisit v minoru). Fáze 1 shipped inventory + skipped red tests (`27939918`); Fáze 2 implemented restore (`a1d922e2`); Fáze 3 documents CHANGELOG / BF adoption / decisions. Consumer note: [beautyfans-2.19.2-adoption.md](beautyfans-2.19.2-adoption.md).
 
 ### Defekt
 
@@ -362,4 +362,4 @@ Restore intent je **EXPLICITNÍ**: `deactivate(id, element = null, restoreTarget
 - bUnit `TmFocusScopePreactivationRestoreTests` — deactivate s elementem + gated TmModal/TmDialog/TmDrawer; zelený pin OnDeactivated=0 / OnFocusRestored=0 (5a)
 - E2E `ModalPreactivationRestoreE2ETests` WASM/Server/Auto — `open-preactivation-restore-modal`, promote delay ~600 ms, Playwright `Keyboard.PressAsync("Escape")`, po restore `document.activeElement.matches(':focus-visible')`
 
-Unlock v Fázi 2.
+**Implemented** in Fáze 2 (`a1d922e2`). Unlocked `tm-focus-trap.preactivation-restore.test.mjs`, `TmFocusScopePreactivationRestoreTests`, E2E `ModalPreactivationRestoreE2ETests` WASM/Server/Auto. Fáze 3 documents CHANGELOG `## 2.19.2 - Unreleased` and [beautyfans-2.19.2-adoption.md](beautyfans-2.19.2-adoption.md).
