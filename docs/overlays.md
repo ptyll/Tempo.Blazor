@@ -58,7 +58,9 @@ focus when `RestoreFocus` is true). It still fires when `RestoreFocus` is `false
 (`TmDrawer` / `TmModal` / `TmDialog` parity), so a host that owns restore can place
 focus from this callback. It is **not**
 raised when the trap never activated — for example the overlay closed before promote
-flipped `ScopeActive`. Escape is the trap's document listener, not `overlay.js`. A gated
+flipped `ScopeActive`. In Fáze 2/3 (2.19.2, `BF-2.19.2-UPSTREAM-API` 5a) a scope closed
+before activation still restores focus silently; only `OnDeactivated` / `OnFocusRestored`
+are not raised. Escape is the trap's document listener, not `overlay.js`. A gated
 owner (`NoteOpenerOnMount` + `CloseOnEscape`) arms a **pending** document listener in
 the same JS call as the mount note (`noteReturnTarget(id, handler)`) so Escape is not
 lost during the Server ≥2 RTT before `ScopeActive` / `activate()`; `activate(id)` and

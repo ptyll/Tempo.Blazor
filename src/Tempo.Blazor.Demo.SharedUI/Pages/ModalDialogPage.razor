@@ -260,6 +260,21 @@
     <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_FocusRestoreBody"]</p>
 </section>
 
+<!-- Pre-activation restore (plan 4a211c3f Fáze 1): the form autofocuses while the trap is
+     still gated on promote. Closing in that window (Escape, ×) must return focus to the
+     opener — today it does not. Unlock the E2E in Fáze 2. -->
+<section class="demo-section" data-testid="preactivation-restore-section">
+    <h2 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">@Loc["TmDemo_PreactivationRestoreSection"]</h2>
+    <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">@Loc["TmDemo_PreactivationRestoreLead"]</p>
+    <div class="flex flex-wrap gap-3">
+        <TmButton OnClick="OpenPreactivationRestoreModal"
+                  Variant="ButtonVariant.Primary"
+                  data-testid="open-preactivation-restore-modal">
+            @Loc["TmDemo_OpenPreactivationRestoreModal"]
+        </TmButton>
+    </div>
+</section>
+
 <!-- Layered focus restore (2.17 Fáze 10, decision BF-2.17-UPSTREAM-API §13): a nested dialog
      with RestoreFocus=false hands focus back to the modal underneath; a RestoreFocusTargetId
      naming a row the close handler re-renders lands focus on the re-created row; and
@@ -601,6 +616,19 @@
         </TmButton>
     </div>
 </TmModal>
+<TmModal Show="_showPreactivationRestoreModal"
+         OnClose="() => _showPreactivationRestoreModal = false"
+         Title="@Loc["TmDemo_PreactivationRestoreModalTitle"]"
+         ShowDefaultFooterButtons="true">
+    <p>@Loc["TmDemo_PreactivationRestoreBody"]</p>
+    <TmFormField Label="@Loc["TmDemo_FocusRestoreFieldName"]" For="preactivation-restore-field">
+        <input @ref="_preactivationRestoreField"
+               id="preactivation-restore-field"
+               data-testid="preactivation-restore-field"
+               class="tm-input"
+               placeholder="@Loc["TmDemo_FocusRestoreFieldName"]" />
+    </TmFormField>
+</TmModal>
 <TmDialog Show="_showNestedConfirm"
           Type="DialogType.Confirm"
           Variant="DialogVariant.Info"
@@ -897,6 +925,9 @@
     private bool _showInlineDrawer;
     // Focus-restore modal
     private bool _showRestoreModal;
+    private bool _showPreactivationRestoreModal;
+    private bool _preactivationRestoreFieldPending;
+    private ElementReference _preactivationRestoreField;
     private bool _showNestedConfirm;
     private bool _focusPostActionPending;
     private ElementReference _restorePostAction;
@@ -1092,6 +1123,12 @@
         return Task.CompletedTask;
     }
 
+    private void OpenPreactivationRestoreModal()
+    {
+        _showPreactivationRestoreModal = true;
+        _preactivationRestoreFieldPending = true;
+    }
+
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -1101,6 +1138,14 @@
         {
             _focusPostActionPending = false;
             await _restorePostAction.FocusAsync();
+        }
+
+        // Child-lifecycle autofocus analog: the field is markup in this page's ChildContent, so
+        // this AfterRender is the first chance to park focus inside the still-gated overlay.
+        if (_preactivationRestoreFieldPending && _showPreactivationRestoreModal)
+        {
+            _preactivationRestoreFieldPending = false;
+            await _preactivationRestoreField.FocusAsync();
         }
     }
 

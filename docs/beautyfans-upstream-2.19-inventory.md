@@ -295,3 +295,69 @@ When both `Title` and `AriaLabelledBy` are set, the region uses the **host id**.
 **Rejected:** `EffectiveAriaLabelledBy` as the region name (dangling `_titleId` when Title is empty; also would ignore the “host id wins over Title” rule). **Rejected:** `AriaLabel` *overriding* a host `aria-labelledby` / `aria-label` on the region — it is only the last fallback. **Rejected (3b):** new `ScrollRegionLabelledBy` / `ScrollRegionAriaLabel` parameters — new public API. **Rejected (3c):** JS fallback in `syncScrollRegion` (`closest .tm-focus-scope aria-labelledby`) — Drawer C# can already see the host attribute; a JS walk is a new module behaviour without a C# contract.
 
 **Implemented** in Fáze 3 (`0f3cc52f`). Unlocked `OverlayScrollRegionWiringTests`; E2E `NamedOverflowDrawerE2ETests`.
+
+---
+
+## Decision `BF-2.19.2-UPSTREAM-API` (plan `4a211c3f`, Fáze 1)
+
+> Měřeno proti **tagu `v2.19.1` / HEAD `7d647e7f2`**. Produktové API se v této fázi **neimplementuje**.
+> Decision `BF-2.19.2-UPSTREAM-API` **schváleno** (reviewers: tvary 1c / 2 / 3a / 4a / 5a / 6). Cíl **2.19.2** z **2.19.1** (patch). **Žádné nové veřejné C# API.** 5b je zamítnutá alternativa (contract change; revisit v minoru).
+
+### Defekt
+
+Gated overlay (`NoteOpenerOnMount` + `PromotedScopeGate`) zavřený **před** `activate()`:
+
+1. C# `noteReturnTarget(id[, handler])` si zapamatuje opener a (při `CloseOnEscape`) armne pending Escape.
+2. JS `deactivate(id)` (`tm-focus-trap.js:872–915`) vždy `openers.delete` + `dropPendingEscape`; `if (!trap) return` na ř. **881** — **žádný restore**.
+3. C# `TmFocusScope.DisposeAsync` (`:355–385`) volá `OnDeactivated` jen když `wasActive`; `OnFocusRestored` na overlayích proto **nepadne**, když trap nikdy nebyl aktivní (`docs/overlays.md` 56–61).
+
+BeautyFans workaround: `RestoreFocus=false` + host snapshot + `dom.js` `focusIfFocusLost`. Cíl 2.19.2: ten shim jde pryč.
+
+### Cesty zavření v pre-activation okně
+
+Všechny jdou přes `DisposeAsync` (Active **nikdy** nebylo true → větev `Active true→false` se neprovede):
+
+| Cesta | Owner | JS / C# | Restore dnes |
+|---|---|---|---|
+| Escape (pending listener) | všechny gated | `armPendingEscape` → `HandleFocusTrapEscapeAsync` → `Show=false` → unmount | pending listener se dropne; opener **ne** |
+| × / overlay click / Cancel | TmModal / TmDialog / TmDrawer | `RequestClose` / `OnClose` → `Show=false` | stejně |
+| swipe (sheet) | TmModal / TmDrawer | `HandleSheetDismissedAsync` | stejně |
+| programatické `Show=false` / `IsOpen=false` | host | parameter-set + unmount | stejně |
+| dispose rodiče | renderer | `TmFocusScope.DisposeAsync` | stejně |
+
+`FocusTrap.DeactivateAsync` (`:127–141`) a late-import callback (`:36`) volají `deactivate(_id)` **bez elementu**. Racing close v `NoteReturnTargetAsync` ř. 98 totéž — ten call **zůstává** no-restore (test 8 / nový skip (a)).
+
+### Riziko ElementReference při dispose
+
+Blazor rezolvuje `_bl_*` až při příjmu JS volání. Po close batchi, který overlay odmountoval, může `_element` přijít jako `null`. **S 1c už tahle otázka neblokuje** (mapa kořene žije vedle openerů; `true` = „použij mapped root“). Fáze 2 to stejně **ověří živě** na Serveru i WASM/Auto.
+
+### Schválený tvar (1c / 2 / 3a / 4a / 5a / 6)
+
+**(1c) Zdroj kořene.** Kořen se registruje volitelným 3. argumentem `noteReturnTarget(id, handler = null, element = null)` — **ne** nový export `noteScopeElement`. Lifetime mapy == openers; čistí se všude, kde běží `openers.delete(id)`.
+
+Restore intent je **EXPLICITNÍ**: `deactivate(id, element = null, restoreTarget = null)`. `element` může být DOM element **nebo** `true` („použij mapped root“ — late-import callback, jehož `_element` už nemusí existovat). Mapa se konzultuje **jen když je 2. argument přítomen**. Holé `deactivate(id)` (racing cleanup `FocusTrap.cs` ~:98) **nikdy** nerestoruje a mapu smaže. `FocusTrap.DeactivateAsync` / `DisposeAsync` předají `_element` (nebo `true`, když je null).
+
+**(2) RestoreFocusTarget.** 3. argument `deactivate`, jen když je nastavený. Precedence: explicit target > `data-restore-target` IDREFS > opener; každý přes `restorable()`. Postaví se pseudo-trap `{element: root, returnTarget: opener, restoreTarget}` a pošle se do existujícího `restoreFocus()`; **nikdy** se nepřidává do `traps`.
+
+**(3a) Settle okno.** `deactivate` vrací promise z `scheduleLateRestore` **jen** na pre-activation cestě. C# `InvokeVoidAsync`, catch `JSDisconnectedException` / `TaskCanceledException`.
+
+**(4a) Layered hand-off.** Factored helper z `restoreFocus` ~1095–1109, použitý oběma cestami (`focusIntoTrap` zbývajícího modal trapu při `RestoreFocus=false`).
+
+**(5a) Callbacky zůstávají tiché.** `docs/overlays.md` 56–61: v Fázi 2/3 „a scope closed before activation still restores focus silently; only OnDeactivated/OnFocusRestored are not raised“. **5b zamítnuto** (contract change; revisit v minoru). Zelený pin: `TmFocusScope_NeverActivated_DoesNotRaiseOnDeactivated` + `TmModal_CloseBeforePromote` (`OnFocusRestored` = 0) + `TmModal_NeverActivated_DoesNotRaiseOnFocusRestored`.
+
+**(6) Lost-focus.** Jeden predikát `isFocusLost(active, root)`: `null`, `body`, `documentElement`, disconnected, nebo inside root. Použitý v `focusIfLost`, `restoreFocus` i nové pre-activation cestě. Case (9): **nikdy** nenuť `body.focus()`.
+
+### Co se NEMĚNÍ
+
+- Žádný nový `[Parameter]` na `TmFocusScope` / overlayích.
+- `deactivate(id)` bez 2. argumentu = no restore (racing cleanup) a clear mapy.
+- Cancelled open nesmí unikat opener do dalšího open stejného id (ř. 951).
+- Aktivovaný close beze změny (kromě sdíleného `isFocusLost` včetně `documentElement`).
+
+### Červené repro (Skip → Fáze 2)
+
+- node `tm-focus-trap.preactivation-restore.test.mjs` — cases (1)–(7), (9) skip; (8) a (10) **green pin**; nové skip (a) holé `deactivate(id)` čistí mapu / (b) `deactivate(id, true)` restoruje / (c) `document.documentElement` = lost (i aktivovaný trap)
+- bUnit `TmFocusScopePreactivationRestoreTests` — deactivate s elementem + gated TmModal/TmDialog/TmDrawer; zelený pin OnDeactivated=0 / OnFocusRestored=0 (5a)
+- E2E `ModalPreactivationRestoreE2ETests` WASM/Server/Auto — `open-preactivation-restore-modal`, promote delay ~600 ms, Playwright `Keyboard.PressAsync("Escape")`, po restore `document.activeElement.matches(':focus-visible')`
+
+Unlock v Fázi 2.
